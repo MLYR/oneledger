@@ -35,6 +35,13 @@ export default function HomePage() {
             登录账本
           </Link>
           <Link
+            href="/ledger"
+            className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
+            style={{ borderRadius: "var(--radius)" }}
+          >
+            消费账本与极速记账
+          </Link>
+          <Link
             href="/settings"
             className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
             style={{ borderRadius: "var(--radius)" }}

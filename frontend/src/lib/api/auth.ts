@@ -14,6 +14,56 @@ export type ShortcutTokenResponse = components["schemas"]["ShortcutTokenResponse
 
 let accessTokenMemory: string | null = null;
 
+export const TOTP_GUARD_STORAGE_KEY = "oneledger_2fa_guard";
+export const LAST_ACTIVE_STORAGE_KEY = "oneledger_last_active_at";
+export const TOTP_GUARD_EVENT = "oneledger:2fa-guard-updated";
+
+export interface TotpGuardConfig {
+  enabled: boolean;
+  timeoutMinutes: number;
+}
+
+export function touchUserActivity(now = Date.now()): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LAST_ACTIVE_STORAGE_KEY, String(now));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function syncTotpGuardConfig(
+  enabled: boolean,
+  timeoutMinutes: number,
+  resetActivity = false,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const cfg: TotpGuardConfig = {
+      enabled,
+      timeoutMinutes: Math.max(0, Math.min(10080, Math.floor(timeoutMinutes))),
+    };
+    localStorage.setItem(TOTP_GUARD_STORAGE_KEY, JSON.stringify(cfg));
+    if (resetActivity || !localStorage.getItem(LAST_ACTIVE_STORAGE_KEY)) {
+      touchUserActivity();
+    }
+    window.dispatchEvent(new CustomEvent(TOTP_GUARD_EVENT));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearTotpGuardState(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(TOTP_GUARD_STORAGE_KEY);
+    localStorage.removeItem(LAST_ACTIVE_STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent(TOTP_GUARD_EVENT));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function getAccessToken(): string | null {
   return accessTokenMemory;
 }
@@ -68,6 +118,9 @@ export async function login(payload: LoginRequest): Promise<AuthTokenResponse> {
     body: JSON.stringify(payload),
   });
   if (res.access_token) setAccessToken(res.access_token);
+  if (res.user) {
+    syncTotpGuardConfig(res.user.totp_enabled, res.user.totp_idle_timeout_minutes ?? 30, true);
+  }
   return res;
 }
 
@@ -77,12 +130,18 @@ export async function verifyTotpLogin(payload: TotpVerifyRequest): Promise<AuthT
     body: JSON.stringify(payload),
   });
   if (res.access_token) setAccessToken(res.access_token);
+  if (res.user) {
+    syncTotpGuardConfig(res.user.totp_enabled, res.user.totp_idle_timeout_minutes ?? 30, true);
+  }
   return res;
 }
 
 export async function refreshSession(): Promise<AuthTokenResponse> {
   const res = await apiFetch<AuthTokenResponse>("/auth/refresh", { method: "POST" });
   if (res.access_token) setAccessToken(res.access_token);
+  if (res.user) {
+    syncTotpGuardConfig(res.user.totp_enabled, res.user.totp_idle_timeout_minutes ?? 30, false);
+  }
   return res;
 }
 
@@ -91,6 +150,7 @@ export async function logout(): Promise<void> {
     await apiFetch("/auth/logout", { method: "POST" });
   } finally {
     setAccessToken(null);
+    clearTotpGuardState();
   }
 }
 
@@ -112,15 +172,28 @@ export function disableTotp(code: string): Promise<{ message: string }> {
   });
 }
 
-export function getSettings(): Promise<SettingsResponse> {
-  return authedFetch<SettingsResponse>("/settings");
+export async function unlockTotp(code: string): Promise<{ message: string }> {
+  const res = await authedFetch<{ message: string }>("/auth/totp/unlock", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+  touchUserActivity();
+  return res;
 }
 
-export function updateSettings(payload: SettingsUpdateRequest): Promise<SettingsResponse> {
-  return authedFetch<SettingsResponse>("/settings", {
+export async function getSettings(): Promise<SettingsResponse> {
+  const res = await authedFetch<SettingsResponse>("/settings");
+  syncTotpGuardConfig(res.totp_enabled, res.totp_idle_timeout_minutes ?? 30, false);
+  return res;
+}
+
+export async function updateSettings(payload: SettingsUpdateRequest): Promise<SettingsResponse> {
+  const res = await authedFetch<SettingsResponse>("/settings", {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+  syncTotpGuardConfig(res.totp_enabled, res.totp_idle_timeout_minutes ?? 30, true);
+  return res;
 }
 
 export function rotateShortcutToken(): Promise<ShortcutTokenResponse> {

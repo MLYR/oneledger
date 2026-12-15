@@ -12,13 +12,26 @@ import {
 
 interface SecuritySectionProps {
   totpEnabled: boolean;
+  totpIdleTimeoutMinutes: number;
   hasShortcutToken: boolean;
+  onUpdateTotpIdleTimeout: (minutes: number) => Promise<void>;
   onRefresh: () => Promise<void>;
 }
 
+const IDLE_TIMEOUT_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 0, label: "每次登录都需要验证（不开启空闲锁屏）" },
+  { value: 15, label: "15 分钟无操作后需重新验证" },
+  { value: 30, label: "30 分钟无操作后需重新验证（默认）" },
+  { value: 60, label: "60 分钟无操作后需重新验证" },
+  { value: 240, label: "4 小时无操作后需重新验证" },
+  { value: 1440, label: "24 小时无操作后需重新验证" },
+];
+
 export function SecuritySection({
   totpEnabled,
+  totpIdleTimeoutMinutes,
   hasShortcutToken,
+  onUpdateTotpIdleTimeout,
   onRefresh,
 }: SecuritySectionProps) {
   const [totpDraft, setTotpDraft] = useState<TotpSetupResponse | null>(null);
@@ -158,27 +171,68 @@ export function SecuritySection({
         )}
 
         {totpEnabled && (
-          <form onSubmit={handleDisableTotp} className="mt-4 flex flex-wrap gap-2">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value)}
-              placeholder="输入当前 6 位动态码以关闭"
-              className="min-w-0 flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums outline-none focus:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary disabled:opacity-50"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              关闭 2FA
-            </button>
-          </form>
+          <div className="mt-4 space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs text-muted-foreground">
+                2FA 免重复验证与空闲锁屏时长
+              </label>
+              <select
+                value={totpIdleTimeoutMinutes}
+                disabled={busy}
+                onChange={async (e) => {
+                  const mins = Number(e.target.value);
+                  setErrorMsg(null);
+                  setStatusMsg(null);
+                  setBusy(true);
+                  try {
+                    await onUpdateTotpIdleTimeout(mins);
+                    setStatusMsg(
+                      mins === 0
+                        ? "已切换为每次登录强制验证 2FA"
+                        : `已更新为 ${mins} 分钟无操作后需重新验证 2FA`,
+                    );
+                  } catch (err) {
+                    setErrorMsg(err instanceof ApiError ? err.message : "保存超时策略失败");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                style={{ borderRadius: "var(--radius)" }}
+              >
+                {IDLE_TIMEOUT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                在设定时长内活跃使用或重新登录无需反复输入 2FA；超过该时长无操作后再访问页面时才需要验证。
+              </p>
+            </div>
+
+            <form onSubmit={handleDisableTotp} className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="输入当前 6 位动态码以关闭"
+                className="min-w-0 flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums outline-none focus:border-primary"
+                style={{ borderRadius: "var(--radius)" }}
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary disabled:opacity-50"
+                style={{ borderRadius: "var(--radius)" }}
+              >
+                关闭 2FA
+              </button>
+            </form>
+          </div>
         )}
       </section>
 

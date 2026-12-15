@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -118,14 +119,30 @@ export default function SettingsPage() {
           <h1 className="text-xl font-semibold text-foreground">系统设置</h1>
           <p className="mt-1 text-xs text-muted-foreground">{data?.email}</p>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="border border-border bg-surface px-3 py-1.5 text-xs text-foreground hover:border-primary"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          退出登录
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/ledger"
+            className="bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+            style={{ borderRadius: "var(--radius)" }}
+          >
+            进入消费账本
+          </Link>
+          <Link
+            href="/"
+            className="border border-border bg-surface px-3 py-1.5 text-xs text-foreground hover:border-primary"
+            style={{ borderRadius: "var(--radius)" }}
+          >
+            首页
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="border border-border bg-surface px-3 py-1.5 text-xs text-foreground hover:border-primary"
+            style={{ borderRadius: "var(--radius)" }}
+          >
+            退出登录
+          </button>
+        </div>
       </header>
 
       <section
@@ -241,6 +258,8 @@ export default function SettingsPage() {
           <span className="text-xs text-muted-foreground">OpenAI 兼容 API Base URL</span>
           <input
             type="url"
+            name="ai_base_url"
+            autoComplete="off"
             value={aiBaseUrl}
             onChange={(e) => setAiBaseUrl(e.target.value)}
             placeholder="https://api.deepseek.com/v1"
@@ -255,6 +274,8 @@ export default function SettingsPage() {
           </span>
           <input
             type="password"
+            name="ai_api_key"
+            autoComplete="new-password"
             value={aiApiKey}
             onChange={(e) => setAiApiKey(e.target.value)}
             placeholder="留空则保持原密钥不变"
@@ -313,7 +334,12 @@ export default function SettingsPage() {
       {data && (
         <SecuritySection
           totpEnabled={data.totp_enabled}
+          totpIdleTimeoutMinutes={data.totp_idle_timeout_minutes ?? 30}
           hasShortcutToken={data.has_shortcut_token}
+          onUpdateTotpIdleTimeout={async (minutes) => {
+            const updated = await updateSettings({ totp_idle_timeout_minutes: minutes });
+            setData(updated);
+          }}
           onRefresh={loadSettings}
         />
       )}

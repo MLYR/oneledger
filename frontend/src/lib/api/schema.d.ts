@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/totp/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock Totp Session */
+        post: operations["unlockTotpSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -334,6 +351,57 @@ export interface paths {
         patch: operations["updateTransaction"];
         trace?: never;
     };
+    "/api/v1/transactions/shortcut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Shortcut Transaction */
+        post: operations["createShortcutTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Csv Import */
+        post: operations["previewCsvImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Csv Import */
+        post: operations["confirmCsvImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budgets": {
         parameters: {
             query?: never;
@@ -386,6 +454,46 @@ export interface paths {
         head?: never;
         /** Update Recurring Rule */
         patch: operations["updateRecurringRule"];
+        trace?: never;
+    };
+    "/api/v1/ai/parse-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai Parse Text
+         * @description Parse natural-language bookkeeping text into structured drafts without writing to DB.
+         */
+        post: operations["aiParseText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/parse-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ai Parse Image
+         * @description Parse a bill/payment screenshot into structured drafts without writing to DB.
+         */
+        post: operations["aiParseImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -520,6 +628,69 @@ export interface components {
              */
             clear_api_key: boolean;
         };
+        /** AiParseResponse */
+        AiParseResponse: {
+            /** Drafts */
+            drafts: components["schemas"]["AiTransactionDraft"][];
+            /** Model Used */
+            model_used: string;
+            /** Raw Summary */
+            raw_summary?: string | null;
+        };
+        /** AiParseTextRequest */
+        AiParseTextRequest: {
+            /** Text */
+            text: string;
+            /** Reference Time */
+            reference_time?: string | null;
+        };
+        /** AiTransactionDraft */
+        AiTransactionDraft: {
+            /**
+             * Tx Type
+             * @default expense
+             * @enum {string}
+             */
+            tx_type: "expense" | "income" | "transfer";
+            /** Amount */
+            amount?: string | null;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /** Account Id */
+            account_id?: string | null;
+            /** Account Name */
+            account_name?: string | null;
+            /** To Account Id */
+            to_account_id?: string | null;
+            /** To Account Name */
+            to_account_name?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Confidence
+             * @default 0.80
+             */
+            confidence: string;
+            /** Reasoning */
+            reasoning?: string | null;
+        };
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Initialized */
@@ -547,6 +718,24 @@ export interface components {
             /** Pending Token */
             pending_token?: string | null;
             user?: components["schemas"]["UserBrief"] | null;
+        };
+        /** Body_aiParseImage */
+        Body_aiParseImage: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Hint */
+            hint?: string | null;
+        };
+        /** Body_previewCsvImport */
+        Body_previewCsvImport: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
         };
         /** BudgetOut */
         BudgetOut: {
@@ -653,6 +842,138 @@ export interface components {
             icon?: string | null;
             /** Sort Order */
             sort_order?: number | null;
+        };
+        /** CsvImportConfirmItem */
+        CsvImportConfirmItem: {
+            /**
+             * Tx Type
+             * @enum {string}
+             */
+            tx_type: "expense" | "income" | "transfer";
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** To Account Id */
+            to_account_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Note */
+            note?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Dedup Hash */
+            dedup_hash: string;
+            /**
+             * Source
+             * @default csv_alipay
+             * @enum {string}
+             */
+            source: "csv_alipay" | "csv_wechat";
+        };
+        /** CsvImportConfirmRequest */
+        CsvImportConfirmRequest: {
+            /** Items */
+            items: components["schemas"]["CsvImportConfirmItem"][];
+        };
+        /** CsvImportConfirmResponse */
+        CsvImportConfirmResponse: {
+            /** Imported Count */
+            imported_count: number;
+            /** Skipped Duplicate Count */
+            skipped_duplicate_count: number;
+            /** Transaction Ids */
+            transaction_ids: string[];
+        };
+        /** CsvImportPreviewItem */
+        CsvImportPreviewItem: {
+            /** Row Index */
+            row_index: number;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "alipay" | "wechat";
+            /**
+             * Tx Type
+             * @enum {string}
+             */
+            tx_type: "expense" | "income" | "transfer";
+            /** Amount */
+            amount: string;
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Counterparty */
+            counterparty: string;
+            /** Item Desc */
+            item_desc: string;
+            /** Payment Method */
+            payment_method: string;
+            /** Suggested Account Id */
+            suggested_account_id?: string | null;
+            /** Suggested Category Id */
+            suggested_category_id?: string | null;
+            /** Note */
+            note: string;
+            /** Tags */
+            tags?: string[];
+            /** Dedup Hash */
+            dedup_hash: string;
+            /**
+             * Is Duplicate
+             * @default false
+             */
+            is_duplicate: boolean;
+            /**
+             * Is Refund
+             * @default false
+             */
+            is_refund: boolean;
+            /** External Order Id */
+            external_order_id?: string | null;
+        };
+        /** CsvImportPreviewResponse */
+        CsvImportPreviewResponse: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "alipay" | "wechat";
+            /** Encoding */
+            encoding: string;
+            /** Total Rows */
+            total_rows: number;
+            /** Parsed Count */
+            parsed_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Skipped Reasons */
+            skipped_reasons?: string[];
+            /** Items */
+            items: components["schemas"]["CsvImportPreviewItem"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -784,6 +1105,11 @@ export interface components {
             timezone: string;
             /** Totp Enabled */
             totp_enabled: boolean;
+            /**
+             * Totp Idle Timeout Minutes
+             * @default 30
+             */
+            totp_idle_timeout_minutes: number;
             /** Has Shortcut Token */
             has_shortcut_token: boolean;
             ui_preferences: components["schemas"]["UiPreferences"];
@@ -795,6 +1121,8 @@ export interface components {
             base_currency?: string | null;
             /** Timezone */
             timezone?: string | null;
+            /** Totp Idle Timeout Minutes */
+            totp_idle_timeout_minutes?: number | null;
             ui_preferences?: components["schemas"]["UiPreferences"] | null;
             ai_config?: components["schemas"]["AiConfigUpdate"] | null;
         };
@@ -819,6 +1147,52 @@ export interface components {
         ShortcutTokenResponse: {
             /** Token */
             token: string;
+            /** Message */
+            message: string;
+        };
+        /** ShortcutTransactionRequest */
+        ShortcutTransactionRequest: {
+            /** Tx Type */
+            tx_type?: ("expense" | "income" | "transfer") | null;
+            /** Amount */
+            amount?: number | string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Account Id */
+            account_id?: string | null;
+            /** Account Name */
+            account_name?: string | null;
+            /** To Account Id */
+            to_account_id?: string | null;
+            /** To Account Name */
+            to_account_name?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Occurred At */
+            occurred_at?: string | null;
+            /** Raw Text */
+            raw_text?: string | null;
+            /**
+             * Auto Commit
+             * @default false
+             */
+            auto_commit: boolean;
+        };
+        /** ShortcutTransactionResponse */
+        ShortcutTransactionResponse: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "committed" | "preview";
+            transaction?: components["schemas"]["TransactionOut"] | null;
+            draft?: components["schemas"]["AiTransactionDraft"] | null;
             /** Message */
             message: string;
         };
@@ -993,6 +1367,11 @@ export interface components {
             timezone: string;
             /** Totp Enabled */
             totp_enabled: boolean;
+            /**
+             * Totp Idle Timeout Minutes
+             * @default 30
+             */
+            totp_idle_timeout_minutes: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1094,7 +1473,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                oneledger_totp_trust?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -1155,6 +1536,39 @@ export interface operations {
             };
         };
     };
+    unlockTotpSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     refreshToken: {
         parameters: {
             query?: never;
@@ -1162,6 +1576,7 @@ export interface operations {
             path?: never;
             cookie?: {
                 oneledger_refresh_token?: string | null;
+                oneledger_totp_trust?: string | null;
             };
         };
         requestBody?: never;
@@ -1803,6 +2218,107 @@ export interface operations {
             };
         };
     };
+    createShortcutTransaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShortcutTransactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortcutTransactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previewCsvImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_previewCsvImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmCsvImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsvImportConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportConfirmResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listBudgets: {
         parameters: {
             query: {
@@ -1971,6 +2487,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecurringRuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiParseText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiParseTextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiParseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiParseImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_aiParseImage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiParseResponse"];
                 };
             };
             /** @description Validation Error */

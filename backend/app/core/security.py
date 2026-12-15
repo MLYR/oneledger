@@ -88,6 +88,18 @@ def create_totp_pending_token(user_id: str) -> str:
     return jwt.encode(payload, settings.jwt_secret_key, algorithm="HS256")
 
 
+def create_totp_trust_token(user_id: str, expire_minutes: int) -> str:
+    settings = get_settings()
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": user_id,
+        "type": "totp_trust",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=expire_minutes)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm="HS256")
+
+
 def decode_token(token: str, expected_type: str) -> str | None:
     settings = get_settings()
     try:

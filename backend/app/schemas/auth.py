@@ -25,6 +25,7 @@ class UserBrief(BaseModel):
     base_currency: str
     timezone: str
     totp_enabled: bool
+    totp_idle_timeout_minutes: int = 30
 
 
 class AuthTokenResponse(BaseModel):

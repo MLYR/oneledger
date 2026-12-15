@@ -25,7 +25,7 @@ export default function SetupPage() {
         base_currency: baseCurrency,
         timezone,
       });
-      router.push("/settings");
+      router.push("/ledger");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "初始化失败，请稍后重试");
     } finally {

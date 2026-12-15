@@ -11,6 +11,7 @@ from app.core.security import (
     build_totp_uri,
     create_access_token,
     create_totp_pending_token,
+    create_totp_trust_token,
     decode_token,
     decrypt_secret,
     encrypt_secret,
@@ -39,6 +40,40 @@ from app.services.ledger import seed_default_categories
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_COOKIE_NAME = "oneledger_refresh_token"
+TOTP_TRUST_COOKIE_NAME = "oneledger_totp_trust"
+
+
+def _get_totp_idle_timeout(user: User) -> int:
+    raw = (user.ui_preferences or {}).get("totp_idle_timeout_minutes", 30)
+    try:
+        return max(0, min(10080, int(raw)))
+    except (TypeError, ValueError):
+        return 30
+
+
+def _set_totp_trust_cookie(response: Response, user: User) -> None:
+    timeout_minutes = _get_totp_idle_timeout(user)
+    if timeout_minutes <= 0:
+        response.delete_cookie(key=TOTP_TRUST_COOKIE_NAME, path="/api/v1/auth")
+        return
+    settings = get_settings()
+    trust_token = create_totp_trust_token(str(user.id), timeout_minutes)
+    response.set_cookie(
+        key=TOTP_TRUST_COOKIE_NAME,
+        value=trust_token,
+        httponly=True,
+        secure=settings.app_env == "production",
+        samesite="lax",
+        max_age=timeout_minutes * 60,
+        path="/api/v1/auth",
+    )
+
+
+def _has_valid_totp_trust(cookie_val: str | None, user: User) -> bool:
+    if not cookie_val or _get_totp_idle_timeout(user) <= 0:
+        return False
+    sub = decode_token(cookie_val, expected_type="totp_trust")
+    return sub == str(user.id)
 
 
 def _user_brief(user: User) -> UserBrief:
@@ -48,6 +83,7 @@ def _user_brief(user: User) -> UserBrief:
         base_currency=user.base_currency,
         timezone=user.timezone,
         totp_enabled=user.totp_enabled,
+        totp_idle_timeout_minutes=_get_totp_idle_timeout(user),
     )
 
 
@@ -125,6 +161,7 @@ async def setup_admin(
 async def login(
     payload: LoginRequest,
     response: Response,
+    totp_trust_cookie: str | None = Cookie(default=None, alias=TOTP_TRUST_COOKIE_NAME),
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
     email = payload.email.strip().lower()
@@ -137,6 +174,9 @@ async def login(
         )
 
     if user.totp_enabled and user.totp_secret_enc:
+        if _has_valid_totp_trust(totp_trust_cookie, user):
+            _set_totp_trust_cookie(response, user)
+            return await _issue_session(user, response, db)
         return AuthTokenResponse(
             totp_required=True,
             pending_token=create_totp_pending_token(str(user.id)),
@@ -173,13 +213,33 @@ async def verify_totp_login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
         )
+    _set_totp_trust_cookie(response, user)
     return await _issue_session(user, response, db)
+
+
+@router.post("/totp/unlock", response_model=MessageResponse, operation_id="unlockTotpSession")
+async def unlock_totp_session(
+    payload: TotpCodeRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+) -> MessageResponse:
+    if not current_user.totp_enabled or not current_user.totp_secret_enc:
+        return MessageResponse(message="当前未启用二次验证")
+    secret = decrypt_secret(current_user.totp_secret_enc)
+    if not verify_totp_code(secret, payload.code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
+        )
+    _set_totp_trust_cookie(response, current_user)
+    return MessageResponse(message="二次验证已解锁")
 
 
 @router.post("/refresh", response_model=AuthTokenResponse, operation_id="refreshToken")
 async def refresh_token(
     response: Response,
     refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    totp_trust_cookie: str | None = Cookie(default=None, alias=TOTP_TRUST_COOKIE_NAME),
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
     if not refresh_cookie:
@@ -210,6 +270,8 @@ async def refresh_token(
         )
 
     stored.revoked_at = now
+    if user.totp_enabled and _has_valid_totp_trust(totp_trust_cookie, user):
+        _set_totp_trust_cookie(response, user)
     return await _issue_session(user, response, db)
 
 
@@ -245,6 +307,7 @@ async def setup_totp(
 @router.post("/totp/confirm", response_model=MessageResponse, operation_id="confirmTotp")
 async def confirm_totp(
     payload: TotpCodeRequest,
+    response: Response,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
@@ -265,6 +328,7 @@ async def confirm_totp(
         )
     current_user.totp_enabled = True
     await db.commit()
+    _set_totp_trust_cookie(response, current_user)
     return MessageResponse(message="已开启 TOTP 二次验证")
 
 

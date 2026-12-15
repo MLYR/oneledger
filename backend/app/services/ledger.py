@@ -116,6 +116,7 @@ async def create_transaction_atomic(
     user_id: uuid.UUID,
     payload: TransactionCreate,
     idempotency_key: str | None = None,
+    dedup_hash: str | None = None,
 ) -> Transaction:
     if idempotency_key:
         existing = await db.scalar(
@@ -172,6 +173,7 @@ async def create_transaction_atomic(
         note=payload.note,
         tags=payload.tags,
         source=payload.source,
+        dedup_hash=dedup_hash,
         idempotency_key=idempotency_key,
     )
     db.add(tx)
@@ -322,3 +324,79 @@ async def reconcile_account(
         await db.commit()
         fixed = True
     return recorded, computed, fixed
+
+
+async def bulk_import_transactions_atomic(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    items: list[tuple[TransactionCreate, str]],
+) -> tuple[list[uuid.UUID], int]:
+    """Atomically import deduplicated transactions and update affected account balances."""
+    hashes = [h for _, h in items]
+    existing_hashes = set(
+        (
+            await db.execute(
+                select(Transaction.dedup_hash).where(
+                    Transaction.user_id == user_id,
+                    Transaction.dedup_hash.in_(hashes),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    to_insert: list[tuple[TransactionCreate, str]] = []
+    seen_in_batch: set[str] = set()
+    skipped_duplicates = 0
+    for payload, d_hash in items:
+        if d_hash in existing_hashes or d_hash in seen_in_batch:
+            skipped_duplicates += 1
+            continue
+        _validate_transfer_fields(payload.tx_type, payload.account_id, payload.to_account_id)
+        seen_in_batch.add(d_hash)
+        to_insert.append((payload, d_hash))
+
+    if not to_insert:
+        return [], skipped_duplicates
+
+    account_ids: list[uuid.UUID] = []
+    for payload, _ in to_insert:
+        account_ids.append(payload.account_id)
+        if payload.to_account_id:
+            account_ids.append(payload.to_account_id)
+    accounts = await _lock_accounts(db, user_id, account_ids)
+
+    created_txs: list[Transaction] = []
+    for payload, d_hash in to_insert:
+        src_acc = accounts[payload.account_id]
+        dst_acc = accounts[payload.to_account_id] if payload.to_account_id else None
+        to_amount = payload.amount if payload.tx_type == "transfer" else None
+        fx_rate = Decimal("1") if payload.tx_type == "transfer" else None
+        src_delta, dst_delta = compute_balance_deltas(payload.tx_type, payload.amount, to_amount)
+        src_acc.current_balance = (src_acc.current_balance + src_delta).quantize(Decimal("0.01"))
+        if dst_acc is not None:
+            dst_acc.current_balance = (dst_acc.current_balance + dst_delta).quantize(
+                Decimal("0.01")
+            )
+        tx = Transaction(
+            user_id=user_id,
+            tx_type=payload.tx_type,
+            account_id=payload.account_id,
+            to_account_id=payload.to_account_id if payload.tx_type == "transfer" else None,
+            category_id=payload.category_id if payload.tx_type != "transfer" else None,
+            amount=payload.amount.quantize(Decimal("0.01")),
+            currency=(payload.currency or src_acc.currency).upper(),
+            to_amount=to_amount.quantize(Decimal("0.01")) if to_amount is not None else None,
+            fx_rate_used=fx_rate,
+            occurred_at=payload.occurred_at,
+            note=payload.note,
+            tags=payload.tags,
+            source=payload.source,
+            dedup_hash=d_hash,
+        )
+        db.add(tx)
+        created_txs.append(tx)
+
+    await db.commit()
+    return [tx.id for tx in created_txs], skipped_duplicates

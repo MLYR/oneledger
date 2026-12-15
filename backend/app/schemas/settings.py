@@ -30,6 +30,7 @@ class SettingsResponse(BaseModel):
     base_currency: str
     timezone: str
     totp_enabled: bool
+    totp_idle_timeout_minutes: int = 30
     has_shortcut_token: bool
     ui_preferences: UiPreferences
     ai_config: AiConfigPublic
@@ -38,6 +39,7 @@ class SettingsResponse(BaseModel):
 class SettingsUpdateRequest(BaseModel):
     base_currency: str | None = Field(default=None, min_length=3, max_length=10)
     timezone: str | None = Field(default=None, min_length=2, max_length=64)
+    totp_idle_timeout_minutes: int | None = Field(default=None, ge=0, le=10080)
     ui_preferences: UiPreferences | None = None
     ai_config: AiConfigUpdate | None = None
 

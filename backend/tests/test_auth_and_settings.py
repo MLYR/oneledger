@@ -7,6 +7,7 @@ from app.core.security import (
     build_totp_uri,
     create_access_token,
     create_totp_pending_token,
+    create_totp_trust_token,
     decode_token,
     decrypt_secret,
     encrypt_secret,
@@ -85,3 +86,29 @@ def test_settings_response_masks_ai_key_and_never_leaks_plaintext() -> None:
     assert resp.ai_config.api_key_masked == "sk-****9988"
     assert resp.has_shortcut_token is True
     assert resp.ui_preferences.theme == "stripe"
+    assert resp.totp_idle_timeout_minutes == 30
+
+
+def test_totp_trust_token_isolation_and_idle_timeout_override() -> None:
+    uid = str(uuid.uuid4())
+    trust = create_totp_trust_token(uid, expire_minutes=30)
+    assert decode_token(trust, expected_type="totp_trust") == uid
+    assert decode_token(trust, expected_type="access") is None
+    assert decode_token(trust, expected_type="totp_pending") is None
+
+    user = User(
+        id=uuid.uuid4(),
+        email="owner@oneledger.local",
+        password_hash="hash",
+        base_currency="CNY",
+        timezone="Asia/Shanghai",
+        totp_enabled=True,
+        ui_preferences={
+            "theme": "linear",
+            "color_mode": "dark",
+            "pnl_color_scheme": "cn",
+            "totp_idle_timeout_minutes": 60,
+        },
+    )
+    resp = _build_settings_response(user)
+    assert resp.totp_idle_timeout_minutes == 60

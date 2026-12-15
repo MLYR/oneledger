@@ -42,12 +42,20 @@ def _build_settings_response(user: User) -> SettingsResponse:
         api_key_masked=api_key_masked,
         has_api_key=has_api_key,
     )
-    ui_prefs = UiPreferences.model_validate(user.ui_preferences or {})
+    raw_prefs = dict(user.ui_preferences or {})
+    raw_timeout = raw_prefs.get("totp_idle_timeout_minutes", 30)
+    try:
+        totp_idle_timeout_minutes = max(0, min(10080, int(raw_timeout)))
+    except (TypeError, ValueError):
+        totp_idle_timeout_minutes = 30
+
+    ui_prefs = UiPreferences.model_validate(raw_prefs)
     return SettingsResponse(
         email=user.email,
         base_currency=user.base_currency,
         timezone=user.timezone,
         totp_enabled=user.totp_enabled,
+        totp_idle_timeout_minutes=totp_idle_timeout_minutes,
         has_shortcut_token=bool(user.shortcut_token_hash),
         ui_preferences=ui_prefs,
         ai_config=ai_public,
@@ -71,8 +79,13 @@ async def update_settings_endpoint(
         current_user.base_currency = payload.base_currency.upper()
     if payload.timezone is not None:
         current_user.timezone = payload.timezone
-    if payload.ui_preferences is not None:
-        current_user.ui_preferences = payload.ui_preferences.model_dump()
+    if payload.ui_preferences is not None or payload.totp_idle_timeout_minutes is not None:
+        merged_prefs = dict(current_user.ui_preferences or {})
+        if payload.ui_preferences is not None:
+            merged_prefs.update(payload.ui_preferences.model_dump())
+        if payload.totp_idle_timeout_minutes is not None:
+            merged_prefs["totp_idle_timeout_minutes"] = payload.totp_idle_timeout_minutes
+        current_user.ui_preferences = merged_prefs
     if payload.ai_config is not None:
         existing = dict(current_user.ai_config_enc or {})
         if payload.ai_config.base_url is not None:
