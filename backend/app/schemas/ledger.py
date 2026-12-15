@@ -1,0 +1,200 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+
+DecimalStr = Annotated[Decimal, PlainSerializer(lambda v: format(v, "f"), return_type=str)]
+
+AccountType = Literal[
+    "cash",
+    "bank",
+    "alipay",
+    "wechat",
+    "credit_card",
+    "brokerage_cash",
+    "exchange_cash",
+]
+FlowType = Literal["expense", "income"]
+TxType = Literal["expense", "income", "transfer"]
+
+
+class AccountCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    account_type: AccountType
+    currency: str = Field(default="CNY", min_length=3, max_length=10)
+    initial_balance: Decimal = Decimal("0.00")
+    credit_limit: Decimal | None = None
+    sort_order: int = 0
+
+
+class AccountUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    credit_limit: Decimal | None = None
+    is_archived: bool | None = None
+    sort_order: int | None = None
+    calibrated_balance: Decimal | None = None
+
+
+class AccountOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    account_type: str
+    currency: str
+    initial_balance: DecimalStr
+    current_balance: DecimalStr
+    credit_limit: DecimalStr | None
+    is_archived: bool
+    sort_order: int
+    created_at: datetime
+
+
+class AccountReconcileResponse(BaseModel):
+    account_id: uuid.UUID
+    recorded_balance: DecimalStr
+    computed_balance: DecimalStr
+    diff: DecimalStr
+    is_balanced: bool
+    fixed: bool
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    flow_type: FlowType
+    parent_id: uuid.UUID | None = None
+    icon: str | None = Field(default=None, max_length=64)
+    sort_order: int = 0
+
+
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    parent_id: uuid.UUID | None = None
+    icon: str | None = Field(default=None, max_length=64)
+    sort_order: int | None = None
+
+
+class CategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    name: str
+    flow_type: str
+    icon: str | None
+    sort_order: int
+
+
+class CategoryTreeOut(CategoryOut):
+    children: list[CategoryOut] = Field(default_factory=list)
+
+
+class TransactionCreate(BaseModel):
+    tx_type: TxType
+    account_id: uuid.UUID
+    to_account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
+    amount: Decimal = Field(gt=Decimal("0"))
+    currency: str | None = Field(default=None, min_length=3, max_length=10)
+    to_amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    fx_rate_used: Decimal | None = Field(default=None, gt=Decimal("0"))
+    occurred_at: datetime
+    note: str | None = Field(default=None, max_length=2000)
+    tags: list[str] = Field(default_factory=list)
+    source: str = Field(default="manual", max_length=32)
+
+
+class TransactionUpdate(BaseModel):
+    tx_type: TxType | None = None
+    account_id: uuid.UUID | None = None
+    to_account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
+    amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    to_amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    fx_rate_used: Decimal | None = Field(default=None, gt=Decimal("0"))
+    occurred_at: datetime | None = None
+    note: str | None = Field(default=None, max_length=2000)
+    tags: list[str] | None = None
+
+
+class TransactionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    tx_type: str
+    account_id: uuid.UUID
+    to_account_id: uuid.UUID | None
+    category_id: uuid.UUID | None
+    amount: DecimalStr
+    currency: str
+    to_amount: DecimalStr | None
+    fx_rate_used: DecimalStr | None
+    occurred_at: datetime
+    note: str | None
+    tags: list[str]
+    source: str
+    created_at: datetime
+
+
+class TransactionPageOut(BaseModel):
+    items: list[TransactionOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class BudgetUpsert(BaseModel):
+    category_id: uuid.UUID | None = None
+    year_month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    amount_limit: Decimal = Field(gt=Decimal("0"))
+    currency: str = Field(default="CNY", min_length=3, max_length=10)
+
+
+class BudgetOut(BaseModel):
+    id: uuid.UUID
+    category_id: uuid.UUID | None
+    category_name: str | None
+    year_month: str
+    amount_limit: DecimalStr
+    spent_amount: DecimalStr
+    remaining_amount: DecimalStr
+    usage_ratio: DecimalStr
+    currency: str
+
+
+class RecurringRuleCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    tx_type: TxType
+    account_id: uuid.UUID
+    to_account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
+    amount: Decimal = Field(gt=Decimal("0"))
+    currency: str = Field(default="CNY", min_length=3, max_length=10)
+    cron_expr: str = Field(min_length=5, max_length=64)
+    is_active: bool = True
+
+
+class RecurringRuleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    cron_expr: str | None = Field(default=None, min_length=5, max_length=64)
+    is_active: bool | None = None
+
+
+class RecurringRuleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    tx_type: str
+    account_id: uuid.UUID
+    to_account_id: uuid.UUID | None
+    category_id: uuid.UUID | None
+    amount: DecimalStr
+    currency: str
+    cron_expr: str
+    next_run_at: datetime
+    is_active: bool
+    created_at: datetime

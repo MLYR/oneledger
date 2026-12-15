@@ -34,6 +34,7 @@ from app.schemas.auth import (
     TotpVerifyRequest,
     UserBrief,
 )
+from app.services.ledger import seed_default_categories
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -116,6 +117,7 @@ async def setup_admin(
     )
     db.add(user)
     await db.flush()
+    await seed_default_categories(db, user.id)
     return await _issue_session(user, response, db)
 
 

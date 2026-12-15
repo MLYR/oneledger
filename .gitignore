@@ -3,6 +3,7 @@
 Thumbs.db
 .vscode/
 .idea/
+.openidea/
 *.swp
 *.swo
 *.bak

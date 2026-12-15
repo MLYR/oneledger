@@ -18,7 +18,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **M0** | 工程骨架与开发环境底座 | 无 | `6 / 6` | 100% | 已完成 |
 | **M1** | 鉴权、安全与系统设置 | M0 | `6 / 6` | 100% | 已完成 |
-| **M2** | 统一账户与消费记账核心 | M1 | `0 / 6` | 0% | 待开始 |
+| **M2** | 统一账户与消费记账核心 | M1 | `6 / 6` | 100% | 已完成 |
 | **M3** | 高效录入（极速记账 / 快捷指令 / CSV / AI） | M2 | `0 / 6` | 0% | 待开始 |
 | **M4** | 跨市场免费行情适配层与汇率服务 | M0 | `0 / 7` | 0% | 待开始 |
 | **M5** | QDII 三级估值引擎与 T+1/T+2 回补 | M4 | `0 / 5` | 0% | 待开始 |
@@ -26,7 +26,7 @@
 | **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `0 / 6` | 0% | 待开始 |
 | **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `0 / 7` | 0% | 待开始 |
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
-| **合计** | **一期总计（10 个模块）** | — | **`12 / 61`** | **20%** | **进行中** |
+| **合计** | **一期总计（10 个模块）** | — | **`18 / 61`** | **30%** | **进行中** |
 
 ---
 
@@ -54,12 +54,12 @@
 
 ## M2：统一账户与消费记账核心
 
-- [ ] **M2-1** 实现 7 类账户 CRUD（`cash`/`bank`/`alipay`/`wechat`/`credit_card`/`brokerage_cash`/`exchange_cash`）及归档/余额校准接口
-- [ ] **M2-2** 实现两级收支分类树 CRUD 及首次初始化预置常用中英文分类
-- [ ] **M2-3** 实现收支/转账流水 CRUD（`/transactions`）：同事务行锁原子更新 `accounts.current_balance`，支持跨币种转账汇率与 `Idempotency-Key` 幂等写入
-- [ ] **M2-4** 实现月度总预算与分类预算接口（`/budgets`）及实时已用进度聚合计算
-- [ ] **M2-5** 实现周期性账单规则（`/recurring-rules`）与 APScheduler 定时自动入账任务（防重复触发）
-- [ ] **M2-6** 实现消费流水多维筛选分页（按时间、账户、分类、标签、关键词）与账户余额对账校验工具
+- [x] **M2-1** 实现 7 类账户 CRUD（`cash`/`bank`/`alipay`/`wechat`/`credit_card`/`brokerage_cash`/`exchange_cash`）及归档/余额校准接口 *(2026-12-15 完成，`accounts.py`)*
+- [x] **M2-2** 实现两级收支分类树 CRUD 及首次初始化预置常用中英文分类 *(2026-12-15 完成，`categories.py` + `seed_default_categories` 接入 `setup_admin`)*
+- [x] **M2-3** 实现收支/转账流水 CRUD（`/transactions`）：同事务行锁原子更新 `accounts.current_balance`，支持跨币种转账汇率与 `Idempotency-Key` 幂等写入 *(2026-12-15 完成，`services/ledger.py` + `transactions.py`)*
+- [x] **M2-4** 实现月度总预算与分类预算接口（`/budgets`）及实时已用进度聚合计算 *(2026-12-15 完成，`budgets.py` 支持父分类递归汇总与主时区月切)*
+- [x] **M2-5** 实现周期性账单规则（`/recurring-rules`）与 APScheduler 定时自动入账任务（防重复触发） *(2026-12-15 完成，`services/recurring.py` + `scheduler.py` 5 分钟轮询 + 幂等键防重)*
+- [x] **M2-6** 实现消费流水多维筛选分页（按时间、账户、分类、标签、关键词）与账户余额对账校验工具 *(2026-12-15 完成，含 `POST /accounts/{id}/reconcile` 校验与可选自动修复)*
 
 ---
 
@@ -156,3 +156,4 @@
 | 2026-12-15 | `DOCS` | 完成全套设计与规划文档：`AGENTS.md`、`README.md`、`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/DATABASE.md`、`docs/API_SPEC.md`、`docs/UI_SPEC.md`、`docs/TASKS.md` |
 | 2026-12-15 | `M0-1 ~ M0-6` | 完成 M0 工程底座：Docker Compose + FastAPI/Alembic 14 表迁移 + Next.js/Tailwind v4 三主题骨架 + OpenAPI TS 契约链；`ruff`/`pytest`/`tsc`/`eslint`/`next build` 全通过 |
 | 2026-12-15 | `M1-1 ~ M1-6` | 完成 M1 鉴权、安全加密与系统设置（含文档快捷记账 Webhook 适配安卓措辞修正）；后端 `ruff`/`pytest` 7/7 通过，前端 `api:gen`/`tsc`/`eslint`/`next build` 全通过 |
+| 2026-12-15 | `M2-1 ~ M2-6` | 完成 M2 统一账户、两级分类树与预置种子、行锁原子流水与跨币种转账、月度预算进度、周期账单调度与账户对账校验；后端 `ruff`/`pytest` 12/12 通过，OpenAPI 契约与前端全量构建通过 |
