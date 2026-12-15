@@ -12,7 +12,7 @@
 flowchart TB
     subgraph Client["客户端层"]
         web["Next.js Web (桌面端 + 手机浏览器响应式)"]
-        shortcuts["iOS 快捷指令 / 外部触发"]
+        shortcuts["安卓自动化 / 快捷记账 Webhook"]
         mobile["二期手机 App (技术栈待定)"]
     end
 
@@ -166,6 +166,6 @@ OneLedger/
 
 ### 5.2 安全与部署
 - **认证体系**：密码采用 Argon2id 哈希；短期 JWT Access Token（15 分钟）+ HTTP-only Refresh Token（30 天，支持登出吊销）；可选启用 TOTP 二次验证。
-- **快捷指令安全**：iOS 快捷指令使用用户手动生成的独立长效 Bearer Token（仅授予记账写入权限，数据库仅存 SHA-256 哈希，支持随时重置）。
+- **快捷记账 Webhook 安全**：面向安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 等自动化工具，使用用户手动生成的独立长效 Bearer Token（仅授予记账写入权限，数据库仅存 SHA-256 哈希，支持随时重置）。
 - **网络暴露**：Docker Compose 默认仅监听本机回环地址（`127.0.0.1`），推荐配合 Caddy / Nginx 反代 HTTPS，或直接挂载 Tailscale / Cloudflare Tunnel 零端口暴露访问。
 - **每日自动加密备份**：APScheduler 每日 `03:30` 执行 `pg_dump --format=custom | gzip` 并可选通过 `age` / `openssl` 对称加密，本地卷保留最近 30 天滚动备份；配置对应环境变量后自动通过 `rclone` / boto3 同步至 S3、Cloudflare R2 或 WebDAV。

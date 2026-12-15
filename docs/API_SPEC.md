@@ -9,7 +9,7 @@
 
 - **认证方式**：
   - Web / 移动端常规请求：`Authorization: Bearer <access_token>`（Refresh Token 存 HTTP-only Cookie 或安全存储）。
-  - iOS 快捷指令专用入口：`Authorization: Bearer <shortcut_token>`（仅允许访问 `/transactions/shortcut`）。
+  - 快捷记账 Webhook 专用入口：`Authorization: Bearer <shortcut_token>`（仅允许访问 `/transactions/shortcut`，适配安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 等）。
 - **金额与数值格式**：JSON 响应中所有高精度金额、数量、价格、汇率统一以**十进制字符串**（如 `"12345.67"`、`"0.00452100"`）序列化，避免 JS `Number` 精度丢失。
 - **幂等写入**：`POST /transactions`、`POST /transactions/shortcut`、`POST /investments/transactions` 均支持 `Idempotency-Key: <uuid>` 请求头；同一 key 重复提交直接返回首次成功创建的资源（HTTP `200` / `201`），绝不重复入账。
 - **统一错误格式**：
@@ -37,7 +37,7 @@
 | `POST` | `/auth/logout` | 吊销当前 Refresh Token |
 | `POST` | `/auth/totp/setup` | 生成 TOTP 二维码密钥并校验开启 |
 | `GET` / `PATCH` | `/settings` | 读取/更新主币种、主时区、AI 接口配置（密钥脱敏）、UI 主题偏好（`linear`/`stripe`/`warm`、明暗、涨跌色） |
-| `POST` | `/settings/shortcut-token` | 生成或重置 iOS 快捷指令专用 Token（仅返回明文一次） |
+| `POST` | `/settings/shortcut-token` | 生成或重置快捷记账 Webhook 专用 Token（仅返回明文一次） |
 
 ### 2.2 账户、分类、预算与周期账单
 | 方法 | 路径 | 说明 |
@@ -55,13 +55,13 @@
 | :--- | :--- | :--- |
 | `GET` / `POST` | `/transactions` | 筛选分页查询流水 / 新增收支或转账（支持 `Idempotency-Key`） |
 | `PATCH` / `DELETE` | `/transactions/{id}` | 修改或删除流水（原子同步账户余额） |
-| `POST` | `/transactions/shortcut` | iOS 快捷指令极速记账入口（支持传 `text` 走 AI 或传结构化字段直写） |
+| `POST` | `/transactions/shortcut` | 快捷记账 Webhook 入口（支持传 `text` 走 AI 或传结构化字段直写） |
 | `POST` | `/transactions/import/preview` | 上传支付宝 / 微信 CSV，返回解析结果与重复项标记（不写库） |
 | `POST` | `/transactions/import/confirm` | 提交确认导入的条目，按 `dedup_hash` 事务批量入库 |
 | `POST` | `/ai/parse-text` | AI 一句话记账解析，返回预填交易草稿（不写库） |
 | `POST` | `/ai/parse-image` | AI 账单截图识别（Multipart 上传图片），返回预填交易草稿（不写库） |
 
-#### iOS 快捷指令请求示例 (`POST /api/v1/transactions/shortcut`)
+#### 快捷记账 Webhook 请求示例 (`POST /api/v1/transactions/shortcut`)
 ```json
 {
   "tx_type": "expense",
@@ -73,7 +73,7 @@
   "occurred_at": "2026-12-15T12:15:00+09:00"
 }
 ```
-*(若只传 `{"raw_text": "支付宝买了杯咖啡 28"}` 且已配置 AI 接口，可由快捷指令自动解析并按用户配置决定返回预览或直写。)*
+*(若只传 `{"raw_text": "支付宝买了杯咖啡 28"}` 且已配置 AI 接口，可由自动化客户端调用解析并按用户配置决定返回预览或直写。)*
 
 ### 2.4 投资标的、持仓与 QDII 配置
 | 方法 | 路径 | 说明 |

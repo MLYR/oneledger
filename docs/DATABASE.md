@@ -23,7 +23,7 @@ CREATE TABLE users (
     timezone        VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
     ai_config_enc   JSONB,                              -- {base_url, api_key_enc, text_model, vision_model}
     ui_preferences  JSONB NOT NULL DEFAULT '{"theme":"linear","color_mode":"dark","pnl_color_scheme":"cn"}'::jsonb, -- 主题/明暗/涨跌色偏好
-    shortcut_token_hash TEXT,                           -- iOS 快捷指令专用 Token SHA-256
+    shortcut_token_hash TEXT,                           -- 快捷记账 Webhook 专用 Token SHA-256
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

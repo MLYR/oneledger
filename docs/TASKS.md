@@ -17,7 +17,7 @@
 | 模块编号 | 模块名称 | 依赖 | 进度 | 完成率 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **M0** | 工程骨架与开发环境底座 | 无 | `6 / 6` | 100% | 已完成 |
-| **M1** | 鉴权、安全与系统设置 | M0 | `0 / 6` | 0% | 待开始 |
+| **M1** | 鉴权、安全与系统设置 | M0 | `6 / 6` | 100% | 已完成 |
 | **M2** | 统一账户与消费记账核心 | M1 | `0 / 6` | 0% | 待开始 |
 | **M3** | 高效录入（极速记账 / 快捷指令 / CSV / AI） | M2 | `0 / 6` | 0% | 待开始 |
 | **M4** | 跨市场免费行情适配层与汇率服务 | M0 | `0 / 7` | 0% | 待开始 |
@@ -26,7 +26,7 @@
 | **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `0 / 6` | 0% | 待开始 |
 | **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `0 / 7` | 0% | 待开始 |
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
-| **合计** | **一期总计（10 个模块）** | — | **`6 / 61`** | **10%** | **进行中** |
+| **合计** | **一期总计（10 个模块）** | — | **`12 / 61`** | **20%** | **进行中** |
 
 ---
 
@@ -43,12 +43,12 @@
 
 ## M1：鉴权、安全与系统设置
 
-- [ ] **M1-1** 实现首次初始化管理员接口 `POST /auth/setup` 与 Argon2id 密码哈希校验
-- [ ] **M1-2** 实现登录、JWT Access Token（15m）、HTTP-only Refresh Token（30d，存 `refresh_tokens` 表支持吊销）与登出接口
-- [ ] **M1-3** 实现可选 TOTP 二次验证（`/auth/totp/setup`、`/auth/totp/verify`，密钥使用 `APP_ENCRYPTION_KEY` AES-GCM 加密入库）
-- [ ] **M1-4** 实现 `/settings` 读写接口：主币种（默认 CNY）、主时区、AI 接口配置（AES-GCM 加密存储 + 脱敏返回）、UI 主题偏好（`ui_preferences`）
-- [ ] **M1-5** 实现 iOS 快捷指令长效 Token 生成/重置接口 `/settings/shortcut-token`（仅存 SHA-256 哈希，限定记账写入权限）
-- [ ] **M1-6** 完成前端登录页、首次初始化引导页与系统设置页（含 2FA 绑定、AI 配置、快捷指令 Token 管理）
+- [x] **M1-1** 实现首次初始化管理员接口 `POST /auth/setup` 与 Argon2id 密码哈希校验 *(2026-12-15 完成，附 `/auth/status`)*
+- [x] **M1-2** 实现登录、JWT Access Token（15m）、HTTP-only Refresh Token（30d，存 `refresh_tokens` 表支持吊销）与登出接口 *(2026-12-15 完成，含 Refresh Token 轮换与吊销)*
+- [x] **M1-3** 实现可选 TOTP 二次验证（`/auth/totp/setup`、`/auth/totp/confirm`、`/auth/totp/verify`、`/auth/totp/disable`，密钥 AES-GCM 加密入库） *(2026-12-15 完成)*
+- [x] **M1-4** 实现 `/settings` 读写接口：主币种（默认 CNY）、主时区、AI 接口配置（AES-GCM 加密存储 + 脱敏返回）、UI 主题偏好（`ui_preferences`） *(2026-12-15 完成)*
+- [x] **M1-5** 实现快捷记账 Webhook 长效 Token 生成/重置接口 `/settings/shortcut-token`（仅存 SHA-256 哈希，限定记账写入权限） *(2026-12-15 完成)*
+- [x] **M1-6** 完成前端登录页、首次初始化引导页与系统设置页（含三主题切换、2FA 绑定、AI 配置、快捷记账 Token 管理） *(2026-12-15 完成，通过 `api:gen`/`tsc`/`eslint`/`next build`)*
 
 ---
 
@@ -66,7 +66,7 @@
 ## M3：高效录入（极速记账 / 快捷指令 / CSV 导入 / AI 记账）
 
 - [ ] **M3-1** 实现前端 **3 秒极速手动记账弹窗**（记住常用账户/分类、金额数字输入优化、快捷键呼出）
-- [ ] **M3-2** 实现 iOS 快捷指令专用入口 `POST /transactions/shortcut`（支持结构化字段直写与 `raw_text` 模式）并编写快捷指令配置指南
+- [ ] **M3-2** 实现快捷记账 Webhook 专用入口 `POST /transactions/shortcut`（支持结构化字段直写与 `raw_text` 模式）并编写安卓 `HTTP Shortcuts` / `Tasker` 配置指南
 - [ ] **M3-3** 实现支付宝 / 微信 CSV 账单解析引擎（GBK/UTF-8 BOM 自动识别、表头跳过、不计收支过滤、退款识别与 `dedup_hash` 生成）
 - [ ] **M3-4** 实现 CSV 导入预览与批量确认入库接口（`/transactions/import/preview`、`/confirm`）及前端导入向导（重复项高亮提示）
 - [ ] **M3-5** 实现 AI 一句话记账与账单截图识别后端服务（`/ai/parse-text`、`/ai/parse-image`，注入用户活跃账户/分类上下文，严格 JSON 输出且**不写库**）
@@ -137,7 +137,7 @@
 - [ ] **M9-3** 编写后端核心金融计算单元测试：加权平均成本、事件重放、标的涨跌 vs 汇率损益拆解、QDII 三级估值与 T+1/T+2 回补、CSV 去重与 `Idempotency-Key` 幂等
 - [ ] **M9-4** 运行全量工程检查：后端 `pytest` + `ruff` 通过，前端 `tsc --noEmit` + `eslint` + `next build` 通过
 - [ ] **M9-5** 端到端冒烟验证（Docker Compose 一键拉起，覆盖初始化 → 建账户 → 手动/CSV/AI 记账 → 录入 A/港/美/基金/QDII/币持仓 → 实时刷新与快照生成 → 三主题亮暗切换）
-- [ ] **M9-6** 完善 `README.md` 自托管部署手册（Docker Compose、Caddy/Nginx HTTPS 反代、Tailscale / Cloudflare Tunnel、iOS 快捷指令配置）
+- [ ] **M9-6** 完善 `README.md` 自托管部署手册（Docker Compose、Caddy/Nginx HTTPS 反代、Tailscale / Cloudflare Tunnel、安卓快捷记账 Webhook 配置）
 
 ---
 
@@ -155,3 +155,4 @@
 | :--- | :--- | :--- |
 | 2026-12-15 | `DOCS` | 完成全套设计与规划文档：`AGENTS.md`、`README.md`、`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/DATABASE.md`、`docs/API_SPEC.md`、`docs/UI_SPEC.md`、`docs/TASKS.md` |
 | 2026-12-15 | `M0-1 ~ M0-6` | 完成 M0 工程底座：Docker Compose + FastAPI/Alembic 14 表迁移 + Next.js/Tailwind v4 三主题骨架 + OpenAPI TS 契约链；`ruff`/`pytest`/`tsc`/`eslint`/`next build` 全通过 |
+| 2026-12-15 | `M1-1 ~ M1-6` | 完成 M1 鉴权、安全加密与系统设置（含文档快捷记账 Webhook 适配安卓措辞修正）；后端 `ruff`/`pytest` 7/7 通过，前端 `api:gen`/`tsc`/`eslint`/`next build` 全通过 |

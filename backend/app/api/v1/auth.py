@@ -1,0 +1,289 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_user
+from app.core.config import get_settings
+from app.core.security import (
+    build_totp_uri,
+    create_access_token,
+    create_totp_pending_token,
+    decode_token,
+    decrypt_secret,
+    encrypt_secret,
+    generate_opaque_token,
+    generate_totp_secret,
+    hash_password,
+    sha256_hex,
+    verify_password,
+    verify_totp_code,
+)
+from app.db.models.user import RefreshToken, User
+from app.db.session import get_db
+from app.schemas.auth import (
+    AuthStatusResponse,
+    AuthTokenResponse,
+    LoginRequest,
+    MessageResponse,
+    SetupRequest,
+    TotpCodeRequest,
+    TotpSetupResponse,
+    TotpVerifyRequest,
+    UserBrief,
+)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+REFRESH_COOKIE_NAME = "oneledger_refresh_token"
+
+
+def _user_brief(user: User) -> UserBrief:
+    return UserBrief(
+        id=user.id,
+        email=user.email,
+        base_currency=user.base_currency,
+        timezone=user.timezone,
+        totp_enabled=user.totp_enabled,
+    )
+
+
+async def _issue_session(
+    user: User, response: Response, db: AsyncSession
+) -> AuthTokenResponse:
+    settings = get_settings()
+    access_token, expires_in = create_access_token(str(user.id))
+    raw_refresh = generate_opaque_token(prefix="ol_rt_")
+    expires_at = datetime.now(UTC) + timedelta(days=settings.jwt_refresh_token_expire_days)
+
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=sha256_hex(raw_refresh),
+            expires_at=expires_at,
+        )
+    )
+    await db.commit()
+
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=raw_refresh,
+        httponly=True,
+        secure=settings.app_env == "production",
+        samesite="lax",
+        max_age=settings.jwt_refresh_token_expire_days * 86400,
+        path="/api/v1/auth",
+    )
+    return AuthTokenResponse(
+        access_token=access_token,
+        expires_in=expires_in,
+        totp_required=False,
+        user=_user_brief(user),
+    )
+
+
+@router.get("/status", response_model=AuthStatusResponse, operation_id="getAuthStatus")
+async def get_auth_status(db: AsyncSession = Depends(get_db)) -> AuthStatusResponse:
+    count = await db.scalar(select(func.count(User.id)))
+    return AuthStatusResponse(initialized=bool(count and count > 0))
+
+
+@router.post(
+    "/setup",
+    response_model=AuthTokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="setupAdmin",
+)
+async def setup_admin(
+    payload: SetupRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    count = await db.scalar(select(func.count(User.id)))
+    if count and count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "ALREADY_INITIALIZED", "message": "系统已完成初始化", "details": {}},
+        )
+
+    user = User(
+        email=payload.email.strip().lower(),
+        password_hash=hash_password(payload.password),
+        base_currency=payload.base_currency.upper(),
+        timezone=payload.timezone,
+    )
+    db.add(user)
+    await db.flush()
+    return await _issue_session(user, response, db)
+
+
+@router.post("/login", response_model=AuthTokenResponse, operation_id="login")
+async def login(
+    payload: LoginRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    email = payload.email.strip().lower()
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "INVALID_CREDENTIALS", "message": "邮箱或密码错误", "details": {}},
+        )
+
+    if user.totp_enabled and user.totp_secret_enc:
+        return AuthTokenResponse(
+            totp_required=True,
+            pending_token=create_totp_pending_token(str(user.id)),
+        )
+
+    return await _issue_session(user, response, db)
+
+
+@router.post("/totp/verify", response_model=AuthTokenResponse, operation_id="verifyTotpLogin")
+async def verify_totp_login(
+    payload: TotpVerifyRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    sub = decode_token(payload.pending_token, expected_type="totp_pending")
+    if not sub:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "INVALID_PENDING_TOKEN",
+                "message": "二次验证会话已过期",
+                "details": {},
+            },
+        )
+    user = await db.get(User, uuid.UUID(sub))
+    if not user or not user.totp_enabled or not user.totp_secret_enc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "TOTP_NOT_ENABLED", "message": "未启用二次验证", "details": {}},
+        )
+    secret = decrypt_secret(user.totp_secret_enc)
+    if not verify_totp_code(secret, payload.code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
+        )
+    return await _issue_session(user, response, db)
+
+
+@router.post("/refresh", response_model=AuthTokenResponse, operation_id="refreshToken")
+async def refresh_token(
+    response: Response,
+    refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    if not refresh_cookie:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "MISSING_REFRESH_TOKEN", "message": "缺少刷新令牌", "details": {}},
+        )
+
+    token_hash = sha256_hex(refresh_cookie)
+    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    stored = result.scalar_one_or_none()
+    now = datetime.now(UTC)
+    if not stored or stored.revoked_at is not None or stored.expires_at <= now:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "INVALID_REFRESH_TOKEN",
+                "message": "刷新令牌无效或已过期",
+                "details": {},
+            },
+        )
+
+    user = await db.get(User, stored.user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "USER_NOT_FOUND", "message": "用户不存在", "details": {}},
+        )
+
+    stored.revoked_at = now
+    return await _issue_session(user, response, db)
+
+
+@router.post("/logout", response_model=MessageResponse, operation_id="logout")
+async def logout(
+    response: Response,
+    refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    if refresh_cookie:
+        token_hash = sha256_hex(refresh_cookie)
+        result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+        stored = result.scalar_one_or_none()
+        if stored and stored.revoked_at is None:
+            stored.revoked_at = datetime.now(UTC)
+            await db.commit()
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/v1/auth")
+    return MessageResponse(message="已退出登录")
+
+
+@router.post("/totp/setup", response_model=TotpSetupResponse, operation_id="setupTotp")
+async def setup_totp(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> TotpSetupResponse:
+    secret = generate_totp_secret()
+    current_user.totp_secret_enc = encrypt_secret(secret)
+    current_user.totp_enabled = False
+    await db.commit()
+    return TotpSetupResponse(secret=secret, otpauth_uri=build_totp_uri(secret, current_user.email))
+
+
+@router.post("/totp/confirm", response_model=MessageResponse, operation_id="confirmTotp")
+async def confirm_totp(
+    payload: TotpCodeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    if not current_user.totp_secret_enc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "TOTP_NOT_INITIALIZED",
+                "message": "请先生成二次验证密钥",
+                "details": {},
+            },
+        )
+    secret = decrypt_secret(current_user.totp_secret_enc)
+    if not verify_totp_code(secret, payload.code):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
+        )
+    current_user.totp_enabled = True
+    await db.commit()
+    return MessageResponse(message="已开启 TOTP 二次验证")
+
+
+@router.post("/totp/disable", response_model=MessageResponse, operation_id="disableTotp")
+async def disable_totp(
+    payload: TotpCodeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    if not current_user.totp_enabled or not current_user.totp_secret_enc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "TOTP_NOT_ENABLED", "message": "当前未开启二次验证", "details": {}},
+        )
+    secret = decrypt_secret(current_user.totp_secret_enc)
+    if not verify_totp_code(secret, payload.code):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
+        )
+    current_user.totp_enabled = False
+    current_user.totp_secret_enc = None
+    await db.commit()
+    return MessageResponse(message="已关闭 TOTP 二次验证")
