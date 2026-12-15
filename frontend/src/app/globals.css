@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-pnl-up: var(--pnl-up);
+  --color-pnl-down: var(--pnl-down);
+  --radius-base: var(--radius);
+}
+
+:root,
+[data-pnl-scheme="cn"] {
+  --pnl-up: #e11d48;
+  --pnl-up-soft: rgba(225, 29, 72, 0.12);
+  --pnl-down: #059669;
+  --pnl-down-soft: rgba(5, 150, 105, 0.12);
+}
+
+[data-pnl-scheme="global"] {
+  --pnl-up: #059669;
+  --pnl-up-soft: rgba(5, 150, 105, 0.12);
+  --pnl-down: #e11d48;
+  --pnl-down-soft: rgba(225, 29, 72, 0.12);
+}
+
+/* Theme A: Linear Crisp */
+:root,
+[data-theme="linear"] {
+  --radius: 0.375rem;
+  --background: #fafafa;
+  --surface: #ffffff;
+  --foreground: #111318;
+  --muted-foreground: #6b7280;
+  --border: #e5e7eb;
+  --primary: #5e6ad2;
+  --primary-foreground: #ffffff;
+  --card-shadow: none;
+  --spotlight-opacity: 0.04;
+}
+
+[data-theme="linear"].dark {
+  --background: #0b0c0f;
+  --surface: #12141a;
+  --foreground: #f3f4f6;
+  --muted-foreground: #8a8f98;
+  --border: rgba(255, 255, 255, 0.08);
+  --primary: #7c86ff;
+  --primary-foreground: #ffffff;
+  --card-shadow: none;
+  --spotlight-opacity: 0.07;
+}
+
+/* Theme B: Stripe Modern */
+[data-theme="stripe"] {
+  --radius: 0.625rem;
+  --background: #f6f9fc;
+  --surface: #ffffff;
+  --foreground: #0a2540;
+  --muted-foreground: #425466;
+  --border: #e3e8ee;
+  --primary: #635bff;
+  --primary-foreground: #ffffff;
+  --card-shadow: 0 2px 6px rgba(10, 37, 64, 0.04), 0 12px 24px -8px rgba(10, 37, 64, 0.06);
+  --spotlight-opacity: 0.1;
+}
+
+[data-theme="stripe"].dark {
+  --background: #0a101f;
+  --surface: #11192e;
+  --foreground: #f0f4f8;
+  --muted-foreground: #8f9bb3;
+  --border: rgba(148, 163, 184, 0.14);
+  --primary: #7a73ff;
+  --primary-foreground: #ffffff;
+  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --spotlight-opacity: 0.12;
+}
+
+/* Theme C: Warm Ledger */
+[data-theme="warm"] {
+  --radius: 0.875rem;
+  --background: #faf6f0;
+  --surface: #fffdf9;
+  --foreground: #2b2623;
+  --muted-foreground: #786e65;
+  --border: #ebe3d7;
+  --primary: #d96b43;
+  --primary-foreground: #ffffff;
+  --card-shadow: 0 2px 10px rgba(43, 38, 35, 0.04);
+  --spotlight-opacity: 0.08;
+}
+
+[data-theme="warm"].dark {
+  --background: #191614;
+  --surface: #231f1c;
+  --foreground: #f5efe6;
+  --muted-foreground: #a89d92;
+  --border: rgba(245, 239, 230, 0.1);
+  --primary: #e8825c;
+  --primary-foreground: #191614;
+  --card-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  --spotlight-opacity: 0.08;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

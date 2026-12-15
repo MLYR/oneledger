@@ -1,0 +1,157 @@
+# OneLedger 模块化任务拆解与进度追踪
+
+> 适用范围：一期（Web 端 + FastAPI 后端 + PostgreSQL + Docker Compose）  
+> 维护规则：每完成或推进一个子任务，必须同步更新对应复选框、顶部**模块进度总览**与底部**进度变更日志**。
+
+## 状态图例
+
+- `[ ]` 待开始
+- `[/]` 进行中
+- `[x]` 已完成（附完成日期与简要验收说明）
+- `[-]` 已延后 / 跳过
+
+---
+
+## 模块进度总览
+
+| 模块编号 | 模块名称 | 依赖 | 进度 | 完成率 | 状态 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **M0** | 工程骨架与开发环境底座 | 无 | `6 / 6` | 100% | 已完成 |
+| **M1** | 鉴权、安全与系统设置 | M0 | `0 / 6` | 0% | 待开始 |
+| **M2** | 统一账户与消费记账核心 | M1 | `0 / 6` | 0% | 待开始 |
+| **M3** | 高效录入（极速记账 / 快捷指令 / CSV / AI） | M2 | `0 / 6` | 0% | 待开始 |
+| **M4** | 跨市场免费行情适配层与汇率服务 | M0 | `0 / 7` | 0% | 待开始 |
+| **M5** | QDII 三级估值引擎与 T+1/T+2 回补 | M4 | `0 / 5` | 0% | 待开始 |
+| **M6** | 投资持仓、加权成本与收益/汇率拆解 | M2, M4, M5 | `0 / 6` | 0% | 待开始 |
+| **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `0 / 6` | 0% | 待开始 |
+| **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `0 / 7` | 0% | 待开始 |
+| **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
+| **合计** | **一期总计（10 个模块）** | — | **`6 / 61`** | **10%** | **进行中** |
+
+---
+
+## M0：工程骨架与开发环境底座
+
+- [x] **M0-1** 编写根目录 `docker-compose.yml`（`postgres:16-alpine` + `api` + `web`）与 `.env.example`（仅监听 `127.0.0.1`，预留反代 / Tunnel 接入） *(2026-12-15 完成，附 `.gitignore`)*
+- [x] **M0-2** 初始化 `backend/`（Python 3.12 + FastAPI + SQLAlchemy Async + Pydantic v2 + `pyproject.toml`）及 `/api/v1/health` 探针 *(2026-12-15 完成，含 `Dockerfile` 与 `APScheduler` 生命周期)*
+- [x] **M0-3** 初始化 Alembic 并编写首版迁移脚本，落地 `docs/DATABASE.md` 中的全部 14 张核心表与索引 *(2026-12-15 完成，`0001_initial_schema.py` 含正向/回滚与 ORM 14 表断言单测)*
+- [x] **M0-4** 初始化 `frontend/`（Next.js App Router + TypeScript + Tailwind CSS）并安装 `shadcn/ui` 基础配置 *(2026-12-15 完成，含 `components.json`、三主题语义 CSS 变量骨架与 `Dockerfile`)*
+- [x] **M0-5** 打通 OpenAPI 契约链：配置 FastAPI `/openapi.json` 导出与前端 `openapi-typescript` 自动生成类型脚本 *(2026-12-15 完成，`docs/openapi.json` → `frontend/src/lib/api/schema.d.ts`)*
+- [x] **M0-6** 配置代码规范与基础验证命令（后端 `ruff` / `pytest`，前端 `eslint` / `tsc --noEmit` / `next build`） *(2026-12-15 完成，前后端全量门禁通过)*
+
+---
+
+## M1：鉴权、安全与系统设置
+
+- [ ] **M1-1** 实现首次初始化管理员接口 `POST /auth/setup` 与 Argon2id 密码哈希校验
+- [ ] **M1-2** 实现登录、JWT Access Token（15m）、HTTP-only Refresh Token（30d，存 `refresh_tokens` 表支持吊销）与登出接口
+- [ ] **M1-3** 实现可选 TOTP 二次验证（`/auth/totp/setup`、`/auth/totp/verify`，密钥使用 `APP_ENCRYPTION_KEY` AES-GCM 加密入库）
+- [ ] **M1-4** 实现 `/settings` 读写接口：主币种（默认 CNY）、主时区、AI 接口配置（AES-GCM 加密存储 + 脱敏返回）、UI 主题偏好（`ui_preferences`）
+- [ ] **M1-5** 实现 iOS 快捷指令长效 Token 生成/重置接口 `/settings/shortcut-token`（仅存 SHA-256 哈希，限定记账写入权限）
+- [ ] **M1-6** 完成前端登录页、首次初始化引导页与系统设置页（含 2FA 绑定、AI 配置、快捷指令 Token 管理）
+
+---
+
+## M2：统一账户与消费记账核心
+
+- [ ] **M2-1** 实现 7 类账户 CRUD（`cash`/`bank`/`alipay`/`wechat`/`credit_card`/`brokerage_cash`/`exchange_cash`）及归档/余额校准接口
+- [ ] **M2-2** 实现两级收支分类树 CRUD 及首次初始化预置常用中英文分类
+- [ ] **M2-3** 实现收支/转账流水 CRUD（`/transactions`）：同事务行锁原子更新 `accounts.current_balance`，支持跨币种转账汇率与 `Idempotency-Key` 幂等写入
+- [ ] **M2-4** 实现月度总预算与分类预算接口（`/budgets`）及实时已用进度聚合计算
+- [ ] **M2-5** 实现周期性账单规则（`/recurring-rules`）与 APScheduler 定时自动入账任务（防重复触发）
+- [ ] **M2-6** 实现消费流水多维筛选分页（按时间、账户、分类、标签、关键词）与账户余额对账校验工具
+
+---
+
+## M3：高效录入（极速记账 / 快捷指令 / CSV 导入 / AI 记账）
+
+- [ ] **M3-1** 实现前端 **3 秒极速手动记账弹窗**（记住常用账户/分类、金额数字输入优化、快捷键呼出）
+- [ ] **M3-2** 实现 iOS 快捷指令专用入口 `POST /transactions/shortcut`（支持结构化字段直写与 `raw_text` 模式）并编写快捷指令配置指南
+- [ ] **M3-3** 实现支付宝 / 微信 CSV 账单解析引擎（GBK/UTF-8 BOM 自动识别、表头跳过、不计收支过滤、退款识别与 `dedup_hash` 生成）
+- [ ] **M3-4** 实现 CSV 导入预览与批量确认入库接口（`/transactions/import/preview`、`/confirm`）及前端导入向导（重复项高亮提示）
+- [ ] **M3-5** 实现 AI 一句话记账与账单截图识别后端服务（`/ai/parse-text`、`/ai/parse-image`，注入用户活跃账户/分类上下文，严格 JSON 输出且**不写库**）
+- [ ] **M3-6** 实现前端 AI 记账入口（结合 `gsap-ai-suggestions`）与**预填确认卡片**，用户核对微调后一键调用 `/transactions` 入账
+
+---
+
+## M4：跨市场免费行情适配层与汇率服务
+
+- [ ] **M4-1** 设计 `BaseQuoteProvider` 抽象基类与 `QuoteAggregator` 调度层（进程内 TTL 缓存 + `asyncio.Lock` 单飞防击穿 + 主备降级熔断 + `stale` 标记）
+- [ ] **M4-2** 实现 A 股 / 场内 ETF 行情 Provider（主：东方财富 / AKShare，备：新浪财经）与交易时段休市感知
+- [ ] **M4-3** 实现港股与美股行情 Provider（主：Yahoo Finance / 东方财富，备：Stooq / 新浪港股，支持美股盘前盘后开关）
+- [ ] **M4-4** 实现中国公募基金历史/晚间正式净值 Provider（主：天天基金 / AKShare，备：东方财富）
+- [ ] **M4-5** 实现主流加密货币现货 Provider（主：Binance Spot REST，备：CoinGecko / OKX，7×24 短 TTL）
+- [ ] **M4-6** 实现外汇汇率服务（主：ExchangeRate / Yahoo FX，备：东方财富）与每日 00:00 冻结写入 `fx_rates_daily` 定时任务
+- [ ] **M4-7** 实现跨市场标的搜索补全接口 `/assets/search` 与分钟级实时缓存报价接口 `/quotes/live`
+
+---
+
+## M5：QDII 三级实时估值引擎与 T+1/T+2 回补
+
+- [ ] **M5-1** 建立常见指数型/联接型 QDII 内置映射字典（纳指 100、标普 500、恒生科技、日经 225 等）及 `qdii_valuation_config` 读写接口 `/assets/{id}/qdii-config`
+- [ ] **M5-2** 实现 **Tier 1 指数/海外 ETF 映射估值算法**：拉取对应海外标的与汇率涨跌幅，按仓位系数实时计算估算净值（标记 `is_estimated = true`）
+- [ ] **M5-3** 实现 **Tier 2 季报前十大重仓股穿透估值算法**：每周定时抓取最新季报重仓股及权重落库，实时加权计算并叠加汇率变动
+- [ ] **M5-4** 实现 **Tier 3 官方净值回补定时任务**（每日 21:00 / 23:30 / 次日 09:30 / 15:30 轮询最近 5 个交易日正式净值，按实际 `trade_date` 覆盖估算价）
+- [ ] **M5-5** 实现前端 QDII **“估”徽标 + 估值来源 Tooltip** 及手动指定/微调 QDII 映射标的与仓位系数弹窗
+
+---
+
+## M6：投资持仓、加权成本与收益/汇率拆解
+
+- [ ] **M6-1** 实现投资事件流水接口 `POST /investments/transactions`：支持双模式（`INITIAL` 快速建档 + `BUY` / `SELL` 增减仓），可选联动扣减/增加对应资金户
+- [ ] **M6-2** 实现高频边界事件处理：`DIVIDEND_CASH`（入资金户 + 计入收益）、`DIVIDEND_REINVEST`（红利再投增份额）、`SPLIT`（拆/合股）、`AIRDROP`、`ADJUST`
+- [ ] **M6-3** 实现加权平均成本引擎与历史事件重放重算（编辑/删除历史投资流水时按 `occurred_at ASC` 重算 `positions` 精确状态）
+- [ ] **M6-4** 实现外币持仓盈亏拆解计算：精准拆算**总浮动盈亏 = 标的本身涨跌贡献 + 汇率波动贡献**，并同步产出当日盈亏与累计已实现盈亏
+- [ ] **M6-5** 实现 `GET /positions` 聚合接口（合并当前持仓、实时报价、QDII 估算状态与多维盈亏）
+- [ ] **M6-6** 完成前端**投资持仓页**（按市场/账户分组、分钟级自动刷新、盈亏与汇率拆解展开、持仓录入抽屉）
+
+---
+
+## M7：时序快照、每日统计与四大核心看板
+
+- [ ] **M7-1** 实现 APScheduler **每小时快照**与**每日 00:00（用户主时区）日切快照**任务，冻结当日汇率并写入 `net_worth_snapshots`
+- [ ] **M7-2** 实现 `recalculate_daily_snapshot(user_id, date)` 级联重算函数（当 QDII/基金官方净值回补或补录历史流水时自动修正对应日期快照）
+- [ ] **M7-3** 实现剔除净入金/出金干扰的 `daily_pnl` 计算与手动回补接口 `POST /admin/snapshots/backfill`
+- [ ] **M7-4** 实现三大聚合看板接口：`/dashboard/today`、`/dashboard/trends?range=`、`/dashboard/expenses?month=`
+- [ ] **M7-5** 完成前端**今日总览页 (`/`)**与**每日统计与趋势页 (`/trends`)**（净资产曲线、红绿日历热力图、每日盈亏柱状图、收支 vs 收益对比、点击下钻）
+- [ ] **M7-6** 完成前端**消费账本页 (`/ledger`)**（日/月流水、分类占比图、账户与信用卡欠款卡片、月度预算进度条）
+
+---
+
+## M8：UI 三主题系统与响应式体验打磨
+
+- [ ] **M8-1** 落地 `globals.css` 三主题语义变量矩阵（`linear` / `stripe` / `warm` × 亮/暗双模式）与首屏防闪烁主题初始化脚本
+- [ ] **M8-2** 实现涨跌色语义切换（`data-pnl-scheme="cn | global"`）、全局 `tabular-nums` 等宽数字与顶栏一键**隐私隐藏模式**（金额打码 `****`）
+- [ ] **M8-3** 集成并主题适配 `PaceUI` 免费区块（`dashboard-stat-1`、`dashboard-table-1`）与唯一 JS 动效引擎 **GSAP**（`gsap-rolling-number`、`gsap-ai-suggestions`）
+- [ ] **M8-4** 集成纯 CSS `SpotlightCard-TS-TW`（按主题变量控制聚光灯强度）与纯 CSS 加载器（`pulse-beacon`、`shimmer-line`、`ring-arc`），补齐 `prefers-reduced-motion` 兜底
+- [ ] **M8-5** 落地统一图标体系：`lucide`（导航/金融操作）+ `IconPark`（`icon-park-outline` 消费分类轻量 SVG 组件）
+- [ ] **M8-6** 完成桌面端固定侧边栏 + `Cmd/Ctrl + K` 全局命令搜索，以及手机浏览器底部 4 Tab 栏 + 居中悬浮“+”极速/AI 记账按钮响应式适配
+- [ ] **M8-7** 完成图表组件（净资产曲线、红绿日历、资产环形图）动态绑定三主题 CSS 变量，确保 6 种主题组合下对比度达标
+
+---
+
+## M9：自动加密备份、核心单测与交付验收
+
+- [ ] **M9-1** 实现每日 `03:30` 自动备份任务（`pg_dump --format=custom | gzip` + 可选对称加密 + 本地 30 天滚动保留）与手动备份接口 `POST /admin/backup/now`
+- [ ] **M9-2** 实现远程备份同步支持（通过环境变量启用 S3 / Cloudflare R2 / WebDAV 自动上传）及备份恢复脚本验证
+- [ ] **M9-3** 编写后端核心金融计算单元测试：加权平均成本、事件重放、标的涨跌 vs 汇率损益拆解、QDII 三级估值与 T+1/T+2 回补、CSV 去重与 `Idempotency-Key` 幂等
+- [ ] **M9-4** 运行全量工程检查：后端 `pytest` + `ruff` 通过，前端 `tsc --noEmit` + `eslint` + `next build` 通过
+- [ ] **M9-5** 端到端冒烟验证（Docker Compose 一键拉起，覆盖初始化 → 建账户 → 手动/CSV/AI 记账 → 录入 A/港/美/基金/QDII/币持仓 → 实时刷新与快照生成 → 三主题亮暗切换）
+- [ ] **M9-6** 完善 `README.md` 自托管部署手册（Docker Compose、Caddy/Nginx HTTPS 反代、Tailscale / Cloudflare Tunnel、iOS 快捷指令配置）
+
+---
+
+## 二期预留（暂不排期）
+
+- [-] **P2-1** 确定手机端技术栈（React Native / Flutter / 原生）并初始化移动端工程（直接复用一期 OpenAPI 契约）
+- [-] **P2-2** 实现手机端在线优先 + 离线记账队列（复用 `Idempotency-Key`）+ 看板本地缓存
+- [-] **P2-3** 桌面小组件、推送提醒、组合基准指数跑赢对比与目标仓位再平衡提醒
+
+---
+
+## 进度变更日志 (Progress Log)
+
+| 日期 | 任务编号 | 变更内容 / 验收记录 |
+| :--- | :--- | :--- |
+| 2026-12-15 | `DOCS` | 完成全套设计与规划文档：`AGENTS.md`、`README.md`、`docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/DATABASE.md`、`docs/API_SPEC.md`、`docs/UI_SPEC.md`、`docs/TASKS.md` |
+| 2026-12-15 | `M0-1 ~ M0-6` | 完成 M0 工程底座：Docker Compose + FastAPI/Alembic 14 表迁移 + Next.js/Tailwind v4 三主题骨架 + OpenAPI TS 契约链；`ruff`/`pytest`/`tsc`/`eslint`/`next build` 全通过 |

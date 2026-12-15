@@ -1,0 +1,96 @@
+# OneLedger OpenAPI 接口规范 (v1)
+
+> 基础路径：`/api/v1`  
+> 契约规范：OpenAPI 3.1（FastAPI 自动导出 `/openapi.json`，前端通过 `openapi-typescript` 生成类型与请求客户端；二期手机 App 直接复用同一契约）
+
+---
+
+## 1. 通用约定
+
+- **认证方式**：
+  - Web / 移动端常规请求：`Authorization: Bearer <access_token>`（Refresh Token 存 HTTP-only Cookie 或安全存储）。
+  - iOS 快捷指令专用入口：`Authorization: Bearer <shortcut_token>`（仅允许访问 `/transactions/shortcut`）。
+- **金额与数值格式**：JSON 响应中所有高精度金额、数量、价格、汇率统一以**十进制字符串**（如 `"12345.67"`、`"0.00452100"`）序列化，避免 JS `Number` 精度丢失。
+- **幂等写入**：`POST /transactions`、`POST /transactions/shortcut`、`POST /investments/transactions` 均支持 `Idempotency-Key: <uuid>` 请求头；同一 key 重复提交直接返回首次成功创建的资源（HTTP `200` / `201`），绝不重复入账。
+- **统一错误格式**：
+  ```json
+  {
+    "error": {
+      "code": "INSUFFICIENT_PARAMETERS",
+      "message": "人类可读的错误说明",
+      "details": {}
+    }
+  }
+  ```
+
+---
+
+## 2. 接口清单
+
+### 2.1 鉴权与系统设置
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `POST` | `/auth/setup` | 首次启动初始化管理员账号（仅当 `users` 表为空时可用） |
+| `POST` | `/auth/login` | 邮箱 + 密码登录（若启用 2FA 则返回 `totp_required`） |
+| `POST` | `/auth/totp/verify` | 提交 6 位 TOTP 验证码换取正式 Token |
+| `POST` | `/auth/refresh` | 刷新 Access Token |
+| `POST` | `/auth/logout` | 吊销当前 Refresh Token |
+| `POST` | `/auth/totp/setup` | 生成 TOTP 二维码密钥并校验开启 |
+| `GET` / `PATCH` | `/settings` | 读取/更新主币种、主时区、AI 接口配置（密钥脱敏）、UI 主题偏好（`linear`/`stripe`/`warm`、明暗、涨跌色） |
+| `POST` | `/settings/shortcut-token` | 生成或重置 iOS 快捷指令专用 Token（仅返回明文一次） |
+
+### 2.2 账户、分类、预算与周期账单
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` / `POST` | `/accounts` | 获取账户列表 / 创建账户（现金、银行卡、支付宝、微信、信用卡、证券/交易所资金户） |
+| `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息、归档或余额校准 |
+| `GET` / `POST` | `/categories` | 获取两级收支分类树 / 新增分类 |
+| `PATCH` / `DELETE` | `/categories/{id}` | 修改或删除分类 |
+| `GET` / `PUT` | `/budgets?month=YYYY-MM` | 获取或设置月度总预算与分类预算（含已用进度计算） |
+| `GET` / `POST` | `/recurring-rules` | 获取或创建周期性账单规则 |
+| `PATCH` / `DELETE` | `/recurring-rules/{id}` | 启停、编辑或删除周期账单 |
+
+### 2.3 消费流水、快捷指令、CSV 导入与 AI 记账
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` / `POST` | `/transactions` | 筛选分页查询流水 / 新增收支或转账（支持 `Idempotency-Key`） |
+| `PATCH` / `DELETE` | `/transactions/{id}` | 修改或删除流水（原子同步账户余额） |
+| `POST` | `/transactions/shortcut` | iOS 快捷指令极速记账入口（支持传 `text` 走 AI 或传结构化字段直写） |
+| `POST` | `/transactions/import/preview` | 上传支付宝 / 微信 CSV，返回解析结果与重复项标记（不写库） |
+| `POST` | `/transactions/import/confirm` | 提交确认导入的条目，按 `dedup_hash` 事务批量入库 |
+| `POST` | `/ai/parse-text` | AI 一句话记账解析，返回预填交易草稿（不写库） |
+| `POST` | `/ai/parse-image` | AI 账单截图识别（Multipart 上传图片），返回预填交易草稿（不写库） |
+
+#### iOS 快捷指令请求示例 (`POST /api/v1/transactions/shortcut`)
+```json
+{
+  "tx_type": "expense",
+  "amount": "38.50",
+  "currency": "CNY",
+  "account_name": "支付宝",
+  "category_name": "餐饮",
+  "note": "便利店午餐",
+  "occurred_at": "2026-12-15T12:15:00+09:00"
+}
+```
+*(若只传 `{"raw_text": "支付宝买了杯咖啡 28"}` 且已配置 AI 接口，可由快捷指令自动解析并按用户配置决定返回预览或直写。)*
+
+### 2.4 投资标的、持仓与 QDII 配置
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` | `/assets/search?q=&asset_class=` | 跨市场搜索 A 股、港股、美股、公募基金、QDII、加密货币 |
+| `GET` | `/positions` | 获取当前所有活跃持仓（含最新价、`is_estimated`、均价、浮动/已实现盈亏、标的涨跌 vs 汇率损益拆解） |
+| `GET` / `POST` | `/investments/transactions` | 查询投资变动流水 / 录入 `INITIAL`、`BUY`、`SELL`、`DIVIDEND_CASH`、`DIVIDEND_REINVEST`、`SPLIT`、`AIRDROP`、`ADJUST` |
+| `PATCH` / `DELETE` | `/investments/transactions/{id}` | 编辑或删除历史投资记录（自动重放重算该持仓加权均价与盈亏） |
+| `GET` / `PUT` | `/assets/{id}/qdii-config` | 查看或手动配置 QDII 估值模式（`proxy_index` / `top10_holdings` / `auto`）、映射标的、仓位系数与汇率对 |
+
+### 2.5 行情刷新、四大看板与运维
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
+| `GET` | `/dashboard/today` | **今日总览**：总净资产、总资产、总负债、今日总盈亏、今日消费、资产大类占比 |
+| `GET` | `/dashboard/trends?range=30d` | **每日统计**：净资产历史曲线、每日盈亏日历/柱状图、收支与收益对比（`7d` / `30d` / `ytd` / `all`） |
+| `GET` | `/dashboard/expenses?month=YYYY-MM` | **消费统计**：分类占比、日支出趋势、月度预算执行进度 |
+| `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的官方净值拉取与历史快照重算 |
+| `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
+| `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |

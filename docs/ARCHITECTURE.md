@@ -1,0 +1,171 @@
+# OneLedger 系统架构与技术设计
+
+> 对应版本：v1.0（一期 Web + 后端，二期移动端接口就绪）
+
+---
+
+## 1. 总体架构
+
+一期采用三容器单机 Docker Compose 部署（`web` + `api` + `postgres`），不引入 Redis/Celery 等重型中间件；通过进程内 TTL 缓存 + 单飞锁（Singleflight）保护免费行情源，通过 PostgreSQL 承载账本事务与历史时序快照。
+
+```mermaid
+flowchart TB
+    subgraph Client["客户端层"]
+        web["Next.js Web (桌面端 + 手机浏览器响应式)"]
+        shortcuts["iOS 快捷指令 / 外部触发"]
+        mobile["二期手机 App (技术栈待定)"]
+    end
+
+    subgraph API["FastAPI 后端服务"]
+        auth["鉴权与安全 (JWT + TOTP + AES-GCM)"]
+        ledger["统一账本引擎 (收支 / 持仓 / 净资产 / 幂等写入)"]
+        ai["AI 解析服务 (OpenAI 兼容文本/视觉接口)"]
+        quote["行情聚合适配层 (单飞缓存 + 主备降级 + QDII 估值)"]
+        sched["定时调度器 (APScheduler: 小时快照 / 日切 / 回补 / 备份)"]
+    end
+
+    subgraph Storage["存储与外部源"]
+        pg[("PostgreSQL 16")]
+        market["免费公开行情源 (A/港/美/基金/币安/外汇)"]
+        llm["用户自配 LLM API (DeepSeek / Gemini / OpenAI / Ollama)"]
+        backup["自动加密备份 (本地卷 / S3 / R2 / WebDAV)"]
+    end
+
+    web --> auth
+    shortcuts --> auth
+    mobile -.-> auth
+    auth --> ledger
+    auth --> ai
+    auth --> quote
+    ai --> llm
+    quote --> market
+    sched --> quote
+    sched --> pg
+    sched --> backup
+    ledger --> pg
+    quote --> pg
+```
+
+### 建议目录结构（一期）
+
+```text
+OneLedger/
+├── README.md
+├── docker-compose.yml
+├── docs/
+│   ├── PRD.md
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE.md
+│   └── API_SPEC.md
+├── backend/                     # Python 3.12 + FastAPI
+│   ├── alembic/                 # PostgreSQL 数据库迁移
+│   ├── app/
+│   │   ├── api/v1/              # REST 路由与 OpenAPI Schema
+│   │   ├── core/                # 配置、安全(JWT/TOTP/AES-GCM)、日志
+│   │   ├── db/                  # SQLAlchemy Async Session & ORM Models
+│   │   ├── services/
+│   │   │   ├── ledger.py        # 账户余额与收支流水事务引擎
+│   │   │   ├── portfolio.py     # 加权平均成本与盈亏/汇率拆解
+│   │   │   ├── market/          # 多源行情适配层 & QDII 三级估值引擎
+│   │   │   ├── snapshot.py      # 小时/日切快照与净值回补重算
+│   │   │   ├── importer.py      # 支付宝/微信 CSV 解析与去重
+│   │   │   └── ai_parser.py     # OpenAI 兼容文本/图片记账解析
+│   │   └── jobs/                # APScheduler 定时任务（快照/回补/周期账单/备份）
+│   └── tests/
+└── frontend/                    # Next.js (App Router, TypeScript)
+    ├── src/
+    │   ├── app/                 # 四大核心视图与设置页
+    │   ├── components/          # UI 组件（响应式桌面 + 移动竖屏）
+    │   └── lib/api/             # 由 openapi.json 自动生成的 TS 类型与客户端
+    └── package.json
+```
+
+---
+
+## 2. 行情多源聚合适配层设计
+
+### 2.1 Provider 抽象与容错策略
+后端定义统一接口 `BaseQuoteProvider`（`fetch_live_quotes(symbols)`、`fetch_daily_history(symbol, days)`、`search_assets(query)`），通过 `QuoteAggregator` 编排：
+- **单飞锁（Singleflight）**：同一标的缓存过期时，并发请求合并为一次外部拉取，防止前端多标签页轮询打爆免费接口。
+- **主备降级**：主源超时（默认 4s）或连续失败 3 次触发短暂熔断（60s），自动切换至备用源；全失败时返回最后一次有效缓存并标记 `stale: true`。
+- **交易时段感知**：A 股 / 港股 / 美股休市期间停止高频拉取，直接命中收盘缓存；加密货币保持 7×24 短 TTL 刷新。
+
+| 资产类别 | 主免费源 | 备用免费源 | 盘中缓存 TTL | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| `CN_STOCK` (A股/场内ETF) | 东方财富 / AKShare | 新浪财经 | 30s | 交易日 09:15–15:05 刷新 |
+| `HK_STOCK` (港股) | 东方财富 / Yahoo Finance | 新浪港股 | 30s | 交易日 09:00–16:10 刷新 |
+| `US_STOCK` (美股) | Yahoo Finance | Stooq / 东方财富美股 | 30s | 支持可选盘前/盘后报价 |
+| `CN_FUND` (公募基金) | 天天基金 / AKShare | 东方财富净值接口 | 5m | 晚间 20:00–23:30 轮询正式净值 |
+| `CN_QDII` (QDII 基金) | **自研三级估值引擎** | 官方 T+1/T+2 净值 | 60s | 见第 3 节 |
+| `CRYPTO` (主流币现货) | Binance Spot REST | CoinGecko / OKX | 15s | 7×24 小时报价，自动折算主币种 |
+| `FX` (外汇汇率) | ExchangeRate / Yahoo FX | 东方财富外汇 | 5m | 每日 00:00 冻结写入 `fx_rates_daily` |
+
+---
+
+## 3. QDII 基金三级估值与 T+1/T+2 自动回补
+
+### 3.1 盘中实时估值引擎
+当请求 `CN_QDII` 标的的实时报价时，按以下优先级计算估算净值（返回 `is_estimated = true`，前端显示“估”徽标）：
+
+1. **Tier 1：跟踪指数 / 海外 ETF 映射（优先，适合指数型/联接型 QDII）**
+   - 读取 `qdii_valuation_config` 中的 `proxy_symbol`（如 `QQQ` / `^NDX` / `NQ=F` / `SPY` / `HSTECH`）、`equity_ratio`（股票仓位系数，默认 `0.90`～`0.95`）和 `fx_pair`（如 `USDCNY` / `HKDCNY`）。
+   - 计算公式：
+     $$r_{\text{est}} = r_{\text{proxy}} \times \text{equity\_ratio} + r_{\text{fx}}$$
+     $$P_{\text{est}} = P_{\text{last\_nav}} \times (1 + r_{\text{est}})$$
+   - 系统内置常见主流指数型 QDII 映射字典，同时允许用户在持仓设置中手动指定或调整映射标的与仓位。
+
+2. **Tier 2：季报前十大重仓股穿透（自动降级，适合主动管理型 QDII）**
+   - 后台每周自动拉取该基金最新季报披露的前十大重仓股及权重，缓存至 `qdii_valuation_config.top10_holdings`。
+   - 实时批量获取这 10 只海外重仓股的涨跌幅 $r_i$，按权重 $w_i$ 归一化加权并叠加汇率涨跌幅：
+     $$r_{\text{est}} = \left(\frac{\sum_{i=1}^{10} w_i \cdot r_i}{\sum_{i=1}^{10} w_i}\right) \times \text{equity\_ratio} + r_{\text{fx}}$$
+
+3. **Tier 3：官方净值回补（最终校准）**
+   - 若无法映射且暂无重仓数据，则回退展示最近一期官方净值并标注 `nav_date`。
+
+### 3.2 晚到净值自动回补与历史重算
+- **定时轮询窗口**：每天 `21:00`、`23:30` 及次日 `09:30`、`15:30`（用户主时区），扫描所有持仓的 `CN_FUND` 与 `CN_QDII`，拉取最近 5 个交易日的官方正式净值。
+- **按实际交易日落库**：QDII 官方净值通常滞后 T+1 或 T+2，写入 `asset_prices_daily` 时严格以官方净值对应的 **`trade_date`** 为主键，将 `is_estimated` 置为 `FALSE`。
+- **级联重算快照**：一旦检测到某 `trade_date` 的价格由 `is_estimated=TRUE` 转为 `FALSE`（或净值发生修正），自动调用 `recalculate_daily_snapshot(user_id, trade_date)` 重算该日 `net_worth_snapshots` 的 `invest_total`、`net_worth`、`daily_pnl` 与 `has_estimated` 标志，保证历史曲线 100% 准确。
+
+---
+
+## 4. 收益核算与汇率损益拆解
+
+### 4.1 加权平均成本更新规则
+所有数值使用 `Decimal` 计算：
+- **`INITIAL` / `BUY`**：
+  - 新数量 $Q' = Q + \Delta Q$
+  - 新加权均价（含手续费）：
+    $$\text{avg\_cost}' = \frac{Q \cdot \text{avg\_cost} + \Delta Q \cdot P_{\text{buy}} + \text{fee}}{Q'}$$
+  - 新建仓加权汇率：
+    $$\text{avg\_cost\_fx}' = \frac{Q \cdot \text{avg\_cost} \cdot \text{avg\_cost\_fx} + (\Delta Q \cdot P_{\text{buy}} + \text{fee}) \cdot FX_{\text{tx}}}{Q \cdot \text{avg\_cost} + \Delta Q \cdot P_{\text{buy}} + \text{fee}}$$
+- **`SELL`**：
+  - 持仓均价与建仓汇率不变，数量减少 $Q' = Q - \Delta Q$；
+  - 已实现盈亏累加：$\Delta \text{realized} = \Delta Q \cdot (P_{\text{sell}} - \text{avg\_cost}) - \text{fee}$。
+- **`DIVIDEND_CASH`**：不改持仓均价，累加 `dividend_total`，可选在对应资金户生成一笔 `income` 流水。
+- **`DIVIDEND_REINVEST` / `AIRDROP`**：数量增加，按 `unit_price = 0`（或除息净值）摊薄均价。
+- **`SPLIT`**：按拆股比例调整 `quantity` 与 `avg_cost`，总成本不变。
+
+### 4.2 标的涨跌 vs 汇率损益拆解
+对任意外币持仓，当前主币种市值 $V = Q \cdot P_{\text{now}} \cdot FX_{\text{now}}$，主币种成本 $C = Q \cdot \text{avg\_cost} \cdot \text{avg\_cost\_fx}$：
+- **总浮动盈亏**：$\Delta V = V - C$
+- **标的涨跌贡献**：$\Delta V_{\text{asset}} = Q \cdot (P_{\text{now}} - \text{avg\_cost}) \cdot \text{avg\_cost\_fx}$
+- **汇率波动贡献**：$\Delta V_{\text{fx}} = Q \cdot P_{\text{now}} \cdot (FX_{\text{now}} - \text{avg\_cost\_fx})$
+
+### 4.3 每日盈亏剔除资金进出干扰
+每日投资盈亏（`daily_pnl`）按“当日市值变化 − 当日净入金（买入总额 − 卖出总额）+ 当日现金分红”计算，确保加仓/减仓不会让每日收益柱状图出现虚假暴涨暴跌。
+
+---
+
+## 5. AI 记账、安全与自动备份设计
+
+### 5.1 AI 一句话 / 截图记账流水线
+1. 设置页配置 OpenAI 兼容接口（`base_url`、`api_key`、`text_model`、`vision_model`），`api_key` 使用环境变量 `APP_ENCRYPTION_KEY` 通过 AES-GCM 加密后入库，接口返回时脱敏为 `sk-****xxxx`。
+2. 调用 `/api/v1/ai/parse-text` 或 `/api/v1/ai/parse-image` 时，后端将用户当前的活跃账户列表、两级分类列表与当前日期作为上下文，以 JSON Schema 约束返回结构化草稿。
+3. 后端**绝不自动写库**；前端展示预填确认卡片，用户确认后携带 `Idempotency-Key` 调用标准 `/api/v1/transactions` 入账。
+
+### 5.2 安全与部署
+- **认证体系**：密码采用 Argon2id 哈希；短期 JWT Access Token（15 分钟）+ HTTP-only Refresh Token（30 天，支持登出吊销）；可选启用 TOTP 二次验证。
+- **快捷指令安全**：iOS 快捷指令使用用户手动生成的独立长效 Bearer Token（仅授予记账写入权限，数据库仅存 SHA-256 哈希，支持随时重置）。
+- **网络暴露**：Docker Compose 默认仅监听本机回环地址（`127.0.0.1`），推荐配合 Caddy / Nginx 反代 HTTPS，或直接挂载 Tailscale / Cloudflare Tunnel 零端口暴露访问。
+- **每日自动加密备份**：APScheduler 每日 `03:30` 执行 `pg_dump --format=custom | gzip` 并可选通过 `age` / `openssl` 对称加密，本地卷保留最近 30 天滚动备份；配置对应环境变量后自动通过 `rclone` / boto3 同步至 S3、Cloudflare R2 或 WebDAV。
