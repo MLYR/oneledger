@@ -20,13 +20,13 @@
 | **M1** | 鉴权、安全与系统设置 | M0 | `6 / 6` | 100% | 已完成 |
 | **M2** | 统一账户与消费记账核心 | M1 | `6 / 6` | 100% | 已完成 |
 | **M3** | 高效录入（极速记账 / 快捷指令 / CSV / AI） | M2 | `6 / 6` | 100% | 已完成 |
-| **M4** | 跨市场免费行情适配层与汇率服务 | M0 | `0 / 7` | 0% | 待开始 |
+| **M4** | 跨市场免费行情适配层与汇率服务 | M0 | `7 / 7` | 100% | 已完成 |
 | **M5** | QDII 三级估值引擎与 T+1/T+2 回补 | M4 | `0 / 5` | 0% | 待开始 |
 | **M6** | 投资持仓、加权成本与收益/汇率拆解 | M2, M4, M5 | `0 / 6` | 0% | 待开始 |
 | **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `0 / 6` | 0% | 待开始 |
 | **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `0 / 7` | 0% | 待开始 |
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
-| **合计** | **一期总计（10 个模块）** | — | **`24 / 61`** | **39%** | **进行中** |
+| **合计** | **一期总计（10 个模块）** | — | **`31 / 61`** | **51%** | **进行中** |
 
 ---
 
@@ -76,13 +76,13 @@
 
 ## M4：跨市场免费行情适配层与汇率服务
 
-- [ ] **M4-1** 设计 `BaseQuoteProvider` 抽象基类与 `QuoteAggregator` 调度层（进程内 TTL 缓存 + `asyncio.Lock` 单飞防击穿 + 主备降级熔断 + `stale` 标记）
-- [ ] **M4-2** 实现 A 股 / 场内 ETF 行情 Provider（主：东方财富 / AKShare，备：新浪财经）与交易时段休市感知
-- [ ] **M4-3** 实现港股与美股行情 Provider（主：Yahoo Finance / 东方财富，备：Stooq / 新浪港股，支持美股盘前盘后开关）
-- [ ] **M4-4** 实现中国公募基金历史/晚间正式净值 Provider（主：天天基金 / AKShare，备：东方财富）
-- [ ] **M4-5** 实现主流加密货币现货 Provider（主：Binance Spot REST，备：CoinGecko / OKX，7×24 短 TTL）
-- [ ] **M4-6** 实现外汇汇率服务（主：ExchangeRate / Yahoo FX，备：东方财富）与每日 00:00 冻结写入 `fx_rates_daily` 定时任务
-- [ ] **M4-7** 实现跨市场标的搜索补全接口 `/assets/search` 与分钟级实时缓存报价接口 `/quotes/live`
+- [x] **M4-1** 设计 `BaseQuoteProvider` 抽象基类与 `QuoteAggregator` 调度层（进程内 TTL 缓存 + `asyncio.Lock` 单飞防击穿 + 主备降级熔断 + `stale` 标记） *(2026-12-15 完成，`services/market/base.py`)*
+- [x] **M4-2** 实现 A 股 / 场内 ETF 行情 Provider（主：东方财富 / AKShare，备：新浪财经）与交易时段休市感知 *(2026-12-15 完成，`services/market/cn_equity.py` 实网实测通过)*
+- [x] **M4-3** 实现港股与美股行情 Provider（主：Yahoo Finance / 东方财富，备：Stooq / 新浪港股，支持美股盘前盘后开关） *(2026-12-15 完成，`services/market/hk_us_equity.py`)*
+- [x] **M4-4** 实现中国公募基金历史/晚间正式净值 Provider（主：天天基金 / AKShare，备：东方财富） *(2026-12-15 完成，`services/market/cn_fund.py` 实网自动降级验证通过)*
+- [x] **M4-5** 实现主流加密货币现货 Provider（主：Binance Spot REST，备：CoinGecko / OKX，7×24 短 TTL） *(2026-12-15 完成，`services/market/crypto.py`)*
+- [x] **M4-6** 实现外汇汇率服务（主：ExchangeRate / Yahoo FX，备：东方财富）与每日 00:00 冻结写入 `fx_rates_daily` 定时任务 *(2026-12-15 完成，`services/market/fx.py` + `scheduler.py`)*
+- [x] **M4-7** 实现跨市场标的搜索补全接口 `/assets/search` 与分钟级实时缓存报价接口 `/quotes/live` *(2026-12-15 完成，`api/v1/market.py` + `/fx/rates`)*
 
 ---
 
@@ -158,3 +158,4 @@
 | 2026-12-15 | `M1-1 ~ M1-6` | 完成 M1 鉴权、安全加密与系统设置（含文档快捷记账 Webhook 适配安卓措辞修正）；后端 `ruff`/`pytest` 7/7 通过，前端 `api:gen`/`tsc`/`eslint`/`next build` 全通过 |
 | 2026-12-15 | `M2-1 ~ M2-6` | 完成 M2 统一账户、两级分类树与预置种子、行锁原子流水与跨币种转账、月度预算进度、周期账单调度与账户对账校验；后端 `ruff`/`pytest` 12/12 通过，OpenAPI 契约与前端全量构建通过 |
 | 2026-12-15 | `M3-1 ~ M3-6` | 完成 M3 高效录入全模块：3 秒极速记账弹窗、快捷记账 Webhook 与安卓配置指南、支付宝/微信 CSV 解析与去重批量导入向导、AI 文本/截图解析与 GSAP 预填确认卡片；后端 `ruff`/`pytest` 17/17 通过，OpenAPI 契约与前端 `tsc`/`eslint`/`next build` 全通过 |
+| 2026-12-15 | `M4-1 ~ M4-7` | 完成 M4 跨市场免费行情适配层与汇率服务：单飞 TTL 缓存与主备熔断调度器、A/港/美/公募基金/加密货币多源 Provider、外汇汇率与 00:00 冻结调度、`/assets/search` & `/quotes/live` & `/fx/rates`；后端 `ruff`/`pytest` 23/23 通过 + 实网行情冒烟通过 + OpenAPI 契约同步 |

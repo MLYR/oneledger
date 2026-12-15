@@ -496,6 +496,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Assets */
+        get: operations["searchAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quotes/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Live Quotes */
+        get: operations["getLiveQuotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fx/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fx Rate */
+        get: operations["getFxRate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -690,6 +741,29 @@ export interface components {
             confidence: string;
             /** Reasoning */
             reasoning?: string | null;
+        };
+        /** AssetSearchItem */
+        AssetSearchItem: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Exchange */
+            exchange?: string | null;
+        };
+        /** AssetSearchResponse */
+        AssetSearchResponse: {
+            /** Items */
+            items?: components["schemas"]["AssetSearchItem"][];
         };
         /** AuthStatusResponse */
         AuthStatusResponse: {
@@ -975,6 +1049,27 @@ export interface components {
             /** Items */
             items: components["schemas"]["CsvImportPreviewItem"][];
         };
+        /** FxRateOut */
+        FxRateOut: {
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /** Rate */
+            rate: string;
+            /** Source */
+            source: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1000,6 +1095,25 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** LiveQuotesResponse */
+        LiveQuotesResponse: {
+            /** Quotes */
+            quotes?: components["schemas"]["QuoteItemOut"][];
+            /** Fx Rates */
+            fx_rates?: {
+                [key: string]: string;
+            };
+            /**
+             * Base Currency
+             * @default CNY
+             */
+            base_currency: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -1011,6 +1125,52 @@ export interface components {
         MessageResponse: {
             /** Message */
             message: string;
+        };
+        /** QuoteItemOut */
+        QuoteItemOut: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Price */
+            price: string;
+            /** Prev Close */
+            prev_close?: string | null;
+            /** Change Amount */
+            change_amount?: string | null;
+            /** Change Pct */
+            change_pct?: string | null;
+            /**
+             * Is Estimated
+             * @default false
+             */
+            is_estimated: boolean;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Source */
+            source: string;
+            /**
+             * Market Status
+             * @default unknown
+             */
+            market_status: string;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
         };
         /** RecurringRuleCreate */
         RecurringRuleCreate: {
@@ -2553,6 +2713,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiParseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    searchAssets: {
+        parameters: {
+            query: {
+                q: string;
+                asset_class?: ("CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getLiveQuotes: {
+        parameters: {
+            query?: {
+                asset_class?: ("CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO") | null;
+                /** @description Optional comma-separated symbols to query directly (requires asset_class). */
+                symbols?: string | null;
+                force_refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveQuotesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getFxRate: {
+        parameters: {
+            query?: {
+                base?: string;
+                quote?: string;
+                force_refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FxRateOut"];
                 };
             };
             /** @description Validation Error */

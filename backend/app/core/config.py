@@ -25,6 +25,10 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
 
+    market_proxy_url: str | None = None
+    market_request_timeout_sec: float = 4.0
+    us_extended_hours_enabled: bool = True
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

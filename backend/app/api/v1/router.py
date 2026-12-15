@@ -8,6 +8,7 @@ from app.api.v1 import (
     categories,
     health,
     imports,
+    market,
     settings,
     transactions,
 )
@@ -22,3 +23,4 @@ api_router.include_router(transactions.router)
 api_router.include_router(imports.router)
 api_router.include_router(budgets.router)
 api_router.include_router(ai.router)
+api_router.include_router(market.router)

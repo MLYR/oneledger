@@ -1864,6 +1864,241 @@
           }
         ]
       }
+    },
+    "/api/v1/assets/search": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Search Assets",
+        "operationId": "searchAssets",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "asset_class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "CN_STOCK",
+                    "HK_STOCK",
+                    "US_STOCK",
+                    "CN_FUND",
+                    "CN_QDII",
+                    "CRYPTO"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Class"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/live": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Get Live Quotes",
+        "operationId": "getLiveQuotes",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "CN_STOCK",
+                    "HK_STOCK",
+                    "US_STOCK",
+                    "CN_FUND",
+                    "CN_QDII",
+                    "CRYPTO"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Class"
+            }
+          },
+          {
+            "name": "symbols",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional comma-separated symbols to query directly (requires asset_class).",
+              "title": "Symbols"
+            },
+            "description": "Optional comma-separated symbols to query directly (requires asset_class)."
+          },
+          {
+            "name": "force_refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveQuotesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fx/rates": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Get Fx Rate",
+        "operationId": "getFxRate",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "base",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 10,
+              "default": "USD",
+              "title": "Base"
+            }
+          },
+          {
+            "name": "quote",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 10,
+              "default": "CNY",
+              "title": "Quote"
+            }
+          },
+          {
+            "name": "force_refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxRateOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2401,6 +2636,78 @@
           "occurred_at"
         ],
         "title": "AiTransactionDraft"
+      },
+      "AssetSearchItem": {
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "CN_STOCK",
+              "HK_STOCK",
+              "US_STOCK",
+              "CN_FUND",
+              "CN_QDII",
+              "CRYPTO"
+            ],
+            "title": "Asset Class"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_class",
+          "symbol",
+          "name",
+          "currency"
+        ],
+        "title": "AssetSearchItem"
+      },
+      "AssetSearchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssetSearchItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "title": "AssetSearchResponse"
       },
       "AuthStatusResponse": {
         "properties": {
@@ -3182,6 +3489,45 @@
         ],
         "title": "CsvImportPreviewResponse"
       },
+      "FxRateOut": {
+        "properties": {
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "quote_currency": {
+            "type": "string",
+            "title": "Quote Currency"
+          },
+          "rate": {
+            "type": "string",
+            "title": "Rate"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_currency",
+          "quote_currency",
+          "rate",
+          "source",
+          "as_of"
+        ],
+        "title": "FxRateOut"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3235,6 +3581,39 @@
         ],
         "title": "HealthResponse"
       },
+      "LiveQuotesResponse": {
+        "properties": {
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteItemOut"
+            },
+            "type": "array",
+            "title": "Quotes"
+          },
+          "fx_rates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Fx Rates"
+          },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency",
+            "default": "CNY"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fetched_at"
+        ],
+        "title": "LiveQuotesResponse"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -3269,6 +3648,118 @@
           "message"
         ],
         "title": "MessageResponse"
+      },
+      "QuoteItemOut": {
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "CN_STOCK",
+              "HK_STOCK",
+              "US_STOCK",
+              "CN_FUND",
+              "CN_QDII",
+              "CRYPTO"
+            ],
+            "title": "Asset Class"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
+          },
+          "change_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Amount"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "is_estimated": {
+            "type": "boolean",
+            "title": "Is Estimated",
+            "default": false
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "market_status": {
+            "type": "string",
+            "title": "Market Status",
+            "default": "unknown"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_class",
+          "symbol",
+          "name",
+          "currency",
+          "price",
+          "source",
+          "as_of"
+        ],
+        "title": "QuoteItemOut"
       },
       "RecurringRuleCreate": {
         "properties": {
