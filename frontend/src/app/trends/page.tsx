@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Calendar, Eye, EyeOff, History, RefreshCw } from "lucide-react";
+import { Calendar, History, RefreshCw } from "lucide-react";
 import {
   DailyPnlHeatmap,
   MonthlyCompareBars,
@@ -16,6 +16,7 @@ import {
   backfillSnapshots,
   fetchDashboardTrends,
 } from "@/lib/api/dashboard";
+import { useThemePrefs } from "@/lib/theme";
 
 const RANGES: { key: TrendRange; label: string }[] = [
   { key: "7d", label: "7D" },
@@ -31,12 +32,12 @@ function isoDateDaysAgo(days: number): string {
 }
 
 export default function TrendsPage() {
+  const { privacyHidden } = useThemePrefs();
   const [range, setRange] = useState<TrendRange>("30d");
   const [data, setData] = useState<DashboardTrendsResponse | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [backfilling, setBackfilling] = useState(false);
-  const [privacyHidden, setPrivacyHidden] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,20 +130,6 @@ export default function TrendsPage() {
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setPrivacyHidden((p) => !p)}
-            aria-label={privacyHidden ? "显示真实金额" : "隐藏真实金额"}
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            {privacyHidden ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
 
           <button
             type="button"

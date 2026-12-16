@@ -24,9 +24,9 @@
 | **M5** | QDII 三级估值引擎与 T+1/T+2 回补 | M4 | `5 / 5` | 100% | 已完成 |
 | **M6** | 投资持仓、加权成本与收益/汇率拆解 | M2, M4, M5 | `6 / 6` | 100% | 已完成 |
 | **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `6 / 6` | 100% | 已完成 |
-| **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `0 / 7` | 0% | 待开始 |
+| **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `7 / 7` | 100% | 已完成 |
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
-| **合计** | **一期总计（10 个模块）** | — | **`48 / 61`** | **79%** | **进行中** |
+| **合计** | **一期总计（10 个模块）** | — | **`55 / 61`** | **90%** | **进行中** |
 
 ---
 
@@ -120,13 +120,13 @@
 
 ## M8：UI 三主题系统与响应式体验打磨
 
-- [ ] **M8-1** 落地 `globals.css` 三主题语义变量矩阵（`linear` / `stripe` / `warm` × 亮/暗双模式）与首屏防闪烁主题初始化脚本
-- [ ] **M8-2** 实现涨跌色语义切换（`data-pnl-scheme="cn | global"`）、全局 `tabular-nums` 等宽数字与顶栏一键**隐私隐藏模式**（金额打码 `****`）
-- [ ] **M8-3** 集成并主题适配 `PaceUI` 免费区块（`dashboard-stat-1`、`dashboard-table-1`）与唯一 JS 动效引擎 **GSAP**（`gsap-rolling-number`、`gsap-ai-suggestions`）
-- [ ] **M8-4** 集成纯 CSS `SpotlightCard-TS-TW`（按主题变量控制聚光灯强度）与纯 CSS 加载器（`pulse-beacon`、`shimmer-line`、`ring-arc`），补齐 `prefers-reduced-motion` 兜底
-- [ ] **M8-5** 落地统一图标体系：`lucide`（导航/金融操作）+ `IconPark`（`icon-park-outline` 消费分类轻量 SVG 组件）
-- [ ] **M8-6** 完成桌面端固定侧边栏 + `Cmd/Ctrl + K` 全局命令搜索，以及手机浏览器底部 4 Tab 栏 + 居中悬浮“+”极速/AI 记账按钮响应式适配
-- [ ] **M8-7** 完成图表组件（净资产曲线、红绿日历、资产环形图）动态绑定三主题 CSS 变量，确保 6 种主题组合下对比度达标
+- [x] **M8-1** 落地 `globals.css` 三主题语义变量矩阵（`linear` / `stripe` / `warm` × 亮/暗双模式）与首屏防闪烁主题初始化脚本 *(2026-12-16 完成，补齐 `--chart-1..5` 与 `--warning` 6 组合变量及 `layout.tsx` 防闪烁脚本)*
+- [x] **M8-2** 实现涨跌色语义切换（`data-pnl-scheme="cn | global"`）、全局 `tabular-nums` 等宽数字与顶栏一键**隐私隐藏模式**（金额打码 `****`） *(2026-12-16 完成，`ThemeProvider` 全局持久化隐私状态并同步至全站 4 大页面)*
+- [x] **M8-3** 集成并主题适配 `PaceUI` 免费区块（`dashboard-stat-1`、`dashboard-table-1`）与唯一 JS 动效引擎 **GSAP**（`gsap-rolling-number`、`gsap-ai-suggestions`） *(2026-12-16 完成，`RollingNumber` 接入今日总览净资产与盈亏主卡，保留后端精确十进制字符串终值)*
+- [x] **M8-4** 集成纯 CSS `SpotlightCard-TS-TW`（按主题变量控制聚光灯强度）与纯 CSS 加载器（`pulse-beacon`、`shimmer-line`、`ring-arc`），补齐 `prefers-reduced-motion` 兜底 *(2026-12-16 完成，`SpotlightCard` + `globals.css` 三类纯 CSS 加载器与减弱动效媒体查询)*
+- [x] **M8-5** 落地统一图标体系：`lucide`（导航/金融操作）+ `IconPark`（`icon-park-outline` 消费分类轻量 SVG 组件） *(2026-12-16 完成，`CategoryIcon` 覆盖 12 类生活消费分类，统一 `1.75px` 线宽)*
+- [x] **M8-6** 完成桌面端固定侧边栏 + `Cmd/Ctrl + K` 全局命令搜索，以及手机浏览器底部 4 Tab 栏 + 居中悬浮“+”极速/AI 记账按钮响应式适配 *(2026-12-16 完成，`AppShell` + `CommandPalette` 接入全局布局)*
+- [x] **M8-7** 完成图表组件（净资产曲线、红绿日历、资产环形图）动态绑定三主题 CSS 变量，确保 6 种主题组合下对比度达标 *(2026-12-16 完成，`AllocationDonut` 与 `TrendsCharts` 动态读取 `--chart-1..5` 与 `--pnl-up/down`)*
 
 ---
 
@@ -165,3 +165,4 @@
 | 2026-12-16 | `M6-6` | 完成 M6 前端投资持仓页（`/investments`，按市场/账户分组、60 秒刷新、标的/汇率盈亏拆解、8 类事件录入抽屉、接入 QDII 估徽标与配置弹窗），并修正 `market.ts` / `investments.ts` 改用 `authedFetch`；前端 `tsc`/`eslint`/`next build` 全通过，M6 模块 6/6 闭环 |
 | 2026-12-16 | `M7-1 ~ M7-4` | 完成 M7 后端时序快照与三大聚合看板接口：小时/用户主时区 00:00 日切快照、历史交易回放与次日 `daily_pnl` 级联重算、剔除净入金干扰的 `daily_pnl` 与 `/admin/snapshots/backfill`、`/dashboard/today` & `/trends` & `/expenses`；后端 `ruff`/`pytest` 39/39 通过 + OpenAPI 契约同步 |
 | 2026-12-16 | `M7-5 ~ M7-6` | 完成 M7 前端三大核心看板：今日总览 `/`（总净资产/当日盈亏/大类占比/Top 5 异动含 QDII 估徽标/今日消费）、每日统计 `/trends`（净资产面积曲线、红绿收益日历、月度收益 vs 消费对比、日期下钻与一键回补）、消费账本 `/ledger`（月度收支、分类占比、账户与信用卡欠款卡片、预算进度条）；前端 `tsc`/`eslint`/`next build` 全通过，M7 模块 6/6 闭环 |
+| 2026-12-16 | `M8-1 ~ M8-7` | 完成 M8 UI 三主题与响应式打磨：补齐 6 组合 `--chart-1..5` 与纯 CSS 加载器（`pulse-beacon`/`shimmer-line`/`ring-arc`）及 `prefers-reduced-motion` 兜底、全局持久化隐私打码、GSAP `RollingNumber`、`SpotlightCard`、`CategoryIcon` SVG、`AppShell`（桌面侧边栏 + `Cmd/Ctrl+K` 命令面板 + 移动端底部 4 Tab 与居中悬浮“+”）、`AllocationDonut` 资产环形图；前端 `tsc`/`eslint`/`next build` 全通过，M8 模块 7/7 闭环 |

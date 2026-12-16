@@ -10,6 +10,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-pnl-up: var(--pnl-up);
   --color-pnl-down: var(--pnl-down);
+  --color-warning: var(--warning);
   --radius-base: var(--radius);
 }
 
@@ -19,6 +20,7 @@
   --pnl-up-soft: rgba(225, 29, 72, 0.12);
   --pnl-down: #059669;
   --pnl-down-soft: rgba(5, 150, 105, 0.12);
+  --warning: #d97706;
 }
 
 [data-pnl-scheme="global"] {
@@ -26,6 +28,7 @@
   --pnl-up-soft: rgba(5, 150, 105, 0.12);
   --pnl-down: #e11d48;
   --pnl-down-soft: rgba(225, 29, 72, 0.12);
+  --warning: #d97706;
 }
 
 /* Theme A: Linear Crisp */
@@ -41,6 +44,11 @@
   --primary-foreground: #ffffff;
   --card-shadow: none;
   --spotlight-opacity: 0.04;
+  --chart-1: #5e6ad2;
+  --chart-2: #0ea5e9;
+  --chart-3: #10b981;
+  --chart-4: #f59e0b;
+  --chart-5: #ec4899;
 }
 
 [data-theme="linear"].dark {
@@ -53,6 +61,11 @@
   --primary-foreground: #ffffff;
   --card-shadow: none;
   --spotlight-opacity: 0.07;
+  --chart-1: #7c86ff;
+  --chart-2: #38bdf8;
+  --chart-3: #34d399;
+  --chart-4: #fbbf24;
+  --chart-5: #f472b6;
 }
 
 /* Theme B: Stripe Modern */
@@ -67,6 +80,11 @@
   --primary-foreground: #ffffff;
   --card-shadow: 0 2px 6px rgba(10, 37, 64, 0.04), 0 12px 24px -8px rgba(10, 37, 64, 0.06);
   --spotlight-opacity: 0.1;
+  --chart-1: #635bff;
+  --chart-2: #00d4ff;
+  --chart-3: #00b894;
+  --chart-4: #ff9f43;
+  --chart-5: #ff6b81;
 }
 
 [data-theme="stripe"].dark {
@@ -79,6 +97,11 @@
   --primary-foreground: #ffffff;
   --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   --spotlight-opacity: 0.12;
+  --chart-1: #7a73ff;
+  --chart-2: #22d3ee;
+  --chart-3: #2dd4bf;
+  --chart-4: #fbbf24;
+  --chart-5: #fb7185;
 }
 
 /* Theme C: Warm Ledger */
@@ -93,6 +116,11 @@
   --primary-foreground: #ffffff;
   --card-shadow: 0 2px 10px rgba(43, 38, 35, 0.04);
   --spotlight-opacity: 0.08;
+  --chart-1: #d96b43;
+  --chart-2: #2a9d8f;
+  --chart-3: #e9c46a;
+  --chart-4: #6c8ebf;
+  --chart-5: #b56576;
 }
 
 [data-theme="warm"].dark {
@@ -105,14 +133,121 @@
   --primary-foreground: #191614;
   --card-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   --spotlight-opacity: 0.08;
+  --chart-1: #e8825c;
+  --chart-2: #4db6ac;
+  --chart-3: #f2cc8f;
+  --chart-4: #8ab4f8;
+  --chart-5: #e5989b;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overflow-x: hidden;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Pure CSS Loaders (M8-4): pulse-beacon, shimmer-line, ring-arc */
+@keyframes ol-pulse-beacon {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.ol-pulse-beacon {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+.ol-pulse-beacon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: currentColor;
+  animation: ol-pulse-beacon 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@keyframes ol-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.ol-shimmer-line {
+  background: linear-gradient(
+    90deg,
+    var(--background) 25%,
+    color-mix(in srgb, var(--foreground) 8%, var(--background)) 50%,
+    var(--background) 75%
+  );
+  background-size: 200% 100%;
+  animation: ol-shimmer 1.5s linear infinite;
+}
+
+@keyframes ol-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ol-ring-arc {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: ol-ring-spin 0.75s linear infinite;
+}
+
+/* Pure CSS Spotlight Card (React Bits SpotlightCard-TS-TW adapted) */
+.ol-spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.ol-spotlight-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(
+    420px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    color-mix(in srgb, var(--primary) calc(var(--spotlight-opacity, 0.08) * 100%), transparent),
+    transparent 70%
+  );
+}
+
+.ol-spotlight-card:hover::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-pulse-beacon::after,
+  .ol-shimmer-line,
+  .ol-ring-arc {
+    animation: none;
+  }
+  .ol-spotlight-card::before {
+    transition: none;
+  }
 }

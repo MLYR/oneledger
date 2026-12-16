@@ -5,12 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
-  Eye,
-  EyeOff,
   Plus,
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { useThemePrefs } from "@/lib/theme";
 import {
   InvestmentTxDrawer,
   type InvestmentDrawerPrefill,
@@ -38,6 +37,7 @@ import { type AccountOut, listAccounts } from "@/lib/api/ledger";
 const AUTO_REFRESH_MS = 60_000;
 
 export default function InvestmentsPage() {
+  const { privacyHidden } = useThemePrefs();
   const [positionsRes, setPositionsRes] = useState<PositionsResponse | null>(null);
   const [txList, setTxList] = useState<InvestmentTxOut[]>([]);
   const [accounts, setAccounts] = useState<AccountOut[]>([]);
@@ -47,7 +47,6 @@ export default function InvestmentsPage() {
 
   const [groupBy, setGroupBy] = useState<GroupByMode>("market");
   const [includeClosed, setIncludeClosed] = useState(false);
-  const [privacyHidden, setPrivacyHidden] = useState(false);
   const [showFxBreakdown, setShowFxBreakdown] = useState(false);
   const [activeTab, setActiveTab] = useState<"positions" | "history">("positions");
 
@@ -149,21 +148,6 @@ export default function InvestmentsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPrivacyHidden((prev) => !prev)}
-            aria-label={privacyHidden ? "显示真实金额" : "隐藏真实金额"}
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            {privacyHidden ? (
-              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{privacyHidden ? "已隐藏" : "隐私"}</span>
-          </button>
-
           <button
             type="button"
             disabled={refreshing}

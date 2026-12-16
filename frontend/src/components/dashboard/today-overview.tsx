@@ -2,16 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import {
-  ArrowUpRight,
-  BarChart3,
-  Briefcase,
-  Eye,
-  EyeOff,
-  ReceiptText,
-  RefreshCw,
-  Settings,
-} from "lucide-react";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { AllocationDonut } from "@/components/dashboard/allocation-donut";
 import {
   formatSigned,
   maskAmount,
@@ -19,16 +11,19 @@ import {
   trimTrailingZeros,
 } from "@/components/investments/positions-table";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
+import { RollingNumber } from "@/components/ui/rolling-number";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { ApiError } from "@/lib/api/client";
 import { type DashboardTodayResponse, fetchDashboardToday } from "@/lib/api/dashboard";
+import { useThemePrefs } from "@/lib/theme";
 
 export function TodayOverview() {
+  const { privacyHidden } = useThemePrefs();
   const [data, setData] = useState<DashboardTodayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [unauthed, setUnauthed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [privacyHidden, setPrivacyHidden] = useState(false);
 
   const load = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true);
@@ -105,61 +100,17 @@ export function TodayOverview() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/trends"
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <BarChart3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>每日统计</span>
-          </Link>
-          <Link
-            href="/investments"
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <Briefcase className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>投资持仓</span>
-          </Link>
-          <Link
-            href="/ledger"
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <ReceiptText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>消费账本</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => setPrivacyHidden((p) => !p)}
-            aria-label={privacyHidden ? "显示真实金额" : "隐藏真实金额"}
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            {privacyHidden ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
           <button
             type="button"
             disabled={refreshing}
             onClick={() => void load(true)}
             aria-label="刷新今日总览"
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary disabled:opacity-50"
             style={{ borderRadius: "var(--radius)" }}
           >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>刷新数据</span>
           </button>
-          <Link
-            href="/settings"
-            aria-label="系统设置"
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-          </Link>
         </div>
       </header>
 
@@ -173,36 +124,40 @@ export function TodayOverview() {
       ) : null}
 
       {loading ? (
-        <div
-          className="border border-border bg-surface p-10 text-center text-sm text-muted-foreground"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          正在聚合账户余额、多市场行情与今日消费...
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="border border-border bg-surface p-4"
+              style={{ borderRadius: "var(--radius)" }}
+            >
+              <div className="ol-shimmer-line h-3 w-20 rounded" />
+              <div className="ol-shimmer-line mt-3 h-7 w-28 rounded" />
+              <div className="ol-shimmer-line mt-2 h-3 w-24 rounded" />
+            </div>
+          ))}
         </div>
       ) : data ? (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div
-              className="border border-border bg-surface p-4"
-              style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-            >
+            <SpotlightCard className="p-4">
               <div className="text-xs text-muted-foreground">总净资产 ({ccy})</div>
-              <div className="mt-1.5 text-2xl font-semibold text-foreground tabular-nums">
-                {maskAmount(data.net_worth, privacyHidden)}
+              <div className="mt-1.5 text-2xl font-semibold text-foreground">
+                <RollingNumber value={data.net_worth} hidden={privacyHidden} />
               </div>
               <div className="mt-1 text-[11px] text-muted-foreground tabular-nums">
                 总资产 {maskAmount(data.total_assets, privacyHidden)} · 负债{" "}
                 {maskAmount(data.liability_total, privacyHidden)}
               </div>
-            </div>
+            </SpotlightCard>
 
             <div
               className="border border-border bg-surface p-4"
               style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
             >
               <div className="text-xs text-muted-foreground">今日投资盈亏 ({ccy})</div>
-              <div className={`mt-1.5 text-2xl font-semibold tabular-nums ${pnlClass(data.today_pnl)}`}>
-                {maskAmount(formatSigned(data.today_pnl), privacyHidden)}
+              <div className={`mt-1.5 text-2xl font-semibold ${pnlClass(data.today_pnl)}`}>
+                <RollingNumber value={formatSigned(data.today_pnl)} hidden={privacyHidden} />
               </div>
               <div className="mt-1 flex items-center gap-1.5 text-[11px]">
                 <span className={`tabular-nums ${pnlClass(data.today_pnl_pct)}`}>
@@ -257,34 +212,12 @@ export function TodayOverview() {
                 </Link>
               </div>
 
-              {!data.allocation || data.allocation.length === 0 ? (
-                <p className="mt-4 text-xs text-muted-foreground">暂无资产分布数据。</p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {data.allocation.map((item) => {
-                    const pct = Math.min(100, Math.max(0, Number(item.ratio) * 100));
-                    return (
-                      <div key={item.category}>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-foreground">{item.label}</span>
-                          <span className="text-muted-foreground tabular-nums">
-                            {maskAmount(item.amount, privacyHidden)} ({pct.toFixed(1)}%)
-                          </span>
-                        </div>
-                        <div
-                          className="mt-1.5 h-2 w-full overflow-hidden bg-background"
-                          style={{ borderRadius: "calc(var(--radius) * 0.5)" }}
-                        >
-                          <div
-                            className="h-full bg-primary transition-all"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <AllocationDonut
+                items={data.allocation ?? []}
+                totalAssets={data.total_assets}
+                baseCurrency={ccy}
+                privacyHidden={privacyHidden}
+              />
             </div>
 
             <div

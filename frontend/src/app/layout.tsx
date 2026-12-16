@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { TotpIdleLockGuard } from "@/components/auth/totp-idle-lock-guard";
+import { AppShell } from "@/components/layout/app-shell";
 import { ThemeProvider } from "@/lib/theme";
 import "./globals.css";
 
@@ -41,7 +42,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
-          {children}
+          <AppShell>{children}</AppShell>
           <TotpIdleLockGuard />
         </ThemeProvider>
       </body>

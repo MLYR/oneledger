@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { CreditCard, PiggyBank, Wallet } from "lucide-react";
+import { maskAmount } from "@/components/investments/positions-table";
+import { CategoryIcon } from "@/components/ui/category-icon";
 import { ApiError } from "@/lib/api/client";
 import {
   type DashboardExpensesResponse,
   upsertBudget,
 } from "@/lib/api/dashboard";
 import type { AccountOut } from "@/lib/api/ledger";
+import { useThemePrefs } from "@/lib/theme";
 
 interface ExpenseSummaryPanelProps {
   month: string;
@@ -24,6 +27,7 @@ export function ExpenseSummaryPanel({
   accounts,
   onBudgetSaved,
 }: ExpenseSummaryPanelProps) {
+  const { privacyHidden } = useThemePrefs();
   const [editingTotalBudget, setEditingTotalBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   const [savingBudget, setSavingBudget] = useState(false);
@@ -123,7 +127,7 @@ export function ExpenseSummaryPanel({
           >
             <div className="text-[11px] text-muted-foreground">本月支出</div>
             <div className="mt-1 text-base font-semibold text-foreground tabular-nums">
-              {stats?.total_expense ?? "0.00"}
+              {maskAmount(stats?.total_expense ?? "0.00", privacyHidden)}
             </div>
           </div>
           <div
@@ -132,7 +136,7 @@ export function ExpenseSummaryPanel({
           >
             <div className="text-[11px] text-muted-foreground">本月收入</div>
             <div className="mt-1 text-base font-semibold text-pnl-up tabular-nums">
-              {stats?.total_income ?? "0.00"}
+              {maskAmount(stats?.total_income ?? "0.00", privacyHidden)}
             </div>
           </div>
           <div
@@ -141,7 +145,7 @@ export function ExpenseSummaryPanel({
           >
             <div className="text-[11px] text-muted-foreground">本月结余</div>
             <div className="mt-1 text-base font-semibold text-foreground tabular-nums">
-              {stats?.net_cashflow ?? "0.00"}
+              {maskAmount(stats?.net_cashflow ?? "0.00", privacyHidden)}
             </div>
           </div>
         </div>
@@ -197,12 +201,15 @@ export function ExpenseSummaryPanel({
                 return (
                   <div key={c.category_id ?? c.category_name} className="text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-foreground">
-                        {c.category_name}{" "}
-                        <span className="font-normal text-muted-foreground">({c.tx_count} 笔)</span>
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                        <CategoryIcon icon={null} className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="truncate">{c.category_name}</span>
+                        <span className="shrink-0 font-normal text-muted-foreground">
+                          ({c.tx_count} 笔)
+                        </span>
                       </span>
                       <span className="shrink-0 text-muted-foreground tabular-nums">
-                        {c.amount} ({pct.toFixed(1)}%)
+                        {maskAmount(c.amount, privacyHidden)} ({pct.toFixed(1)}%)
                       </span>
                     </div>
                     <div
@@ -238,7 +245,7 @@ export function ExpenseSummaryPanel({
                     <span>{acc.name}</span>
                   </span>
                   <span className="font-semibold text-foreground tabular-nums">
-                    {acc.current_balance} {acc.currency}
+                    {maskAmount(acc.current_balance, privacyHidden)} {acc.currency}
                   </span>
                 </div>
               ))}
@@ -259,7 +266,9 @@ export function ExpenseSummaryPanel({
                         isDebt ? "text-pnl-up" : "text-foreground"
                       }`}
                     >
-                      {isDebt ? `待还 ${cc.current_balance.replace("-", "")}` : cc.current_balance}{" "}
+                      {isDebt
+                        ? `待还 ${maskAmount(cc.current_balance.replace("-", ""), privacyHidden)}`
+                        : maskAmount(cc.current_balance, privacyHidden)}{" "}
                       {cc.currency}
                     </span>
                   </div>
