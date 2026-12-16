@@ -2301,6 +2301,344 @@
           }
         }
       }
+    },
+    "/api/v1/investments/transactions": {
+      "get": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "List Investment Transactions",
+        "operationId": "listInvestmentTransactions",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "INITIAL",
+                    "BUY",
+                    "SELL",
+                    "DIVIDEND_CASH",
+                    "DIVIDEND_REINVEST",
+                    "SPLIT",
+                    "AIRDROP",
+                    "ADJUST"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Type"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestmentTxListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "Create Investment Transaction",
+        "operationId": "createInvestmentTransaction",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestmentTxCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestmentTxOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/investments/transactions/{tx_id}": {
+      "patch": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "Update Investment Transaction",
+        "operationId": "updateInvestmentTransaction",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tx_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tx Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestmentTxUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestmentTxOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "Delete Investment Transaction",
+        "operationId": "deleteInvestmentTransaction",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tx_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tx Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/positions": {
+      "get": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "List Positions",
+        "operationId": "listPositions",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_closed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Closed"
+            }
+          },
+          {
+            "name": "force_refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3783,6 +4121,474 @@
         ],
         "title": "HealthResponse"
       },
+      "InvestmentTxCreate": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "asset_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CN_STOCK",
+                  "HK_STOCK",
+                  "US_STOCK",
+                  "CN_FUND",
+                  "CN_QDII",
+                  "CRYPTO"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Class"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "asset_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Name"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "INITIAL",
+              "BUY",
+              "SELL",
+              "DIVIDEND_CASH",
+              "DIVIDEND_REINVEST",
+              "SPLIT",
+              "AIRDROP",
+              "ADJUST"
+            ],
+            "title": "Event Type"
+          },
+          "quantity_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity Delta",
+            "default": "0"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price",
+            "default": "0"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fee",
+            "default": "0"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "fx_rate_used": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate Used"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "link_cash_account": {
+            "type": "boolean",
+            "title": "Link Cash Account",
+            "default": false
+          },
+          "cash_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Account Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "event_type",
+          "occurred_at"
+        ],
+        "title": "InvestmentTxCreate"
+      },
+      "InvestmentTxListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvestmentTxOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "InvestmentTxListResponse"
+      },
+      "InvestmentTxOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "CN_STOCK",
+              "HK_STOCK",
+              "US_STOCK",
+              "CN_FUND",
+              "CN_QDII",
+              "CRYPTO"
+            ],
+            "title": "Asset Class"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "asset_name": {
+            "type": "string",
+            "title": "Asset Name"
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "INITIAL",
+              "BUY",
+              "SELL",
+              "DIVIDEND_CASH",
+              "DIVIDEND_REINVEST",
+              "SPLIT",
+              "AIRDROP",
+              "ADJUST"
+            ],
+            "title": "Event Type"
+          },
+          "quantity_delta": {
+            "type": "string",
+            "title": "Quantity Delta"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "fee": {
+            "type": "string",
+            "title": "Fee"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "fx_rate_used": {
+            "type": "string",
+            "title": "Fx Rate Used"
+          },
+          "linked_tx_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Tx Id"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "account_name",
+          "asset_id",
+          "asset_class",
+          "symbol",
+          "asset_name",
+          "event_type",
+          "quantity_delta",
+          "unit_price",
+          "fee",
+          "currency",
+          "fx_rate_used",
+          "occurred_at",
+          "created_at"
+        ],
+        "title": "InvestmentTxOut"
+      },
+      "InvestmentTxUpdate": {
+        "properties": {
+          "event_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "INITIAL",
+                  "BUY",
+                  "SELL",
+                  "DIVIDEND_CASH",
+                  "DIVIDEND_REINVEST",
+                  "SPLIT",
+                  "AIRDROP",
+                  "ADJUST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Type"
+          },
+          "quantity_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Delta"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee"
+          },
+          "fx_rate_used": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate Used"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "InvestmentTxUpdate"
+      },
       "LiveQuotesResponse": {
         "properties": {
           "quotes": {
@@ -3850,6 +4656,338 @@
           "message"
         ],
         "title": "MessageResponse"
+      },
+      "PositionItemOut": {
+        "properties": {
+          "position_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Position Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "CN_STOCK",
+              "HK_STOCK",
+              "US_STOCK",
+              "CN_FUND",
+              "CN_QDII",
+              "CRYPTO"
+            ],
+            "title": "Asset Class"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "avg_cost": {
+            "type": "string",
+            "title": "Avg Cost"
+          },
+          "avg_cost_fx": {
+            "type": "string",
+            "title": "Avg Cost Fx"
+          },
+          "realized_pnl": {
+            "type": "string",
+            "title": "Realized Pnl"
+          },
+          "dividend_total": {
+            "type": "string",
+            "title": "Dividend Total"
+          },
+          "latest_price": {
+            "type": "string",
+            "title": "Latest Price"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "is_estimated": {
+            "type": "boolean",
+            "title": "Is Estimated",
+            "default": false
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "quote_source": {
+            "type": "string",
+            "title": "Quote Source",
+            "default": ""
+          },
+          "valuation_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuation Tier"
+          },
+          "valuation_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuation Detail"
+          },
+          "nav_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nav Date"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "current_fx_rate": {
+            "type": "string",
+            "title": "Current Fx Rate"
+          },
+          "cost_basis_base": {
+            "type": "string",
+            "title": "Cost Basis Base"
+          },
+          "market_value_native": {
+            "type": "string",
+            "title": "Market Value Native"
+          },
+          "market_value_base": {
+            "type": "string",
+            "title": "Market Value Base"
+          },
+          "unrealized_pnl_base": {
+            "type": "string",
+            "title": "Unrealized Pnl Base"
+          },
+          "unrealized_pnl_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized Pnl Pct"
+          },
+          "asset_pnl_base": {
+            "type": "string",
+            "title": "Asset Pnl Base"
+          },
+          "fx_pnl_base": {
+            "type": "string",
+            "title": "Fx Pnl Base"
+          },
+          "today_pnl_base": {
+            "type": "string",
+            "title": "Today Pnl Base"
+          },
+          "realized_pnl_base": {
+            "type": "string",
+            "title": "Realized Pnl Base"
+          },
+          "dividend_total_base": {
+            "type": "string",
+            "title": "Dividend Total Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_id",
+          "account_id",
+          "account_name",
+          "asset_id",
+          "asset_class",
+          "symbol",
+          "name",
+          "currency",
+          "quantity",
+          "avg_cost",
+          "avg_cost_fx",
+          "realized_pnl",
+          "dividend_total",
+          "latest_price",
+          "base_currency",
+          "current_fx_rate",
+          "cost_basis_base",
+          "market_value_native",
+          "market_value_base",
+          "unrealized_pnl_base",
+          "asset_pnl_base",
+          "fx_pnl_base",
+          "today_pnl_base",
+          "realized_pnl_base",
+          "dividend_total_base"
+        ],
+        "title": "PositionItemOut"
+      },
+      "PositionsResponse": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/PositionsSummaryOut"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PositionItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "fetched_at"
+        ],
+        "title": "PositionsResponse"
+      },
+      "PositionsSummaryOut": {
+        "properties": {
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "total_market_value": {
+            "type": "string",
+            "title": "Total Market Value"
+          },
+          "total_cost_basis": {
+            "type": "string",
+            "title": "Total Cost Basis"
+          },
+          "total_unrealized_pnl": {
+            "type": "string",
+            "title": "Total Unrealized Pnl"
+          },
+          "total_unrealized_pnl_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Unrealized Pnl Pct"
+          },
+          "total_asset_pnl": {
+            "type": "string",
+            "title": "Total Asset Pnl"
+          },
+          "total_fx_pnl": {
+            "type": "string",
+            "title": "Total Fx Pnl"
+          },
+          "total_today_pnl": {
+            "type": "string",
+            "title": "Total Today Pnl"
+          },
+          "total_realized_pnl": {
+            "type": "string",
+            "title": "Total Realized Pnl"
+          },
+          "total_dividend": {
+            "type": "string",
+            "title": "Total Dividend"
+          },
+          "has_estimated": {
+            "type": "boolean",
+            "title": "Has Estimated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_currency",
+          "total_market_value",
+          "total_cost_basis",
+          "total_unrealized_pnl",
+          "total_asset_pnl",
+          "total_fx_pnl",
+          "total_today_pnl",
+          "total_realized_pnl",
+          "total_dividend"
+        ],
+        "title": "PositionsSummaryOut"
       },
       "QdiiBackfillResponse": {
         "properties": {

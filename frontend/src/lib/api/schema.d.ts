@@ -599,6 +599,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/investments/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Investment Transactions */
+        get: operations["listInvestmentTransactions"];
+        put?: never;
+        /** Create Investment Transaction */
+        post: operations["createInvestmentTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/investments/transactions/{tx_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Investment Transaction */
+        delete: operations["deleteInvestmentTransaction"];
+        options?: never;
+        head?: never;
+        /** Update Investment Transaction */
+        patch: operations["updateInvestmentTransaction"];
+        trace?: never;
+    };
+    "/api/v1/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Positions */
+        get: operations["listPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1147,6 +1200,148 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** InvestmentTxCreate */
+        InvestmentTxCreate: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Asset Class */
+            asset_class?: ("CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO") | null;
+            /** Symbol */
+            symbol?: string | null;
+            /** Asset Name */
+            asset_name?: string | null;
+            /** Exchange */
+            exchange?: string | null;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "INITIAL" | "BUY" | "SELL" | "DIVIDEND_CASH" | "DIVIDEND_REINVEST" | "SPLIT" | "AIRDROP" | "ADJUST";
+            /**
+             * Quantity Delta
+             * @default 0
+             */
+            quantity_delta: number | string;
+            /**
+             * Unit Price
+             * @default 0
+             */
+            unit_price: number | string;
+            /**
+             * Fee
+             * @default 0
+             */
+            fee: number | string;
+            /** Currency */
+            currency?: string | null;
+            /** Fx Rate Used */
+            fx_rate_used?: number | string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Link Cash Account
+             * @default false
+             */
+            link_cash_account: boolean;
+            /** Cash Account Id */
+            cash_account_id?: string | null;
+        };
+        /** InvestmentTxListResponse */
+        InvestmentTxListResponse: {
+            /** Items */
+            items?: components["schemas"]["InvestmentTxOut"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** InvestmentTxOut */
+        InvestmentTxOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Name */
+            account_name: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Symbol */
+            symbol: string;
+            /** Asset Name */
+            asset_name: string;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "INITIAL" | "BUY" | "SELL" | "DIVIDEND_CASH" | "DIVIDEND_REINVEST" | "SPLIT" | "AIRDROP" | "ADJUST";
+            /** Quantity Delta */
+            quantity_delta: string;
+            /** Unit Price */
+            unit_price: string;
+            /** Fee */
+            fee: string;
+            /** Currency */
+            currency: string;
+            /** Fx Rate Used */
+            fx_rate_used: string;
+            /** Linked Tx Id */
+            linked_tx_id?: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** InvestmentTxUpdate */
+        InvestmentTxUpdate: {
+            /** Event Type */
+            event_type?: ("INITIAL" | "BUY" | "SELL" | "DIVIDEND_CASH" | "DIVIDEND_REINVEST" | "SPLIT" | "AIRDROP" | "ADJUST") | null;
+            /** Quantity Delta */
+            quantity_delta?: number | string | null;
+            /** Unit Price */
+            unit_price?: number | string | null;
+            /** Fee */
+            fee?: number | string | null;
+            /** Fx Rate Used */
+            fx_rate_used?: number | string | null;
+            /** Occurred At */
+            occurred_at?: string | null;
+            /** Note */
+            note?: string | null;
+        };
         /** LiveQuotesResponse */
         LiveQuotesResponse: {
             /** Quotes */
@@ -1177,6 +1372,139 @@ export interface components {
         MessageResponse: {
             /** Message */
             message: string;
+        };
+        /** PositionItemOut */
+        PositionItemOut: {
+            /**
+             * Position Id
+             * Format: uuid
+             */
+            position_id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Name */
+            account_name: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Quantity */
+            quantity: string;
+            /** Avg Cost */
+            avg_cost: string;
+            /** Avg Cost Fx */
+            avg_cost_fx: string;
+            /** Realized Pnl */
+            realized_pnl: string;
+            /** Dividend Total */
+            dividend_total: string;
+            /** Latest Price */
+            latest_price: string;
+            /** Prev Close */
+            prev_close?: string | null;
+            /** Change Pct */
+            change_pct?: string | null;
+            /**
+             * Is Estimated
+             * @default false
+             */
+            is_estimated: boolean;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * Quote Source
+             * @default
+             */
+            quote_source: string;
+            /** Valuation Tier */
+            valuation_tier?: string | null;
+            /** Valuation Detail */
+            valuation_detail?: string | null;
+            /** Nav Date */
+            nav_date?: string | null;
+            /** As Of */
+            as_of?: string | null;
+            /** Base Currency */
+            base_currency: string;
+            /** Current Fx Rate */
+            current_fx_rate: string;
+            /** Cost Basis Base */
+            cost_basis_base: string;
+            /** Market Value Native */
+            market_value_native: string;
+            /** Market Value Base */
+            market_value_base: string;
+            /** Unrealized Pnl Base */
+            unrealized_pnl_base: string;
+            /** Unrealized Pnl Pct */
+            unrealized_pnl_pct?: string | null;
+            /** Asset Pnl Base */
+            asset_pnl_base: string;
+            /** Fx Pnl Base */
+            fx_pnl_base: string;
+            /** Today Pnl Base */
+            today_pnl_base: string;
+            /** Realized Pnl Base */
+            realized_pnl_base: string;
+            /** Dividend Total Base */
+            dividend_total_base: string;
+        };
+        /** PositionsResponse */
+        PositionsResponse: {
+            summary: components["schemas"]["PositionsSummaryOut"];
+            /** Items */
+            items?: components["schemas"]["PositionItemOut"][];
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+        };
+        /** PositionsSummaryOut */
+        PositionsSummaryOut: {
+            /** Base Currency */
+            base_currency: string;
+            /** Total Market Value */
+            total_market_value: string;
+            /** Total Cost Basis */
+            total_cost_basis: string;
+            /** Total Unrealized Pnl */
+            total_unrealized_pnl: string;
+            /** Total Unrealized Pnl Pct */
+            total_unrealized_pnl_pct?: string | null;
+            /** Total Asset Pnl */
+            total_asset_pnl: string;
+            /** Total Fx Pnl */
+            total_fx_pnl: string;
+            /** Total Today Pnl */
+            total_today_pnl: string;
+            /** Total Realized Pnl */
+            total_realized_pnl: string;
+            /** Total Dividend */
+            total_dividend: string;
+            /**
+             * Has Estimated
+             * @default false
+             */
+            has_estimated: boolean;
         };
         /** QdiiBackfillResponse */
         QdiiBackfillResponse: {
@@ -3137,6 +3465,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QdiiBackfillResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listInvestmentTransactions: {
+        parameters: {
+            query?: {
+                account_id?: string | null;
+                asset_id?: string | null;
+                event_type?: ("INITIAL" | "BUY" | "SELL" | "DIVIDEND_CASH" | "DIVIDEND_REINVEST" | "SPLIT" | "AIRDROP" | "ADJUST") | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestmentTxListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createInvestmentTransaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestmentTxCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestmentTxOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteInvestmentTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tx_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateInvestmentTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tx_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestmentTxUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestmentTxOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listPositions: {
+        parameters: {
+            query?: {
+                include_closed?: boolean;
+                force_refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionsResponse"];
                 };
             };
             /** @description Validation Error */
