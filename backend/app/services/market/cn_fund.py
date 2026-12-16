@@ -127,11 +127,20 @@ class TianTianFundProvider(BaseQuoteProvider):
 
         results: list[AssetSearchResult] = []
         for item in data.get("Datas") or []:
+            if not isinstance(item, dict):
+                continue
+            category = item.get("CATEGORY")
+            category_desc = str(item.get("CATEGORYDESC") or "").strip()
+            # Filter out non-fund items (e.g., options CATEGORY=1000 with FundBaseInfo=null)
+            if category is not None and category != 700 and category_desc != "基金":
+                continue
             code = str(item.get("CODE") or "").strip().upper()
             name = str(item.get("NAME") or code).strip()
             if not code:
                 continue
-            fund_type = str(item.get("FundBaseInfo", {}).get("FTYPE") or "")
+            raw_base_info = item.get("FundBaseInfo")
+            fund_base = raw_base_info if isinstance(raw_base_info, dict) else {}
+            fund_type = str(fund_base.get("FTYPE") or "")
             is_qdii = "QDII" in fund_type.upper() or "QDII" in name.upper()
             results.append(
                 AssetSearchResult(

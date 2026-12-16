@@ -174,3 +174,53 @@ async def test_fx_identity_and_decimal_serialization_and_routes() -> None:
 
     paths = set(app.openapi()["paths"].keys())
     assert {"/api/v1/assets/search", "/api/v1/quotes/live", "/api/v1/fx/rates"}.issubset(paths)
+
+
+@pytest.mark.asyncio
+async def test_cn_fund_search_handles_null_fund_base_info_and_filters_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.market import cn_fund
+    from app.services.market.cn_fund import TianTianFundProvider
+
+    class _FakeResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {
+                "ErrCode": 0,
+                "Datas": [
+                    {
+                        "CODE": "012922",
+                        "NAME": "易方达全球成长精选混合(QDII)人民币C",
+                        "CATEGORY": 700,
+                        "CATEGORYDESC": "基金",
+                        "FundBaseInfo": {"FTYPE": "QDII-混合偏股"},
+                    },
+                    {
+                        "CODE": "10012922",
+                        "NAME": "科创50沽1月1050",
+                        "CATEGORY": 1000,
+                        "CATEGORYDESC": "期权",
+                        "FundBaseInfo": None,
+                    },
+                ],
+            }
+
+    class _FakeClient:
+        async def __aenter__(self) -> "_FakeClient":
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def get(self, *_args: object, **_kwargs: object) -> _FakeResp:
+            return _FakeResp()
+
+    monkeypatch.setattr(cn_fund, "build_http_client", lambda **_kwargs: _FakeClient())
+    results = await TianTianFundProvider().search_assets("012922")
+    assert len(results) == 1
+    assert results[0].symbol == "012922"
+    assert results[0].asset_class == "CN_QDII"
+    assert results[0].name == "易方达全球成长精选混合(QDII)人民币C"
