@@ -512,7 +512,10 @@ async def _sync_linked_cash_tx_on_update(
     user_id: uuid.UUID,
     inv_tx: InvestmentTransaction,
     asset: Asset,
-    base_currency: str,
+    old_account_id: uuid.UUID,
+    new_account_id: uuid.UUID,
+    sync_linked_cash_account: bool = True,
+    base_currency: str = "CNY",
     fx_tx_to_cash: Decimal | None = None,
 ) -> None:
     """Keep linked cash Transaction & locked Account balance in sync on PATCH."""
@@ -528,26 +531,42 @@ async def _sync_linked_cash_tx_on_update(
         inv_tx.linked_tx_id = None
         return
 
-    cash_acc = await db.scalar(
+    old_cash_acc = await db.scalar(
         select(Account)
         .where(Account.id == tx.account_id, Account.user_id == user_id)
         .with_for_update()
     )
-    if cash_acc is None:
+    if old_cash_acc is None:
         return
 
-    # 1. Revert previous balance impact
+    # 1. Revert previous balance impact on original cash account
     old_delta, _ = compute_balance_deltas(tx.tx_type, tx.amount, tx.to_amount)
-    cash_acc.current_balance = (cash_acc.current_balance - old_delta).quantize(MONEY_QUANT)
+    old_cash_acc.current_balance = (old_cash_acc.current_balance - old_delta).quantize(MONEY_QUANT)
 
-    # 2. Compute new linked cash amount
+    # 2. If position account changed and linked cash tx belonged to the old position account,
+    #    migrate the linked cash tx to the new position account when requested.
+    target_cash_acc = old_cash_acc
+    if (
+        sync_linked_cash_account
+        and new_account_id != old_account_id
+        and tx.account_id == old_account_id
+    ):
+        moved_acc = await db.scalar(
+            select(Account)
+            .where(Account.id == new_account_id, Account.user_id == user_id)
+            .with_for_update()
+        )
+        if moved_acc is not None:
+            target_cash_acc = moved_acc
+
+    # 3. Compute new linked cash amount in target_cash_acc currency
     new_spec = compute_linked_cash_spec(
         event_type=inv_tx.event_type,
         quantity_delta=inv_tx.quantity_delta,
         unit_price=inv_tx.unit_price,
         fee=inv_tx.fee,
         tx_currency=inv_tx.currency,
-        cash_currency=cash_acc.currency,
+        cash_currency=target_cash_acc.currency,
         fx_rate_to_base=inv_tx.fx_rate_used,
         base_currency=base_currency,
         fx_tx_to_cash=fx_tx_to_cash,
@@ -560,11 +579,17 @@ async def _sync_linked_cash_tx_on_update(
 
     new_tx_type, new_amount, new_fx = new_spec
     new_delta, _ = compute_balance_deltas(new_tx_type, new_amount)
-    cash_acc.current_balance = (cash_acc.current_balance + new_delta).quantize(MONEY_QUANT)
+    target_cash_acc.current_balance = (
+        target_cash_acc.current_balance + new_delta
+    ).quantize(MONEY_QUANT)
 
+    tx.account_id = target_cash_acc.id
+    tx.currency = target_cash_acc.currency
     tx.tx_type = new_tx_type
     tx.amount = new_amount
-    tx.fx_rate_used = new_fx if inv_tx.currency.upper() != cash_acc.currency.upper() else None
+    tx.fx_rate_used = (
+        new_fx if inv_tx.currency.upper() != target_cash_acc.currency.upper() else None
+    )
     tx.occurred_at = inv_tx.occurred_at
     tx.note = inv_tx.note or _default_linked_note(asset, inv_tx.event_type)
     tx.tags = ["investment", inv_tx.event_type.lower()]
@@ -693,6 +718,22 @@ async def update_investment_tx_atomic(
             detail={"code": "INV_TX_NOT_FOUND", "message": "未找到对应投资流水", "details": {}},
         )
 
+    old_account_id = inv_tx.account_id
+    if payload.account_id is not None and payload.account_id != old_account_id:
+        target_acc = await db.scalar(
+            select(Account).where(Account.id == payload.account_id, Account.user_id == user_id)
+        )
+        if target_acc is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "ACCOUNT_NOT_FOUND",
+                    "message": "目标持仓账户不存在",
+                    "details": {},
+                },
+            )
+        inv_tx.account_id = payload.account_id
+
     if payload.event_type is not None:
         inv_tx.event_type = payload.event_type
     if payload.quantity_delta is not None:
@@ -716,9 +757,37 @@ async def update_investment_tx_atomic(
         user_id=user_id,
         inv_tx=inv_tx,
         asset=asset,
+        old_account_id=old_account_id,
+        new_account_id=inv_tx.account_id,
+        sync_linked_cash_account=payload.sync_linked_cash_account,
         base_currency=base_currency,
         fx_tx_to_cash=fx_tx_to_cash,
     )
+
+    if inv_tx.account_id != old_account_id:
+        remaining_old = await db.scalar(
+            select(InvestmentTransaction.id)
+            .where(
+                InvestmentTransaction.user_id == user_id,
+                InvestmentTransaction.account_id == old_account_id,
+                InvestmentTransaction.asset_id == inv_tx.asset_id,
+            )
+            .limit(1)
+        )
+        if remaining_old is not None:
+            await recompute_position_from_db(db, user_id, old_account_id, inv_tx.asset_id)
+        else:
+            old_pos = await db.scalar(
+                select(Position).where(
+                    Position.user_id == user_id,
+                    Position.account_id == old_account_id,
+                    Position.asset_id == inv_tx.asset_id,
+                )
+            )
+            if old_pos is not None:
+                await db.delete(old_pos)
+                await db.flush()
+
     await recompute_position_from_db(db, user_id, inv_tx.account_id, inv_tx.asset_id)
     await db.commit()
     await db.refresh(inv_tx)
@@ -755,3 +824,173 @@ async def delete_investment_tx_atomic(
     await _revert_linked_cash_tx(db, user_id, linked_tx_id)
     await recompute_position_from_db(db, user_id, account_id, asset_id)
     await db.commit()
+
+
+async def move_position_account_atomic(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    position_id: uuid.UUID,
+    target_account_id: uuid.UUID,
+    move_linked_cash_txs: bool = True,
+    base_currency: str = "CNY",
+) -> tuple[uuid.UUID, uuid.UUID, int, int]:
+    """Migrate all investment transactions of a position to another account and replay."""
+    pos = await db.scalar(
+        select(Position).where(Position.id == position_id, Position.user_id == user_id)
+    )
+    if pos is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "POSITION_NOT_FOUND", "message": "未找到对应持仓记录", "details": {}},
+        )
+
+    if target_account_id == pos.account_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "SAME_ACCOUNT_MOVE",
+                "message": "目标账户与当前持仓账户相同",
+                "details": {},
+            },
+        )
+
+    old_account_id = pos.account_id
+    asset_id = pos.asset_id
+
+    # Lock both accounts in deterministic ID order to avoid deadlocks
+    lock_ids = sorted([old_account_id, target_account_id])
+    locked_accs = {
+        a.id: a
+        for a in (
+            await db.execute(
+                select(Account)
+                .where(Account.user_id == user_id, Account.id.in_(lock_ids))
+                .order_by(Account.id)
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    }
+    old_acc = locked_accs.get(old_account_id)
+    target_acc = locked_accs.get(target_account_id)
+    if target_acc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "ACCOUNT_NOT_FOUND", "message": "目标账户不存在", "details": {}},
+        )
+
+    tx_stmt = (
+        select(InvestmentTransaction)
+        .where(
+            InvestmentTransaction.user_id == user_id,
+            InvestmentTransaction.account_id == old_account_id,
+            InvestmentTransaction.asset_id == asset_id,
+        )
+        .order_by(
+            InvestmentTransaction.occurred_at.asc(),
+            InvestmentTransaction.created_at.asc(),
+            InvestmentTransaction.id.asc(),
+        )
+    )
+    inv_txs = (await db.execute(tx_stmt)).scalars().all()
+
+    moved_cash_count = 0
+    for inv_tx in inv_txs:
+        inv_tx.account_id = target_account_id
+        if move_linked_cash_txs and inv_tx.linked_tx_id is not None and old_acc is not None:
+            linked_tx = await db.scalar(
+                select(Transaction).where(
+                    Transaction.id == inv_tx.linked_tx_id,
+                    Transaction.user_id == user_id,
+                )
+            )
+            if linked_tx is not None and linked_tx.account_id == old_account_id:
+                old_delta, _ = compute_balance_deltas(
+                    linked_tx.tx_type, linked_tx.amount, linked_tx.to_amount
+                )
+                old_acc.current_balance = (old_acc.current_balance - old_delta).quantize(
+                    MONEY_QUANT
+                )
+
+                new_spec = compute_linked_cash_spec(
+                    event_type=inv_tx.event_type,
+                    quantity_delta=inv_tx.quantity_delta,
+                    unit_price=inv_tx.unit_price,
+                    fee=inv_tx.fee,
+                    tx_currency=inv_tx.currency,
+                    cash_currency=target_acc.currency,
+                    fx_rate_to_base=inv_tx.fx_rate_used,
+                    base_currency=base_currency,
+                )
+                if new_spec is not None:
+                    new_tx_type, new_amount, new_fx = new_spec
+                    new_delta, _ = compute_balance_deltas(new_tx_type, new_amount)
+                    target_acc.current_balance = (
+                        target_acc.current_balance + new_delta
+                    ).quantize(MONEY_QUANT)
+
+                    linked_tx.account_id = target_acc.id
+                    linked_tx.currency = target_acc.currency
+                    linked_tx.tx_type = new_tx_type
+                    linked_tx.amount = new_amount
+                    linked_tx.fx_rate_used = (
+                        new_fx
+                        if inv_tx.currency.upper() != target_acc.currency.upper()
+                        else None
+                    )
+                    moved_cash_count += 1
+
+    await db.flush()
+    await db.delete(pos)
+    await db.flush()
+
+    new_pos = await recompute_position_from_db(db, user_id, target_account_id, asset_id)
+    await db.commit()
+    return position_id, new_pos.id, len(inv_txs), moved_cash_count
+
+
+async def delete_position_atomic(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    position_id: uuid.UUID,
+) -> tuple[uuid.UUID, int, int]:
+    """Undo a mistakenly entered position by deleting its transactions and reverting cash."""
+    pos = await db.scalar(
+        select(Position).where(Position.id == position_id, Position.user_id == user_id)
+    )
+    if pos is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "POSITION_NOT_FOUND", "message": "未找到对应持仓记录", "details": {}},
+        )
+
+    tx_stmt = select(InvestmentTransaction).where(
+        InvestmentTransaction.user_id == user_id,
+        InvestmentTransaction.account_id == pos.account_id,
+        InvestmentTransaction.asset_id == pos.asset_id,
+    )
+    inv_txs = (await db.execute(tx_stmt)).scalars().all()
+
+    deleted_tx_count = len(inv_txs)
+    reverted_cash_count = 0
+    for inv_tx in inv_txs:
+        linked_tx_id = inv_tx.linked_tx_id
+        await db.delete(inv_tx)
+        await db.flush()
+        if linked_tx_id is not None:
+            existing_tx = await db.scalar(
+                select(Transaction.id).where(
+                    Transaction.id == linked_tx_id,
+                    Transaction.user_id == user_id,
+                )
+            )
+            if existing_tx is not None:
+                await _revert_linked_cash_tx(db, user_id, linked_tx_id)
+                reverted_cash_count += 1
+
+    await db.delete(pos)
+    await db.commit()
+    return position_id, deleted_tx_count, reverted_cash_count

@@ -17,7 +17,10 @@ from app.schemas.investments import (
     InvestmentTxListResponse,
     InvestmentTxOut,
     InvestmentTxUpdate,
+    PositionDeleteResponse,
     PositionItemOut,
+    PositionMoveAccountRequest,
+    PositionMoveAccountResponse,
     PositionsResponse,
     PositionsSummaryOut,
 )
@@ -32,6 +35,8 @@ from app.services.portfolio import (
     compute_pnl_breakdown,
     create_investment_tx_atomic,
     delete_investment_tx_atomic,
+    delete_position_atomic,
+    move_position_account_atomic,
     update_investment_tx_atomic,
 )
 
@@ -213,6 +218,55 @@ async def delete_investment_transaction(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     await delete_investment_tx_atomic(db, user_id=current_user.id, tx_id=tx_id)
+
+
+@router.post(
+    "/positions/{position_id}/move-account",
+    response_model=PositionMoveAccountResponse,
+    operation_id="movePositionAccount",
+)
+async def move_position_account(
+    position_id: uuid.UUID,
+    body: PositionMoveAccountRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PositionMoveAccountResponse:
+    old_id, new_id, moved_txs, moved_cash = await move_position_account_atomic(
+        db,
+        user_id=current_user.id,
+        position_id=position_id,
+        target_account_id=body.target_account_id,
+        move_linked_cash_txs=body.move_linked_cash_txs,
+        base_currency=current_user.base_currency.upper(),
+    )
+    return PositionMoveAccountResponse(
+        old_position_id=old_id,
+        new_position_id=new_id,
+        moved_tx_count=moved_txs,
+        moved_cash_tx_count=moved_cash,
+    )
+
+
+@router.delete(
+    "/positions/{position_id}",
+    response_model=PositionDeleteResponse,
+    operation_id="deletePosition",
+)
+async def delete_position(
+    position_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PositionDeleteResponse:
+    deleted_id, deleted_txs, reverted_cash = await delete_position_atomic(
+        db,
+        user_id=current_user.id,
+        position_id=position_id,
+    )
+    return PositionDeleteResponse(
+        deleted_position_id=deleted_id,
+        deleted_tx_count=deleted_txs,
+        reverted_cash_tx_count=reverted_cash,
+    )
 
 
 @router.get("/positions", response_model=PositionsResponse, operation_id="listPositions")

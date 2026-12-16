@@ -44,6 +44,7 @@ class InvestmentTxCreate(BaseModel):
 
 
 class InvestmentTxUpdate(BaseModel):
+    account_id: uuid.UUID | None = None
     event_type: InvestmentEventType | None = None
     quantity_delta: Decimal | None = None
     unit_price: Decimal | None = Field(default=None, ge=Decimal("0"))
@@ -51,6 +52,25 @@ class InvestmentTxUpdate(BaseModel):
     fx_rate_used: Decimal | None = Field(default=None, gt=Decimal("0"))
     occurred_at: datetime | None = None
     note: str | None = Field(default=None, max_length=2000)
+    sync_linked_cash_account: bool = True
+
+
+class PositionMoveAccountRequest(BaseModel):
+    target_account_id: uuid.UUID
+    move_linked_cash_txs: bool = True
+
+
+class PositionMoveAccountResponse(BaseModel):
+    old_position_id: uuid.UUID
+    new_position_id: uuid.UUID
+    moved_tx_count: int
+    moved_cash_tx_count: int
+
+
+class PositionDeleteResponse(BaseModel):
+    deleted_position_id: uuid.UUID
+    deleted_tx_count: int
+    reverted_cash_tx_count: int
 
 
 class InvestmentTxOut(BaseModel):

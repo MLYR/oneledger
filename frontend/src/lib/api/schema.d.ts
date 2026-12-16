@@ -652,6 +652,40 @@ export interface paths {
         patch: operations["updateInvestmentTransaction"];
         trace?: never;
     };
+    "/api/v1/positions/{position_id}/move-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Position Account */
+        post: operations["movePositionAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/positions/{position_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Position */
+        delete: operations["deletePosition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/positions": {
         parameters: {
             query?: never;
@@ -1667,6 +1701,8 @@ export interface components {
         };
         /** InvestmentTxUpdate */
         InvestmentTxUpdate: {
+            /** Account Id */
+            account_id?: string | null;
             /** Event Type */
             event_type?: ("INITIAL" | "BUY" | "SELL" | "DIVIDEND_CASH" | "DIVIDEND_REINVEST" | "SPLIT" | "AIRDROP" | "ADJUST") | null;
             /** Quantity Delta */
@@ -1681,6 +1717,11 @@ export interface components {
             occurred_at?: string | null;
             /** Note */
             note?: string | null;
+            /**
+             * Sync Linked Cash Account
+             * @default true
+             */
+            sync_linked_cash_account: boolean;
         };
         /** LiveQuotesResponse */
         LiveQuotesResponse: {
@@ -1723,6 +1764,18 @@ export interface components {
             expense_total: string;
             /** Income Total */
             income_total: string;
+        };
+        /** PositionDeleteResponse */
+        PositionDeleteResponse: {
+            /**
+             * Deleted Position Id
+             * Format: uuid
+             */
+            deleted_position_id: string;
+            /** Deleted Tx Count */
+            deleted_tx_count: number;
+            /** Reverted Cash Tx Count */
+            reverted_cash_tx_count: number;
         };
         /** PositionItemOut */
         PositionItemOut: {
@@ -1817,6 +1870,36 @@ export interface components {
             realized_pnl_base: string;
             /** Dividend Total Base */
             dividend_total_base: string;
+        };
+        /** PositionMoveAccountRequest */
+        PositionMoveAccountRequest: {
+            /**
+             * Target Account Id
+             * Format: uuid
+             */
+            target_account_id: string;
+            /**
+             * Move Linked Cash Txs
+             * @default true
+             */
+            move_linked_cash_txs: boolean;
+        };
+        /** PositionMoveAccountResponse */
+        PositionMoveAccountResponse: {
+            /**
+             * Old Position Id
+             * Format: uuid
+             */
+            old_position_id: string;
+            /**
+             * New Position Id
+             * Format: uuid
+             */
+            new_position_id: string;
+            /** Moved Tx Count */
+            moved_tx_count: number;
+            /** Moved Cash Tx Count */
+            moved_cash_tx_count: number;
         };
         /** PositionsResponse */
         PositionsResponse: {
@@ -4097,6 +4180,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvestmentTxOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    movePositionAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionMoveAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionMoveAccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deletePosition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionDeleteResponse"];
                 };
             };
             /** @description Validation Error */

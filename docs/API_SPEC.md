@@ -82,8 +82,10 @@
 | :--- | :--- | :--- |
 | `GET` | `/assets/search?q=&asset_class=` | 跨市场搜索 A 股、港股、美股、公募基金、QDII、加密货币 |
 | `GET` | `/positions` | 获取当前所有活跃持仓（含最新价、`is_estimated`、均价、浮动/已实现盈亏、标的涨跌 vs 汇率损益拆解） |
+| `POST` | `/positions/{id}/move-account` | 将指定持仓迁移至其他账户（自动合并同标的持仓重算加权均价，可选同步搬迁关联扣款/回款流水） |
+| `DELETE` | `/positions/{id}` | 撤销误录持仓（同事务删除全部关联投资流水、回滚资金户余额并移除持仓记录） |
 | `GET` / `POST` | `/investments/transactions` | 查询投资变动流水 / 录入 `INITIAL`、`BUY`、`SELL`、`DIVIDEND_CASH`、`DIVIDEND_REINVEST`、`SPLIT`、`AIRDROP`、`ADJUST` |
-| `PATCH` / `DELETE` | `/investments/transactions/{id}` | 编辑或删除历史投资记录（自动重放重算该持仓加权均价与盈亏） |
+| `PATCH` / `DELETE` | `/investments/transactions/{id}` | 编辑（含修改所属账户）或删除历史投资记录（自动重放重算持仓加权均价与关联资金户余额） |
 | `GET` / `PUT` | `/assets/{id}/qdii-config` | 查看或手动配置 QDII 估值模式（`proxy_index` / `top10_holdings` / `auto`）、映射标的、仓位系数与汇率对 |
 | `POST` | `/assets/{id}/qdii-config/refresh-top10` | 立即抓取并落库该 QDII 基金最新季报前十大重仓股及权重 |
 | `POST` | `/assets/qdii/backfill` | 手动触发最近 N 个交易日公募基金 / QDII 官方正式净值回补并级联修正快照标志 |

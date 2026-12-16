@@ -2640,6 +2640,112 @@
         }
       }
     },
+    "/api/v1/positions/{position_id}/move-account": {
+      "post": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "Move Position Account",
+        "operationId": "movePositionAccount",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositionMoveAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionMoveAccountResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/positions/{position_id}": {
+      "delete": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "Delete Position",
+        "operationId": "deletePosition",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Position Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionDeleteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/positions": {
       "get": {
         "tags": [
@@ -5340,6 +5446,18 @@
       },
       "InvestmentTxUpdate": {
         "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
           "event_type": {
             "anyOf": [
               {
@@ -5443,6 +5561,11 @@
               }
             ],
             "title": "Note"
+          },
+          "sync_linked_cash_account": {
+            "type": "boolean",
+            "title": "Sync Linked Cash Account",
+            "default": true
           }
         },
         "type": "object",
@@ -5543,6 +5666,30 @@
           "income_total"
         ],
         "title": "MonthlyCompareItem"
+      },
+      "PositionDeleteResponse": {
+        "properties": {
+          "deleted_position_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deleted Position Id"
+          },
+          "deleted_tx_count": {
+            "type": "integer",
+            "title": "Deleted Tx Count"
+          },
+          "reverted_cash_tx_count": {
+            "type": "integer",
+            "title": "Reverted Cash Tx Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted_position_id",
+          "deleted_tx_count",
+          "reverted_cash_tx_count"
+        ],
+        "title": "PositionDeleteResponse"
       },
       "PositionItemOut": {
         "properties": {
@@ -5781,6 +5928,55 @@
           "dividend_total_base"
         ],
         "title": "PositionItemOut"
+      },
+      "PositionMoveAccountRequest": {
+        "properties": {
+          "target_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Account Id"
+          },
+          "move_linked_cash_txs": {
+            "type": "boolean",
+            "title": "Move Linked Cash Txs",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_account_id"
+        ],
+        "title": "PositionMoveAccountRequest"
+      },
+      "PositionMoveAccountResponse": {
+        "properties": {
+          "old_position_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Old Position Id"
+          },
+          "new_position_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "New Position Id"
+          },
+          "moved_tx_count": {
+            "type": "integer",
+            "title": "Moved Tx Count"
+          },
+          "moved_cash_tx_count": {
+            "type": "integer",
+            "title": "Moved Cash Tx Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "old_position_id",
+          "new_position_id",
+          "moved_tx_count",
+          "moved_cash_tx_count"
+        ],
+        "title": "PositionMoveAccountResponse"
       },
       "PositionsResponse": {
         "properties": {
