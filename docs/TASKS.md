@@ -23,10 +23,10 @@
 | **M4** | 跨市场免费行情适配层与汇率服务 | M0 | `7 / 7` | 100% | 已完成 |
 | **M5** | QDII 三级估值引擎与 T+1/T+2 回补 | M4 | `5 / 5` | 100% | 已完成 |
 | **M6** | 投资持仓、加权成本与收益/汇率拆解 | M2, M4, M5 | `6 / 6` | 100% | 已完成 |
-| **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `0 / 6` | 0% | 待开始 |
+| **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `4 / 6` | 67% | 进行中 |
 | **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `0 / 7` | 0% | 待开始 |
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
-| **合计** | **一期总计（10 个模块）** | — | **`42 / 61`** | **69%** | **进行中** |
+| **合计** | **一期总计（10 个模块）** | — | **`46 / 61`** | **75%** | **进行中** |
 
 ---
 
@@ -109,10 +109,10 @@
 
 ## M7：时序快照、每日统计与四大核心看板
 
-- [ ] **M7-1** 实现 APScheduler **每小时快照**与**每日 00:00（用户主时区）日切快照**任务，冻结当日汇率并写入 `net_worth_snapshots`
-- [ ] **M7-2** 实现 `recalculate_daily_snapshot(user_id, date)` 级联重算函数（当 QDII/基金官方净值回补或补录历史流水时自动修正对应日期快照）
-- [ ] **M7-3** 实现剔除净入金/出金干扰的 `daily_pnl` 计算与手动回补接口 `POST /admin/snapshots/backfill`
-- [ ] **M7-4** 实现三大聚合看板接口：`/dashboard/today`、`/dashboard/trends?range=`、`/dashboard/expenses?month=`
+- [x] **M7-1** 实现 APScheduler **每小时快照**与**每日 00:00（用户主时区）日切快照**任务，冻结当日汇率并写入 `net_worth_snapshots` *(2026-12-16 完成，`services/snapshot.py` + `scheduler.py`)*
+- [x] **M7-2** 实现 `recalculate_daily_snapshot(user_id, date)` 级联重算函数（当 QDII/基金官方净值回补或补录历史流水时自动修正对应日期快照） *(2026-12-16 完成，已接入 `qdii_valuation.py` 并在重算后级联修正次日 `daily_pnl`)*
+- [x] **M7-3** 实现剔除净入金/出金干扰的 `daily_pnl` 计算与手动回补接口 `POST /admin/snapshots/backfill` *(2026-12-16 完成，`compute_daily_pnl_net_of_flows` + `api/v1/dashboard.py`)*
+- [x] **M7-4** 实现三大聚合看板接口：`/dashboard/today`、`/dashboard/trends?range=`、`/dashboard/expenses?month=` *(2026-12-16 完成，`api/v1/dashboard.py` + `schemas/dashboard.py`)*
 - [ ] **M7-5** 完成前端**今日总览页 (`/`)**与**每日统计与趋势页 (`/trends`)**（净资产曲线、红绿日历热力图、每日盈亏柱状图、收支 vs 收益对比、点击下钻）
 - [ ] **M7-6** 完成前端**消费账本页 (`/ledger`)**（日/月流水、分类占比图、账户与信用卡欠款卡片、月度预算进度条）
 
@@ -163,3 +163,4 @@
 | 2026-12-16 | `M5-5` | 完成 M5 前端 QDII “估”徽标 + 估值来源 Tooltip（`QdiiEstimateBadge`）及手动指定/微调映射标的、仓位系数与季报重仓刷新弹窗（`QdiiConfigDialog`）；前端 `tsc`/`eslint`/`next build` 全通过，M5 模块 5/5 闭环 |
 | 2026-12-16 | `M6-1 ~ M6-5` | 完成 M6 后端投资持仓与收益拆解核心：8 类投资事件流水与资金户原子联动、加权平均成本与 `occurred_at ASC` 重放引擎、标的涨跌 vs 汇率损益精确拆解、`/positions` 实时聚合接口；后端 `ruff`/`pytest` 35/35 通过 + OpenAPI 契约同步 |
 | 2026-12-16 | `M6-6` | 完成 M6 前端投资持仓页（`/investments`，按市场/账户分组、60 秒刷新、标的/汇率盈亏拆解、8 类事件录入抽屉、接入 QDII 估徽标与配置弹窗），并修正 `market.ts` / `investments.ts` 改用 `authedFetch`；前端 `tsc`/`eslint`/`next build` 全通过，M6 模块 6/6 闭环 |
+| 2026-12-16 | `M7-1 ~ M7-4` | 完成 M7 后端时序快照与三大聚合看板接口：小时/用户主时区 00:00 日切快照、历史交易回放与次日 `daily_pnl` 级联重算、剔除净入金干扰的 `daily_pnl` 与 `/admin/snapshots/backfill`、`/dashboard/today` & `/trends` & `/expenses`；后端 `ruff`/`pytest` 39/39 通过 + OpenAPI 契约同步 |

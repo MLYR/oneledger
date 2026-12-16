@@ -652,6 +652,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard Today */
+        get: operations["getDashboardToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard Trends */
+        get: operations["getDashboardTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard Expenses */
+        get: operations["getDashboardExpenses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/snapshots/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Backfill Snapshots */
+        post: operations["backfillSnapshots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -847,6 +915,17 @@ export interface components {
             /** Reasoning */
             reasoning?: string | null;
         };
+        /** AssetAllocationItem */
+        AssetAllocationItem: {
+            /** Category */
+            category: string;
+            /** Label */
+            label: string;
+            /** Amount */
+            amount: string;
+            /** Ratio */
+            ratio: string;
+        };
         /** AssetSearchItem */
         AssetSearchItem: {
             /** Asset Id */
@@ -972,6 +1051,19 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+        };
+        /** CategoryExpenseItem */
+        CategoryExpenseItem: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name: string;
+            /** Amount */
+            amount: string;
+            /** Ratio */
+            ratio: string;
+            /** Tx Count */
+            tx_count: number;
         };
         /** CategoryOut */
         CategoryOut: {
@@ -1153,6 +1245,92 @@ export interface components {
             skipped_reasons?: string[];
             /** Items */
             items: components["schemas"]["CsvImportPreviewItem"][];
+        };
+        /** DailyExpensePoint */
+        DailyExpensePoint: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Amount */
+            amount: string;
+        };
+        /** DashboardExpensesResponse */
+        DashboardExpensesResponse: {
+            /** Month */
+            month: string;
+            /** Base Currency */
+            base_currency: string;
+            /** Total Expense */
+            total_expense: string;
+            /** Total Income */
+            total_income: string;
+            /** Net Cashflow */
+            net_cashflow: string;
+            /** By Category */
+            by_category?: components["schemas"]["CategoryExpenseItem"][];
+            /** Daily Series */
+            daily_series?: components["schemas"]["DailyExpensePoint"][];
+            /** Budgets */
+            budgets?: components["schemas"]["BudgetOut"][];
+        };
+        /** DashboardTodayResponse */
+        DashboardTodayResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Net Worth */
+            net_worth: string;
+            /** Total Assets */
+            total_assets: string;
+            /** Cash Total */
+            cash_total: string;
+            /** Invest Total */
+            invest_total: string;
+            /** Liability Total */
+            liability_total: string;
+            /** Today Pnl */
+            today_pnl: string;
+            /** Today Pnl Pct */
+            today_pnl_pct?: string | null;
+            /** Today Expense */
+            today_expense: string;
+            /** Today Income */
+            today_income: string;
+            /**
+             * Has Estimated
+             * @default false
+             */
+            has_estimated: boolean;
+            /** Allocation */
+            allocation?: components["schemas"]["AssetAllocationItem"][];
+            /** Top Movers */
+            top_movers?: components["schemas"]["TopMoverItem"][];
+            /** Today Expenses */
+            today_expenses?: components["schemas"]["TodayExpenseItem"][];
+        };
+        /** DashboardTrendsResponse */
+        DashboardTrendsResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "7d" | "30d" | "ytd" | "all";
+            /** Points */
+            points?: components["schemas"]["TrendPointOut"][];
+            /** Monthly Compare */
+            monthly_compare?: components["schemas"]["MonthlyCompareItem"][];
+            /** Total Pnl In Range */
+            total_pnl_in_range: string;
+            /** Total Expense In Range */
+            total_expense_in_range: string;
         };
         /** FxRateOut */
         FxRateOut: {
@@ -1372,6 +1550,17 @@ export interface components {
         MessageResponse: {
             /** Message */
             message: string;
+        };
+        /** MonthlyCompareItem */
+        MonthlyCompareItem: {
+            /** Year Month */
+            year_month: string;
+            /** Invest Pnl */
+            invest_pnl: string;
+            /** Expense Total */
+            expense_total: string;
+            /** Income Total */
+            income_total: string;
         };
         /** PositionItemOut */
         PositionItemOut: {
@@ -1881,6 +2070,96 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** SnapshotBackfillRequest */
+        SnapshotBackfillRequest: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Fetch Official Nav
+             * @default true
+             */
+            fetch_official_nav: boolean;
+        };
+        /** SnapshotBackfillResponse */
+        SnapshotBackfillResponse: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Dates Processed */
+            dates_processed: number;
+            /** Nav Bars Upserted */
+            nav_bars_upserted: number;
+            /** Snapshots Recalculated */
+            snapshots_recalculated: number;
+        };
+        /** TodayExpenseItem */
+        TodayExpenseItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Account Name */
+            account_name: string;
+            /** Category Name */
+            category_name?: string | null;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Note */
+            note?: string | null;
+        };
+        /** TopMoverItem */
+        TopMoverItem: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Latest Price */
+            latest_price: string;
+            /** Change Pct */
+            change_pct?: string | null;
+            /** Today Pnl Base */
+            today_pnl_base: string;
+            /**
+             * Is Estimated
+             * @default false
+             */
+            is_estimated: boolean;
+            /** Valuation Detail */
+            valuation_detail?: string | null;
+        };
         /** TotpCodeRequest */
         TotpCodeRequest: {
             /** Code */
@@ -2015,6 +2294,31 @@ export interface components {
             note?: string | null;
             /** Tags */
             tags?: string[] | null;
+        };
+        /** TrendPointOut */
+        TrendPointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Net Worth */
+            net_worth: string;
+            /** Cash Total */
+            cash_total: string;
+            /** Invest Total */
+            invest_total: string;
+            /** Liability Total */
+            liability_total: string;
+            /** Daily Pnl */
+            daily_pnl: string;
+            /** Daily Expense */
+            daily_expense: string;
+            /**
+             * Has Estimated
+             * @default false
+             */
+            has_estimated: boolean;
         };
         /** UiPreferences */
         UiPreferences: {
@@ -3631,6 +3935,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDashboardToday: {
+        parameters: {
+            query?: {
+                force_refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTodayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDashboardTrends: {
+        parameters: {
+            query?: {
+                range?: "7d" | "30d" | "ytd" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTrendsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDashboardExpenses: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardExpensesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backfillSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnapshotBackfillRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotBackfillResponse"];
                 };
             };
             /** @description Validation Error */

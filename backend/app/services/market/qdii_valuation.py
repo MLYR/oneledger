@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.investment import Asset, Position, QdiiValuationConfig
-from app.db.models.market import AssetPriceDaily, FxRateDaily, NetWorthSnapshot
+from app.db.models.market import AssetPriceDaily, FxRateDaily
 from app.services.market.base import (
     DailyBar,
     QuoteAggregator,
@@ -374,34 +374,10 @@ class QdiiValuationService:
 async def recalculate_daily_snapshot(
     db: AsyncSession, user_id: uuid.UUID, trade_date: date
 ) -> bool:
-    """Hook called when official NAV overwrites/corrects a historical trade_date.
+    """Delegate historical snapshot cascade recalculation to snapshot service."""
+    from app.services.snapshot import recalculate_daily_snapshot as _full_recalc
 
-    M5 updates existing daily snapshot's `has_estimated` flag immediately; M7 extends this
-    with full investment total & daily_pnl cascade recomputation.
-    """
-    snap_stmt = select(NetWorthSnapshot).where(
-        NetWorthSnapshot.user_id == user_id,
-        NetWorthSnapshot.granularity == "daily",
-        NetWorthSnapshot.snapshot_date == trade_date,
-    )
-    snapshot = (await db.execute(snap_stmt)).scalar_one_or_none()
-    if snapshot is None:
-        return False
-
-    est_stmt = (
-        select(AssetPriceDaily.asset_id)
-        .join(Position, Position.asset_id == AssetPriceDaily.asset_id)
-        .where(
-            Position.user_id == user_id,
-            Position.quantity > Decimal("0"),
-            AssetPriceDaily.trade_date == trade_date,
-            AssetPriceDaily.is_estimated.is_(True),
-        )
-        .limit(1)
-    )
-    still_estimated = (await db.execute(est_stmt)).scalar_one_or_none() is not None
-    snapshot.has_estimated = still_estimated
-    return True
+    return await _full_recalc(db, user_id, trade_date, cascade_next_day=True)
 
 
 async def backfill_official_fund_navs(

@@ -9,6 +9,10 @@ from app.services.market.qdii_holdings import refresh_all_qdii_top10_holdings
 from app.services.market.qdii_valuation import backfill_official_fund_navs
 from app.services.market.registry import get_fx_service
 from app.services.recurring import run_due_recurring_rules
+from app.services.snapshot import (
+    run_daily_snapshots_for_due_users,
+    run_hourly_snapshots_for_all_users,
+)
 
 logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler(timezone="UTC")
@@ -57,6 +61,25 @@ async def _run_weekly_qdii_top10_job() -> None:
         logger.exception("Error while refreshing weekly QDII top-10 holdings")
 
 
+async def _run_hourly_snapshot_job() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            count = await run_hourly_snapshots_for_all_users(db)
+            logger.info("Captured hourly net worth snapshot for %d users", count)
+    except Exception:
+        logger.exception("Error while capturing hourly net worth snapshots")
+
+
+async def _run_daily_snapshot_job() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            count = await run_daily_snapshots_for_due_users(db)
+            if count > 0:
+                logger.info("Captured daily 00:00 net worth snapshot for %d users", count)
+    except Exception:
+        logger.exception("Error while capturing daily net worth snapshots")
+
+
 def start_scheduler() -> None:
     if not scheduler.get_job("recurring_rules_runner"):
         scheduler.add_job(
@@ -98,6 +121,24 @@ def start_scheduler() -> None:
             _run_weekly_qdii_top10_job,
             trigger=CronTrigger(day_of_week="sun", hour=4, minute=0, timezone="Asia/Shanghai"),
             id="weekly_qdii_top10_refresh",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+    if not scheduler.get_job("hourly_net_worth_snapshot"):
+        scheduler.add_job(
+            _run_hourly_snapshot_job,
+            trigger=CronTrigger(minute=0, timezone="UTC"),
+            id="hourly_net_worth_snapshot",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+    if not scheduler.get_job("daily_net_worth_snapshot"):
+        scheduler.add_job(
+            _run_daily_snapshot_job,
+            trigger=CronTrigger(minute=1, timezone="UTC"),
+            id="daily_net_worth_snapshot",
             replace_existing=True,
             max_instances=1,
             coalesce=True,
