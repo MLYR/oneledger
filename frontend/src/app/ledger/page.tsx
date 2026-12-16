@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
 import { CsvImportWizard } from "@/components/import/csv-import-wizard";
+import { ExpenseSummaryPanel } from "@/components/ledger/expense-summary-panel";
 import { AiEntryPanel } from "@/components/quick-entry/ai-entry-panel";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
 import { ApiError } from "@/lib/api/client";
+import { type DashboardExpensesResponse, fetchDashboardExpenses } from "@/lib/api/dashboard";
 import {
   type AccountOut,
   type CategoryTreeOut,
@@ -22,23 +24,27 @@ export default function LedgerPage() {
   const [accounts, setAccounts] = useState<AccountOut[]>([]);
   const [categories, setCategories] = useState<CategoryTreeOut[]>([]);
   const [transactions, setTransactions] = useState<TransactionOut[]>([]);
+  const [expenseStats, setExpenseStats] = useState<DashboardExpensesResponse | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [creatingDefaultAcc, setCreatingDefaultAcc] = useState(false);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (monthParam = selectedMonth) => {
     setLoading(true);
     setError(null);
     try {
-      const [accs, cats, txPage] = await Promise.all([
+      const [accs, cats, txPage, stats] = await Promise.all([
         listAccounts(),
         listCategories(),
         listTransactions({ page: 1, page_size: 30 }),
+        fetchDashboardExpenses(monthParam),
       ]);
       setAccounts(accs);
       setCategories(cats);
       setTransactions(txPage.items);
+      setExpenseStats(stats);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError("请先登录后再访问消费账本。");
@@ -48,7 +54,7 @@ export default function LedgerPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedMonth]);
 
   useEffect(() => {
     void loadAll();
@@ -142,9 +148,21 @@ export default function LedgerPage() {
     <main className="mx-auto min-h-screen max-w-5xl space-y-5 px-4 py-6 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-            OneLedger · 高效录入与消费账本
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Link href="/" className="hover:text-primary">
+              今日总览
+            </Link>
+            <span>/</span>
+            <Link href="/trends" className="hover:text-primary">
+              每日统计
+            </Link>
+            <span>/</span>
+            <Link href="/investments" className="hover:text-primary">
+              投资持仓
+            </Link>
+            <span>/</span>
+            <span className="font-medium text-foreground">消费账本</span>
+          </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
             消费账本工作台
           </h1>
@@ -215,6 +233,17 @@ export default function LedgerPage() {
           </button>
         </div>
       )}
+
+      <ExpenseSummaryPanel
+        month={selectedMonth}
+        onMonthChange={(m) => {
+          setSelectedMonth(m);
+          void loadAll(m);
+        }}
+        stats={expenseStats}
+        accounts={accounts}
+        onBudgetSaved={() => void loadAll(selectedMonth)}
+      />
 
       <AiEntryPanel
         accounts={accounts}
