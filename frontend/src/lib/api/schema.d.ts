@@ -226,6 +226,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Accounts Summary */
+        get: operations["getAccountsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts": {
         parameters: {
             query?: never;
@@ -832,6 +849,64 @@ export interface components {
             /** Fixed */
             fixed: boolean;
         };
+        /** AccountSummaryItem */
+        AccountSummaryItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Account Type */
+            account_type: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "cash" | "investment" | "liability";
+            /** Currency */
+            currency: string;
+            /** Initial Balance */
+            initial_balance: string;
+            /** Current Balance */
+            current_balance: string;
+            /** Credit Limit */
+            credit_limit: string | null;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fx Rate To Base */
+            fx_rate_to_base: string;
+            /** Cash Balance Base */
+            cash_balance_base: string;
+            /** Invest Market Value Base */
+            invest_market_value_base: string;
+            /** Total Asset Base */
+            total_asset_base: string;
+            /** Today Pnl Base */
+            today_pnl_base: string;
+            /** Unrealized Pnl Base */
+            unrealized_pnl_base: string;
+            /** Position Count */
+            position_count: number;
+            /**
+             * Has Estimated
+             * @default false
+             */
+            has_estimated: boolean;
+            /**
+             * Is Negative Cash
+             * @default false
+             */
+            is_negative_cash: boolean;
+        };
         /** AccountUpdate */
         AccountUpdate: {
             /** Name */
@@ -844,6 +919,23 @@ export interface components {
             sort_order?: number | null;
             /** Calibrated Balance */
             calibrated_balance?: number | string | null;
+        };
+        /** AccountsSummaryResponse */
+        AccountsSummaryResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /** Total Cash Base */
+            total_cash_base: string;
+            /** Total Invest Base */
+            total_invest_base: string;
+            /** Total Liability Base */
+            total_liability_base: string;
+            /** Net Worth Base */
+            net_worth_base: string;
+            /** Total Today Pnl Base */
+            total_today_pnl_base: string;
+            /** Items */
+            items?: components["schemas"]["AccountSummaryItem"][];
         };
         /** AiConfigPublic */
         AiConfigPublic: {
@@ -2846,6 +2938,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShortcutTokenResponse"];
+                };
+            };
+        };
+    };
+    getAccountsSummary: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+                force_refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

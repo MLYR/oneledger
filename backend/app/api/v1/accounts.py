@@ -1,23 +1,160 @@
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.api.v1.investments import list_positions
 from app.db.models.ledger import Account
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import (
     AccountCreate,
+    AccountGroup,
     AccountOut,
     AccountReconcileResponse,
+    AccountsSummaryResponse,
+    AccountSummaryItem,
     AccountUpdate,
 )
 from app.services.ledger import reconcile_account
+from app.services.snapshot import (
+    FX_ONE,
+    MONEY_QUANT,
+    ZERO,
+    get_fx_rate_as_of,
+    split_cash_and_liability,
+)
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+
+def classify_account_group(account_type: str) -> AccountGroup:
+    if account_type == "credit_card":
+        return "liability"
+    if account_type in ("brokerage_cash", "exchange_cash"):
+        return "investment"
+    return "cash"
+
+
+@router.get(
+    "/summary",
+    response_model=AccountsSummaryResponse,
+    operation_id="getAccountsSummary",
+)
+async def get_accounts_summary(
+    include_archived: bool = Query(default=False),
+    force_refresh: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AccountsSummaryResponse:
+    stmt = select(Account).where(Account.user_id == current_user.id)
+    if not include_archived:
+        stmt = stmt.where(Account.is_archived.is_(False))
+    stmt = stmt.order_by(Account.sort_order.asc(), Account.created_at.asc())
+    accounts = (await db.execute(stmt)).scalars().all()
+
+    try:
+        tz = ZoneInfo(current_user.timezone)
+    except Exception:
+        tz = ZoneInfo("Asia/Shanghai")
+    today_local = datetime.now(UTC).astimezone(tz).date()
+    base_ccy = current_user.base_currency.upper()
+
+    fx_cache: dict[str, Decimal] = {base_ccy: FX_ONE}
+
+    async def _rate(ccy: str) -> Decimal:
+        c = ccy.upper()
+        if c not in fx_cache:
+            fx_cache[c] = await get_fx_rate_as_of(db, c, base_ccy, today_local)
+        return fx_cache[c]
+
+    pos_res = await list_positions(
+        include_closed=False,
+        force_refresh=force_refresh,
+        current_user=current_user,
+        db=db,
+    )
+    pos_mv_by_acc: dict[uuid.UUID, Decimal] = {}
+    pos_today_pnl_by_acc: dict[uuid.UUID, Decimal] = {}
+    pos_unrealized_by_acc: dict[uuid.UUID, Decimal] = {}
+    pos_count_by_acc: dict[uuid.UUID, int] = {}
+    pos_est_by_acc: dict[uuid.UUID, bool] = {}
+
+    for item in pos_res.items:
+        aid = item.account_id
+        pos_mv_by_acc[aid] = pos_mv_by_acc.get(aid, ZERO) + Decimal(item.market_value_base)
+        pos_today_pnl_by_acc[aid] = pos_today_pnl_by_acc.get(aid, ZERO) + Decimal(
+            item.today_pnl_base
+        )
+        pos_unrealized_by_acc[aid] = pos_unrealized_by_acc.get(aid, ZERO) + Decimal(
+            item.unrealized_pnl_base
+        )
+        pos_count_by_acc[aid] = pos_count_by_acc.get(aid, 0) + 1
+        if item.is_estimated:
+            pos_est_by_acc[aid] = True
+
+    acc_balances_for_split: list[tuple[str, Decimal]] = []
+    summary_items: list[AccountSummaryItem] = []
+
+    for acc in accounts:
+        fx = await _rate(acc.currency)
+        cash_base = (Decimal(acc.current_balance) * fx).quantize(MONEY_QUANT)
+        if not acc.is_archived:
+            acc_balances_for_split.append((acc.account_type, cash_base))
+
+        invest_mv = pos_mv_by_acc.get(acc.id, ZERO).quantize(MONEY_QUANT)
+        today_pnl = pos_today_pnl_by_acc.get(acc.id, ZERO).quantize(MONEY_QUANT)
+        unrealized = pos_unrealized_by_acc.get(acc.id, ZERO).quantize(MONEY_QUANT)
+        total_asset = (cash_base + invest_mv).quantize(MONEY_QUANT)
+
+        summary_items.append(
+            AccountSummaryItem(
+                id=acc.id,
+                name=acc.name,
+                account_type=acc.account_type,
+                group=classify_account_group(acc.account_type),
+                currency=acc.currency,
+                initial_balance=Decimal(acc.initial_balance).quantize(MONEY_QUANT),
+                current_balance=Decimal(acc.current_balance).quantize(MONEY_QUANT),
+                credit_limit=Decimal(acc.credit_limit).quantize(MONEY_QUANT)
+                if acc.credit_limit is not None
+                else None,
+                is_archived=acc.is_archived,
+                sort_order=acc.sort_order,
+                created_at=acc.created_at,
+                fx_rate_to_base=fx,
+                cash_balance_base=cash_base,
+                invest_market_value_base=invest_mv,
+                total_asset_base=total_asset,
+                today_pnl_base=today_pnl,
+                unrealized_pnl_base=unrealized,
+                position_count=pos_count_by_acc.get(acc.id, 0),
+                has_estimated=pos_est_by_acc.get(acc.id, False),
+                is_negative_cash=(
+                    acc.account_type != "credit_card" and Decimal(acc.current_balance) < ZERO
+                ),
+            )
+        )
+
+    total_cash, total_liability = split_cash_and_liability(acc_balances_for_split)
+    total_invest = Decimal(pos_res.summary.total_market_value).quantize(MONEY_QUANT)
+    total_today_pnl = Decimal(pos_res.summary.total_today_pnl).quantize(MONEY_QUANT)
+    net_worth = (total_cash + total_invest - total_liability).quantize(MONEY_QUANT)
+
+    return AccountsSummaryResponse(
+        base_currency=base_ccy,
+        total_cash_base=total_cash,
+        total_invest_base=total_invest,
+        total_liability_base=total_liability,
+        net_worth_base=net_worth,
+        total_today_pnl_base=total_today_pnl,
+        items=summary_items,
+    )
 
 
 @router.get("", response_model=list[AccountOut], operation_id="listAccounts")

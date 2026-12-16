@@ -61,6 +61,42 @@ class AccountReconcileResponse(BaseModel):
     fixed: bool
 
 
+AccountGroup = Literal["cash", "investment", "liability"]
+
+
+class AccountSummaryItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    account_type: str
+    group: AccountGroup
+    currency: str
+    initial_balance: DecimalStr
+    current_balance: DecimalStr
+    credit_limit: DecimalStr | None
+    is_archived: bool
+    sort_order: int
+    created_at: datetime
+    fx_rate_to_base: DecimalStr
+    cash_balance_base: DecimalStr
+    invest_market_value_base: DecimalStr
+    total_asset_base: DecimalStr
+    today_pnl_base: DecimalStr
+    unrealized_pnl_base: DecimalStr
+    position_count: int
+    has_estimated: bool = False
+    is_negative_cash: bool = False
+
+
+class AccountsSummaryResponse(BaseModel):
+    base_currency: str
+    total_cash_base: DecimalStr
+    total_invest_base: DecimalStr
+    total_liability_base: DecimalStr
+    net_worth_base: DecimalStr
+    total_today_pnl_base: DecimalStr
+    items: list[AccountSummaryItem] = Field(default_factory=list)
+
+
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     flow_type: FlowType

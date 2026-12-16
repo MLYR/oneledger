@@ -562,6 +562,64 @@
         ]
       }
     },
+    "/api/v1/accounts/summary": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Get Accounts Summary",
+        "operationId": "getAccountsSummary",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          },
+          {
+            "name": "force_refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountsSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accounts": {
       "get": {
         "tags": [
@@ -3075,6 +3133,128 @@
         ],
         "title": "AccountReconcileResponse"
       },
+      "AccountSummaryItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "account_type": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "investment",
+              "liability"
+            ],
+            "title": "Group"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "initial_balance": {
+            "type": "string",
+            "title": "Initial Balance"
+          },
+          "current_balance": {
+            "type": "string",
+            "title": "Current Balance"
+          },
+          "credit_limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Limit"
+          },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "fx_rate_to_base": {
+            "type": "string",
+            "title": "Fx Rate To Base"
+          },
+          "cash_balance_base": {
+            "type": "string",
+            "title": "Cash Balance Base"
+          },
+          "invest_market_value_base": {
+            "type": "string",
+            "title": "Invest Market Value Base"
+          },
+          "total_asset_base": {
+            "type": "string",
+            "title": "Total Asset Base"
+          },
+          "today_pnl_base": {
+            "type": "string",
+            "title": "Today Pnl Base"
+          },
+          "unrealized_pnl_base": {
+            "type": "string",
+            "title": "Unrealized Pnl Base"
+          },
+          "position_count": {
+            "type": "integer",
+            "title": "Position Count"
+          },
+          "has_estimated": {
+            "type": "boolean",
+            "title": "Has Estimated",
+            "default": false
+          },
+          "is_negative_cash": {
+            "type": "boolean",
+            "title": "Is Negative Cash",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "account_type",
+          "group",
+          "currency",
+          "initial_balance",
+          "current_balance",
+          "credit_limit",
+          "is_archived",
+          "sort_order",
+          "created_at",
+          "fx_rate_to_base",
+          "cash_balance_base",
+          "invest_market_value_base",
+          "total_asset_base",
+          "today_pnl_base",
+          "unrealized_pnl_base",
+          "position_count"
+        ],
+        "title": "AccountSummaryItem"
+      },
       "AccountUpdate": {
         "properties": {
           "name": {
@@ -3143,6 +3323,51 @@
         },
         "type": "object",
         "title": "AccountUpdate"
+      },
+      "AccountsSummaryResponse": {
+        "properties": {
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "total_cash_base": {
+            "type": "string",
+            "title": "Total Cash Base"
+          },
+          "total_invest_base": {
+            "type": "string",
+            "title": "Total Invest Base"
+          },
+          "total_liability_base": {
+            "type": "string",
+            "title": "Total Liability Base"
+          },
+          "net_worth_base": {
+            "type": "string",
+            "title": "Net Worth Base"
+          },
+          "total_today_pnl_base": {
+            "type": "string",
+            "title": "Total Today Pnl Base"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSummaryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_currency",
+          "total_cash_base",
+          "total_invest_base",
+          "total_liability_base",
+          "net_worth_base",
+          "total_today_pnl_base"
+        ],
+        "title": "AccountsSummaryResponse"
       },
       "AiConfigPublic": {
         "properties": {

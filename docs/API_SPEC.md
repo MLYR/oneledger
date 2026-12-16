@@ -43,7 +43,9 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` / `POST` | `/accounts` | 获取账户列表 / 创建账户（现金、银行卡、支付宝、微信、信用卡、证券/交易所资金户） |
+| `GET` | `/accounts/summary` | 获取多账户资产聚合视图（含各账户可用资金、关联投资持仓市值、账户总资产与今日盈亏） |
 | `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息、归档或余额校准 |
+| `POST` | `/accounts/{id}/reconcile` | 校验并可选自动修复账户流水对账余额 |
 | `GET` / `POST` | `/categories` | 获取两级收支分类树 / 新增分类 |
 | `PATCH` / `DELETE` | `/categories/{id}` | 修改或删除分类 |
 | `GET` / `PUT` | `/budgets?month=YYYY-MM` | 获取或设置月度总预算与分类预算（含已用进度计算） |

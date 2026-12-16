@@ -372,6 +372,68 @@ async def recompute_position_from_db(
     return pos
 
 
+def compute_linked_cash_spec(
+    *,
+    event_type: str,
+    quantity_delta: Decimal,
+    unit_price: Decimal,
+    fee: Decimal,
+    tx_currency: str,
+    cash_currency: str,
+    fx_rate_to_base: Decimal,
+    base_currency: str = "CNY",
+    fx_tx_to_cash: Decimal | None = None,
+) -> tuple[str, Decimal, Decimal] | None:
+    """Compute (tx_type, cash_amount_in_cash_ccy, fx_used) for linked investment cash tx.
+
+    Supports cross-currency conversion (e.g., USD stock bought with CNY account).
+    """
+    if event_type == "BUY":
+        native_amount = abs(quantity_delta) * unit_price + fee
+        tx_type = "expense"
+    elif event_type == "SELL":
+        native_amount = max(ZERO, abs(quantity_delta) * unit_price - fee)
+        tx_type = "income"
+    elif event_type == "DIVIDEND_CASH":
+        native_amount = (
+            quantity_delta * unit_price - fee
+            if (quantity_delta > ZERO and unit_price > ZERO)
+            else unit_price - fee
+        )
+        tx_type = "income"
+    else:
+        return None
+
+    if native_amount <= ZERO:
+        return None
+
+    src_ccy = tx_currency.strip().upper()
+    dst_ccy = cash_currency.strip().upper()
+    base_ccy = base_currency.strip().upper()
+
+    if src_ccy == dst_ccy:
+        fx_used = Decimal("1.00000000")
+    elif fx_tx_to_cash is not None and fx_tx_to_cash > ZERO:
+        fx_used = fx_tx_to_cash.quantize(FX_QUANT)
+    elif dst_ccy == base_ccy and fx_rate_to_base > ZERO:
+        fx_used = fx_rate_to_base.quantize(FX_QUANT)
+    else:
+        fx_used = Decimal("1.00000000")
+
+    cash_amount = (native_amount * fx_used).quantize(MONEY_QUANT)
+    if cash_amount <= ZERO:
+        return None
+    return tx_type, cash_amount, fx_used
+
+
+def _default_linked_note(asset: Asset, event_type: str) -> str:
+    if event_type == "BUY":
+        return f"买入 {asset.name} ({asset.symbol})"
+    if event_type == "SELL":
+        return f"卖出 {asset.name} ({asset.symbol})"
+    return f"现金分红 {asset.name} ({asset.symbol})"
+
+
 async def _apply_linked_cash_tx(
     db: AsyncSession,
     *,
@@ -382,31 +444,15 @@ async def _apply_linked_cash_tx(
     quantity_delta: Decimal,
     unit_price: Decimal,
     fee: Decimal,
+    tx_currency: str,
+    fx_rate_to_base: Decimal,
+    base_currency: str,
+    fx_tx_to_cash: Decimal | None,
     occurred_at: datetime,
     note: str | None,
 ) -> Transaction | None:
     """Create linked ledger Transaction and atomically update locked cash account balance."""
-    if event_type == "BUY":
-        cash_amount = (abs(quantity_delta) * unit_price + fee).quantize(MONEY_QUANT)
-        tx_type = "expense"
-        default_note = f"买入 {asset.name} ({asset.symbol})"
-    elif event_type == "SELL":
-        cash_amount = (abs(quantity_delta) * unit_price - fee).quantize(MONEY_QUANT)
-        tx_type = "income"
-        default_note = f"卖出 {asset.name} ({asset.symbol})"
-    elif event_type == "DIVIDEND_CASH":
-        raw_div = (
-            quantity_delta * unit_price - fee
-            if (quantity_delta > ZERO and unit_price > ZERO)
-            else unit_price - fee
-        )
-        cash_amount = raw_div.quantize(MONEY_QUANT)
-        tx_type = "income"
-        default_note = f"现金分红 {asset.name} ({asset.symbol})"
-    else:
-        return None
-
-    if cash_amount <= ZERO:
+    if event_type not in ("BUY", "SELL", "DIVIDEND_CASH"):
         return None
 
     cash_acc = await db.scalar(
@@ -424,7 +470,23 @@ async def _apply_linked_cash_tx(
             },
         )
 
+    spec = compute_linked_cash_spec(
+        event_type=event_type,
+        quantity_delta=quantity_delta,
+        unit_price=unit_price,
+        fee=fee,
+        tx_currency=tx_currency,
+        cash_currency=cash_acc.currency,
+        fx_rate_to_base=fx_rate_to_base,
+        base_currency=base_currency,
+        fx_tx_to_cash=fx_tx_to_cash,
+    )
+    if spec is None:
+        return None
+
+    tx_type, cash_amount, fx_used = spec
     src_delta, _ = compute_balance_deltas(tx_type, cash_amount)
+    # Allow negative balance for personal bookkeeping convenience (soft warning in UI)
     cash_acc.current_balance = (cash_acc.current_balance + src_delta).quantize(MONEY_QUANT)
 
     linked_tx = Transaction(
@@ -433,14 +495,80 @@ async def _apply_linked_cash_tx(
         tx_type=tx_type,
         amount=cash_amount,
         currency=cash_acc.currency,
+        fx_rate_used=fx_used if tx_currency.upper() != cash_acc.currency.upper() else None,
         occurred_at=occurred_at,
-        note=note or default_note,
+        note=note or _default_linked_note(asset, event_type),
         tags=["investment", event_type.lower()],
         source="investment_link",
     )
     db.add(linked_tx)
     await db.flush()
     return linked_tx
+
+
+async def _sync_linked_cash_tx_on_update(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    inv_tx: InvestmentTransaction,
+    asset: Asset,
+    base_currency: str,
+    fx_tx_to_cash: Decimal | None = None,
+) -> None:
+    """Keep linked cash Transaction & locked Account balance in sync on PATCH."""
+    if inv_tx.linked_tx_id is None:
+        return
+    tx = await db.scalar(
+        select(Transaction).where(
+            Transaction.id == inv_tx.linked_tx_id,
+            Transaction.user_id == user_id,
+        )
+    )
+    if tx is None:
+        inv_tx.linked_tx_id = None
+        return
+
+    cash_acc = await db.scalar(
+        select(Account)
+        .where(Account.id == tx.account_id, Account.user_id == user_id)
+        .with_for_update()
+    )
+    if cash_acc is None:
+        return
+
+    # 1. Revert previous balance impact
+    old_delta, _ = compute_balance_deltas(tx.tx_type, tx.amount, tx.to_amount)
+    cash_acc.current_balance = (cash_acc.current_balance - old_delta).quantize(MONEY_QUANT)
+
+    # 2. Compute new linked cash amount
+    new_spec = compute_linked_cash_spec(
+        event_type=inv_tx.event_type,
+        quantity_delta=inv_tx.quantity_delta,
+        unit_price=inv_tx.unit_price,
+        fee=inv_tx.fee,
+        tx_currency=inv_tx.currency,
+        cash_currency=cash_acc.currency,
+        fx_rate_to_base=inv_tx.fx_rate_used,
+        base_currency=base_currency,
+        fx_tx_to_cash=fx_tx_to_cash,
+    )
+    if new_spec is None:
+        inv_tx.linked_tx_id = None
+        await db.delete(tx)
+        await db.flush()
+        return
+
+    new_tx_type, new_amount, new_fx = new_spec
+    new_delta, _ = compute_balance_deltas(new_tx_type, new_amount)
+    cash_acc.current_balance = (cash_acc.current_balance + new_delta).quantize(MONEY_QUANT)
+
+    tx.tx_type = new_tx_type
+    tx.amount = new_amount
+    tx.fx_rate_used = new_fx if inv_tx.currency.upper() != cash_acc.currency.upper() else None
+    tx.occurred_at = inv_tx.occurred_at
+    tx.note = inv_tx.note or _default_linked_note(asset, inv_tx.event_type)
+    tx.tags = ["investment", inv_tx.event_type.lower()]
+    await db.flush()
 
 
 async def _revert_linked_cash_tx(
@@ -471,6 +599,8 @@ async def create_investment_tx_atomic(
     user_id: uuid.UUID,
     payload: InvestmentTxCreate,
     fx_rate_resolved: Decimal,
+    base_currency: str = "CNY",
+    fx_tx_to_cash: Decimal | None = None,
     idempotency_key: str | None = None,
 ) -> tuple[InvestmentTransaction, Asset, Account]:
     if idempotency_key:
@@ -510,6 +640,10 @@ async def create_investment_tx_atomic(
             quantity_delta=payload.quantity_delta,
             unit_price=payload.unit_price,
             fee=payload.fee,
+            tx_currency=tx_currency,
+            fx_rate_to_base=fx_rate_resolved,
+            base_currency=base_currency,
+            fx_tx_to_cash=fx_tx_to_cash,
             occurred_at=payload.occurred_at,
             note=payload.note,
         )
@@ -544,6 +678,8 @@ async def update_investment_tx_atomic(
     user_id: uuid.UUID,
     tx_id: uuid.UUID,
     payload: InvestmentTxUpdate,
+    base_currency: str = "CNY",
+    fx_tx_to_cash: Decimal | None = None,
 ) -> tuple[InvestmentTransaction, Asset, Account]:
     inv_tx = await db.scalar(
         select(InvestmentTransaction).where(
@@ -573,13 +709,22 @@ async def update_investment_tx_atomic(
         inv_tx.note = payload.note
 
     await db.flush()
+    asset = await db.scalar(select(Asset).where(Asset.id == inv_tx.asset_id))
+    assert asset is not None
+    await _sync_linked_cash_tx_on_update(
+        db,
+        user_id=user_id,
+        inv_tx=inv_tx,
+        asset=asset,
+        base_currency=base_currency,
+        fx_tx_to_cash=fx_tx_to_cash,
+    )
     await recompute_position_from_db(db, user_id, inv_tx.account_id, inv_tx.asset_id)
     await db.commit()
     await db.refresh(inv_tx)
 
-    asset = await db.scalar(select(Asset).where(Asset.id == inv_tx.asset_id))
     account = await db.scalar(select(Account).where(Account.id == inv_tx.account_id))
-    assert asset is not None and account is not None
+    assert account is not None
     return inv_tx, asset, account
 
 

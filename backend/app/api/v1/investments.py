@@ -154,16 +154,28 @@ async def create_investment_transaction(
             "CRYPTO": "USD",
         }.get(body.asset_class, current_user.base_currency)
 
-    fx_rate = await _resolve_fx_rate_to_base(
-        inferred_ccy or current_user.base_currency,
-        current_user.base_currency,
-        body.fx_rate_used,
-    )
+    tx_ccy = (inferred_ccy or current_user.base_currency).upper()
+    base_ccy = current_user.base_currency.upper()
+    fx_rate = await _resolve_fx_rate_to_base(tx_ccy, base_ccy, body.fx_rate_used)
+
+    fx_tx_to_cash: Decimal | None = None
+    if body.link_cash_account:
+        target_cash_id = body.cash_account_id or body.account_id
+        cash_acc = await db.scalar(
+            select(Account).where(Account.id == target_cash_id, Account.user_id == current_user.id)
+        )
+        if cash_acc is not None:
+            cash_ccy = cash_acc.currency.upper()
+            if tx_ccy != cash_ccy and cash_ccy != base_ccy:
+                fx_tx_to_cash = await _resolve_fx_rate_to_base(tx_ccy, cash_ccy, None)
+
     inv_tx, asset, account = await create_investment_tx_atomic(
         db,
         user_id=current_user.id,
         payload=body,
         fx_rate_resolved=fx_rate,
+        base_currency=base_ccy,
+        fx_tx_to_cash=fx_tx_to_cash,
         idempotency_key=idempotency_key,
     )
     return _serialize_inv_tx(inv_tx, asset, account)
@@ -181,7 +193,11 @@ async def update_investment_transaction(
     db: AsyncSession = Depends(get_db),
 ) -> InvestmentTxOut:
     inv_tx, asset, account = await update_investment_tx_atomic(
-        db, user_id=current_user.id, tx_id=tx_id, payload=body
+        db,
+        user_id=current_user.id,
+        tx_id=tx_id,
+        payload=body,
+        base_currency=current_user.base_currency.upper(),
     )
     return _serialize_inv_tx(inv_tx, asset, account)
 
