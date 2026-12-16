@@ -1,3 +1,4 @@
+import { clearApiCache } from "./cache";
 import { ApiError, apiFetch } from "./client";
 import type { components } from "./schema";
 
@@ -95,6 +96,7 @@ export async function authedFetch<T>(
       }
     } catch {
       setAccessToken(null);
+      clearApiCache();
       notifyUnauthorized();
       throw new ApiError(401, "UNAUTHORIZED", "未登录或登录已过期");
     }
@@ -110,6 +112,7 @@ export async function authedFetch<T>(
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       setAccessToken(null);
+      clearApiCache();
       notifyUnauthorized();
     }
     throw err;
@@ -179,6 +182,7 @@ export async function logout(): Promise<void> {
     await apiFetch("/auth/logout", { method: "POST" });
   } finally {
     setAccessToken(null);
+    clearApiCache();
     clearTotpGuardState();
   }
 }

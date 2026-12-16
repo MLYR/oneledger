@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -7,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.investment import Asset, InvestmentTransaction, Position, QdiiValuationConfig
+from app.db.models.investment import Asset, InvestmentTransaction, Position
 from app.db.models.ledger import Account
 from app.db.models.user import User
 from app.db.session import get_db
@@ -302,38 +303,43 @@ async def list_positions(
 
     qdii_assets = grouped.pop("CN_QDII", [])
     if qdii_assets:
-        cfg_stmt = select(QdiiValuationConfig).where(
-            QdiiValuationConfig.asset_id.in_([a.id for a in qdii_assets])
+        qdii_quotes = await qdii_service.estimate_qdii_quotes_batch(
+            db, qdii_assets, force_refresh=force_refresh
         )
-        cfg_map = {c.asset_id: c for c in (await db.execute(cfg_stmt)).scalars().all()}
-        for asset in qdii_assets:
-            q = await qdii_service.estimate_qdii_quote(
-                symbol=asset.symbol,
-                name=asset.name,
-                asset_id=asset.id,
-                config=cfg_map.get(asset.id),
-                db=db,
-                force_refresh=force_refresh,
-            )
-            if q is not None:
-                quotes_by_asset_id[asset.id] = q
+        quotes_by_asset_id.update(qdii_quotes)
 
-    for cls, assets in grouped.items():
-        fetched = await aggregator.get_live_quotes(
-            cls, [a.symbol for a in assets], force_refresh=force_refresh
-        )
-        for asset in assets:
-            q = fetched.get(asset.symbol.upper())
-            if q is not None:
-                quotes_by_asset_id[asset.id] = q
+    # Fetch all remaining asset classes and FX rates concurrently
+    non_qdii_items = list(grouped.items())
+    foreign_ccys = sorted(
+        {
+            asset.currency.upper()
+            for asset in seen_assets.values()
+            if asset.currency.upper() != base_ccy
+        }
+    )
 
-    # Batch-fetch FX rates to user's base_currency
+    class_tasks = [
+        aggregator.get_live_quotes(cls, [a.symbol for a in assets], force_refresh=force_refresh)
+        for cls, assets in non_qdii_items
+    ]
+    fx_tasks = [
+        fx_service.get_rate(ccy, base_ccy, force_refresh=force_refresh)
+        for ccy in foreign_ccys
+    ]
+
+    combined_results = await asyncio.gather(*class_tasks, *fx_tasks)
+    class_results = combined_results[: len(class_tasks)]
+    fx_results = combined_results[len(class_tasks) :]
+
+    for (_cls, assets), fetched in zip(non_qdii_items, class_results, strict=True):
+        if isinstance(fetched, dict):
+            for asset in assets:
+                q = fetched.get(asset.symbol.upper())
+                if q is not None:
+                    quotes_by_asset_id[asset.id] = q
+
     fx_cache: dict[str, Decimal] = {base_ccy: Decimal("1.00000000")}
-    currencies = {asset.currency.upper() for asset in seen_assets.values()}
-    for ccy in currencies:
-        if ccy == base_ccy:
-            continue
-        fx_data = await fx_service.get_rate(ccy, base_ccy, force_refresh=force_refresh)
+    for ccy, fx_data in zip(foreign_ccys, fx_results, strict=True):
         if fx_data is not None and fx_data.rate > ZERO:
             fx_cache[ccy] = fx_data.rate
 

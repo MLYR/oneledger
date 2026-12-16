@@ -26,6 +26,7 @@ import {
   maskAmount,
   pnlClass,
 } from "@/components/investments/positions-table";
+import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountOut,
@@ -33,7 +34,6 @@ import {
   type AccountsSummaryResponse,
   archiveAccount,
   fetchAccountsSummary,
-  listAccounts,
 } from "@/lib/api/ledger";
 import { useThemePrefs } from "@/lib/theme";
 
@@ -43,10 +43,14 @@ const TYPE_LABEL_MAP = Object.fromEntries(
 
 export default function AccountsPage() {
   const { privacyHidden } = useThemePrefs();
-  const [summary, setSummary] = useState<AccountsSummaryResponse | null>(null);
-  const [rawAccounts, setRawAccounts] = useState<AccountOut[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `accounts:summary:${includeArchived ? "all" : "active"}`;
+  const [summary, setSummary] = useState<AccountsSummaryResponse | null>(() =>
+    getCached<AccountsSummaryResponse>("accounts:summary:active"),
+  );
+  const [loading, setLoading] = useState(
+    () => !getCached<AccountsSummaryResponse>("accounts:summary:active"),
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,15 +65,17 @@ export default function AccountsPage() {
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
+      const cached = getCached<AccountsSummaryResponse>(cacheKey);
+      if (cached && !forceRefresh) {
+        setSummary(cached);
+        setLoading(false);
+      }
       if (forceRefresh) setRefreshing(true);
       setError(null);
       try {
-        const [sumData, accList] = await Promise.all([
-          fetchAccountsSummary({ includeArchived, forceRefresh }),
-          listAccounts(false),
-        ]);
+        const sumData = await fetchAccountsSummary({ includeArchived, forceRefresh });
         setSummary(sumData);
-        setRawAccounts(accList);
+        setCached(cacheKey, sumData);
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 401) {
           setError("请先登录后管理资金与投资账户。");
@@ -81,7 +87,7 @@ export default function AccountsPage() {
         setRefreshing(false);
       }
     },
-    [includeArchived],
+    [includeArchived, cacheKey],
   );
 
   useEffect(() => {
@@ -89,6 +95,24 @@ export default function AccountsPage() {
   }, [loadAll]);
 
   const items = useMemo(() => summary?.items ?? [], [summary]);
+  const rawAccounts = useMemo<AccountOut[]>(
+    () =>
+      items
+        .filter((a) => !a.is_archived)
+        .map((a) => ({
+          id: a.id,
+          name: a.name,
+          account_type: a.account_type,
+          currency: a.currency,
+          initial_balance: a.initial_balance,
+          current_balance: a.current_balance,
+          credit_limit: a.credit_limit ?? null,
+          is_archived: a.is_archived,
+          sort_order: a.sort_order,
+          created_at: a.created_at,
+        })),
+    [items],
+  );
   const selectedAccount = useMemo(
     () => items.find((a) => a.id === selectedAccountId) ?? null,
     [items, selectedAccountId],

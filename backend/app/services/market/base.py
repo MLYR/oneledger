@@ -142,9 +142,9 @@ class BaseQuoteProvider(ABC):
 
 
 class CircuitBreaker:
-    """Simple failure-count circuit breaker (default: 3 failures -> 60s open)."""
+    """Simple failure-count circuit breaker (default: 2 failures -> 180s open)."""
 
-    def __init__(self, failure_threshold: int = 3, recovery_sec: float = 60.0) -> None:
+    def __init__(self, failure_threshold: int = 2, recovery_sec: float = 180.0) -> None:
         self.failure_threshold = failure_threshold
         self.recovery_sec = recovery_sec
         self._failures: dict[str, int] = {}

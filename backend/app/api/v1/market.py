@@ -193,21 +193,11 @@ async def get_live_quotes(
 
         qdii_assets = grouped.pop("CN_QDII", [])
         if qdii_assets:
-            cfg_stmt = select(QdiiValuationConfig).where(
-                QdiiValuationConfig.asset_id.in_([a.id for a in qdii_assets])
+            qdii_quotes = await qdii_service.estimate_qdii_quotes_batch(
+                db, qdii_assets, force_refresh=force_refresh
             )
-            cfg_map = {
-                c.asset_id: c for c in (await db.execute(cfg_stmt)).scalars().all()
-            }
             for asset in qdii_assets:
-                q = await qdii_service.estimate_qdii_quote(
-                    symbol=asset.symbol,
-                    name=asset.name,
-                    asset_id=asset.id,
-                    config=cfg_map.get(asset.id),
-                    db=db,
-                    force_refresh=force_refresh,
-                )
+                q = qdii_quotes.get(asset.id)
                 if q is not None:
                     currencies_needed.add(q.currency.upper())
                     quotes_out.append(

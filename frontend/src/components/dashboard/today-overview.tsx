@@ -13,14 +13,19 @@ import {
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
+import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import { type DashboardTodayResponse, fetchDashboardToday } from "@/lib/api/dashboard";
 import { useThemePrefs } from "@/lib/theme";
 
+const TODAY_CACHE_KEY = "dashboard:today";
+
 export function TodayOverview() {
   const { privacyHidden } = useThemePrefs();
-  const [data, setData] = useState<DashboardTodayResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardTodayResponse | null>(() =>
+    getCached<DashboardTodayResponse>(TODAY_CACHE_KEY),
+  );
+  const [loading, setLoading] = useState(() => !getCached<DashboardTodayResponse>(TODAY_CACHE_KEY));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +35,7 @@ export function TodayOverview() {
     try {
       const res = await fetchDashboardToday(forceRefresh);
       setData(res);
+      setCached(TODAY_CACHE_KEY, res);
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) {
         // Handled globally by AppShell auth guard -> redirects to /login

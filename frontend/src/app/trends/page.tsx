@@ -9,6 +9,7 @@ import {
   NetWorthCurveChart,
 } from "@/components/dashboard/trends-charts";
 import { formatSigned, maskAmount, pnlClass } from "@/components/investments/positions-table";
+import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
   type DashboardTrendsResponse,
@@ -34,19 +35,39 @@ function isoDateDaysAgo(days: number): string {
 export default function TrendsPage() {
   const { privacyHidden } = useThemePrefs();
   const [range, setRange] = useState<TrendRange>("30d");
-  const [data, setData] = useState<DashboardTrendsResponse | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardTrendsResponse | null>(() =>
+    getCached<DashboardTrendsResponse>("dashboard:trends:30d"),
+  );
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => {
+    const cached = getCached<DashboardTrendsResponse>("dashboard:trends:30d");
+    const lastPt =
+      cached?.points && cached.points.length > 0 ? cached.points[cached.points.length - 1] : null;
+    return lastPt ? lastPt.date : null;
+  });
+  const [loading, setLoading] = useState(
+    () => !getCached<DashboardTrendsResponse>("dashboard:trends:30d"),
+  );
   const [backfilling, setBackfilling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (r: TrendRange) => {
-    setLoading(true);
+    const key = `dashboard:trends:${r}`;
+    const cached = getCached<DashboardTrendsResponse>(key);
+    if (cached) {
+      setData(cached);
+      const lastCached =
+        cached.points && cached.points.length > 0 ? cached.points[cached.points.length - 1] : null;
+      setSelectedDate(lastCached ? lastCached.date : null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetchDashboardTrends(r);
       setData(res);
+      setCached(key, res);
       const lastPt = res.points && res.points.length > 0 ? res.points[res.points.length - 1] : null;
       setSelectedDate(lastPt ? lastPt.date : null);
     } catch (err: unknown) {

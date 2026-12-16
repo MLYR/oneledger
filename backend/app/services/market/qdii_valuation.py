@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -25,6 +27,21 @@ logger = logging.getLogger(__name__)
 
 NAV_QUANT = Decimal("0.0001")
 PCT_QUANT = Decimal("0.01")
+QDII_QUOTE_TTL_SEC = 60
+QDII_NAV_TTL_SEC = 1800
+
+
+@dataclass(slots=True)
+class _QdiiQuoteCacheEntry:
+    quote: QuoteData
+    config_sig: str
+    expires_at: float
+
+
+@dataclass(slots=True)
+class _QdiiNavCacheEntry:
+    nav_info: tuple[Decimal, date, Decimal | None]
+    expires_at: float
 
 
 @dataclass(slots=True)
@@ -104,10 +121,59 @@ class QdiiValuationService:
         self._aggregator = aggregator
         self._fx_service = fx_service
         self._nav_provider = nav_provider or EastMoneyFundNavProvider()
+        self._quote_cache: dict[str, _QdiiQuoteCacheEntry] = {}
+        self._quote_locks: dict[str, asyncio.Lock] = {}
+        self._nav_cache: dict[str, _QdiiNavCacheEntry] = {}
+        self._nav_locks: dict[str, asyncio.Lock] = {}
+
+    def invalidate(self, symbol: str | None = None) -> None:
+        """Invalidate cached QDII live quotes and official NAVs."""
+        if symbol is None:
+            self._quote_cache.clear()
+            self._nav_cache.clear()
+            return
+        code = symbol.strip().upper()
+        self._quote_cache.pop(code, None)
+        self._nav_cache.pop(code, None)
+
+    def _get_quote_lock(self, code: str) -> asyncio.Lock:
+        lock = self._quote_locks.get(code)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._quote_locks[code] = lock
+        return lock
+
+    def _get_nav_lock(self, code: str) -> asyncio.Lock:
+        lock = self._nav_locks.get(code)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._nav_locks[code] = lock
+        return lock
+
+    @staticmethod
+    def _config_signature(config: QdiiValuationConfig | None) -> str:
+        if config is None:
+            return "default"
+        updated = config.updated_at.isoformat() if config.updated_at else ""
+        top10_len = len(config.top10_holdings) if config.top10_holdings else 0
+        return (
+            f"{config.mode}:{config.proxy_symbol}:{config.proxy_market}:"
+            f"{config.equity_ratio}:{config.fx_pair}:{top10_len}:{updated}"
+        )
 
     async def _get_latest_official_nav(
-        self, db: AsyncSession | None, asset_id: uuid.UUID | None, symbol: str
+        self,
+        db: AsyncSession | None,
+        asset_id: uuid.UUID | None,
+        symbol: str,
+        *,
+        prefetched_nav: tuple[Decimal, date, Decimal | None] | None = None,
+        force_refresh: bool = False,
     ) -> tuple[Decimal, date, Decimal | None] | None:
+        if prefetched_nav is not None:
+            return prefetched_nav
+
+        code = symbol.strip().upper()
         if db is not None and asset_id is not None:
             stmt = (
                 select(AssetPriceDaily)
@@ -122,16 +188,32 @@ class QdiiValuationService:
             if row is not None and row.close_price > Decimal("0"):
                 return row.close_price, row.trade_date, row.prev_close
 
-        try:
-            bars = await self._nav_provider.fetch_daily_history(symbol, days=5)
-        except Exception as exc:
-            logger.warning("Failed to fetch official NAV history for QDII %s: %s", symbol, exc)
-            return None
-        if not bars:
-            return None
-        latest = bars[-1]
-        prev = bars[-2].close_price if len(bars) >= 2 else latest.prev_close
-        return latest.close_price, latest.trade_date, prev
+        now_mono = time.monotonic()
+        cached_nav = self._nav_cache.get(code)
+        if not force_refresh and cached_nav is not None and now_mono < cached_nav.expires_at:
+            return cached_nav.nav_info
+
+        async with self._get_nav_lock(code):
+            now_mono = time.monotonic()
+            cached_nav = self._nav_cache.get(code)
+            if not force_refresh and cached_nav is not None and now_mono < cached_nav.expires_at:
+                return cached_nav.nav_info
+
+            try:
+                bars = await self._nav_provider.fetch_daily_history(code, days=5)
+            except Exception as exc:
+                logger.warning("Failed to fetch official NAV history for QDII %s: %s", code, exc)
+                return cached_nav.nav_info if cached_nav is not None else None
+            if not bars:
+                return cached_nav.nav_info if cached_nav is not None else None
+            latest = bars[-1]
+            prev = bars[-2].close_price if len(bars) >= 2 else latest.prev_close
+            nav_info = (latest.close_price, latest.trade_date, prev)
+            self._nav_cache[code] = _QdiiNavCacheEntry(
+                nav_info=nav_info,
+                expires_at=time.monotonic() + QDII_NAV_TTL_SEC,
+            )
+            return nav_info
 
     async def _get_fx_return(
         self,
@@ -139,6 +221,7 @@ class QdiiValuationService:
         fx_pair: str,
         nav_date: date,
         *,
+        prefetched_fx_prev: dict[tuple[str, str], Decimal] | None = None,
         force_refresh: bool = False,
     ) -> Decimal:
         base_ccy, quote_ccy = parse_fx_pair(fx_pair)
@@ -149,7 +232,9 @@ class QdiiValuationService:
             return Decimal("0")
 
         prev_rate: Decimal | None = None
-        if db is not None:
+        if prefetched_fx_prev is not None:
+            prev_rate = prefetched_fx_prev.get((base_ccy, quote_ccy))
+        elif db is not None:
             stmt = (
                 select(FxRateDaily)
                 .where(
@@ -199,11 +284,142 @@ class QdiiValuationService:
         asset_id: uuid.UUID | None = None,
         config: QdiiValuationConfig | None = None,
         db: AsyncSession | None = None,
+        prefetched_nav: tuple[Decimal, date, Decimal | None] | None = None,
+        prefetched_fx_prev: dict[tuple[str, str], Decimal] | None = None,
         force_refresh: bool = False,
     ) -> QuoteData | None:
-        """Compute live 3-tier quote for a CN_QDII fund."""
+        """Compute live 3-tier quote for a CN_QDII fund with in-process TTL cache + singleflight."""
         code = symbol.strip().upper()
-        nav_info = await self._get_latest_official_nav(db, asset_id, code)
+        cfg_sig = self._config_signature(config)
+
+        now_mono = time.monotonic()
+        cached = self._quote_cache.get(code)
+        if (
+            not force_refresh
+            and cached is not None
+            and cached.config_sig == cfg_sig
+            and now_mono < cached.expires_at
+        ):
+            return cached.quote
+
+        async with self._get_quote_lock(code):
+            now_mono = time.monotonic()
+            cached = self._quote_cache.get(code)
+            if (
+                not force_refresh
+                and cached is not None
+                and cached.config_sig == cfg_sig
+                and now_mono < cached.expires_at
+            ):
+                return cached.quote
+
+            result = await self._compute_qdii_quote_uncached(
+                code=code,
+                name=name,
+                asset_id=asset_id,
+                config=config,
+                db=db,
+                prefetched_nav=prefetched_nav,
+                prefetched_fx_prev=prefetched_fx_prev,
+                force_refresh=force_refresh,
+            )
+            if result is not None:
+                self._quote_cache[code] = _QdiiQuoteCacheEntry(
+                    quote=result,
+                    config_sig=cfg_sig,
+                    expires_at=time.monotonic() + QDII_QUOTE_TTL_SEC,
+                )
+            return result
+
+    async def estimate_qdii_quotes_batch(
+        self,
+        db: AsyncSession,
+        assets: list[Asset],
+        *,
+        force_refresh: bool = False,
+    ) -> dict[uuid.UUID, QuoteData]:
+        """Batch-prefetch DB configs/NAVs/FX rates, then evaluate all QDII assets concurrently."""
+        if not assets:
+            return {}
+
+        asset_ids = [a.id for a in assets]
+        cfg_rows = (
+            await db.execute(
+                select(QdiiValuationConfig).where(QdiiValuationConfig.asset_id.in_(asset_ids))
+            )
+        ).scalars().all()
+        cfg_map = {c.asset_id: c for c in cfg_rows}
+
+        nav_rows = (
+            await db.execute(
+                select(AssetPriceDaily)
+                .where(
+                    AssetPriceDaily.asset_id.in_(asset_ids),
+                    AssetPriceDaily.is_estimated.is_(False),
+                )
+                .order_by(AssetPriceDaily.asset_id.asc(), AssetPriceDaily.trade_date.desc())
+            )
+        ).scalars().all()
+        nav_map: dict[uuid.UUID, tuple[Decimal, date, Decimal | None]] = {}
+        for row in nav_rows:
+            if row.asset_id not in nav_map and row.close_price > Decimal("0"):
+                nav_map[row.asset_id] = (row.close_price, row.trade_date, row.prev_close)
+
+        fx_rows = (
+            await db.execute(
+                select(FxRateDaily).order_by(
+                    FxRateDaily.base_currency.asc(),
+                    FxRateDaily.quote_currency.asc(),
+                    FxRateDaily.rate_date.desc(),
+                )
+            )
+        ).scalars().all()
+        fx_prev_map: dict[tuple[str, str], Decimal] = {}
+        for row in fx_rows:
+            key = (row.base_currency.upper(), row.quote_currency.upper())
+            if key not in fx_prev_map and row.rate > Decimal("0"):
+                fx_prev_map[key] = Decimal(row.rate)
+
+        results = await asyncio.gather(
+            *(
+                self.estimate_qdii_quote(
+                    symbol=asset.symbol,
+                    name=asset.name,
+                    asset_id=asset.id,
+                    config=cfg_map.get(asset.id),
+                    db=None,
+                    prefetched_nav=nav_map.get(asset.id),
+                    prefetched_fx_prev=fx_prev_map,
+                    force_refresh=force_refresh,
+                )
+                for asset in assets
+            )
+        )
+        return {
+            asset.id: quote
+            for asset, quote in zip(assets, results, strict=True)
+            if quote is not None
+        }
+
+    async def _compute_qdii_quote_uncached(
+        self,
+        *,
+        code: str,
+        name: str | None,
+        asset_id: uuid.UUID | None,
+        config: QdiiValuationConfig | None,
+        db: AsyncSession | None,
+        prefetched_nav: tuple[Decimal, date, Decimal | None] | None,
+        prefetched_fx_prev: dict[tuple[str, str], Decimal] | None,
+        force_refresh: bool,
+    ) -> QuoteData | None:
+        nav_info = await self._get_latest_official_nav(
+            db,
+            asset_id,
+            code,
+            prefetched_nav=prefetched_nav,
+            force_refresh=force_refresh,
+        )
         if nav_info is None:
             return None
         last_nav, nav_date, prev_nav = nav_info
@@ -236,7 +452,11 @@ class QdiiValuationService:
         report_quarter = config.report_quarter if config is not None else None
 
         fx_return = await self._get_fx_return(
-            db, fx_pair, nav_date, force_refresh=force_refresh
+            db,
+            fx_pair,
+            nav_date,
+            prefetched_fx_prev=prefetched_fx_prev,
+            force_refresh=force_refresh,
         )
         now_dt = datetime.now(UTC)
         status = market_status_for("CN_QDII", now_dt)

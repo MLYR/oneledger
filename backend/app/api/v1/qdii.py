@@ -19,6 +19,7 @@ from app.schemas.market import (
 from app.services.market.qdii_holdings import refresh_qdii_top10_for_asset
 from app.services.market.qdii_presets import COMMON_QDII_PRESETS, resolve_qdii_preset
 from app.services.market.qdii_valuation import backfill_official_fund_navs
+from app.services.market.registry import get_qdii_valuation_service
 
 router = APIRouter(tags=["qdii"])
 
@@ -183,6 +184,7 @@ async def update_qdii_valuation_config(
 
     await db.commit()
     await db.refresh(cfg)
+    get_qdii_valuation_service().invalidate(asset.symbol)
     return _serialize_config(asset, cfg)
 
 
@@ -198,6 +200,7 @@ async def refresh_qdii_top10_endpoint(
 ) -> QdiiValuationConfigOut:
     asset = await _get_qdii_asset_or_404(db, asset_id)
     await refresh_qdii_top10_for_asset(db, asset)
+    get_qdii_valuation_service().invalidate(asset.symbol)
     cfg = (
         await db.execute(
             select(QdiiValuationConfig).where(QdiiValuationConfig.asset_id == asset.id)
@@ -217,6 +220,7 @@ async def trigger_official_nav_backfill(
     db: AsyncSession = Depends(get_db),
 ) -> QdiiBackfillResponse:
     summary = await backfill_official_fund_navs(db, days=days)
+    get_qdii_valuation_service().invalidate()
     return QdiiBackfillResponse(
         assets_scanned=summary.assets_scanned,
         bars_upserted=summary.bars_upserted,

@@ -177,6 +177,7 @@
 - [x] **BUG-3** 搜索公募/QDII 基金 `012922` 等代码时返回空结果 *(2026-12-16 修复：根因是东方财富 `FundSearchAPI.ashx` 响应中混入 `CATEGORY=1000` 期权条目且其 `FundBaseInfo` 为 `null`，原代码 `item.get("FundBaseInfo", {}).get("FTYPE")` 抛出 `AttributeError` 导致整批搜索被吞掉返回空；现过滤非基金条目并对 `FundBaseInfo` 做 dict 安全判空，已通过实网与单元测试验证)*
 - [x] **BUG-4** 在 `/accounts` 账户详情抽屉内点击「编辑 / 校准余额」或「划转 / 银证转账」时，弹出的对话框被抽屉自身遮罩层盖住无法操作 *(2026-12-16 修复：根因是 `AccountDetailDrawer` 与 `AccountFormDialog`/`AccountTransferDialog` 同为 `z-50` 且抽屉 DOM 渲染顺序在弹窗之后；调整抽屉层级为 `z-40` 并前置渲染，二级弹窗提升为 `z-[60]`，同时增加 `suspended` 防止 `Esc` 误关外层抽屉)*
 - [x] **BUG-5** 登录成功后刷新浏览器页面会重新跳回登录页 *(2026-12-16 修复：根因是浏览器通过 `localhost:3000` 访问，而前端默认请求 `127.0.0.1:8000/api/v1`，二者属于跨站（Cross-Site），导致 `SameSite=Lax` 的 `HttpOnly` Refresh Token Cookie 在页面刷新后调用 `/auth/refresh` 时被浏览器拦截不发送；在 `frontend/src/lib/api/client.ts` 新增 `getApiBaseUrl()` 自动对齐本地回环主机名 `localhost`/`127.0.0.1` 保持同站)*
+- [x] **PERF-1** `/accounts`、`/investments`、`/` 切页加载慢（1~2.5 秒且闪现 `0.00`） *(2026-12-16 优化：1）`QdiiValuationService` 新增 60s 估算结果缓存 + 30m 官方净值内存缓存（单飞防击穿 + 配置更新/回补时主动失效）与 `estimate_qdii_quotes_batch` 批量查库+并发拉取，彻底消除 7 只 QDII 串行外网请求 ~1.1s 瓶颈；2）`list_positions` 各市场行情与汇率改为 `asyncio.gather` 并发，熔断阈值调优为 `2 次/180s` 避免反复等待断连主源；3）前端新增轻量内存 SWR 缓存 `lib/api/cache.ts` 并移除 `/accounts` 冗余 `listAccounts` 请求，切页秒开不闪 `0.00`)*
 
 ---
 
@@ -204,3 +205,4 @@
 | 2026-12-16 | `BUG-4` | 修复 `/accounts` 详情抽屉内打开编辑/划转弹窗被抽屉遮罩层盖住的层级遮挡问题（抽屉降为 `z-40` 且前置渲染，二级弹窗升为 `z-[60]` 并增加 `Esc` 防穿透）；前端 `tsc`/`eslint`/`next build` 与 Docker `web` 容器重建验证通过 |
 | 2026-12-16 | `BUG-5` | 修复登录后刷新页面跳回登录页的问题：`frontend/src/lib/api/client.ts` 自动对齐本地 `localhost`/`127.0.0.1` 回环主机名，避免跨站导致 `SameSite=Lax` Refresh Token Cookie 丢失；前端全量构建与 Docker `web` 容器重建验证通过 |
 | 2026-12-16 | `M11-1 ~ M11-4` | 完成 M11 持仓纠错与流水编辑闭环：新增 `POST /positions/{id}/move-account`（同标的合并重放与关联资金搬迁）、`DELETE /positions/{id}`（撤销误录回滚余额）、`PATCH /investments/transactions/{id}` 修改账户双边重放校验；前端持仓表补充更多菜单（迁移/编辑查看流水/删除）与流水编辑抽屉；后端 `ruff`/`pytest` 52/52 通过，前端全量构建与 Docker 容器重建通过 |
+| 2026-12-16 | `PERF-1` | 端到端页面加载性能优化：QDII 估值服务补齐 60s 报价与 30m 官方净值进程内单飞缓存及批量并发估值、`list_positions` 多市场与汇率全并发、熔断阈值调优，前端落地内存 SWR 缓存并去除 `/accounts` 冗余请求；热请求从 ~1100ms 降至 ~10ms，切页秒开不闪 `0.00` |

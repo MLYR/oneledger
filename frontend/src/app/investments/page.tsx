@@ -25,6 +25,7 @@ import {
   trimTrailingZeros,
 } from "@/components/investments/positions-table";
 import { QdiiConfigDialog } from "@/components/investments/qdii-config-dialog";
+import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
   type InvestmentTxOut,
@@ -39,17 +40,28 @@ import { type AccountOut, listAccounts } from "@/lib/api/ledger";
 
 const AUTO_REFRESH_MS = 60_000;
 
+interface InvestmentsCachePayload {
+  positionsRes: PositionsResponse;
+  txList: InvestmentTxOut[];
+  accounts: AccountOut[];
+}
+
 export default function InvestmentsPage() {
   const { privacyHidden } = useThemePrefs();
-  const [positionsRes, setPositionsRes] = useState<PositionsResponse | null>(null);
-  const [txList, setTxList] = useState<InvestmentTxOut[]>([]);
-  const [accounts, setAccounts] = useState<AccountOut[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [includeClosed, setIncludeClosed] = useState(false);
+  const cacheKey = `investments:${includeClosed ? "all" : "active"}`;
+  const initialCache = getCached<InvestmentsCachePayload>("investments:active");
+
+  const [positionsRes, setPositionsRes] = useState<PositionsResponse | null>(
+    () => initialCache?.positionsRes ?? null,
+  );
+  const [txList, setTxList] = useState<InvestmentTxOut[]>(() => initialCache?.txList ?? []);
+  const [accounts, setAccounts] = useState<AccountOut[]>(() => initialCache?.accounts ?? []);
+  const [loading, setLoading] = useState(() => !initialCache);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [groupBy, setGroupBy] = useState<GroupByMode>("market");
-  const [includeClosed, setIncludeClosed] = useState(false);
   const [showFxBreakdown, setShowFxBreakdown] = useState(false);
   const [activeTab, setActiveTab] = useState<"positions" | "history">("positions");
 
@@ -67,6 +79,13 @@ export default function InvestmentsPage() {
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
+      const cached = getCached<InvestmentsCachePayload>(cacheKey);
+      if (cached && !forceRefresh) {
+        setPositionsRes(cached.positionsRes);
+        setTxList(cached.txList);
+        setAccounts(cached.accounts);
+        setLoading(false);
+      }
       if (forceRefresh) setRefreshing(true);
       setError(null);
       try {
@@ -75,9 +94,15 @@ export default function InvestmentsPage() {
           fetchInvestmentTransactions({ page: 1, pageSize: 50 }),
           listAccounts(),
         ]);
+        const nextTxs = txData.items ?? [];
         setPositionsRes(posData);
-        setTxList(txData.items ?? []);
+        setTxList(nextTxs);
         setAccounts(accData);
+        setCached<InvestmentsCachePayload>(cacheKey, {
+          positionsRes: posData,
+          txList: nextTxs,
+          accounts: accData,
+        });
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 401) {
           setError("请先登录后查看投资持仓。");
@@ -89,7 +114,7 @@ export default function InvestmentsPage() {
         setRefreshing(false);
       }
     },
-    [includeClosed],
+    [includeClosed, cacheKey],
   );
 
   useEffect(() => {
