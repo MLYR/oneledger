@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRightLeft,
+  ChevronDown,
+  ChevronRight,
+  History,
+  MoreHorizontal,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
 import type { PositionItemOut } from "@/lib/api/investments";
 import type { AssetClass } from "@/lib/api/market";
@@ -15,6 +24,9 @@ interface PositionsTableProps {
   showFxBreakdown: boolean;
   onQuickTrade: (item: PositionItemOut) => void;
   onConfigureQdii: (item: PositionItemOut) => void;
+  onMoveAccount: (item: PositionItemOut) => void;
+  onInspectHistory: (item: PositionItemOut) => void;
+  onDeletePosition: (item: PositionItemOut) => void;
 }
 
 const MARKET_LABELS: Record<AssetClass, string> = {
@@ -61,8 +73,31 @@ export function PositionsTable({
   showFxBreakdown,
   onQuickTrade,
   onConfigureQdii,
+  onMoveAccount,
+  onInspectHistory,
+  onDeletePosition,
 }: PositionsTableProps) {
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuId]);
 
   const groups = useMemo(() => {
     const map = new Map<string, { title: string; rows: PositionItemOut[] }>();
@@ -266,11 +301,15 @@ export function PositionsTable({
                       </td>
 
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center justify-end gap-1">
+                        <div
+                          ref={openMenuId === row.position_id ? menuContainerRef : null}
+                          className="relative inline-flex items-center justify-end gap-1"
+                        >
                           <button
                             type="button"
                             onClick={() => onQuickTrade(row)}
                             aria-label={`为 ${row.name} 录入交易`}
+                            title="加仓 / 卖出 / 分红"
                             className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
                             style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
                           >
@@ -281,11 +320,78 @@ export function PositionsTable({
                               type="button"
                               onClick={() => onConfigureQdii(row)}
                               aria-label={`配置 ${row.name} QDII 估值映射`}
+                              title="QDII 估值映射配置"
                               className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
                               style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
                             >
                               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuId((prev) =>
+                                prev === row.position_id ? null : row.position_id,
+                              );
+                            }}
+                            aria-label={`${row.name} 更多操作`}
+                            aria-expanded={openMenuId === row.position_id}
+                            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
+                            style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                          >
+                            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+
+                          {openMenuId === row.position_id ? (
+                            <div
+                              role="menu"
+                              className="absolute top-full right-0 z-30 mt-1 w-40 border border-border bg-surface p-1 text-left text-xs"
+                              style={{
+                                borderRadius: "var(--radius)",
+                                boxShadow: "var(--card-shadow)",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onMoveAccount(row);
+                                }}
+                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-foreground hover:bg-primary/10 hover:text-primary"
+                                style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+                              >
+                                <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>迁移到其他账户</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onInspectHistory(row);
+                                }}
+                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-foreground hover:bg-primary/10 hover:text-primary"
+                                style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+                              >
+                                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>编辑 / 查看流水</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onDeletePosition(row);
+                                }}
+                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-pnl-up hover:bg-background"
+                                style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>删除该持仓</span>
+                              </button>
+                            </div>
                           ) : null}
                         </div>
                       </td>

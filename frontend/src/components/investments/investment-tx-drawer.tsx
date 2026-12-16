@@ -7,6 +7,7 @@ import {
   type InvestmentEventType,
   type InvestmentTxOut,
   createInvestmentTransaction,
+  updateInvestmentTransaction,
 } from "@/lib/api/investments";
 import { type AccountOut, generateIdempotencyKey } from "@/lib/api/ledger";
 import { type AssetClass, type AssetSearchItem, searchAssets } from "@/lib/api/market";
@@ -25,8 +26,10 @@ interface InvestmentTxDrawerProps {
   open: boolean;
   accounts: AccountOut[];
   prefill?: InvestmentDrawerPrefill | null;
+  editingTx?: InvestmentTxOut | null;
   onClose: () => void;
   onCreated: (tx: InvestmentTxOut) => void;
+  onUpdated?: (tx: InvestmentTxOut) => void;
 }
 
 const EVENT_OPTIONS: { value: InvestmentEventType; label: string }[] = [
@@ -60,10 +63,13 @@ export function InvestmentTxDrawer({
   open,
   accounts,
   prefill,
+  editingTx,
   onClose,
   onCreated,
+  onUpdated,
 }: InvestmentTxDrawerProps) {
   const activeAccounts = useMemo(() => accounts.filter((a) => !a.is_archived), [accounts]);
+  const isEditMode = Boolean(editingTx);
 
   const [eventType, setEventType] = useState<InvestmentEventType>("BUY");
   const [accountId, setAccountId] = useState("");
@@ -81,6 +87,7 @@ export function InvestmentTxDrawer({
   const [note, setNote] = useState("");
   const [linkCash, setLinkCash] = useState(true);
   const [cashAccountId, setCashAccountId] = useState("");
+  const [syncLinkedCashOnEdit, setSyncLinkedCashOnEdit] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -101,6 +108,27 @@ export function InvestmentTxDrawer({
     setError(null);
     setSearchQuery("");
     setSearchResults([]);
+    setSyncLinkedCashOnEdit(true);
+
+    if (editingTx) {
+      setEventType(editingTx.event_type);
+      setAccountId(editingTx.account_id);
+      setCashAccountId(editingTx.account_id);
+      setAssetId(editingTx.asset_id);
+      setAssetClass(editingTx.asset_class);
+      setSymbol(editingTx.symbol);
+      setAssetName(editingTx.asset_name);
+      setCurrency(editingTx.currency);
+      setQuantityDelta(editingTx.quantity_delta);
+      setUnitPrice(editingTx.unit_price);
+      setFee(editingTx.fee);
+      setFxRateUsed(editingTx.fx_rate_used);
+      setOccurredAt(toLocalDateTimeInput(new Date(editingTx.occurred_at)));
+      setNote(editingTx.note ?? "");
+      setLinkCash(Boolean(editingTx.linked_tx_id));
+      return;
+    }
+
     setOccurredAt(toLocalDateTimeInput());
     setQuantityDelta("");
     setUnitPrice("");
@@ -127,7 +155,7 @@ export function InvestmentTxDrawer({
     setSymbol(prefill?.symbol ?? "");
     setAssetName(prefill?.assetName ?? "");
     setCurrency(prefill?.currency ?? "USD");
-  }, [open, prefill]);
+  }, [open, prefill, editingTx]);
 
   // If drawer opened before accounts finished loading, fill empty accountId without wiping user input
   useEffect(() => {
@@ -211,6 +239,23 @@ export function InvestmentTxDrawer({
 
     setSubmitting(true);
     try {
+      if (editingTx) {
+        const updated = await updateInvestmentTransaction(editingTx.id, {
+          account_id: accountId,
+          event_type: eventType,
+          quantity_delta: qtyStr,
+          unit_price: priceStr,
+          fee: feeStr,
+          fx_rate_used: fxRateUsed.trim() || null,
+          occurred_at: new Date(occurredAt).toISOString(),
+          note: note.trim() || null,
+          sync_linked_cash_account: syncLinkedCashOnEdit,
+        });
+        onUpdated?.(updated);
+        onClose();
+        return;
+      }
+
       const created = await createInvestmentTransaction(
         {
           account_id: accountId,
@@ -255,7 +300,7 @@ export function InvestmentTxDrawer({
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 id="inv-drawer-title" className="text-base font-semibold">
-            录入持仓 / 投资事件
+            {isEditMode ? "编辑投资流水" : "录入持仓 / 投资事件"}
           </h2>
           <button
             type="button"
@@ -307,138 +352,157 @@ export function InvestmentTxDrawer({
             </div>
           </div>
 
-          {/* 标的搜索补全 */}
-          <div>
-            <label htmlFor="inv-asset-search" className="block text-xs font-medium text-muted-foreground">
-              搜索跨市场标的（代码或名称）
-            </label>
-            <div className="mt-1 flex gap-2">
-              <input
-                id="inv-asset-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleSearch();
-                  }
-                }}
-                placeholder="如 AAPL / 600519 / 00700 / 270042 / BTCUSDT"
-                className="min-w-0 flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              />
-              <button
-                type="button"
-                disabled={searching}
-                onClick={handleSearch}
-                aria-label="搜索标的"
-                className="inline-flex items-center gap-1 border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:border-primary disabled:opacity-50"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{searching ? "搜索中" : "搜索"}</span>
-              </button>
-            </div>
-            {searchResults.length > 0 ? (
-              <div
-                className="mt-1.5 max-h-40 overflow-y-auto border border-border bg-background"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {searchResults.map((item) => (
-                  <button
-                    key={`${item.asset_class}:${item.symbol}`}
-                    type="button"
-                    onClick={() => pickSearchResult(item)}
-                    className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-xs last:border-b-0 hover:bg-primary/10"
-                  >
-                    <span className="min-w-0 truncate">
-                      <span className="font-semibold tabular-nums">{item.symbol}</span>
-                      <span className="ml-2 text-muted-foreground">{item.name}</span>
-                    </span>
-                    <span className="shrink-0 text-[10px] text-muted-foreground">
-                      {item.asset_class} · {item.currency}
-                    </span>
-                  </button>
-                ))}
+          {/* 标的搜索补全（新建模式）或只读标的卡片（编辑模式） */}
+          {isEditMode && editingTx ? (
+            <div
+              className="border border-border bg-background px-3 py-2.5 text-xs"
+              style={{ borderRadius: "var(--radius)" }}
+            >
+              <div className="font-semibold text-foreground">
+                {editingTx.asset_name}{" "}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  ({editingTx.symbol})
+                </span>
               </div>
-            ) : null}
-          </div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                {editingTx.asset_class} · 交易币种 {editingTx.currency}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="inv-asset-search" className="block text-xs font-medium text-muted-foreground">
+                  搜索跨市场标的（代码或名称）
+                </label>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id="inv-asset-search"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleSearch();
+                      }
+                    }}
+                    placeholder="如 AAPL / 600519 / 00700 / 270042 / BTCUSDT"
+                    className="min-w-0 flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                    style={{ borderRadius: "var(--radius)" }}
+                  />
+                  <button
+                    type="button"
+                    disabled={searching}
+                    onClick={handleSearch}
+                    aria-label="搜索标的"
+                    className="inline-flex items-center gap-1 border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:border-primary disabled:opacity-50"
+                    style={{ borderRadius: "var(--radius)" }}
+                  >
+                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{searching ? "搜索中" : "搜索"}</span>
+                  </button>
+                </div>
+                {searchResults.length > 0 ? (
+                  <div
+                    className="mt-1.5 max-h-40 overflow-y-auto border border-border bg-background"
+                    style={{ borderRadius: "var(--radius)" }}
+                  >
+                    {searchResults.map((item) => (
+                      <button
+                        key={`${item.asset_class}:${item.symbol}`}
+                        type="button"
+                        onClick={() => pickSearchResult(item)}
+                        className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-xs last:border-b-0 hover:bg-primary/10"
+                      >
+                        <span className="min-w-0 truncate">
+                          <span className="font-semibold tabular-nums">{item.symbol}</span>
+                          <span className="ml-2 text-muted-foreground">{item.name}</span>
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {item.asset_class} · {item.currency}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
 
-          {/* 标的明细 */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="inv-asset-class" className="block text-xs font-medium text-muted-foreground">
-                市场类别
-              </label>
-              <select
-                id="inv-asset-class"
-                value={assetClass}
-                onChange={(e) => {
-                  const next = e.target.value as AssetClass;
-                  setAssetId(null);
-                  setAssetClass(next);
-                  const found = ASSET_CLASS_OPTIONS.find((o) => o.value === next);
-                  if (found) setCurrency(found.defaultCcy);
-                }}
-                className="mt-1 w-full border border-border bg-background px-2.5 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {ASSET_CLASS_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="inv-symbol" className="block text-xs font-medium text-muted-foreground">
-                标的代码
-              </label>
-              <input
-                id="inv-symbol"
-                type="text"
-                value={symbol}
-                onChange={(e) => {
-                  setAssetId(null);
-                  setSymbol(e.target.value.toUpperCase());
-                }}
-                placeholder="如 AAPL / 270042"
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              />
-            </div>
-          </div>
+              {/* 标的明细 */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="inv-asset-class" className="block text-xs font-medium text-muted-foreground">
+                    市场类别
+                  </label>
+                  <select
+                    id="inv-asset-class"
+                    value={assetClass}
+                    onChange={(e) => {
+                      const next = e.target.value as AssetClass;
+                      setAssetId(null);
+                      setAssetClass(next);
+                      const found = ASSET_CLASS_OPTIONS.find((o) => o.value === next);
+                      if (found) setCurrency(found.defaultCcy);
+                    }}
+                    className="mt-1 w-full border border-border bg-background px-2.5 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                    style={{ borderRadius: "var(--radius)" }}
+                  >
+                    {ASSET_CLASS_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="inv-symbol" className="block text-xs font-medium text-muted-foreground">
+                    标的代码
+                  </label>
+                  <input
+                    id="inv-symbol"
+                    type="text"
+                    value={symbol}
+                    onChange={(e) => {
+                      setAssetId(null);
+                      setSymbol(e.target.value.toUpperCase());
+                    }}
+                    placeholder="如 AAPL / 270042"
+                    className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
+                    style={{ borderRadius: "var(--radius)" }}
+                  />
+                </div>
+              </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
-              <label htmlFor="inv-name" className="block text-xs font-medium text-muted-foreground">
-                标的名称
-              </label>
-              <input
-                id="inv-name"
-                type="text"
-                value={assetName}
-                onChange={(e) => setAssetName(e.target.value)}
-                placeholder="可选，留空默认使用代码"
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              />
-            </div>
-            <div>
-              <label htmlFor="inv-ccy" className="block text-xs font-medium text-muted-foreground">
-                交易币种
-              </label>
-              <input
-                id="inv-ccy"
-                type="text"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              />
-            </div>
-          </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label htmlFor="inv-name" className="block text-xs font-medium text-muted-foreground">
+                    标的名称
+                  </label>
+                  <input
+                    id="inv-name"
+                    type="text"
+                    value={assetName}
+                    onChange={(e) => setAssetName(e.target.value)}
+                    placeholder="可选，留空默认使用代码"
+                    className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                    style={{ borderRadius: "var(--radius)" }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="inv-ccy" className="block text-xs font-medium text-muted-foreground">
+                    交易币种
+                  </label>
+                  <input
+                    id="inv-ccy"
+                    type="text"
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                    className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
+                    style={{ borderRadius: "var(--radius)" }}
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           {/* 所属账户 */}
           <div>
@@ -535,7 +599,23 @@ export function InvestmentTxDrawer({
           </div>
 
           {/* 联动资金户 */}
-          {canLinkCash ? (() => {
+          {isEditMode ? (
+            editingTx?.linked_tx_id && accountId !== editingTx.account_id ? (
+              <div
+                className="border border-border bg-background p-3"
+                style={{ borderRadius: "var(--radius)" }}
+              >
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={syncLinkedCashOnEdit}
+                    onChange={(e) => setSyncLinkedCashOnEdit(e.target.checked)}
+                  />
+                  <span>同步将原账户扣款/回款流水搬迁至新持仓账户</span>
+                </label>
+              </div>
+            ) : null
+          ) : canLinkCash ? (() => {
             const selectedCashAcc = activeAccounts.find((a) => a.id === (cashAccountId || accountId));
             const qtyNum = Number(quantityDelta) || 0;
             const priceNum = Number(unitPrice) || 0;
@@ -660,7 +740,7 @@ export function InvestmentTxDrawer({
               style={{ borderRadius: "var(--radius)" }}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
-              <span>{submitting ? "提交中..." : "确认录入"}</span>
+              <span>{submitting ? "提交中..." : isEditMode ? "保存修改" : "确认录入"}</span>
             </button>
           </div>
         </form>

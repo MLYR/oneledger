@@ -9,6 +9,9 @@ export type InvestmentTxListResponse = components["schemas"]["InvestmentTxListRe
 export type PositionItemOut = components["schemas"]["PositionItemOut"];
 export type PositionsSummaryOut = components["schemas"]["PositionsSummaryOut"];
 export type PositionsResponse = components["schemas"]["PositionsResponse"];
+export type PositionMoveAccountRequest = components["schemas"]["PositionMoveAccountRequest"];
+export type PositionMoveAccountResponse = components["schemas"]["PositionMoveAccountResponse"];
+export type PositionDeleteResponse = components["schemas"]["PositionDeleteResponse"];
 
 export function fetchPositions(options?: {
   includeClosed?: boolean;
@@ -63,6 +66,22 @@ export function updateInvestmentTransaction(
 
 export function deleteInvestmentTransaction(txId: string): Promise<void> {
   return authedFetch<void>(`/investments/transactions/${txId}`, {
+    method: "DELETE",
+  });
+}
+
+export function movePositionAccount(
+  positionId: string,
+  payload: PositionMoveAccountRequest,
+): Promise<PositionMoveAccountResponse> {
+  return authedFetch<PositionMoveAccountResponse>(`/positions/${positionId}/move-account`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deletePosition(positionId: string): Promise<PositionDeleteResponse> {
+  return authedFetch<PositionDeleteResponse>(`/positions/${positionId}`, {
     method: "DELETE",
   });
 }

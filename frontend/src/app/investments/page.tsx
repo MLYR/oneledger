@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Pencil,
   Plus,
   RefreshCw,
   Trash2,
@@ -14,6 +15,7 @@ import {
   InvestmentTxDrawer,
   type InvestmentDrawerPrefill,
 } from "@/components/investments/investment-tx-drawer";
+import { PositionMoveDialog } from "@/components/investments/position-move-dialog";
 import {
   type GroupByMode,
   PositionsTable,
@@ -29,6 +31,7 @@ import {
   type PositionItemOut,
   type PositionsResponse,
   deleteInvestmentTransaction,
+  deletePosition,
   fetchInvestmentTransactions,
   fetchPositions,
 } from "@/lib/api/investments";
@@ -52,6 +55,14 @@ export default function InvestmentsPage() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPrefill, setDrawerPrefill] = useState<InvestmentDrawerPrefill | null>(null);
+  const [editingTx, setEditingTx] = useState<InvestmentTxOut | null>(null);
+  const [movingPosition, setMovingPosition] = useState<PositionItemOut | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<{
+    accountId: string;
+    assetId: string;
+    label: string;
+  } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [qdiiAsset, setQdiiAsset] = useState<{ id: string; label: string } | null>(null);
 
   const loadAll = useCallback(
@@ -95,7 +106,14 @@ export default function InvestmentsPage() {
   }, [loadAll]);
 
   function openNewDrawer(prefill: InvestmentDrawerPrefill | null = null) {
+    setEditingTx(null);
     setDrawerPrefill(prefill);
+    setDrawerOpen(true);
+  }
+
+  function openEditTxDrawer(tx: InvestmentTxOut) {
+    setDrawerPrefill(null);
+    setEditingTx(tx);
     setDrawerOpen(true);
   }
 
@@ -109,6 +127,43 @@ export default function InvestmentsPage() {
       currency: item.currency,
       eventType: "BUY",
     });
+  }
+
+  function handleInspectHistory(item: PositionItemOut) {
+    const matched = txList.filter(
+      (tx) => tx.account_id === item.account_id && tx.asset_id === item.asset_id,
+    );
+    if (matched.length === 1) {
+      openEditTxDrawer(matched[0]);
+      return;
+    }
+    setHistoryFilter({
+      accountId: item.account_id,
+      assetId: item.asset_id,
+      label: `${item.name} (${item.symbol}) · ${item.account_name}`,
+    });
+    setActiveTab("history");
+  }
+
+  async function handleDeletePosition(item: PositionItemOut) {
+    if (
+      !window.confirm(
+        `确认撤销并删除持仓「${item.name} (${item.symbol})」？\n将删除该持仓下的全部投资流水并回滚关联资金户余额，且不会保留在已清仓记录中。`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await deletePosition(item.position_id);
+      setNotice(
+        `已删除持仓「${item.name}」（清理 ${res.deleted_tx_count} 笔投资流水，回滚 ${res.reverted_cash_tx_count} 笔关联资金变动）`,
+      );
+      await loadAll(false);
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "删除持仓失败");
+    }
   }
 
   async function handleDeleteTx(txId: string) {
@@ -184,6 +239,15 @@ export default function InvestmentsPage() {
           <Link href="/login" className="underline">
             前往登录
           </Link>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <div
+          className="border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs text-primary"
+          style={{ borderRadius: "var(--radius)" }}
+        >
+          {notice}
         </div>
       ) : null}
 
@@ -366,91 +430,151 @@ export default function InvestmentsPage() {
           onConfigureQdii={(item) =>
             setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })
           }
+          onMoveAccount={(item) => setMovingPosition(item)}
+          onInspectHistory={handleInspectHistory}
+          onDeletePosition={(item) => void handleDeletePosition(item)}
         />
-      ) : (
-        <section
-          className="overflow-hidden border border-border bg-surface"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          {txList.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">暂无投资变动流水。</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border text-[11px] font-medium text-muted-foreground">
-                    <th className="px-4 py-2.5">时间</th>
-                    <th className="px-3 py-2.5">标的 / 账户</th>
-                    <th className="px-3 py-2.5">事件</th>
-                    <th className="px-3 py-2.5 text-right">数量</th>
-                    <th className="px-3 py-2.5 text-right">单价 / 费用</th>
-                    <th className="px-4 py-2.5 text-right">操作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {txList.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-background/50">
-                      <td className="px-4 py-2.5 text-muted-foreground tabular-nums">
-                        {new Date(tx.occurred_at).toLocaleString("zh-CN", {
-                          month: "2-digit",
-                          day: "2-digit",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium text-foreground">
-                          {tx.asset_name}{" "}
-                          <span className="text-muted-foreground tabular-nums">({tx.symbol})</span>
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">{tx.account_name}</div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className="border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground"
-                          style={{ borderRadius: "calc(var(--radius) * 0.6)" }}
-                        >
-                          {tx.event_type}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
-                        {maskAmount(trimTrailingZeros(tx.quantity_delta, 0), privacyHidden)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
-                        <div>
-                          {trimTrailingZeros(tx.unit_price, 2)} {tx.currency}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          费 {trimTrailingZeros(tx.fee, 2)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteTx(tx.id)}
-                          aria-label={`删除 ${tx.symbol} 投资流水`}
-                          className="border border-border bg-background p-1.5 text-muted-foreground hover:border-pnl-up hover:text-pnl-up"
-                          style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </td>
+      ) : (() => {
+        const displayedTxs = historyFilter
+          ? txList.filter(
+              (tx) =>
+                tx.account_id === historyFilter.accountId &&
+                tx.asset_id === historyFilter.assetId,
+            )
+          : txList;
+        return (
+          <section
+            className="overflow-hidden border border-border bg-surface"
+            style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
+          >
+            {historyFilter ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-4 py-2.5 text-xs">
+                <span className="text-muted-foreground">
+                  当前仅显示：<strong className="text-foreground">{historyFilter.label}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter(null)}
+                  className="text-primary hover:underline"
+                >
+                  显示全部流水
+                </button>
+              </div>
+            ) : null}
+            {displayedTxs.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">暂无投资变动流水。</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-[11px] font-medium text-muted-foreground">
+                      <th className="px-4 py-2.5">时间</th>
+                      <th className="px-3 py-2.5">标的 / 账户</th>
+                      <th className="px-3 py-2.5">事件</th>
+                      <th className="px-3 py-2.5 text-right">数量</th>
+                      <th className="px-3 py-2.5 text-right">单价 / 费用</th>
+                      <th className="px-4 py-2.5 text-right">操作</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {displayedTxs.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-background/50">
+                        <td className="px-4 py-2.5 text-muted-foreground tabular-nums">
+                          {new Date(tx.occurred_at).toLocaleString("zh-CN", {
+                            month: "2-digit",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                          })}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-medium text-foreground">
+                            {tx.asset_name}{" "}
+                            <span className="text-muted-foreground tabular-nums">({tx.symbol})</span>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">{tx.account_name}</div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className="border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+                            style={{ borderRadius: "calc(var(--radius) * 0.6)" }}
+                          >
+                            {tx.event_type}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          {maskAmount(trimTrailingZeros(tx.quantity_delta, 0), privacyHidden)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          <div>
+                            {trimTrailingZeros(tx.unit_price, 2)} {tx.currency}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            费 {trimTrailingZeros(tx.fee, 2)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditTxDrawer(tx)}
+                              aria-label={`编辑 ${tx.symbol} 投资流水`}
+                              title="编辑该笔流水（可修改所属账户、数量、单价）"
+                              className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
+                              style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteTx(tx.id)}
+                              aria-label={`删除 ${tx.symbol} 投资流水`}
+                              title="删除该笔流水"
+                              className="border border-border bg-background p-1.5 text-muted-foreground hover:border-pnl-up hover:text-pnl-up"
+                              style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       <InvestmentTxDrawer
         open={drawerOpen}
         accounts={accounts}
         prefill={drawerPrefill}
-        onClose={() => setDrawerOpen(false)}
+        editingTx={editingTx}
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingTx(null);
+        }}
         onCreated={() => void loadAll(false)}
+        onUpdated={() => {
+          setNotice("投资流水已更新并重新计算持仓。");
+          void loadAll(false);
+        }}
+      />
+
+      <PositionMoveDialog
+        position={movingPosition}
+        accounts={accounts}
+        existingPositions={positionsRes?.items ?? []}
+        onClose={() => setMovingPosition(null)}
+        onMoved={(res) => {
+          setNotice(
+            `已迁移 ${res.moved_tx_count} 笔投资流水至目标账户（同步搬迁 ${res.moved_cash_tx_count} 笔资金变动）`,
+          );
+          void loadAll(false);
+        }}
       />
 
       <QdiiConfigDialog
