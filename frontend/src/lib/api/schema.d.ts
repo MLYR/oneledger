@@ -547,6 +547,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/qdii-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Qdii Valuation Config */
+        get: operations["getQdiiValuationConfig"];
+        /** Update Qdii Valuation Config */
+        put: operations["updateQdiiValuationConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/qdii-config/refresh-top10": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Qdii Top10 Endpoint */
+        post: operations["refreshQdiiTop10Holdings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/qdii/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Official Nav Backfill */
+        post: operations["backfillOfficialFundNavs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1126,6 +1178,145 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** QdiiBackfillResponse */
+        QdiiBackfillResponse: {
+            /** Assets Scanned */
+            assets_scanned: number;
+            /** Bars Upserted */
+            bars_upserted: number;
+            /** Estimated Overwritten */
+            estimated_overwritten: number;
+            /** Prices Corrected */
+            prices_corrected: number;
+            /** Snapshots Triggered */
+            snapshots_triggered: number;
+        };
+        /** QdiiHoldingItem */
+        "QdiiHoldingItem-Input": {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Market
+             * @default US_STOCK
+             * @enum {string}
+             */
+            market: "US_STOCK" | "HK_STOCK" | "CN_STOCK";
+            /** Weight */
+            weight: number | string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** QdiiHoldingItem */
+        "QdiiHoldingItem-Output": {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Market
+             * @default US_STOCK
+             * @enum {string}
+             */
+            market: "US_STOCK" | "HK_STOCK" | "CN_STOCK";
+            /** Weight */
+            weight: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** QdiiPresetItem */
+        QdiiPresetItem: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Proxy Symbol */
+            proxy_symbol: string;
+            /**
+             * Proxy Market
+             * @enum {string}
+             */
+            proxy_market: "US_STOCK" | "HK_STOCK" | "INDEX" | "CN_STOCK";
+            /** Equity Ratio */
+            equity_ratio: string;
+            /** Fx Pair */
+            fx_pair: string;
+        };
+        /** QdiiValuationConfigOut */
+        QdiiValuationConfigOut: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode: "auto" | "proxy_index" | "top10_holdings";
+            /** Proxy Symbol */
+            proxy_symbol?: string | null;
+            /** Proxy Market */
+            proxy_market?: ("US_STOCK" | "HK_STOCK" | "INDEX" | "CN_STOCK") | null;
+            /**
+             * Equity Ratio
+             * @default 0.9000
+             */
+            equity_ratio: string;
+            /**
+             * Fx Pair
+             * @default USDCNY
+             */
+            fx_pair: string;
+            /** Top10 Holdings */
+            top10_holdings?: components["schemas"]["QdiiHoldingItem-Output"][];
+            /** Report Quarter */
+            report_quarter?: string | null;
+            /**
+             * Is Preset Default
+             * @default false
+             */
+            is_preset_default: boolean;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Presets */
+            presets?: components["schemas"]["QdiiPresetItem"][];
+        };
+        /** QdiiValuationConfigUpdate */
+        QdiiValuationConfigUpdate: {
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode: "auto" | "proxy_index" | "top10_holdings";
+            /** Proxy Symbol */
+            proxy_symbol?: string | null;
+            /** Proxy Market */
+            proxy_market?: ("US_STOCK" | "HK_STOCK" | "INDEX" | "CN_STOCK") | null;
+            /**
+             * Equity Ratio
+             * @default 0.9000
+             */
+            equity_ratio: number | string;
+            /**
+             * Fx Pair
+             * @default USDCNY
+             */
+            fx_pair: string;
+            /** Top10 Holdings */
+            top10_holdings?: components["schemas"]["QdiiHoldingItem-Input"][] | null;
+            /** Report Quarter */
+            report_quarter?: string | null;
+        };
         /** QuoteItemOut */
         QuoteItemOut: {
             /** Asset Id */
@@ -1171,6 +1362,12 @@ export interface components {
              * Format: date-time
              */
             as_of: string;
+            /** Valuation Tier */
+            valuation_tier?: string | null;
+            /** Valuation Detail */
+            valuation_detail?: string | null;
+            /** Nav Date */
+            nav_date?: string | null;
         };
         /** RecurringRuleCreate */
         RecurringRuleCreate: {
@@ -2812,6 +3009,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FxRateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getQdiiValuationConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QdiiValuationConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateQdiiValuationConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QdiiValuationConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QdiiValuationConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refreshQdiiTop10Holdings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QdiiValuationConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backfillOfficialFundNavs: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QdiiBackfillResponse"];
                 };
             };
             /** @description Validation Error */

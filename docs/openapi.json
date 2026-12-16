@@ -2099,6 +2099,208 @@
           }
         }
       }
+    },
+    "/api/v1/assets/{asset_id}/qdii-config": {
+      "get": {
+        "tags": [
+          "qdii"
+        ],
+        "summary": "Get Qdii Valuation Config",
+        "operationId": "getQdiiValuationConfig",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QdiiValuationConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "qdii"
+        ],
+        "summary": "Update Qdii Valuation Config",
+        "operationId": "updateQdiiValuationConfig",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QdiiValuationConfigUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QdiiValuationConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/qdii-config/refresh-top10": {
+      "post": {
+        "tags": [
+          "qdii"
+        ],
+        "summary": "Refresh Qdii Top10 Endpoint",
+        "operationId": "refreshQdiiTop10Holdings",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QdiiValuationConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/qdii/backfill": {
+      "post": {
+        "tags": [
+          "qdii"
+        ],
+        "summary": "Trigger Official Nav Backfill",
+        "operationId": "backfillOfficialFundNavs",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 5,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QdiiBackfillResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3649,6 +3851,366 @@
         ],
         "title": "MessageResponse"
       },
+      "QdiiBackfillResponse": {
+        "properties": {
+          "assets_scanned": {
+            "type": "integer",
+            "title": "Assets Scanned"
+          },
+          "bars_upserted": {
+            "type": "integer",
+            "title": "Bars Upserted"
+          },
+          "estimated_overwritten": {
+            "type": "integer",
+            "title": "Estimated Overwritten"
+          },
+          "prices_corrected": {
+            "type": "integer",
+            "title": "Prices Corrected"
+          },
+          "snapshots_triggered": {
+            "type": "integer",
+            "title": "Snapshots Triggered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assets_scanned",
+          "bars_upserted",
+          "estimated_overwritten",
+          "prices_corrected",
+          "snapshots_triggered"
+        ],
+        "title": "QdiiBackfillResponse"
+      },
+      "QdiiHoldingItem-Input": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "market": {
+            "type": "string",
+            "enum": [
+              "US_STOCK",
+              "HK_STOCK",
+              "CN_STOCK"
+            ],
+            "title": "Market",
+            "default": "US_STOCK"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Weight"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "weight"
+        ],
+        "title": "QdiiHoldingItem"
+      },
+      "QdiiHoldingItem-Output": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "market": {
+            "type": "string",
+            "enum": [
+              "US_STOCK",
+              "HK_STOCK",
+              "CN_STOCK"
+            ],
+            "title": "Market",
+            "default": "US_STOCK"
+          },
+          "weight": {
+            "type": "string",
+            "title": "Weight"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "weight"
+        ],
+        "title": "QdiiHoldingItem"
+      },
+      "QdiiPresetItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "proxy_symbol": {
+            "type": "string",
+            "title": "Proxy Symbol"
+          },
+          "proxy_market": {
+            "type": "string",
+            "enum": [
+              "US_STOCK",
+              "HK_STOCK",
+              "INDEX",
+              "CN_STOCK"
+            ],
+            "title": "Proxy Market"
+          },
+          "equity_ratio": {
+            "type": "string",
+            "title": "Equity Ratio"
+          },
+          "fx_pair": {
+            "type": "string",
+            "title": "Fx Pair"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "proxy_symbol",
+          "proxy_market",
+          "equity_ratio",
+          "fx_pair"
+        ],
+        "title": "QdiiPresetItem"
+      },
+      "QdiiValuationConfigOut": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "proxy_index",
+              "top10_holdings"
+            ],
+            "title": "Mode",
+            "default": "auto"
+          },
+          "proxy_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Symbol"
+          },
+          "proxy_market": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "US_STOCK",
+                  "HK_STOCK",
+                  "INDEX",
+                  "CN_STOCK"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Market"
+          },
+          "equity_ratio": {
+            "type": "string",
+            "title": "Equity Ratio",
+            "default": "0.9000"
+          },
+          "fx_pair": {
+            "type": "string",
+            "title": "Fx Pair",
+            "default": "USDCNY"
+          },
+          "top10_holdings": {
+            "items": {
+              "$ref": "#/components/schemas/QdiiHoldingItem-Output"
+            },
+            "type": "array",
+            "title": "Top10 Holdings"
+          },
+          "report_quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Quarter"
+          },
+          "is_preset_default": {
+            "type": "boolean",
+            "title": "Is Preset Default",
+            "default": false
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/QdiiPresetItem"
+            },
+            "type": "array",
+            "title": "Presets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_id",
+          "symbol",
+          "name"
+        ],
+        "title": "QdiiValuationConfigOut"
+      },
+      "QdiiValuationConfigUpdate": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "proxy_index",
+              "top10_holdings"
+            ],
+            "title": "Mode",
+            "default": "auto"
+          },
+          "proxy_symbol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Symbol"
+          },
+          "proxy_market": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "US_STOCK",
+                  "HK_STOCK",
+                  "INDEX",
+                  "CN_STOCK"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Market"
+          },
+          "equity_ratio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Equity Ratio",
+            "default": "0.9000"
+          },
+          "fx_pair": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 6,
+            "title": "Fx Pair",
+            "default": "USDCNY"
+          },
+          "top10_holdings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QdiiHoldingItem-Input"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top10 Holdings"
+          },
+          "report_quarter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Quarter"
+          }
+        },
+        "type": "object",
+        "title": "QdiiValuationConfigUpdate"
+      },
       "QuoteItemOut": {
         "properties": {
           "asset_id": {
@@ -3747,6 +4309,40 @@
             "type": "string",
             "format": "date-time",
             "title": "As Of"
+          },
+          "valuation_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuation Tier"
+          },
+          "valuation_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuation Detail"
+          },
+          "nav_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nav Date"
           }
         },
         "type": "object",

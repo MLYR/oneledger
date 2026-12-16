@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.investment import Asset, Position
+from app.db.models.investment import Asset, Position, QdiiValuationConfig
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.market import (
@@ -18,9 +18,42 @@ from app.schemas.market import (
     LiveQuotesResponse,
     QuoteItemOut,
 )
-from app.services.market.registry import get_fx_service, get_quote_aggregator
+from app.services.market.base import QuoteData
+from app.services.market.registry import (
+    get_fx_service,
+    get_qdii_valuation_service,
+    get_quote_aggregator,
+)
 
 router = APIRouter(tags=["market"])
+
+
+def _to_quote_out(
+    q: QuoteData,
+    *,
+    asset_id: uuid.UUID | None = None,
+    symbol: str | None = None,
+    name: str | None = None,
+) -> QuoteItemOut:
+    return QuoteItemOut(
+        asset_id=asset_id,
+        asset_class=q.asset_class,  # type: ignore[arg-type]
+        symbol=symbol or q.symbol,
+        name=name or q.name,
+        currency=q.currency,
+        price=q.price,
+        prev_close=q.prev_close,
+        change_amount=q.change_amount,
+        change_pct=q.change_pct,
+        is_estimated=q.is_estimated,
+        stale=q.stale,
+        source=q.source,
+        market_status=q.market_status,
+        as_of=q.as_of,
+        valuation_tier=q.valuation_tier,
+        valuation_detail=q.valuation_detail,
+        nav_date=q.nav_date,
+    )
 
 
 @router.get("/assets/search", response_model=AssetSearchResponse, operation_id="searchAssets")
@@ -79,6 +112,7 @@ async def get_live_quotes(
 ) -> LiveQuotesResponse:
     aggregator = get_quote_aggregator()
     fx_service = get_fx_service()
+    qdii_service = get_qdii_valuation_service()
     base_ccy = current_user.base_currency.upper()
     quotes_out: list[QuoteItemOut] = []
     currencies_needed: set[str] = set()
@@ -94,29 +128,50 @@ async def get_live_quotes(
                 },
             )
         sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()][:50]
-        fetched = await aggregator.get_live_quotes(
-            asset_class, sym_list, force_refresh=force_refresh
-        )
-        for sym, q in fetched.items():
-            currencies_needed.add(q.currency.upper())
-            quotes_out.append(
-                QuoteItemOut(
-                    asset_id=None,
-                    asset_class=q.asset_class,  # type: ignore[arg-type]
-                    symbol=sym,
-                    name=q.name,
-                    currency=q.currency,
-                    price=q.price,
-                    prev_close=q.prev_close,
-                    change_amount=q.change_amount,
-                    change_pct=q.change_pct,
-                    is_estimated=q.is_estimated,
-                    stale=q.stale,
-                    source=q.source,
-                    market_status=q.market_status,
-                    as_of=q.as_of,
-                )
+        if asset_class == "CN_QDII":
+            asset_stmt = select(Asset).where(
+                Asset.asset_class == "CN_QDII",
+                Asset.symbol.in_(sym_list),
             )
+            db_assets = {
+                a.symbol.upper(): a for a in (await db.execute(asset_stmt)).scalars().all()
+            }
+            cfg_map: dict[uuid.UUID, QdiiValuationConfig] = {}
+            if db_assets:
+                cfg_stmt = select(QdiiValuationConfig).where(
+                    QdiiValuationConfig.asset_id.in_([a.id for a in db_assets.values()])
+                )
+                cfg_map = {
+                    c.asset_id: c for c in (await db.execute(cfg_stmt)).scalars().all()
+                }
+            for sym in sym_list:
+                asset_row = db_assets.get(sym)
+                cfg = cfg_map.get(asset_row.id) if asset_row else None
+                q = await qdii_service.estimate_qdii_quote(
+                    symbol=sym,
+                    name=asset_row.name if asset_row else None,
+                    asset_id=asset_row.id if asset_row else None,
+                    config=cfg,
+                    db=db,
+                    force_refresh=force_refresh,
+                )
+                if q is not None:
+                    currencies_needed.add(q.currency.upper())
+                    quotes_out.append(
+                        _to_quote_out(
+                            q,
+                            asset_id=asset_row.id if asset_row else None,
+                            symbol=sym,
+                            name=asset_row.name if asset_row else q.name,
+                        )
+                    )
+        else:
+            fetched = await aggregator.get_live_quotes(
+                asset_class, sym_list, force_refresh=force_refresh
+            )
+            for sym, q in fetched.items():
+                currencies_needed.add(q.currency.upper())
+                quotes_out.append(_to_quote_out(q, symbol=sym))
     else:
         stmt = (
             select(Asset)
@@ -135,6 +190,35 @@ async def get_live_quotes(
         name_lookup: dict[tuple[str, str], str] = {
             (a.asset_class, a.symbol.upper()): a.name for a in active_assets
         }
+
+        qdii_assets = grouped.pop("CN_QDII", [])
+        if qdii_assets:
+            cfg_stmt = select(QdiiValuationConfig).where(
+                QdiiValuationConfig.asset_id.in_([a.id for a in qdii_assets])
+            )
+            cfg_map = {
+                c.asset_id: c for c in (await db.execute(cfg_stmt)).scalars().all()
+            }
+            for asset in qdii_assets:
+                q = await qdii_service.estimate_qdii_quote(
+                    symbol=asset.symbol,
+                    name=asset.name,
+                    asset_id=asset.id,
+                    config=cfg_map.get(asset.id),
+                    db=db,
+                    force_refresh=force_refresh,
+                )
+                if q is not None:
+                    currencies_needed.add(q.currency.upper())
+                    quotes_out.append(
+                        _to_quote_out(
+                            q,
+                            asset_id=asset.id,
+                            symbol=asset.symbol.upper(),
+                            name=asset.name,
+                        )
+                    )
+
         for cls, assets in grouped.items():
             fetched = await aggregator.get_live_quotes(
                 cls, [a.symbol for a in assets], force_refresh=force_refresh
@@ -142,21 +226,11 @@ async def get_live_quotes(
             for sym, q in fetched.items():
                 currencies_needed.add(q.currency.upper())
                 quotes_out.append(
-                    QuoteItemOut(
+                    _to_quote_out(
+                        q,
                         asset_id=asset_lookup.get((cls, sym)),
-                        asset_class=q.asset_class,  # type: ignore[arg-type]
                         symbol=sym,
                         name=name_lookup.get((cls, sym), q.name),
-                        currency=q.currency,
-                        price=q.price,
-                        prev_close=q.prev_close,
-                        change_amount=q.change_amount,
-                        change_pct=q.change_pct,
-                        is_estimated=q.is_estimated,
-                        stale=q.stale,
-                        source=q.source,
-                        market_status=q.market_status,
-                        as_of=q.as_of,
                     )
                 )
 

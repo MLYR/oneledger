@@ -5,6 +5,8 @@ from apscheduler.triggers.cron import CronTrigger
 
 from app.db.session import AsyncSessionLocal
 from app.services.market.fx import freeze_daily_fx_rates
+from app.services.market.qdii_holdings import refresh_all_qdii_top10_holdings
+from app.services.market.qdii_valuation import backfill_official_fund_navs
 from app.services.market.registry import get_fx_service
 from app.services.recurring import run_due_recurring_rules
 
@@ -31,6 +33,30 @@ async def _run_daily_fx_freeze_job() -> None:
         logger.exception("Error while freezing daily FX rates")
 
 
+async def _run_official_nav_backfill_job() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            summary = await backfill_official_fund_navs(db, days=5)
+            logger.info(
+                "Official NAV backfill done: assets=%d bars=%d est_overwritten=%d snapshots=%d",
+                summary.assets_scanned,
+                summary.bars_upserted,
+                summary.estimated_overwritten,
+                summary.snapshots_triggered,
+            )
+    except Exception:
+        logger.exception("Error while backfilling official fund/QDII NAVs")
+
+
+async def _run_weekly_qdii_top10_job() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            updated = await refresh_all_qdii_top10_holdings(db)
+            logger.info("Weekly QDII top-10 holdings refresh updated %d assets", updated)
+    except Exception:
+        logger.exception("Error while refreshing weekly QDII top-10 holdings")
+
+
 def start_scheduler() -> None:
     if not scheduler.get_job("recurring_rules_runner"):
         scheduler.add_job(
@@ -47,6 +73,31 @@ def start_scheduler() -> None:
             _run_daily_fx_freeze_job,
             trigger=CronTrigger(hour=0, minute=0, timezone="Asia/Shanghai"),
             id="daily_fx_freeze",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+    for hour, minute, job_suffix in (
+        (9, 30, "0930"),
+        (15, 30, "1530"),
+        (21, 0, "2100"),
+        (23, 30, "2330"),
+    ):
+        job_id = f"official_nav_backfill_{job_suffix}"
+        if not scheduler.get_job(job_id):
+            scheduler.add_job(
+                _run_official_nav_backfill_job,
+                trigger=CronTrigger(hour=hour, minute=minute, timezone="Asia/Shanghai"),
+                id=job_id,
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+    if not scheduler.get_job("weekly_qdii_top10_refresh"):
+        scheduler.add_job(
+            _run_weekly_qdii_top10_job,
+            trigger=CronTrigger(day_of_week="sun", hour=4, minute=0, timezone="Asia/Shanghai"),
+            id="weekly_qdii_top10_refresh",
             replace_existing=True,
             max_instances=1,
             coalesce=True,

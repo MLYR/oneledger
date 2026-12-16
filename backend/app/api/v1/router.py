@@ -9,6 +9,7 @@ from app.api.v1 import (
     health,
     imports,
     market,
+    qdii,
     settings,
     transactions,
 )
@@ -24,3 +25,4 @@ api_router.include_router(imports.router)
 api_router.include_router(budgets.router)
 api_router.include_router(ai.router)
 api_router.include_router(market.router)
+api_router.include_router(qdii.router)

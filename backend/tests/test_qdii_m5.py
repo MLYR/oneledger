@@ -1,0 +1,389 @@
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from app.db.models.investment import Asset, QdiiValuationConfig
+from app.db.models.market import AssetPriceDaily
+from app.main import app
+from app.schemas.market import QdiiValuationConfigOut, QuoteItemOut
+from app.services.market.base import BaseQuoteProvider, DailyBar, QuoteAggregator, QuoteData
+from app.services.market.cn_fund import EastMoneyFundNavProvider
+from app.services.market.fx import FxRateData, FxService
+from app.services.market.qdii_holdings import (
+    date_str_to_quarter,
+    normalize_holding_symbol_and_market,
+    parse_eastmoney_jjcc_html,
+)
+from app.services.market.qdii_presets import resolve_qdii_preset
+from app.services.market.qdii_valuation import (
+    QdiiValuationService,
+    backfill_official_fund_navs,
+    compute_tier1_estimate,
+    compute_tier2_estimate,
+)
+
+
+class _StubQuoteProvider(BaseQuoteProvider):
+    name = "stub_provider"
+
+    def __init__(self, quotes: dict[str, QuoteData]) -> None:
+        self._quotes = quotes
+
+    async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
+        return {s: self._quotes[s] for s in symbols if s in self._quotes}
+
+
+class _StubNavProvider(EastMoneyFundNavProvider):
+    def __init__(self, bars_by_symbol: dict[str, list[DailyBar]]) -> None:
+        self._bars = bars_by_symbol
+
+    async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
+        return self._bars.get(symbol, [])[-days:]
+
+
+class _StubFxService(FxService):
+    def __init__(self, rate: Decimal) -> None:
+        super().__init__()
+        self._rate = rate
+
+    async def get_rate(
+        self, base_currency: str, quote_currency: str, *, force_refresh: bool = False
+    ) -> FxRateData | None:
+        return FxRateData(
+            base_currency=base_currency.upper(),
+            quote_currency=quote_currency.upper(),
+            rate=self._rate,
+            source="stub_fx",
+            stale=False,
+            as_of=datetime.now(UTC),
+        )
+
+
+def test_qdii_preset_resolution_exact_and_keyword() -> None:
+    p1 = resolve_qdii_preset("270042")
+    assert p1 is not None
+    assert p1.proxy_symbol == "QQQ"
+    assert p1.proxy_market == "US_STOCK"
+    assert p1.fx_pair == "USDCNY"
+
+    p2 = resolve_qdii_preset("012348")
+    assert p2 is not None
+    assert p2.proxy_symbol == "03033"
+    assert p2.proxy_market == "HK_STOCK"
+    assert p2.fx_pair == "HKDCNY"
+
+    # Unknown fund code falls back to keyword match on name
+    p3 = resolve_qdii_preset("999999", "某某标普500指数联接A(QDII)")
+    assert p3 is not None
+    assert p3.proxy_symbol == "SPY"
+
+    # Unrelated active fund returns None
+    assert resolve_qdii_preset("888888", "某某全球精选主动混合QDII") is None
+
+
+def test_tier1_and_tier2_exact_decimal_formulas() -> None:
+    # Tier 1: last_nav=2.0000, proxy=+2%, equity_ratio=0.95, fx=+0.5%
+    # r_est = 0.02 * 0.95 + 0.005 = 0.024 -> est_price = 2.0480, pct = 2.40%
+    est, diff, pct = compute_tier1_estimate(
+        last_nav=Decimal("2.0000"),
+        proxy_return=Decimal("0.02"),
+        equity_ratio=Decimal("0.95"),
+        fx_return=Decimal("0.005"),
+    )
+    assert est == Decimal("2.0480")
+    assert diff == Decimal("0.0480")
+    assert pct == Decimal("2.40")
+
+    # Tier 2: weights [0.10 (+10%), 0.30 (-2%)] -> normalized = (0.01 - 0.006)/0.40 = 0.01 (+1%)
+    # r_est = 0.01 * 0.90 + (-0.002) = 0.007 -> est = 1.5000 * 1.007 = 1.5105
+    res = compute_tier2_estimate(
+        last_nav=Decimal("1.5000"),
+        weighted_returns=[(Decimal("0.10"), Decimal("0.10")), (Decimal("0.30"), Decimal("-0.02"))],
+        equity_ratio=Decimal("0.90"),
+        fx_return=Decimal("-0.002"),
+    )
+    assert res is not None
+    est2, diff2, pct2 = res
+    assert est2 == Decimal("1.5105")
+    assert diff2 == Decimal("0.0105")
+    assert pct2 == Decimal("0.70")
+
+    assert (
+        compute_tier2_estimate(
+            last_nav=Decimal("1.5000"),
+            weighted_returns=[],
+            equity_ratio=Decimal("0.90"),
+            fx_return=Decimal("0"),
+        )
+        is None
+    )
+
+
+def test_parse_eastmoney_jjcc_html_and_symbol_normalization() -> None:
+    assert date_str_to_quarter("2026-09-30") == "2026Q3"
+    assert date_str_to_quarter("2026-12-31") == "2026Q4"
+    assert normalize_holding_symbol_and_market("NVDA.O") == ("NVDA", "US_STOCK")
+    assert normalize_holding_symbol_and_market("00700.HK") == ("00700", "HK_STOCK")
+    assert normalize_holding_symbol_and_market("700") == ("00700", "HK_STOCK")
+    assert normalize_holding_symbol_and_market("600519") == ("600519.SH", "CN_STOCK")
+
+    sample_js = (
+        'var apidata={ content:"<div><label>截止至：2026-09-30</label>'
+        "<table><thead><tr><th>序号</th><th>股票代码</th><th>股票名称</th><th>占净值比例</th></tr></thead>"
+        "<tbody>"
+        "<tr><td>1</td><td>NVDA.O</td><td>英伟达</td><td>9.50%</td></tr>"
+        "<tr><td>2</td><td>AAPL.O</td><td>苹果</td><td>8.25%</td></tr>"
+        "<tr><td>3</td><td>00700</td><td>腾讯控股</td><td>5.10%</td></tr>"
+        "</tbody></table></div>\",arryear:[2026]};"
+    )
+    quarter, holdings = parse_eastmoney_jjcc_html(sample_js)
+    assert quarter == "2026Q3"
+    assert len(holdings) == 3
+    assert holdings[0].symbol == "NVDA"
+    assert holdings[0].market == "US_STOCK"
+    assert holdings[0].weight == Decimal("0.0950")
+    assert holdings[2].symbol == "00700"
+    assert holdings[2].market == "HK_STOCK"
+
+
+@pytest.mark.asyncio
+async def test_qdii_service_three_tier_priority_and_fallback() -> None:
+    us_provider = _StubQuoteProvider(
+        {
+            "QQQ": QuoteData(
+                asset_class="US_STOCK",
+                symbol="QQQ",
+                name="Invesco QQQ",
+                currency="USD",
+                price=Decimal("510.00"),
+                prev_close=Decimal("500.00"),  # +2.00%
+                source="stub_us",
+            ),
+            "NVDA": QuoteData(
+                asset_class="US_STOCK",
+                symbol="NVDA",
+                name="NVIDIA",
+                currency="USD",
+                price=Decimal("105.00"),
+                prev_close=Decimal("100.00"),  # +5.00%
+                source="stub_us",
+            ),
+            "MSFT": QuoteData(
+                asset_class="US_STOCK",
+                symbol="MSFT",
+                name="Microsoft",
+                currency="USD",
+                price=Decimal("202.00"),
+                prev_close=Decimal("200.00"),  # +1.00%
+                source="stub_us",
+            ),
+        }
+    )
+    nav_provider = _StubNavProvider(
+        {
+            "270042": [
+                DailyBar(trade_date=date(2026, 12, 11), close_price=Decimal("4.9500")),
+                DailyBar(
+                    trade_date=date(2026, 12, 14),
+                    close_price=Decimal("5.0000"),
+                    prev_close=Decimal("4.9500"),
+                ),
+            ],
+            "888888": [
+                DailyBar(trade_date=date(2026, 12, 11), close_price=Decimal("1.9800")),
+                DailyBar(
+                    trade_date=date(2026, 12, 14),
+                    close_price=Decimal("2.0000"),
+                    prev_close=Decimal("1.9800"),
+                ),
+            ],
+        }
+    )
+    agg = QuoteAggregator(providers_by_class={"US_STOCK": [us_provider]})
+    svc = QdiiValuationService(agg, _StubFxService(Decimal("7.25")), nav_provider=nav_provider)
+
+    # Tier 1: built-in preset for 270042 -> QQQ (+2% * 0.93 = +1.86%) -> 5.0000 * 1.0186 = 5.0930
+    q1 = await svc.estimate_qdii_quote(symbol="270042", name="广发纳指100A")
+    assert q1 is not None
+    assert q1.is_estimated is True
+    assert q1.valuation_tier == "tier1_proxy_index"
+    assert q1.price == Decimal("5.0930")
+    assert q1.nav_date == date(2026, 12, 14)
+
+    # Tier 2: active QDII with top-10 holdings (equal 0.08/0.08 -> +3% * 0.90 = +2.70%)
+    cfg_top10 = QdiiValuationConfig(
+        asset_id=uuid.uuid4(),
+        mode="top10_holdings",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[
+            {"symbol": "NVDA", "market": "US_STOCK", "weight": "0.0800"},
+            {"symbol": "MSFT", "market": "US_STOCK", "weight": "0.0800"},
+        ],
+    )
+    q2 = await svc.estimate_qdii_quote(symbol="888888", name="主动精选QDII", config=cfg_top10)
+    assert q2 is not None
+    assert q2.is_estimated is True
+    assert q2.valuation_tier == "tier2_top10_holdings"
+    assert q2.price == Decimal("2.0540")
+    assert "2026Q3" in (q2.valuation_detail or "")
+
+    # Tier 3: no preset and no top-10 holdings -> falls back to official NAV (is_estimated=False)
+    q3 = await svc.estimate_qdii_quote(symbol="888888", name="主动精选QDII", config=None)
+    assert q3 is not None
+    assert q3.is_estimated is False
+    assert q3.valuation_tier == "tier3_official_nav"
+    assert q3.price == Decimal("2.0000")
+    assert q3.nav_date == date(2026, 12, 14)
+
+
+class _FakeScalarResult:
+    def __init__(self, items: list[Any]) -> None:
+        self._items = items
+
+    def scalars(self) -> "_FakeScalarResult":
+        return self
+
+    def all(self) -> list[Any]:
+        return self._items
+
+
+class _FakeBackfillSession:
+    """Minimal AsyncSession double for verifying T+1/T+2 backfill overwrite & cascade hook."""
+
+    def __init__(
+        self,
+        assets: list[Asset],
+        existing_prices: list[AssetPriceDaily],
+        holder_user_ids: list[uuid.UUID],
+    ) -> None:
+        self._assets = assets
+        self._existing_prices = existing_prices
+        self._holder_user_ids = holder_user_ids
+        self.upserts: list[Any] = []
+        self.committed = False
+        self._select_step = 0
+
+    async def execute(self, stmt: Any) -> _FakeScalarResult:
+        sql_str = str(stmt)
+        if sql_str.startswith("INSERT"):
+            self.upserts.append(stmt)
+            return _FakeScalarResult([])
+        if self._select_step == 0:
+            self._select_step += 1
+            return _FakeScalarResult(self._assets)
+        if self._select_step == 1:
+            self._select_step += 1
+            return _FakeScalarResult(self._existing_prices)
+        return _FakeScalarResult(self._holder_user_ids)
+
+    async def commit(self) -> None:
+        self.committed = True
+
+
+@pytest.mark.asyncio
+async def test_backfill_official_nav_overwrites_estimated_and_triggers_recalc() -> None:
+    asset_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    asset = Asset(
+        id=asset_id,
+        asset_class="CN_QDII",
+        symbol="270042",
+        name="广发纳指100A",
+        currency="CNY",
+    )
+    existing = [
+        AssetPriceDaily(
+            asset_id=asset_id,
+            trade_date=date(2026, 12, 11),
+            close_price=Decimal("4.9000"),
+            is_estimated=False,
+            source="eastmoney_fund_nav",
+        ),
+        AssetPriceDaily(
+            asset_id=asset_id,
+            trade_date=date(2026, 12, 14),
+            close_price=Decimal("5.0900"),
+            is_estimated=True,
+            source="qdii_tier1:yahoo_us_stock",
+        ),
+    ]
+    nav_provider = _StubNavProvider(
+        {
+            "270042": [
+                # Official NAV on 12-11 revised from 4.9000 -> 4.9100
+                DailyBar(trade_date=date(2026, 12, 11), close_price=Decimal("4.9100")),
+                # Official T+1 NAV arrives for 12-14, replacing estimated 5.0900
+                DailyBar(
+                    trade_date=date(2026, 12, 14),
+                    close_price=Decimal("5.0750"),
+                    prev_close=Decimal("4.9100"),
+                ),
+            ]
+        }
+    )
+    triggered: list[tuple[uuid.UUID, date]] = []
+
+    async def _fake_recalc(_db: Any, uid: uuid.UUID, td: date) -> bool:
+        triggered.append((uid, td))
+        return True
+
+    fake_db = _FakeBackfillSession([asset], existing, [user_id])
+    summary = await backfill_official_fund_navs(
+        fake_db,  # type: ignore[arg-type]
+        days=5,
+        nav_provider=nav_provider,
+        recalc_hook=_fake_recalc,
+    )
+    assert fake_db.committed is True
+    assert summary.assets_scanned == 1
+    assert summary.bars_upserted == 2
+    assert summary.estimated_overwritten == 1
+    assert summary.prices_corrected == 1
+    assert summary.snapshots_triggered == 2
+    assert set(triggered) == {(user_id, date(2026, 12, 11)), (user_id, date(2026, 12, 14))}
+
+
+def test_qdii_routes_and_decimal_schema_serialization() -> None:
+    paths = set(app.openapi()["paths"].keys())
+    assert "/api/v1/assets/{asset_id}/qdii-config" in paths
+    assert "/api/v1/assets/{asset_id}/qdii-config/refresh-top10" in paths
+    assert "/api/v1/assets/qdii/backfill" in paths
+
+    cfg_out = QdiiValuationConfigOut(
+        asset_id=uuid.uuid4(),
+        symbol="270042",
+        name="广发纳指100A",
+        mode="proxy_index",
+        proxy_symbol="QQQ",
+        proxy_market="US_STOCK",
+        equity_ratio=Decimal("0.9300"),
+        fx_pair="USDCNY",
+    )
+    dumped = cfg_out.model_dump(mode="json")
+    assert dumped["equity_ratio"] == "0.9300"
+    assert isinstance(dumped["equity_ratio"], str)
+
+    quote_out = QuoteItemOut(
+        asset_class="CN_QDII",
+        symbol="270042",
+        name="广发纳指100A",
+        currency="CNY",
+        price=Decimal("5.0930"),
+        is_estimated=True,
+        source="qdii_tier1:yahoo_us_stock",
+        as_of=datetime.now(UTC),
+        valuation_tier="tier1_proxy_index",
+        valuation_detail="指数映射 QQQ (仓位 93%)",
+        nav_date=date(2026, 12, 14),
+    )
+    q_dump = quote_out.model_dump(mode="json")
+    assert q_dump["price"] == "5.0930"
+    assert q_dump["is_estimated"] is True
+    assert q_dump["valuation_tier"] == "tier1_proxy_index"
+    assert q_dump["nav_date"] == "2026-12-14"

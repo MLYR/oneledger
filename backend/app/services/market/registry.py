@@ -11,6 +11,7 @@ from app.services.market.hk_us_equity import (
     StooqUsProvider,
     YahooEquityProvider,
 )
+from app.services.market.qdii_valuation import QdiiValuationService
 
 
 @lru_cache
@@ -35,3 +36,11 @@ def get_quote_aggregator() -> QuoteAggregator:
 @lru_cache
 def get_fx_service() -> FxService:
     return FxService()
+
+
+@lru_cache
+def get_qdii_valuation_service() -> QdiiValuationService:
+    return QdiiValuationService(
+        aggregator=get_quote_aggregator(),
+        fx_service=get_fx_service(),
+    )

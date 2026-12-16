@@ -1,5 +1,6 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -14,6 +15,8 @@ AssetClass = Literal[
     "CN_QDII",
     "CRYPTO",
 ]
+QdiiMode = Literal["auto", "proxy_index", "top10_holdings"]
+QdiiProxyMarket = Literal["US_STOCK", "HK_STOCK", "INDEX", "CN_STOCK"]
 
 
 class AssetSearchItem(BaseModel):
@@ -44,6 +47,9 @@ class QuoteItemOut(BaseModel):
     source: str
     market_status: str = "unknown"
     as_of: datetime
+    valuation_tier: str | None = None
+    valuation_detail: str | None = None
+    nav_date: date | None = None
 
 
 class LiveQuotesResponse(BaseModel):
@@ -60,3 +66,57 @@ class FxRateOut(BaseModel):
     source: str
     stale: bool = False
     as_of: datetime
+
+
+class QdiiHoldingItem(BaseModel):
+    symbol: str = Field(min_length=1, max_length=32)
+    market: Literal["US_STOCK", "HK_STOCK", "CN_STOCK"] = "US_STOCK"
+    weight: DecimalStr
+    name: str = ""
+
+
+class QdiiPresetItem(BaseModel):
+    key: str
+    label: str
+    proxy_symbol: str
+    proxy_market: QdiiProxyMarket
+    equity_ratio: DecimalStr
+    fx_pair: str
+
+
+class QdiiValuationConfigOut(BaseModel):
+    asset_id: uuid.UUID
+    symbol: str
+    name: str
+    mode: QdiiMode = "auto"
+    proxy_symbol: str | None = None
+    proxy_market: QdiiProxyMarket | None = None
+    equity_ratio: DecimalStr = Decimal("0.9000")
+    fx_pair: str = "USDCNY"
+    top10_holdings: list[QdiiHoldingItem] = Field(default_factory=list)
+    report_quarter: str | None = None
+    is_preset_default: bool = False
+    updated_at: datetime | None = None
+    presets: list[QdiiPresetItem] = Field(default_factory=list)
+
+
+class QdiiValuationConfigUpdate(BaseModel):
+    mode: QdiiMode = "auto"
+    proxy_symbol: str | None = Field(default=None, max_length=64)
+    proxy_market: QdiiProxyMarket | None = None
+    equity_ratio: Decimal = Field(
+        default=Decimal("0.9000"),
+        gt=Decimal("0"),
+        le=Decimal("1.5000"),
+    )
+    fx_pair: str = Field(default="USDCNY", min_length=6, max_length=16)
+    top10_holdings: list[QdiiHoldingItem] | None = None
+    report_quarter: str | None = Field(default=None, max_length=16)
+
+
+class QdiiBackfillResponse(BaseModel):
+    assets_scanned: int
+    bars_upserted: int
+    estimated_overwritten: int
+    prices_corrected: int
+    snapshots_triggered: int

@@ -83,6 +83,8 @@
 | `GET` / `POST` | `/investments/transactions` | 查询投资变动流水 / 录入 `INITIAL`、`BUY`、`SELL`、`DIVIDEND_CASH`、`DIVIDEND_REINVEST`、`SPLIT`、`AIRDROP`、`ADJUST` |
 | `PATCH` / `DELETE` | `/investments/transactions/{id}` | 编辑或删除历史投资记录（自动重放重算该持仓加权均价与盈亏） |
 | `GET` / `PUT` | `/assets/{id}/qdii-config` | 查看或手动配置 QDII 估值模式（`proxy_index` / `top10_holdings` / `auto`）、映射标的、仓位系数与汇率对 |
+| `POST` | `/assets/{id}/qdii-config/refresh-top10` | 立即抓取并落库该 QDII 基金最新季报前十大重仓股及权重 |
+| `POST` | `/assets/qdii/backfill` | 手动触发最近 N 个交易日公募基金 / QDII 官方正式净值回补并级联修正快照标志 |
 
 ### 2.5 行情刷新、四大看板与运维
 | 方法 | 路径 | 说明 |

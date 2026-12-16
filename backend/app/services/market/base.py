@@ -43,6 +43,9 @@ class QuoteData:
     source: str = ""
     market_status: str = "unknown"
     as_of: datetime = field(default_factory=lambda: datetime.now(UTC))
+    valuation_tier: str | None = None
+    valuation_detail: str | None = None
+    nav_date: date | None = None
 
 
 @dataclass(slots=True)
