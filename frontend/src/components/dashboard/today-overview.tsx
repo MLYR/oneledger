@@ -22,22 +22,20 @@ export function TodayOverview() {
   const [data, setData] = useState<DashboardTodayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [unauthed, setUnauthed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true);
     setError(null);
-    setUnauthed(false);
     try {
       const res = await fetchDashboardToday(forceRefresh);
       setData(res);
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) {
-        setUnauthed(true);
-      } else {
-        setError(err instanceof ApiError ? err.message : "加载今日总览失败");
+        // Handled globally by AppShell auth guard -> redirects to /login
+        return;
       }
+      setError(err instanceof ApiError ? err.message : "加载今日总览失败");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -47,43 +45,6 @@ export function TodayOverview() {
   useEffect(() => {
     void load(false);
   }, [load]);
-
-  if (unauthed) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center gap-6 px-4 py-12 sm:px-6">
-        <div
-          className="border border-border bg-surface p-6 sm:p-8"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-            OneLedger · Personal Wealth &amp; Ledger
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-            个人全资产记账与投资追踪
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            请先登录或完成首次管理员初始化，进入今日资产总览、每日统计趋势、多市场持仓与消费账本。
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/login"
-              className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              登录账本
-            </Link>
-            <Link
-              href="/setup"
-              className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              首次初始化
-            </Link>
-          </div>
-        </div>
-      </main>
-    );
-  }
 
   const ccy = data?.base_currency ?? "CNY";
 

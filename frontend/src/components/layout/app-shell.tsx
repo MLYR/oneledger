@@ -15,11 +15,26 @@ import {
   Search,
   Settings,
   Sun,
+  Wallet,
 } from "lucide-react";
 import { CommandPalette } from "@/components/ui/command-palette";
+import {
+  AUTH_UNAUTHORIZED_EVENT,
+  getAccessToken,
+  getAuthStatus,
+  refreshSession,
+} from "@/lib/api/auth";
 import { useThemePrefs } from "@/lib/theme";
 
-const NAV_ITEMS = [
+const DESKTOP_NAV_ITEMS = [
+  { href: "/", label: "今日总览", shortLabel: "总览", icon: LayoutDashboard },
+  { href: "/trends", label: "每日统计", shortLabel: "趋势", icon: BarChart3 },
+  { href: "/investments", label: "投资持仓", shortLabel: "持仓", icon: Briefcase },
+  { href: "/accounts", label: "账户资产", shortLabel: "账户", icon: Wallet },
+  { href: "/ledger", label: "消费账本", shortLabel: "账本", icon: ReceiptText },
+];
+
+const MOBILE_TAB_ITEMS = [
   { href: "/", label: "今日总览", shortLabel: "总览", icon: LayoutDashboard },
   { href: "/trends", label: "每日统计", shortLabel: "趋势", icon: BarChart3 },
   { href: "/investments", label: "投资持仓", shortLabel: "持仓", icon: Briefcase },
@@ -33,11 +48,68 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { prefs, setPrefs, privacyHidden, togglePrivacy } = useThemePrefs();
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [authState, setAuthState] = useState<"checking" | "authenticated" | "redirecting">(
+    "checking",
+  );
 
   const isExcluded = SHELL_EXCLUDED_PREFIXES.some((p) => pathname.startsWith(p));
 
   useEffect(() => {
     if (isExcluded) return;
+    let cancelled = false;
+
+    const redirectToLoginOrSetup = async () => {
+      if (cancelled) return;
+      setAuthState("redirecting");
+      try {
+        const status = await getAuthStatus();
+        if (cancelled) return;
+        if (!status.initialized) {
+          router.replace("/setup");
+          return;
+        }
+      } catch {
+        // fallback to /login if status check fails
+      }
+      if (cancelled) return;
+      const nextParam =
+        pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
+      router.replace(`/login${nextParam}`);
+    };
+
+    const verifyAuth = async () => {
+      if (getAccessToken()) {
+        if (!cancelled) setAuthState("authenticated");
+        return;
+      }
+      setAuthState("checking");
+      try {
+        const res = await refreshSession();
+        if (cancelled) return;
+        if (res.access_token) {
+          setAuthState("authenticated");
+          return;
+        }
+      } catch {
+        // unauthenticated
+      }
+      await redirectToLoginOrSetup();
+    };
+
+    void verifyAuth();
+
+    const onUnauthorized = () => {
+      void redirectToLoginOrSetup();
+    };
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+    };
+  }, [isExcluded, pathname, router]);
+
+  useEffect(() => {
+    if (isExcluded || authState !== "authenticated") return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -46,10 +118,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isExcluded]);
+  }, [isExcluded, authState]);
 
   if (isExcluded) {
     return <>{children}</>;
+  }
+
+  if (authState !== "authenticated") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
+        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+          <span className="ol-ring-arc text-primary" aria-hidden="true" />
+          <span>{authState === "redirecting" ? "正在跳转登录页..." : "正在校验登录状态..."}</span>
+        </div>
+      </div>
+    );
   }
 
   const cycleTheme = () => {
@@ -90,7 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex-1 space-y-1 p-3" aria-label="主导航">
-          {NAV_ITEMS.map((item) => {
+          {DESKTOP_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
               item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -178,6 +261,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="hidden sm:inline">搜索页面或标的...</span>
             <kbd className="hidden border border-border px-1 text-[10px] sm:inline">⌘K</kbd>
           </button>
+          <Link
+            href="/accounts"
+            aria-label="前往账户资产管理"
+            className={`inline-flex items-center gap-1 border px-2 py-1.5 text-xs font-medium lg:hidden ${
+              pathname.startsWith("/accounts")
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border bg-background text-foreground hover:border-primary"
+            }`}
+            style={{ borderRadius: "var(--radius)" }}
+          >
+            <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>账户</span>
+          </Link>
         </div>
 
         <div className="flex items-center gap-2">
@@ -229,7 +325,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="移动端底部导航"
         className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 items-center border-t border-border bg-surface/95 px-1 backdrop-blur lg:hidden"
       >
-        {NAV_ITEMS.slice(0, 2).map((item) => {
+        {MOBILE_TAB_ITEMS.slice(0, 2).map((item) => {
           const Icon = item.icon;
           const active =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -258,7 +354,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        {NAV_ITEMS.slice(2, 4).map((item) => {
+        {MOBILE_TAB_ITEMS.slice(2, 4).map((item) => {
           const Icon = item.icon;
           const active = pathname.startsWith(item.href);
           return (

@@ -14,6 +14,15 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  function getRedirectTarget(): string {
+    if (typeof window === "undefined") return "/";
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login")) {
+      return next;
+    }
+    return "/";
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -23,7 +32,7 @@ export default function LoginPage() {
       if (res.totp_required && res.pending_token) {
         setPendingToken(res.pending_token);
       } else {
-        router.push("/ledger");
+        router.replace(getRedirectTarget());
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "登录失败");
@@ -39,7 +48,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await verifyTotpLogin({ pending_token: pendingToken, code: totpCode });
-      router.push("/ledger");
+      router.replace(getRedirectTarget());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "动态验证码无效");
     } finally {

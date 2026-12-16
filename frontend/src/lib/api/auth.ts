@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 import type { components } from "./schema";
 
 export type AuthStatusResponse = components["schemas"]["AuthStatusResponse"];
@@ -13,10 +13,17 @@ export type UiPreferences = components["schemas"]["UiPreferences"];
 export type ShortcutTokenResponse = components["schemas"]["ShortcutTokenResponse"];
 
 let accessTokenMemory: string | null = null;
+let refreshInFlight: Promise<AuthTokenResponse> | null = null;
 
 export const TOTP_GUARD_STORAGE_KEY = "oneledger_2fa_guard";
 export const LAST_ACTIVE_STORAGE_KEY = "oneledger_last_active_at";
 export const TOTP_GUARD_EVENT = "oneledger:2fa-guard-updated";
+export const AUTH_UNAUTHORIZED_EVENT = "oneledger:unauthorized";
+
+function notifyUnauthorized(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+}
 
 export interface TotpGuardConfig {
   enabled: boolean;
@@ -87,16 +94,26 @@ export async function authedFetch<T>(
         accessTokenMemory = refreshed.access_token;
       }
     } catch {
-      // let caller handle 401
+      setAccessToken(null);
+      notifyUnauthorized();
+      throw new ApiError(401, "UNAUTHORIZED", "未登录或登录已过期");
     }
   }
-  return apiFetch<T>(path, {
-    ...init,
-    headers: {
-      ...authHeaders(),
-      ...(init.headers ?? {}),
-    },
-  });
+  try {
+    return await apiFetch<T>(path, {
+      ...init,
+      headers: {
+        ...authHeaders(),
+        ...(init.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      setAccessToken(null);
+      notifyUnauthorized();
+    }
+    throw err;
+  }
 }
 
 export function getAuthStatus(): Promise<AuthStatusResponse> {
@@ -137,12 +154,24 @@ export async function verifyTotpLogin(payload: TotpVerifyRequest): Promise<AuthT
 }
 
 export async function refreshSession(): Promise<AuthTokenResponse> {
-  const res = await apiFetch<AuthTokenResponse>("/auth/refresh", { method: "POST" });
-  if (res.access_token) setAccessToken(res.access_token);
-  if (res.user) {
-    syncTotpGuardConfig(res.user.totp_enabled, res.user.totp_idle_timeout_minutes ?? 30, false);
+  if (!refreshInFlight) {
+    refreshInFlight = apiFetch<AuthTokenResponse>("/auth/refresh", { method: "POST" })
+      .then((res) => {
+        if (res.access_token) setAccessToken(res.access_token);
+        if (res.user) {
+          syncTotpGuardConfig(
+            res.user.totp_enabled,
+            res.user.totp_idle_timeout_minutes ?? 30,
+            false,
+          );
+        }
+        return res;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
   }
-  return res;
+  return refreshInFlight;
 }
 
 export async function logout(): Promise<void> {

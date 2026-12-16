@@ -2,8 +2,33 @@ import type { components } from "./schema";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 
-const API_BASE_URL =
+const RAW_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * Align loopback hostname (localhost vs 127.0.0.1) with the current browser URL
+ * so requests remain Same-Site and HttpOnly SameSite=Lax refresh cookies are sent on reload.
+ */
+export function getApiBaseUrl(): string {
+  if (typeof window === "undefined") return RAW_API_BASE_URL;
+  try {
+    const parsed = new URL(RAW_API_BASE_URL);
+    const pageHost = window.location.hostname;
+    if (
+      LOOPBACK_HOSTS.has(parsed.hostname) &&
+      LOOPBACK_HOSTS.has(pageHost) &&
+      parsed.hostname !== pageHost
+    ) {
+      parsed.hostname = pageHost;
+      return parsed.toString().replace(/\/$/, "");
+    }
+  } catch {
+    // Relative path (e.g. /api/v1) or non-standard URL: use as-is
+  }
+  return RAW_API_BASE_URL;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -30,7 +55,7 @@ export async function apiFetch<T>(
     mergedHeaders.set("Idempotency-Key", idempotencyKey);
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
     credentials: "include",
     headers: mergedHeaders,
     ...rest,

@@ -26,7 +26,8 @@
 | **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `6 / 6` | 100% | 已完成 |
 | **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `7 / 7` | 100% | 已完成 |
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `6 / 6` | 100% | 已完成 |
-| **合计** | **一期总计（10 个模块）** | — | **`61 / 61`** | **100%** | **已完成** |
+| **M10** | 多账户资产管理与投资资金全闭环联动 | M2, M6, M8 | `5 / 5` | 100% | 已完成 |
+| **合计** | **一期总计（11 个模块）** | — | **`66 / 66`** | **100%** | **已完成** |
 
 ---
 
@@ -141,11 +142,31 @@
 
 ---
 
+## M10：多账户资产管理与投资资金全闭环联动
+
+- [x] **M10-1** 实现多账户资产聚合接口 `GET /accounts/summary`（按日常资金/投资资金/负债三组聚合原币种余额、主币种折算余额、活跃持仓市值、账户总资产与今日盈亏）并同步 `docs/API_SPEC.md` 与 OpenAPI 契约 *(2026-12-16 完成，`api/v1/accounts.py` + `schemas/ledger.py`)*
+- [x] **M10-2** 完善投资事件与资金账户全闭环联动：`BUY`/`SELL`/`DIVIDEND_CASH` 支持跨币种自动按汇率折算扣增余额、`PATCH` 编辑历史投资流水同事务行锁同步修正关联资金流水与账户余额、允许余额暂时为负 *(2026-12-16 完成，`services/portfolio.py` + `api/v1/investments.py` + `tests/test_accounts_portfolio_link.py`)*
+- [x] **M10-3** 完成前端「账户资产」主页面（`/accounts`）及新建/编辑/余额一键校准/归档、账户划转（银证转账与跨币种划转）弹窗 *(2026-12-16 完成，`app/accounts/page.tsx` + `AccountFormDialog` + `AccountTransferDialog`)*
+- [x] **M10-4** 实现账户右侧详情抽屉（资产拆解、一键对账、快捷划转/录持仓、持仓明细 / 资金与转账 / 投资流水三 Tab）并升级持仓录入抽屉（`BUY`/`SELL`/`DIVIDEND_CASH` 默认开启资金联动、跨币种折算预览与负余额柔和提示） *(2026-12-16 完成，`AccountDetailDrawer` + `InvestmentTxDrawer`)*
+- [x] **M10-5** 接入全局导航与跨页入口（桌面侧边栏与 `Cmd/Ctrl + K` 命令面板新增 `/accounts`、移动端保留底部 4 Tab 并在顶栏补充账户入口、消费账本账户卡直达 `/accounts`）并通过全量工程门禁 *(2026-12-16 完成，后端 `ruff`/`pytest` 47/47 通过，前端 `tsc`/`eslint`/`next build` 全通过)*
+
+---
+
 ## 二期预留（暂不排期）
 
 - [-] **P2-1** 确定手机端技术栈（React Native / Flutter / 原生）并初始化移动端工程（直接复用一期 OpenAPI 契约）
 - [-] **P2-2** 实现手机端在线优先 + 离线记账队列（复用 `Idempotency-Key`）+ 看板本地缓存
 - [-] **P2-3** 桌面小组件、推送提醒、组合基准指数跑赢对比与目标仓位再平衡提醒
+
+---
+
+## 问题与 BUG 修复记录 (Bug & Issue Log)
+
+- [x] **BUG-1** 未登录访问 `/` 及受保护页面时仍渲染侧边栏并停留引导卡片，未直接跳转登录页 *(2026-12-16 修复：在 `AppShell` 落地全局登录态守卫，未登录自动按初始化状态跳转 `/setup` 或 `/login?next=...` 且不渲染侧边栏；`auth.ts` 补齐 `refreshSession` 单飞锁与全局 401 事件派发；登录后支持按 `next` 参数回跳，移除首页未登录引导卡)*
+- [x] **BUG-2** 投资持仓页打开“录入持仓”抽屉填写过程中，每隔 60 秒会自动重置回“买入”并清空全部已输入内容 *(2026-12-16 修复：根因是 `/investments` 60 秒自动刷新重新拉取 `accounts` 产生新数组引用，触发 `InvestmentTxDrawer` 依赖 `activeAccounts` 的 `useEffect` 重置表单；改为 `wasOpenRef` 仅在抽屉由关闭→打开瞬间初始化一次，并同步加固 `QuickEntryDialog` 与 `AccountTransferDialog`)*
+- [x] **BUG-3** 搜索公募/QDII 基金 `012922` 等代码时返回空结果 *(2026-12-16 修复：根因是东方财富 `FundSearchAPI.ashx` 响应中混入 `CATEGORY=1000` 期权条目且其 `FundBaseInfo` 为 `null`，原代码 `item.get("FundBaseInfo", {}).get("FTYPE")` 抛出 `AttributeError` 导致整批搜索被吞掉返回空；现过滤非基金条目并对 `FundBaseInfo` 做 dict 安全判空，已通过实网与单元测试验证)*
+- [x] **BUG-4** 在 `/accounts` 账户详情抽屉内点击「编辑 / 校准余额」或「划转 / 银证转账」时，弹出的对话框被抽屉自身遮罩层盖住无法操作 *(2026-12-16 修复：根因是 `AccountDetailDrawer` 与 `AccountFormDialog`/`AccountTransferDialog` 同为 `z-50` 且抽屉 DOM 渲染顺序在弹窗之后；调整抽屉层级为 `z-40` 并前置渲染，二级弹窗提升为 `z-[60]`，同时增加 `suspended` 防止 `Esc` 误关外层抽屉)*
+- [x] **BUG-5** 登录成功后刷新浏览器页面会重新跳回登录页 *(2026-12-16 修复：根因是浏览器通过 `localhost:3000` 访问，而前端默认请求 `127.0.0.1:8000/api/v1`，二者属于跨站（Cross-Site），导致 `SameSite=Lax` 的 `HttpOnly` Refresh Token Cookie 在页面刷新后调用 `/auth/refresh` 时被浏览器拦截不发送；在 `frontend/src/lib/api/client.ts` 新增 `getApiBaseUrl()` 自动对齐本地回环主机名 `localhost`/`127.0.0.1` 保持同站)*
 
 ---
 
@@ -167,3 +188,8 @@
 | 2026-12-16 | `M7-5 ~ M7-6` | 完成 M7 前端三大核心看板：今日总览 `/`（总净资产/当日盈亏/大类占比/Top 5 异动含 QDII 估徽标/今日消费）、每日统计 `/trends`（净资产面积曲线、红绿收益日历、月度收益 vs 消费对比、日期下钻与一键回补）、消费账本 `/ledger`（月度收支、分类占比、账户与信用卡欠款卡片、预算进度条）；前端 `tsc`/`eslint`/`next build` 全通过，M7 模块 6/6 闭环 |
 | 2026-12-16 | `M8-1 ~ M8-7` | 完成 M8 UI 三主题与响应式打磨：补齐 6 组合 `--chart-1..5` 与纯 CSS 加载器（`pulse-beacon`/`shimmer-line`/`ring-arc`）及 `prefers-reduced-motion` 兜底、全局持久化隐私打码、GSAP `RollingNumber`、`SpotlightCard`、`CategoryIcon` SVG、`AppShell`（桌面侧边栏 + `Cmd/Ctrl+K` 命令面板 + 移动端底部 4 Tab 与居中悬浮“+”）、`AllocationDonut` 资产环形图；前端 `tsc`/`eslint`/`next build` 全通过，M8 模块 7/7 闭环 |
 | 2026-12-16 | `M9-1 ~ M9-6` | 完成 M9 自动加密备份与最终验收：每日 `03:30` `pg_dump`+gzip+AES-256-GCM 备份与 30 天滚动保留、S3/R2（SigV4）与 WebDAV 远程上传、`restore_backup.py` 校验恢复脚本、完善 `README.md` 自托管部署手册；后端 `ruff`/`pytest` 44/44 通过、前端 `tsc`/`eslint`/`next build` 全通过、Docker Compose 三容器拉起与真实 `pg_dump` 冒烟通过，一期 61/61 全部闭环 |
+| 2026-12-16 | `M10-1 ~ M10-5` | 完成 M10 多账户资产管理与投资资金全闭环联动：新增 `GET /accounts/summary` 合并可用资金与持仓市值、支持跨币种投资联动折算与 `PATCH` 历史投资流水同步修正资金户余额、落地 `/accounts` 页面与详情抽屉/账户表单/银证划转弹窗、升级 `InvestmentTxDrawer` 默认联动与负余额柔和提示并接入全局导航；后端 `ruff`/`pytest` 47/47 通过，OpenAPI 契约与前端 `tsc`/`eslint`/`next build` 全通过（一期 66/66 闭环） |
+| 2026-12-16 | `BUG-1` | 修复未登录访问受保护页面时暴露侧边栏并停留引导卡的问题：`AppShell` 接入全局路由鉴权守卫自动跳转 `/login`（或未初始化时 `/setup`），`auth.ts` 补齐 `refreshSession` 单飞锁与 401 全局事件，登录后支持 `next` 回跳；前端 `tsc`/`eslint`/`next build` 全通过 |
+| 2026-12-16 | `BUG-2 ~ BUG-3` | 修复录入持仓抽屉被 60 秒自动刷新清空重置回“买入”的 BUG（`wasOpenRef` 仅在打开瞬间初始化，同步加固记账与划转弹窗），并修复东方财富基金搜索因混入 `FundBaseInfo: null` 期权条目抛异常导致 `012922` 等基金搜不到的问题；后端 `ruff`/`pytest` 48/48 通过，前端全量构建与实网搜索验证通过 |
+| 2026-12-16 | `BUG-4` | 修复 `/accounts` 详情抽屉内打开编辑/划转弹窗被抽屉遮罩层盖住的层级遮挡问题（抽屉降为 `z-40` 且前置渲染，二级弹窗升为 `z-[60]` 并增加 `Esc` 防穿透）；前端 `tsc`/`eslint`/`next build` 与 Docker `web` 容器重建验证通过 |
+| 2026-12-16 | `BUG-5` | 修复登录后刷新页面跳回登录页的问题：`frontend/src/lib/api/client.ts` 自动对齐本地 `localhost`/`127.0.0.1` 回环主机名，避免跨站导致 `SameSite=Lax` Refresh Token Cookie 丢失；前端全量构建与 Docker `web` 容器重建验证通过 |
