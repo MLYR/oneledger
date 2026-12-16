@@ -48,6 +48,9 @@ export function QuickEntryDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const activeAccountsRef = useRef(activeAccounts);
+  activeAccountsRef.current = activeAccounts;
 
   const flatCategories = useMemo(() => {
     const flow = txType === "income" ? "income" : "expense";
@@ -62,9 +65,13 @@ export function QuickEntryDialog({
     return list;
   }, [categories, txType]);
 
-  // Load remembered account/category on open & focus amount
+  // Load remembered account/category only when dialog transitions from closed -> open
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
+    const currentAccounts = activeAccountsRef.current;
     setError(null);
     setAmount("");
     setNote("");
@@ -75,25 +82,25 @@ export function QuickEntryDialog({
         string,
         string
       >;
-      if (saved.accountId && activeAccounts.some((a) => a.id === saved.accountId)) {
+      if (saved.accountId && currentAccounts.some((a) => a.id === saved.accountId)) {
         setAccountId(saved.accountId);
-      } else if (activeAccounts[0]) {
-        setAccountId(activeAccounts[0].id);
+      } else if (currentAccounts[0]) {
+        setAccountId(currentAccounts[0].id);
       }
       if (saved.categoryId) {
         setCategoryId(saved.categoryId);
       }
     } catch {
-      if (activeAccounts[0]) setAccountId(activeAccounts[0].id);
+      if (currentAccounts[0]) setAccountId(currentAccounts[0].id);
     }
 
-    if (activeAccounts.length > 1) {
-      setToAccountId(activeAccounts[1].id);
+    if (currentAccounts.length > 1) {
+      setToAccountId(currentAccounts[1].id);
     }
 
     const timer = window.setTimeout(() => amountRef.current?.focus(), 40);
     return () => window.clearTimeout(timer);
-  }, [open, activeAccounts]);
+  }, [open]);
 
   // Close on Escape
   useEffect(() => {

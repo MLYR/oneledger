@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -79,7 +79,7 @@ export function InvestmentTxDrawer({
   const [fxRateUsed, setFxRateUsed] = useState("");
   const [occurredAt, setOccurredAt] = useState(() => toLocalDateTimeInput());
   const [note, setNote] = useState("");
-  const [linkCash, setLinkCash] = useState(false);
+  const [linkCash, setLinkCash] = useState(true);
   const [cashAccountId, setCashAccountId] = useState("");
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -87,9 +87,17 @@ export function InvestmentTxDrawer({
   const [searchResults, setSearchResults] = useState<AssetSearchItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
+  const activeAccountsRef = useRef(activeAccounts);
+  activeAccountsRef.current = activeAccounts;
 
+  // Only reset form fields on closed -> open transition (never on background accounts refresh)
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
+    const currentAccounts = activeAccountsRef.current;
     setError(null);
     setSearchQuery("");
     setSearchResults([]);
@@ -99,24 +107,42 @@ export function InvestmentTxDrawer({
     setFee("0");
     setFxRateUsed("");
     setNote("");
-    setLinkCash(false);
+    const initialEvent = prefill?.eventType ?? "BUY";
+    setLinkCash(
+      initialEvent === "BUY" || initialEvent === "SELL" || initialEvent === "DIVIDEND_CASH",
+    );
 
     const preferredAccount =
       prefill?.accountId ??
-      activeAccounts.find(
+      currentAccounts.find(
         (a) => a.account_type === "brokerage_cash" || a.account_type === "exchange_cash",
       )?.id ??
-      activeAccounts[0]?.id ??
+      currentAccounts[0]?.id ??
       "";
     setAccountId(preferredAccount);
     setCashAccountId(preferredAccount);
-    setEventType(prefill?.eventType ?? "BUY");
+    setEventType(initialEvent);
     setAssetId(prefill?.assetId ?? null);
     setAssetClass(prefill?.assetClass ?? "US_STOCK");
     setSymbol(prefill?.symbol ?? "");
     setAssetName(prefill?.assetName ?? "");
     setCurrency(prefill?.currency ?? "USD");
-  }, [open, prefill, activeAccounts]);
+  }, [open, prefill]);
+
+  // If drawer opened before accounts finished loading, fill empty accountId without wiping user input
+  useEffect(() => {
+    if (!open || activeAccounts.length === 0) return;
+    if (!accountId) {
+      const fallback =
+        prefill?.accountId ??
+        activeAccounts.find(
+          (a) => a.account_type === "brokerage_cash" || a.account_type === "exchange_cash",
+        )?.id ??
+        activeAccounts[0].id;
+      setAccountId(fallback);
+      if (!cashAccountId) setCashAccountId(fallback);
+    }
+  }, [open, activeAccounts, accountId, cashAccountId, prefill]);
 
   useEffect(() => {
     if (!open) return;
@@ -260,7 +286,14 @@ export function InvestmentTxDrawer({
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setEventType(opt.value)}
+                  onClick={() => {
+                    setEventType(opt.value);
+                    setLinkCash(
+                      opt.value === "BUY" ||
+                        opt.value === "SELL" ||
+                        opt.value === "DIVIDEND_CASH",
+                    );
+                  }}
                   className={`border px-2 py-1.5 text-xs font-medium transition-colors ${
                     eventType === opt.value
                       ? "border-primary bg-primary/10 text-primary"
@@ -415,7 +448,11 @@ export function InvestmentTxDrawer({
             <select
               id="inv-account"
               value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setAccountId(nextId);
+                setCashAccountId(nextId);
+              }}
               className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
               style={{ borderRadius: "var(--radius)" }}
             >
@@ -498,39 +535,84 @@ export function InvestmentTxDrawer({
           </div>
 
           {/* 联动资金户 */}
-          {canLinkCash ? (
-            <div
-              className="border border-border bg-background p-3"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  checked={linkCash}
-                  onChange={(e) => setLinkCash(e.target.checked)}
-                />
-                <span>
-                  {eventType === "BUY"
-                    ? "同步扣减对应资金账户余额"
-                    : "同步增加对应资金账户余额"}
-                </span>
-              </label>
-              {linkCash ? (
-                <select
-                  value={cashAccountId}
-                  onChange={(e) => setCashAccountId(e.target.value)}
-                  className="mt-2 w-full border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                  style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
-                >
-                  {activeAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name}（余额 {acc.current_balance} {acc.currency}）
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-            </div>
-          ) : null}
+          {canLinkCash ? (() => {
+            const selectedCashAcc = activeAccounts.find((a) => a.id === (cashAccountId || accountId));
+            const qtyNum = Number(quantityDelta) || 0;
+            const priceNum = Number(unitPrice) || 0;
+            const feeNum = Number(fee) || 0;
+            const fxNum = Number(fxRateUsed) || 1;
+            const nativeTotal =
+              eventType === "BUY"
+                ? Math.abs(qtyNum) * priceNum + feeNum
+                : eventType === "SELL"
+                  ? Math.max(0, Math.abs(qtyNum) * priceNum - feeNum)
+                  : qtyNum > 0 && priceNum > 0
+                    ? qtyNum * priceNum - feeNum
+                    : priceNum - feeNum;
+            const isCrossCcy = Boolean(
+              selectedCashAcc &&
+                currency &&
+                selectedCashAcc.currency.toUpperCase() !== currency.toUpperCase(),
+            );
+            const estCashImpact = isCrossCcy ? nativeTotal * fxNum : nativeTotal;
+            const cashBalNum = Number(selectedCashAcc?.current_balance ?? 0);
+            const willGoNegative =
+              linkCash &&
+              eventType === "BUY" &&
+              selectedCashAcc &&
+              selectedCashAcc.account_type !== "credit_card" &&
+              estCashImpact > 0 &&
+              cashBalNum < estCashImpact;
+
+            return (
+              <div
+                className="space-y-2 border border-border bg-background p-3"
+                style={{ borderRadius: "var(--radius)" }}
+              >
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={linkCash}
+                    onChange={(e) => setLinkCash(e.target.checked)}
+                  />
+                  <span>
+                    {eventType === "BUY"
+                      ? "同步扣减对应资金账户余额（默认开启）"
+                      : "同步增加对应资金账户余额（默认开启）"}
+                  </span>
+                </label>
+                {linkCash ? (
+                  <>
+                    <select
+                      value={cashAccountId}
+                      onChange={(e) => setCashAccountId(e.target.value)}
+                      className="w-full border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                      style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                    >
+                      {activeAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name}（余额 {acc.current_balance} {acc.currency}）
+                        </option>
+                      ))}
+                    </select>
+                    {isCrossCcy && nativeTotal > 0 ? (
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        跨币种联动：按汇率自动折算为 {selectedCashAcc?.currency}
+                        {fxRateUsed.trim()
+                          ? `（预计 ${estCashImpact.toFixed(2)} ${selectedCashAcc?.currency}）`
+                          : "（留空汇率将按实时汇率折算）"}
+                      </p>
+                    ) : null}
+                    {willGoNegative ? (
+                      <p className="text-[11px] text-pnl-up">
+                        提示：当前资金户余额不足，提交后余额将暂时变为负数，可稍后补录转账或校准余额。
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            );
+          })() : null}
 
           <div className="grid grid-cols-1 gap-3">
             <div>

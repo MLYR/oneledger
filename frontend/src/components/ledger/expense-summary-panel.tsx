@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { CreditCard, PiggyBank, Wallet } from "lucide-react";
 import { maskAmount } from "@/components/investments/positions-table";
@@ -229,7 +230,12 @@ export function ExpenseSummaryPanel({
           className="border border-border bg-surface p-4 sm:p-5"
           style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
         >
-          <h3 className="text-sm font-semibold text-foreground">账户余额与信用卡欠款</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-foreground">账户余额与信用卡欠款</h3>
+            <Link href="/accounts" className="text-xs font-medium text-primary hover:underline">
+              管理全部账户 →
+            </Link>
+          </div>
           {activeAccounts.length === 0 ? (
             <p className="mt-3 text-xs text-muted-foreground">暂无活跃账户。</p>
           ) : (
