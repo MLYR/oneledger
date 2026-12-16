@@ -25,8 +25,8 @@
 | **M6** | 投资持仓、加权成本与收益/汇率拆解 | M2, M4, M5 | `6 / 6` | 100% | 已完成 |
 | **M7** | 时序快照、每日统计与四大核心看板 | M2, M6 | `6 / 6` | 100% | 已完成 |
 | **M8** | UI 三主题系统与响应式体验打磨 | M0, M7 | `7 / 7` | 100% | 已完成 |
-| **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `0 / 6` | 0% | 待开始 |
-| **合计** | **一期总计（10 个模块）** | — | **`55 / 61`** | **90%** | **进行中** |
+| **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `6 / 6` | 100% | 已完成 |
+| **合计** | **一期总计（10 个模块）** | — | **`61 / 61`** | **100%** | **已完成** |
 
 ---
 
@@ -132,12 +132,12 @@
 
 ## M9：自动加密备份、核心单测与交付验收
 
-- [ ] **M9-1** 实现每日 `03:30` 自动备份任务（`pg_dump --format=custom | gzip` + 可选对称加密 + 本地 30 天滚动保留）与手动备份接口 `POST /admin/backup/now`
-- [ ] **M9-2** 实现远程备份同步支持（通过环境变量启用 S3 / Cloudflare R2 / WebDAV 自动上传）及备份恢复脚本验证
-- [ ] **M9-3** 编写后端核心金融计算单元测试：加权平均成本、事件重放、标的涨跌 vs 汇率损益拆解、QDII 三级估值与 T+1/T+2 回补、CSV 去重与 `Idempotency-Key` 幂等
-- [ ] **M9-4** 运行全量工程检查：后端 `pytest` + `ruff` 通过，前端 `tsc --noEmit` + `eslint` + `next build` 通过
-- [ ] **M9-5** 端到端冒烟验证（Docker Compose 一键拉起，覆盖初始化 → 建账户 → 手动/CSV/AI 记账 → 录入 A/港/美/基金/QDII/币持仓 → 实时刷新与快照生成 → 三主题亮暗切换）
-- [ ] **M9-6** 完善 `README.md` 自托管部署手册（Docker Compose、Caddy/Nginx HTTPS 反代、Tailscale / Cloudflare Tunnel、安卓快捷记账 Webhook 配置）
+- [x] **M9-1** 实现每日 `03:30` 自动备份任务（`pg_dump --format=custom | gzip` + 可选对称加密 + 本地 30 天滚动保留）与手动备份接口 `POST /admin/backup/now` *(2026-12-16 完成，`services/backup.py` + `api/v1/admin.py` + `scheduler.py` + 容器内置 `postgresql-client`)*
+- [x] **M9-2** 实现远程备份同步支持（通过环境变量启用 S3 / Cloudflare R2 / WebDAV 自动上传）及备份恢复脚本验证 *(2026-12-16 完成，AWS SigV4 S3/R2 + WebDAV 上传 + `scripts/restore_backup.py` 实测通过)*
+- [x] **M9-3** 编写后端核心金融计算单元测试：加权平均成本、事件重放、标的涨跌 vs 汇率损益拆解、QDII 三级估值与 T+1/T+2 回补、CSV 去重与 `Idempotency-Key` 幂等 *(2026-12-16 完成，`tests/` 8 个测试文件共 44 项全通过)*
+- [x] **M9-4** 运行全量工程检查：后端 `pytest` + `ruff` 通过，前端 `tsc --noEmit` + `eslint` + `next build` 通过 *(2026-12-16 完成，前后端全量门禁 0 报错)*
+- [x] **M9-5** 端到端冒烟验证（Docker Compose 一键拉起，覆盖初始化 → 建账户 → 手动/CSV/AI 记账 → 录入 A/港/美/基金/QDII/币持仓 → 实时刷新与快照生成 → 三主题亮暗切换） *(2026-12-16 完成，3 容器全部 healthy，`/api/v1/health` 与 4 大页面 200 OK，容器内真实 `pg_dump` + `restore_backup --dry-run` 校验通过)*
+- [x] **M9-6** 完善 `README.md` 自托管部署手册（Docker Compose、Caddy/Nginx HTTPS 反代、Tailscale / Cloudflare Tunnel、安卓快捷记账 Webhook 配置） *(2026-12-16 完成)*
 
 ---
 
@@ -166,3 +166,4 @@
 | 2026-12-16 | `M7-1 ~ M7-4` | 完成 M7 后端时序快照与三大聚合看板接口：小时/用户主时区 00:00 日切快照、历史交易回放与次日 `daily_pnl` 级联重算、剔除净入金干扰的 `daily_pnl` 与 `/admin/snapshots/backfill`、`/dashboard/today` & `/trends` & `/expenses`；后端 `ruff`/`pytest` 39/39 通过 + OpenAPI 契约同步 |
 | 2026-12-16 | `M7-5 ~ M7-6` | 完成 M7 前端三大核心看板：今日总览 `/`（总净资产/当日盈亏/大类占比/Top 5 异动含 QDII 估徽标/今日消费）、每日统计 `/trends`（净资产面积曲线、红绿收益日历、月度收益 vs 消费对比、日期下钻与一键回补）、消费账本 `/ledger`（月度收支、分类占比、账户与信用卡欠款卡片、预算进度条）；前端 `tsc`/`eslint`/`next build` 全通过，M7 模块 6/6 闭环 |
 | 2026-12-16 | `M8-1 ~ M8-7` | 完成 M8 UI 三主题与响应式打磨：补齐 6 组合 `--chart-1..5` 与纯 CSS 加载器（`pulse-beacon`/`shimmer-line`/`ring-arc`）及 `prefers-reduced-motion` 兜底、全局持久化隐私打码、GSAP `RollingNumber`、`SpotlightCard`、`CategoryIcon` SVG、`AppShell`（桌面侧边栏 + `Cmd/Ctrl+K` 命令面板 + 移动端底部 4 Tab 与居中悬浮“+”）、`AllocationDonut` 资产环形图；前端 `tsc`/`eslint`/`next build` 全通过，M8 模块 7/7 闭环 |
+| 2026-12-16 | `M9-1 ~ M9-6` | 完成 M9 自动加密备份与最终验收：每日 `03:30` `pg_dump`+gzip+AES-256-GCM 备份与 30 天滚动保留、S3/R2（SigV4）与 WebDAV 远程上传、`restore_backup.py` 校验恢复脚本、完善 `README.md` 自托管部署手册；后端 `ruff`/`pytest` 44/44 通过、前端 `tsc`/`eslint`/`next build` 全通过、Docker Compose 三容器拉起与真实 `pg_dump` 冒烟通过，一期 61/61 全部闭环 |

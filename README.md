@@ -8,26 +8,144 @@
 - **跨市场实时行情与多币种**：覆盖 A 股、港股、美股、中国公募基金 / ETF / QDII、主流加密货币现货；默认主币种 CNY（可配置），每日快照冻结当日汇率，拆解标的涨跌与汇率损益。
 - **QDII 三级实时估值与自动回补**：优先按跟踪指数 / 海外 ETF 映射估算，自动降级至季报前十大重仓股穿透 + 汇率叠加（UI 标注“估”）；官方 T+1 / T+2 净值发布后按实际交易日自动回补覆盖历史快照。
 - **高效记账体验**：3 秒极速手动记账、快捷记账 Webhook（适配安卓 HTTP Shortcuts / Tasker / MacroDroid 等）、Web 端支付宝 / 微信 CSV 账单导入与指纹去重、自配 OpenAI 兼容接口的 AI 一句话 / 截图识别记账（先预览确认再入账）。
-- **个人自托管与安全备份**：Docker Compose 一键部署，支持 JWT + 可选 TOTP 二次验证、敏感配置加密存储、每日自动加密备份（本地留存 / S3 / R2 / WebDAV）。
-
-## 分期规划
-
-- **一期（当前）**：完整交付 **Web 端（含手机浏览器响应式布局）+ 后端 API + 数据库与定时调度**。
-- **二期（待定）**：独立手机 App（技术栈待二期选型确认）；后端一期即通过标准 OpenAPI 3.1 与 `Idempotency-Key` 幂等写入接口保持解耦，预留移动端离线记账队列同步能力。
+- **个人自托管与安全备份**：Docker Compose 一键部署，支持 JWT + 可选 TOTP 二次验证、敏感配置 AES-GCM 加密存储、每日 `03:30` 自动加密备份（本地 30 天滚动留存 + 可选 S3 / Cloudflare R2 / WebDAV 同步）。
 
 ## 技术栈（一期）
 
-- **前端**：Next.js (App Router, TypeScript) + Tailwind CSS + OpenAPI 自动生成 TS 客户端
+- **前端**：Next.js 15 (App Router, TypeScript) + Tailwind CSS v4 + GSAP + OpenAPI 自动生成 TS 客户端
 - **后端**：Python 3.12 + FastAPI + SQLAlchemy (Async) + Alembic + APScheduler
 - **数据库**：PostgreSQL 16
-- **部署**：Docker Compose（适配 Caddy / Nginx HTTPS 反代或 Tailscale / Cloudflare Tunnel）
+- **部署**：Docker Compose（`postgres` + `api` + `web` 三容器，默认仅监听本机回环地址）
+
+---
+
+## 快速自托管部署 (Docker Compose)
+
+### 1. 准备环境变量
+
+```bash
+cp .env.example .env
+```
+
+生成强随机密钥并填入 `.env` 的 `POSTGRES_PASSWORD`、`JWT_SECRET_KEY`、`APP_ENCRYPTION_KEY`、`BACKUP_ENCRYPTION_PASSPHRASE`：
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+关键配置说明：
+
+| 变量 | 说明 |
+| :--- | :--- |
+| `POSTGRES_PASSWORD` | PostgreSQL 强密码（同时更新 `DATABASE_URL`） |
+| `JWT_SECRET_KEY` | JWT 签名密钥（至少 32 字节） |
+| `APP_ENCRYPTION_KEY` | 用于 AES-GCM 加密用户 AI API Key 与 TOTP 密钥 |
+| `NEXT_PUBLIC_API_BASE_URL` | 前端浏览器访问后端的公开地址（如 `https://ledger.example.com/api/v1`） |
+| `CORS_ORIGINS` | 允许访问的前端域名（逗号分隔，如 `https://ledger.example.com`） |
+| `MARKET_PROXY_URL` | 可选，海外行情源（Yahoo / Binance / CoinGecko）HTTP/SOCKS 代理 |
+| `BACKUP_ENCRYPTION_PASSPHRASE` | 可选，填写后每日备份启用 PBKDF2 + AES-256-GCM 加密（`.dump.gz.enc`） |
+
+### 2. 一键拉起服务
+
+```bash
+docker compose up -d --build
+```
+
+容器启动后，`api` 会自动执行 `alembic upgrade head` 完成 14 张核心表建表与迁移。访问 `/setup` 页面完成首次管理员初始化即可使用。
+
+### 3. HTTPS 反向代理与零端口暴露方案
+
+`docker-compose.yml` 默认仅绑定本机回环地址的 `3000`（前端）与 `8000`（后端）端口，生产环境推荐以下任一方式接入 HTTPS：
+
+#### 方式 A：Caddy（自动申请 Let's Encrypt 证书）
+
+```caddyfile
+ledger.example.com {
+    handle /api/* {
+        reverse_proxy localhost:8000
+    }
+    handle {
+        reverse_proxy localhost:3000
+    }
+}
+```
+
+#### 方式 B：Nginx
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name ledger.example.com;
+
+    location /api/ {
+        proxy_pass http://localhost:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        proxy_pass http://localhost:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+#### 方式 C：Tailscale / Cloudflare Tunnel（免公网端口）
+
+- **Tailscale Serve**：在宿主机分别映射前端 `3000` 端口与后端 `/api` 路径至 `8000` 端口，仅在私人 Tailnet 内安全访问。
+- **Cloudflare Tunnel**：在 Zero Trust 控制台为同一域名配置两条 Public Hostname 规则，将 `/api/*` 路由至后端 `8000` 端口，其余路径路由至前端 `3000` 端口。
+
+---
+
+## 自动加密备份与恢复
+
+- **自动调度**：后端内置 APScheduler 每日 `03:30`（`Asia/Shanghai`）自动执行 `pg_dump --format=custom | gzip`，配置 `BACKUP_ENCRYPTION_PASSPHRASE` 后自动加密为 `.dump.gz.enc`，本地 `./backups/` 默认保留最近 `30` 天滚动备份。
+- **手动触发**：登录后调用 `POST /api/v1/admin/backup/now` 立即生成备份，或 `GET /api/v1/admin/backups` 查看本地备份清单。
+- **远程同步**：在 `.env` 设置 `BACKUP_REMOTE_ENABLED=true`：
+  - S3 / Cloudflare R2：`BACKUP_REMOTE_PROVIDER=s3`，填写 `BACKUP_S3_BUCKET`、`BACKUP_S3_ENDPOINT_URL`、`BACKUP_S3_ACCESS_KEY_ID`、`BACKUP_S3_SECRET_ACCESS_KEY`；
+  - WebDAV：`BACKUP_REMOTE_PROVIDER=webdav`，填写 `BACKUP_WEBDAV_URL`、`BACKUP_WEBDAV_USERNAME`、`BACKUP_WEBDAV_PASSWORD`。
+- **备份校验与恢复**：
+
+```bash
+# 仅解密解压校验完整性（不写入数据库）
+cd backend && PYTHONPATH=. uv run python scripts/restore_backup.py --file ../backups/oneledger_YYYYMMDD_033000.dump.gz.enc --dry-run
+
+# 恢复至目标数据库（注意会覆盖当前表数据）
+cd backend && PYTHONPATH=. uv run python scripts/restore_backup.py --file ../backups/oneledger_YYYYMMDD_033000.dump.gz.enc
+```
+
+---
+
+## 安卓快捷记账 Webhook
+
+在设置页（`/settings`）生成独立的 `Shortcut Token`（仅存 SHA-256 哈希，限定记账写入权限），配合安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 调用 `POST /api/v1/transactions/shortcut`。详细配置模板见 [安卓快捷记账配置指南](./docs/ANDROID_SHORTCUTS.md)。
+
+---
+
+## 本地开发与验证命令
+
+```bash
+# 后端代码检查与单元测试
+cd backend && uv run ruff check . && uv run pytest -q
+
+# 导出 OpenAPI 契约并同步前端 TS 类型
+cd backend && PYTHONPATH=. uv run python scripts/export_openapi.py
+cd ../frontend && npm run api:gen
+
+# 前端类型检查、Lint 与生产构建
+cd frontend && npm run typecheck && npm run lint && npm run build
+```
 
 ## 文档索引
 
-- [AI 开发总宪章 (AGENTS.md)](./AGENTS.md) — 全程 AI 开发的硬性约束、防漂移协议、金融/UI 红线与验收门禁
-- [产品需求文档 (PRD)](./docs/PRD.md) — 核心目标、账本规则、收益与 QDII 估值口径、四大核心视图与分期边界
-- [系统架构与技术设计](./docs/ARCHITECTURE.md) — 总体架构、多源行情适配层、QDII 估值与回补引擎、AI 记账流程、安全与备份
-- [数据库设计 (PostgreSQL)](./docs/DATABASE.md) — 完整表结构 DDL、索引策略、精度规范与账本一致性约束
-- [OpenAPI 接口规范](./docs/API_SPEC.md) — `/api/v1` 接口清单、幂等规范、快捷指令协议与错误码约定
-- [UI 与多主题设计规范](./docs/UI_SPEC.md) — 单一组件底座 + 3 套可切换主题（Linear / Stripe / Warm × 亮暗双模式）与四大视图规范
-- [模块化任务拆解与进度追踪](./docs/TASKS.md) — M0–M9 共 61 项可执行子任务、模块进度看板与变更日志
+- [AI 开发总宪章 (AGENTS.md)](./AGENTS.md)
+- [产品需求文档 (PRD)](./docs/PRD.md)
+- [系统架构与技术设计](./docs/ARCHITECTURE.md)
+- [数据库设计 (PostgreSQL)](./docs/DATABASE.md)
+- [OpenAPI 接口规范](./docs/API_SPEC.md)
+- [UI 与多主题设计规范](./docs/UI_SPEC.md)
+- [安卓快捷记账配置指南](./docs/ANDROID_SHORTCUTS.md)
+- [模块化任务拆解与进度追踪](./docs/TASKS.md)

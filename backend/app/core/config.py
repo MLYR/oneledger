@@ -29,6 +29,21 @@ class Settings(BaseSettings):
     market_request_timeout_sec: float = 4.0
     us_extended_hours_enabled: bool = True
 
+    backup_dir: str = "/backups"
+    backup_retention_days: int = 30
+    backup_encryption_passphrase: str | None = None
+    backup_remote_enabled: bool = False
+    backup_remote_provider: str = "s3"  # s3 | webdav
+    backup_s3_bucket: str | None = None
+    backup_s3_region: str = "auto"
+    backup_s3_endpoint_url: str | None = None
+    backup_s3_access_key_id: str | None = None
+    backup_s3_secret_access_key: str | None = None
+    backup_s3_prefix: str = "oneledger/"
+    backup_webdav_url: str | None = None
+    backup_webdav_username: str | None = None
+    backup_webdav_password: str | None = None
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

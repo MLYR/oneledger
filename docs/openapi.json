@@ -2842,6 +2842,62 @@
           }
         ]
       }
+    },
+    "/api/v1/admin/backup/now": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Trigger Backup Now",
+        "operationId": "runBackupNow",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupNowResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/backups": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Local Backups",
+        "operationId": "listLocalBackups",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupFileItem"
+                  },
+                  "type": "array",
+                  "title": "Response Listlocalbackups"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3545,6 +3601,96 @@
         },
         "type": "object",
         "title": "AuthTokenResponse"
+      },
+      "BackupFileItem": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "encrypted": {
+            "type": "boolean",
+            "title": "Encrypted"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Modified At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "size_bytes",
+          "encrypted",
+          "modified_at"
+        ],
+        "title": "BackupFileItem"
+      },
+      "BackupNowResponse": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "encrypted": {
+            "type": "boolean",
+            "title": "Encrypted"
+          },
+          "pruned_count": {
+            "type": "integer",
+            "title": "Pruned Count"
+          },
+          "remote_synced": {
+            "type": "boolean",
+            "title": "Remote Synced"
+          },
+          "remote_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Target"
+          },
+          "remote_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "size_bytes",
+          "encrypted",
+          "pruned_count",
+          "remote_synced",
+          "created_at"
+        ],
+        "title": "BackupNowResponse"
       },
       "Body_aiParseImage": {
         "properties": {

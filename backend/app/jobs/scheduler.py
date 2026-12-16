@@ -4,6 +4,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.db.session import AsyncSessionLocal
+from app.services.backup import run_database_backup
 from app.services.market.fx import freeze_daily_fx_rates
 from app.services.market.qdii_holdings import refresh_all_qdii_top10_holdings
 from app.services.market.qdii_valuation import backfill_official_fund_navs
@@ -80,6 +81,21 @@ async def _run_daily_snapshot_job() -> None:
         logger.exception("Error while capturing daily net worth snapshots")
 
 
+async def _run_daily_backup_job() -> None:
+    try:
+        res = await run_database_backup()
+        logger.info(
+            "Daily backup succeeded: file=%s size=%d encrypted=%s pruned=%d remote=%s",
+            res.filename,
+            res.size_bytes,
+            res.encrypted,
+            res.pruned_count,
+            res.remote_synced,
+        )
+    except Exception:
+        logger.exception("Error while running daily database backup")
+
+
 def start_scheduler() -> None:
     if not scheduler.get_job("recurring_rules_runner"):
         scheduler.add_job(
@@ -139,6 +155,15 @@ def start_scheduler() -> None:
             _run_daily_snapshot_job,
             trigger=CronTrigger(minute=1, timezone="UTC"),
             id="daily_net_worth_snapshot",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+    if not scheduler.get_job("daily_encrypted_backup"):
+        scheduler.add_job(
+            _run_daily_backup_job,
+            trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),
+            id="daily_encrypted_backup",
             replace_existing=True,
             max_instances=1,
             coalesce=True,
