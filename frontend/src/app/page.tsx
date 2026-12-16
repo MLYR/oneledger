@@ -42,6 +42,13 @@ export default function HomePage() {
             消费账本与极速记账
           </Link>
           <Link
+            href="/investments"
+            className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
+            style={{ borderRadius: "var(--radius)" }}
+          >
+            多市场投资持仓
+          </Link>
+          <Link
             href="/settings"
             className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
             style={{ borderRadius: "var(--radius)" }}

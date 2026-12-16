@@ -1,0 +1,302 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
+import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
+import type { PositionItemOut } from "@/lib/api/investments";
+import type { AssetClass } from "@/lib/api/market";
+
+export type GroupByMode = "market" | "account";
+
+interface PositionsTableProps {
+  items: PositionItemOut[];
+  groupBy: GroupByMode;
+  privacyHidden: boolean;
+  showFxBreakdown: boolean;
+  onQuickTrade: (item: PositionItemOut) => void;
+  onConfigureQdii: (item: PositionItemOut) => void;
+}
+
+const MARKET_LABELS: Record<AssetClass, string> = {
+  CN_STOCK: "A 股 / 场内 ETF",
+  HK_STOCK: "港股",
+  US_STOCK: "美股",
+  CN_FUND: "公募基金",
+  CN_QDII: "QDII 基金",
+  CRYPTO: "加密货币",
+};
+
+export function pnlClass(value?: string | null): string {
+  if (!value) return "text-muted-foreground";
+  const trimmed = value.trim();
+  if (trimmed.startsWith("-")) return "text-pnl-down";
+  if (/^0+(\.0+)?$/.test(trimmed)) return "text-muted-foreground";
+  return "text-pnl-up";
+}
+
+export function formatSigned(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("-") || /^0+(\.0+)?$/.test(trimmed)) return trimmed;
+  return `+${trimmed}`;
+}
+
+export function trimTrailingZeros(value: string, minDecimals = 2): string {
+  if (!value.includes(".")) return value;
+  const [intPart, fracPart] = value.split(".");
+  let trimmed = fracPart.replace(/0+$/, "");
+  if (trimmed.length < minDecimals) {
+    trimmed = trimmed.padEnd(minDecimals, "0");
+  }
+  return trimmed.length > 0 ? `${intPart}.${trimmed}` : intPart;
+}
+
+export function maskAmount(value: string, hidden: boolean): string {
+  return hidden ? "****" : value;
+}
+
+export function PositionsTable({
+  items,
+  groupBy,
+  privacyHidden,
+  showFxBreakdown,
+  onQuickTrade,
+  onConfigureQdii,
+}: PositionsTableProps) {
+  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+
+  const groups = useMemo(() => {
+    const map = new Map<string, { title: string; rows: PositionItemOut[] }>();
+    for (const item of items) {
+      const key = groupBy === "market" ? item.asset_class : item.account_id;
+      const title =
+        groupBy === "market"
+          ? (MARKET_LABELS[item.asset_class] ?? item.asset_class)
+          : item.account_name;
+      const existing = map.get(key);
+      if (existing) {
+        existing.rows.push(item);
+      } else {
+        map.set(key, { title, rows: [item] });
+      }
+    }
+    return Array.from(map.entries());
+  }, [items, groupBy]);
+
+  if (items.length === 0) {
+    return (
+      <div
+        className="border border-border bg-surface p-8 text-center text-sm text-muted-foreground"
+        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
+      >
+        暂无活跃持仓。点击右上角“录入持仓”即可快速建档或记入买卖流水。
+      </div>
+    );
+  }
+
+  const toggleRow = (id: string) => {
+    setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  return (
+    <div className="space-y-4">
+      {groups.map(([groupKey, group]) => (
+        <section
+          key={groupKey}
+          className="overflow-hidden border border-border bg-surface"
+          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
+        >
+          <div className="flex items-center justify-between border-b border-border bg-background/60 px-4 py-2.5">
+            <h3 className="text-xs font-semibold tracking-wide text-foreground">
+              {group.title}
+            </h3>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {group.rows.length} 项持仓
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border text-[11px] font-medium text-muted-foreground">
+                  <th className="px-4 py-2.5">标的</th>
+                  <th className="px-3 py-2.5 text-right">最新价</th>
+                  <th className="px-3 py-2.5 text-right">当日涨跌</th>
+                  <th className="px-3 py-2.5 text-right">持仓 / 均价</th>
+                  <th className="px-3 py-2.5 text-right">市值 ({group.rows[0]?.base_currency})</th>
+                  <th className="px-3 py-2.5 text-right">浮动盈亏</th>
+                  <th className="px-4 py-2.5 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {group.rows.map((row) => {
+                  const isExpanded = showFxBreakdown || Boolean(expandedRows[row.position_id]);
+                  const isForeign = row.currency !== row.base_currency;
+                  return (
+                    <tr key={row.position_id} className="align-top transition-colors hover:bg-background/50">
+                      <td className="px-4 py-3">
+                        <div className="flex items-start gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleRow(row.position_id)}
+                            aria-label={`展开 ${row.name} 盈亏与汇率拆解`}
+                            className="mt-0.5 text-muted-foreground hover:text-foreground"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-foreground">{row.name}</span>
+                              {row.stale ? (
+                                <span
+                                  title="当前命中降级缓存或成本兜底价"
+                                  className="inline-block h-1.5 w-1.5 rounded-full bg-primary/60"
+                                />
+                              ) : null}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span className="tabular-nums">{row.symbol}</span>
+                              <span>·</span>
+                              <span>{groupBy === "market" ? row.account_name : MARKET_LABELS[row.asset_class]}</span>
+                              <span>·</span>
+                              <span>{row.currency}</span>
+                            </div>
+
+                            {isExpanded ? (
+                              <div
+                                className="mt-2 space-y-1 border border-border bg-background px-2.5 py-2 text-[11px] text-muted-foreground"
+                                style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <span>标的涨跌贡献</span>
+                                  <span className={`font-medium tabular-nums ${pnlClass(row.asset_pnl_base)}`}>
+                                    {maskAmount(formatSigned(row.asset_pnl_base), privacyHidden)}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <span>汇率波动贡献</span>
+                                  <span className={`font-medium tabular-nums ${pnlClass(row.fx_pnl_base)}`}>
+                                    {maskAmount(formatSigned(row.fx_pnl_base), privacyHidden)}
+                                  </span>
+                                </div>
+                                {isForeign ? (
+                                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-1">
+                                    <span>建仓均汇 → 现汇</span>
+                                    <span className="tabular-nums text-foreground">
+                                      {trimTrailingZeros(row.avg_cost_fx, 4)} → {trimTrailingZeros(row.current_fx_rate, 4)}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-1">
+                                  <span>已实现 / 分红</span>
+                                  <span className="tabular-nums text-foreground">
+                                    {maskAmount(formatSigned(row.realized_pnl_base), privacyHidden)} /{" "}
+                                    {maskAmount(row.dividend_total_base, privacyHidden)}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <span className="font-medium text-foreground tabular-nums">
+                            {trimTrailingZeros(row.latest_price, 2)}
+                          </span>
+                          <QdiiEstimateBadge
+                            isEstimated={row.is_estimated}
+                            valuationTier={row.valuation_tier}
+                            valuationDetail={row.valuation_detail}
+                            navDate={row.nav_date}
+                            stale={row.stale}
+                            asOf={row.as_of}
+                            onConfigureClick={
+                              row.asset_class === "CN_QDII"
+                                ? () => onConfigureQdii(row)
+                                : undefined
+                            }
+                          />
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          {row.currency}
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 text-right">
+                        <div className={`font-medium tabular-nums ${pnlClass(row.change_pct)}`}>
+                          {row.change_pct ? `${formatSigned(row.change_pct)}%` : "--"}
+                        </div>
+                        <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(row.today_pnl_base)}`}>
+                          {maskAmount(formatSigned(row.today_pnl_base), privacyHidden)}
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 text-right">
+                        <div className="font-medium text-foreground tabular-nums">
+                          {maskAmount(trimTrailingZeros(row.quantity, 0), privacyHidden)}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          均价 {trimTrailingZeros(row.avg_cost, 2)}
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 text-right">
+                        <div className="font-semibold text-foreground tabular-nums">
+                          {maskAmount(row.market_value_base, privacyHidden)}
+                        </div>
+                        {isForeign ? (
+                          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                            {maskAmount(row.market_value_native, privacyHidden)} {row.currency}
+                          </div>
+                        ) : null}
+                      </td>
+
+                      <td className="px-3 py-3 text-right">
+                        <div className={`font-semibold tabular-nums ${pnlClass(row.unrealized_pnl_base)}`}>
+                          {maskAmount(formatSigned(row.unrealized_pnl_base), privacyHidden)}
+                        </div>
+                        <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(row.unrealized_pnl_pct)}`}>
+                          {row.unrealized_pnl_pct ? `${formatSigned(row.unrealized_pnl_pct)}%` : "--"}
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onQuickTrade(row)}
+                            aria-label={`为 ${row.name} 录入交易`}
+                            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
+                            style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          {row.asset_class === "CN_QDII" ? (
+                            <button
+                              type="button"
+                              onClick={() => onConfigureQdii(row)}
+                              aria-label={`配置 ${row.name} QDII 估值映射`}
+                              className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
+                              style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}

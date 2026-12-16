@@ -1,0 +1,68 @@
+import { authedFetch } from "./auth";
+import type { components } from "./schema";
+
+export type InvestmentEventType = components["schemas"]["InvestmentTxCreate"]["event_type"];
+export type InvestmentTxCreate = components["schemas"]["InvestmentTxCreate"];
+export type InvestmentTxUpdate = components["schemas"]["InvestmentTxUpdate"];
+export type InvestmentTxOut = components["schemas"]["InvestmentTxOut"];
+export type InvestmentTxListResponse = components["schemas"]["InvestmentTxListResponse"];
+export type PositionItemOut = components["schemas"]["PositionItemOut"];
+export type PositionsSummaryOut = components["schemas"]["PositionsSummaryOut"];
+export type PositionsResponse = components["schemas"]["PositionsResponse"];
+
+export function fetchPositions(options?: {
+  includeClosed?: boolean;
+  forceRefresh?: boolean;
+}): Promise<PositionsResponse> {
+  const params = new URLSearchParams();
+  if (options?.includeClosed) params.set("include_closed", "true");
+  if (options?.forceRefresh) params.set("force_refresh", "true");
+  const qs = params.toString();
+  return authedFetch<PositionsResponse>(qs ? `/positions?${qs}` : "/positions");
+}
+
+export function fetchInvestmentTransactions(options?: {
+  accountId?: string;
+  assetId?: string;
+  eventType?: InvestmentEventType;
+  page?: number;
+  pageSize?: number;
+}): Promise<InvestmentTxListResponse> {
+  const params = new URLSearchParams();
+  if (options?.accountId) params.set("account_id", options.accountId);
+  if (options?.assetId) params.set("asset_id", options.assetId);
+  if (options?.eventType) params.set("event_type", options.eventType);
+  if (options?.page) params.set("page", String(options.page));
+  if (options?.pageSize) params.set("page_size", String(options.pageSize));
+  const qs = params.toString();
+  return authedFetch<InvestmentTxListResponse>(
+    qs ? `/investments/transactions?${qs}` : "/investments/transactions",
+  );
+}
+
+export function createInvestmentTransaction(
+  payload: InvestmentTxCreate,
+  idempotencyKey?: string,
+): Promise<InvestmentTxOut> {
+  return authedFetch<InvestmentTxOut>("/investments/transactions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    idempotencyKey,
+  });
+}
+
+export function updateInvestmentTransaction(
+  txId: string,
+  payload: InvestmentTxUpdate,
+): Promise<InvestmentTxOut> {
+  return authedFetch<InvestmentTxOut>(`/investments/transactions/${txId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteInvestmentTransaction(txId: string): Promise<void> {
+  return authedFetch<void>(`/investments/transactions/${txId}`, {
+    method: "DELETE",
+  });
+}

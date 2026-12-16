@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { authedFetch } from "./auth";
 import type { components } from "./schema";
 
 export type AssetClass = components["schemas"]["QuoteItemOut"]["asset_class"];
@@ -19,7 +19,7 @@ export function searchAssets(
 ): Promise<AssetSearchResponse> {
   const params = new URLSearchParams({ q });
   if (assetClass) params.set("asset_class", assetClass);
-  return apiFetch<AssetSearchResponse>(`/assets/search?${params.toString()}`);
+  return authedFetch<AssetSearchResponse>(`/assets/search?${params.toString()}`);
 }
 
 export function fetchLiveQuotes(options?: {
@@ -34,7 +34,7 @@ export function fetchLiveQuotes(options?: {
   }
   if (options?.forceRefresh) params.set("force_refresh", "true");
   const qs = params.toString();
-  return apiFetch<LiveQuotesResponse>(qs ? `/quotes/live?${qs}` : "/quotes/live");
+  return authedFetch<LiveQuotesResponse>(qs ? `/quotes/live?${qs}` : "/quotes/live");
 }
 
 export function fetchFxRate(
@@ -44,31 +44,31 @@ export function fetchFxRate(
 ): Promise<FxRateOut> {
   const params = new URLSearchParams({ base, quote });
   if (forceRefresh) params.set("force_refresh", "true");
-  return apiFetch<FxRateOut>(`/fx/rates?${params.toString()}`);
+  return authedFetch<FxRateOut>(`/fx/rates?${params.toString()}`);
 }
 
 export function fetchQdiiConfig(assetId: string): Promise<QdiiValuationConfigOut> {
-  return apiFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config`);
+  return authedFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config`);
 }
 
 export function updateQdiiConfig(
   assetId: string,
   payload: QdiiValuationConfigUpdate,
 ): Promise<QdiiValuationConfigOut> {
-  return apiFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config`, {
+  return authedFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
 export function refreshQdiiTop10(assetId: string): Promise<QdiiValuationConfigOut> {
-  return apiFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config/refresh-top10`, {
+  return authedFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config/refresh-top10`, {
     method: "POST",
   });
 }
 
 export function triggerQdiiBackfill(days = 5): Promise<QdiiBackfillResponse> {
-  return apiFetch<QdiiBackfillResponse>(`/assets/qdii/backfill?days=${days}`, {
+  return authedFetch<QdiiBackfillResponse>(`/assets/qdii/backfill?days=${days}`, {
     method: "POST",
   });
 }
