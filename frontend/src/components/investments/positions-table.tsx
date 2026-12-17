@@ -1,30 +1,35 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowRightLeft,
-  Briefcase,
-  ChevronDown,
-  ChevronRight,
-  History,
-  MoreHorizontal,
-  Plus,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide-react";
+import { Briefcase } from "lucide-react";
+import { PositionRowActions } from "@/components/investments/position-row-actions";
+import type { PositionSortKey } from "@/components/investments/positions-filter-bar";
+import { PositionsTableColGroup, PositionsTableHead, resolveFirstColLabel } from "@/components/investments/positions-table-head";
+import { PositionGroupFooterRow, PositionsGrandTotalCard, computePositionsAggregate } from "@/components/investments/positions-totals";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { MiniSparkline } from "@/components/ui/mini-sparkline";
 import type { PositionItemOut } from "@/lib/api/investments";
 import type { AssetClass } from "@/lib/api/market";
-import { formatGroupedDecimal, formatMaskedMoney } from "@/lib/format";
+import { formatGroupedDecimal, formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
+import { isEstimatedFundItem } from "@/lib/positions-valuation";
 
 export type GroupByMode = "market" | "account";
 
 interface PositionsTableProps {
   items: PositionItemOut[];
   groupBy: GroupByMode;
+  sortKey: PositionSortKey;
+  sortDesc: boolean;
+  totalPortfolioMv?: string | null;
+  isFiltered?: boolean;
+  includeFundEstimate?: boolean;
+  hasEstimatedFunds?: boolean;
+  excludedEstimatePnlById?: Record<string, string>;
   privacyHidden: boolean;
-  showFxBreakdown: boolean;
+  onSortChange: (key: PositionSortKey) => void;
+  onToggleFundEstimate?: () => void;
+  onSelectPosition: (item: PositionItemOut) => void;
   onQuickTrade: (item: PositionItemOut) => void;
   onConfigureQdii: (item: PositionItemOut) => void;
   onMoveAccount: (item: PositionItemOut) => void;
@@ -72,15 +77,23 @@ export function maskAmount(value: string, hidden: boolean): string {
 export function PositionsTable({
   items,
   groupBy,
+  sortKey,
+  sortDesc,
+  totalPortfolioMv,
+  isFiltered = false,
+  includeFundEstimate = true,
+  hasEstimatedFunds = false,
+  excludedEstimatePnlById,
   privacyHidden,
-  showFxBreakdown,
+  onSortChange,
+  onToggleFundEstimate,
+  onSelectPosition,
   onQuickTrade,
   onConfigureQdii,
   onMoveAccount,
   onInspectHistory,
   onDeletePosition,
 }: PositionsTableProps) {
-  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -120,125 +133,130 @@ export function PositionsTable({
     return Array.from(map.entries());
   }, [items, groupBy]);
 
+  const grandAgg = useMemo(
+    () => computePositionsAggregate(items, totalPortfolioMv),
+    [items, totalPortfolioMv],
+  );
+
   if (items.length === 0) {
     return (
       <div className="ol-surface-card p-5">
         <EmptyState
           icon={Briefcase}
-          title="暂无活跃持仓"
-          description="点击右上角「录入持仓」即可快速建档或记入买卖流水。"
+          title="没有符合条件的持仓"
+          description="尝试调整筛选条件，或点击右上角「录入持仓」新增持仓记录。"
         />
       </div>
     );
   }
 
-  const toggleRow = (id: string) => {
-    setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   return (
     <div className="space-y-4">
-      {groups.map(([groupKey, group]) => (
-        <section key={groupKey} className="ol-surface-card">
-          <div className="flex items-center justify-between rounded-t-[var(--radius-lg)] border-b border-border bg-surface-subtle/70 px-4 py-3">
-            <h3 className="text-xs font-bold tracking-wide text-foreground">
-              {group.title}
-            </h3>
-            <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
-              {group.rows.length} 项持仓
-            </span>
-          </div>
+      {groups.map(([groupKey, group]) => {
+        const groupAgg = computePositionsAggregate(group.rows, totalPortfolioMv);
+        const footerLabel =
+          groups.length === 1 ? (isFiltered ? "筛选合计" : "合计") : "分组小计";
+        const groupHasExcluded = group.rows.some((r) =>
+          Boolean(excludedEstimatePnlById?.[r.position_id]),
+        );
+        const showFundToggle =
+          Boolean(onToggleFundEstimate) &&
+          hasEstimatedFunds &&
+          (groupKey === "CN_QDII" ||
+            groupKey === "CN_FUND" ||
+            (groupBy === "account" &&
+              (groupHasExcluded || group.rows.some(isEstimatedFundItem))));
+        return (
+          <section key={groupKey} className="ol-surface-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[var(--radius-lg)] border-b border-border bg-surface-subtle/70 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-bold tracking-wide text-foreground">{group.title}</h3>
+                <span className="text-[11px] text-muted-foreground">
+                  点击表头可排序 · 点击任意行穿透详情
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {showFundToggle && onToggleFundEstimate ? (
+                  <div
+                    role="group"
+                    aria-label="切换是否包含基金今日盘中估值"
+                    className="ol-segmented"
+                  >
+                    <button
+                      type="button"
+                      data-active={includeFundEstimate ? "true" : "false"}
+                      onClick={() => { if (!includeFundEstimate) onToggleFundEstimate(); }}
+                      className="ol-segmented-item"
+                    >
+                      含今日估值
+                    </button>
+                    <button
+                      type="button"
+                      data-active={!includeFundEstimate ? "true" : "false"}
+                      onClick={() => { if (includeFundEstimate) onToggleFundEstimate(); }}
+                      className="ol-segmented-item"
+                    >
+                      仅官方净值
+                    </button>
+                  </div>
+                ) : null}
+                <span className="ol-badge tabular-nums">{group.rows.length} 项持仓</span>
+              </div>
+            </div>
 
-          <div className="max-lg:overflow-x-auto">
-            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border text-[11px] font-semibold text-muted-foreground">
-                  <th className="px-4 py-2.5">标的</th>
-                  <th className="px-3 py-2.5 text-right">最新价</th>
-                  <th className="px-3 py-2.5 text-right">当日涨跌</th>
-                  <th className="px-3 py-2.5 text-right">持仓 / 均价</th>
-                  <th className="px-3 py-2.5 text-right">市值 ({group.rows[0]?.base_currency})</th>
-                  <th className="px-3 py-2.5 text-right">浮动盈亏</th>
-                  <th className="px-4 py-2.5 text-right">操作</th>
-                </tr>
-              </thead>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1140px] table-fixed border-collapse text-left text-xs">
+                <PositionsTableColGroup />
+                <PositionsTableHead
+                  firstColLabel={resolveFirstColLabel(groupBy, groupKey)}
+                  sortKey={sortKey}
+                  sortDesc={sortDesc}
+                  onSortChange={onSortChange}
+                />
               <tbody className="divide-y divide-border">
                 {group.rows.map((row, rowIdx) => {
-                  const isExpanded = showFxBreakdown || Boolean(expandedRows[row.position_id]);
-                  const isForeign = row.currency !== row.base_currency;
                   const openUpwards = group.rows.length >= 2 && rowIdx >= group.rows.length - 1;
-                  return (
-                    <tr key={row.position_id} className="align-top transition-colors hover:bg-surface-subtle/40">
-                      <td className="px-4 py-3">
-                        <div className="flex items-start gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleRow(row.position_id)}
-                            aria-label={`展开 ${row.name} 盈亏与汇率拆解`}
-                            aria-expanded={isExpanded}
-                            className="-ml-1 rounded p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
-                          >
-                            {isExpanded ? (
-                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : (
-                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                          </button>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13px] font-semibold text-foreground">{row.name}</span>
-                              {row.stale ? (
-                                <span
-                                  title="当前命中降级缓存或成本兜底价"
-                                  className="inline-block h-1.5 w-1.5 rounded-full bg-warning"
-                                />
-                              ) : null}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <span className="font-mono tabular-nums">{row.symbol}</span>
-                              <span>·</span>
-                              <span>{groupBy === "market" ? row.account_name : MARKET_LABELS[row.asset_class]}</span>
-                              <span>·</span>
-                              <span>{row.currency}</span>
-                            </div>
+                  const isPendingNav = row.live_status === "pending_nav";
+                  const excludedEstPnl = excludedEstimatePnlById?.[row.position_id];
+                  const dateLabel = row.price_date
+                    ? `${String(row.price_date).slice(5)}${row.live_status === "live" ? " 盘中" : row.is_estimated ? " 估" : " 净值"}`
+                    : null;
 
-                            {isExpanded ? (
-                              <div className="ol-metric-well mt-2 space-y-1 px-3 py-2 text-[11px] text-muted-foreground">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                  <span>标的涨跌贡献</span>
-                                  <span className={`font-medium tabular-nums ${pnlClass(row.asset_pnl_base)}`}>
-                                    {maskAmount(formatSigned(row.asset_pnl_base), privacyHidden)}
-                                  </span>
-                                </div>
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                  <span>汇率波动贡献</span>
-                                  <span className={`font-medium tabular-nums ${pnlClass(row.fx_pnl_base)}`}>
-                                    {maskAmount(formatSigned(row.fx_pnl_base), privacyHidden)}
-                                  </span>
-                                </div>
-                                {isForeign ? (
-                                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-1">
-                                    <span>建仓均汇 → 现汇</span>
-                                    <span className="tabular-nums text-foreground">
-                                      {trimTrailingZeros(row.avg_cost_fx, 4)} → {trimTrailingZeros(row.current_fx_rate, 4)}
-                                    </span>
-                                  </div>
-                                ) : null}
-                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-1">
-                                  <span>已实现 / 分红</span>
-                                  <span className="tabular-nums text-foreground">
-                                    {maskAmount(formatSigned(row.realized_pnl_base), privacyHidden)} /{" "}
-                                    {maskAmount(row.dividend_total_base, privacyHidden)}
-                                  </span>
-                                </div>
-                              </div>
+                  return (
+                    <tr
+                      key={row.position_id}
+                      onClick={() => onSelectPosition(row)}
+                      className="cursor-pointer align-middle transition-colors hover:bg-surface-subtle/50"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              title={row.name}
+                              onClick={(e) => { e.stopPropagation(); onSelectPosition(row); }}
+                              className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-foreground hover:text-accent-ink hover:underline"
+                            >
+                              {row.name}
+                            </button>
+                            {dateLabel ? (
+                              <span className="ol-badge shrink-0 text-[10px]">{dateLabel}</span>
                             ) : null}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
+                            <span className="font-mono tabular-nums">{row.symbol}</span>
+                            <span>·</span>
+                            <span className="truncate">
+                              {groupBy === "market" ? row.account_name : MARKET_LABELS[row.asset_class]}
+                            </span>
+                            <span>·</span>
+                            <span className="shrink-0">{row.currency}</span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                      <td className="px-2.5 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
                           <span className="font-medium text-foreground tabular-nums">
                             {formatGroupedDecimal(trimTrailingZeros(row.latest_price, 2))}
                           </span>
@@ -249,152 +267,119 @@ export function PositionsTable({
                             navDate={row.nav_date}
                             stale={row.stale}
                             asOf={row.as_of}
-                            onConfigureClick={
-                              row.asset_class === "CN_QDII"
-                                ? () => onConfigureQdii(row)
-                                : undefined
-                            }
+                            onConfigureClick={row.asset_class === "CN_QDII" ? () => onConfigureQdii(row) : undefined}
                           />
                         </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          {row.currency}
+                        <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">{row.currency}</div>
+                      </td>
+
+                      {/* Yesterday Settled */}
+                      <td className="px-2.5 py-3 text-right">
+                        <div className={`font-semibold tabular-nums ${pnlClass(row.yesterday_pnl_base)}`}>
+                          {row.yesterday_pnl_base !== null && row.yesterday_pnl_base !== undefined
+                            ? formatSignedMaskedMoney(row.yesterday_pnl_base, privacyHidden)
+                            : "--"}
+                        </div>
+                        <div className={`mt-0.5 text-[10.5px] tabular-nums ${pnlClass(row.yesterday_change_pct)}`}>
+                          {row.yesterday_change_pct ? `${formatSigned(row.yesterday_change_pct)}%` : "--"}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 text-right">
-                        <div className={`font-medium tabular-nums ${pnlClass(row.change_pct)}`}>
-                          {row.change_pct ? `${formatSigned(row.change_pct)}%` : "--"}
-                        </div>
-                        <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(row.today_pnl_base)}`}>
-                          {maskAmount(formatSigned(row.today_pnl_base), privacyHidden)}
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3 text-right">
-                        <div className="font-medium text-foreground tabular-nums">
-                          {maskAmount(trimTrailingZeros(row.quantity, 0), privacyHidden)}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          均价 {formatGroupedDecimal(trimTrailingZeros(row.avg_cost, 2))}
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3 text-right">
-                        <div className="font-semibold text-foreground tabular-nums">
-                          {maskAmount(row.market_value_base, privacyHidden)}
-                        </div>
-                        {isForeign ? (
-                          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                            {maskAmount(row.market_value_native, privacyHidden)} {row.currency}
-                          </div>
-                        ) : null}
-                      </td>
-
-                      <td className="px-3 py-3 text-right">
-                        <div className={`font-semibold tabular-nums ${pnlClass(row.unrealized_pnl_base)}`}>
-                          {maskAmount(formatSigned(row.unrealized_pnl_base), privacyHidden)}
-                        </div>
-                        <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(row.unrealized_pnl_pct)}`}>
-                          {row.unrealized_pnl_pct ? `${formatSigned(row.unrealized_pnl_pct)}%` : "--"}
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3 text-right">
-                        <div
-                          ref={openMenuId === row.position_id ? menuContainerRef : null}
-                          className="relative inline-flex items-center justify-end gap-1.5"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onQuickTrade(row)}
-                            aria-label={`为 ${row.name} 录入交易`}
-                            title="加仓 / 卖出 / 分红"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
-                          >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                          {row.asset_class === "CN_QDII" ? (
-                            <button
-                              type="button"
-                              onClick={() => onConfigureQdii(row)}
-                              aria-label={`配置 ${row.name} QDII 估值映射`}
-                              title="QDII 估值映射配置"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
-                            >
-                              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuId((prev) =>
-                                prev === row.position_id ? null : row.position_id,
-                              );
-                            }}
-                            aria-label={`${row.name} 更多操作`}
-                            aria-expanded={openMenuId === row.position_id}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
-                          >
-                            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-
-                          {openMenuId === row.position_id ? (
-                            <div
-                              role="menu"
-                              className={`ol-dialog-panel absolute right-0 z-30 w-44 p-1.5 text-left text-xs ${
-                                openUpwards ? "bottom-full mb-1.5" : "top-full mt-1.5"
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  onMoveAccount(row);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-foreground hover:bg-accent-soft hover:text-accent-ink"
-                              >
-                                <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>迁移到其他账户</span>
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  onInspectHistory(row);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-foreground hover:bg-accent-soft hover:text-accent-ink"
-                              >
-                                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>编辑 / 查看流水</span>
-                              </button>
-                              <div className="my-1 border-t border-border" />
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  onDeletePosition(row);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-danger hover:bg-danger-soft"
-                              >
-                                <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>删除该持仓</span>
-                              </button>
+                      {/* Today Live / Pending */}
+                      <td className="px-2.5 py-3 text-right">
+                        {excludedEstPnl !== undefined ? (
+                          <div>
+                            <span className="ol-badge">未计估值</span>
+                            <div className="mt-0.5 text-[10px] text-muted-foreground tabular-nums">
+                              估 {formatSignedMaskedMoney(excludedEstPnl, privacyHidden)}
                             </div>
+                          </div>
+                        ) : isPendingNav ? (
+                          <span className="ol-badge ol-badge-warn">T+1 待公布</span>
+                        ) : (
+                          <>
+                            <div className={`font-semibold tabular-nums ${pnlClass(row.live_pnl_base)}`}>
+                              {row.live_pnl_base !== null && row.live_pnl_base !== undefined
+                                ? formatSignedMaskedMoney(row.live_pnl_base, privacyHidden)
+                                : "--"}
+                            </div>
+                            <div className={`mt-0.5 text-[10.5px] tabular-nums ${pnlClass(row.live_change_pct)}`}>
+                              {row.live_change_pct ? `${formatSigned(row.live_change_pct)}%` : "--"}
+                            </div>
+                          </>
+                        )}
+                      </td>
+
+                      {/* Qty / Avg Cost + Total Cost */}
+                      <td className="px-2.5 py-3 text-right">
+                        <div className="font-medium text-foreground tabular-nums">
+                          {formatMaskedMoney(trimTrailingZeros(row.quantity, 0), privacyHidden)}
+                        </div>
+                        <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+                          均 {formatGroupedDecimal(trimTrailingZeros(row.avg_cost, 2))} · 本{" "}
+                          {formatMaskedMoney(row.cost_basis_base, privacyHidden)}
+                        </div>
+                      </td>
+
+                      {/* MV + Weight */}
+                      <td className="px-2.5 py-3 text-right">
+                        <div className="font-semibold text-foreground tabular-nums">
+                          {formatMaskedMoney(row.market_value_base, privacyHidden)}
+                        </div>
+                        <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+                          占比 {row.weight_pct ?? "0.00"}%
+                        </div>
+                      </td>
+
+                      {/* Unrealized + Breakeven */}
+                      <td className="px-2.5 py-3 text-right">
+                        <div className={`font-semibold tabular-nums ${pnlClass(row.unrealized_pnl_base)}`}>
+                          {formatSignedMaskedMoney(row.unrealized_pnl_base, privacyHidden)}
+                        </div>
+                        <div className="mt-0.5 text-[10.5px] tabular-nums">
+                          <span className={pnlClass(row.unrealized_pnl_pct)}>
+                            {row.unrealized_pnl_pct ? `${formatSigned(row.unrealized_pnl_pct)}%` : "--"}
+                          </span>
+                          {row.breakeven_gain_pct ? (
+                            <span className="ml-1 text-warning">回本+{row.breakeven_gain_pct}%</span>
                           ) : null}
                         </div>
+                      </td>
+
+                      {/* Sparkline */}
+                      <td className="px-2.5 py-3 text-center">
+                        <div className="inline-flex justify-center"><MiniSparkline values={row.sparkline ?? []} /></div>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <PositionRowActions
+                          row={row}
+                          isOpen={openMenuId === row.position_id}
+                          openUpwards={openUpwards}
+                          menuContainerRef={menuContainerRef}
+                          onToggleMenu={() => setOpenMenuId((prev) => (prev === row.position_id ? null : row.position_id))}
+                          onCloseMenu={() => setOpenMenuId(null)}
+                          onQuickTrade={onQuickTrade}
+                          onConfigureQdii={onConfigureQdii}
+                          onMoveAccount={onMoveAccount}
+                          onInspectHistory={onInspectHistory}
+                          onDeletePosition={onDeletePosition}
+                        />
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
+              <PositionGroupFooterRow label={footerLabel} agg={groupAgg} privacyHidden={privacyHidden} fundEstimateExcluded={groupHasExcluded} />
             </table>
           </div>
         </section>
-      ))}
+        );
+      })}
+      {groups.length >= 2 ? (
+        <PositionsGrandTotalCard agg={grandAgg} isFiltered={isFiltered} privacyHidden={privacyHidden} />
+      ) : null}
     </div>
   );
 }

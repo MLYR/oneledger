@@ -1,25 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { useThemePrefs } from "@/lib/theme";
-import {
-  type InvestmentConfirmState,
-  InvestmentDeleteDialog,
-} from "@/components/investments/investment-delete-dialog";
+import type { InvestmentConfirmState } from "@/components/investments/investment-delete-dialog";
 import { InvestmentHistoryTable } from "@/components/investments/investment-history-table";
+import type { InvestmentDrawerPrefill } from "@/components/investments/investment-tx-drawer";
+import { InvestmentsModals } from "@/components/investments/investments-modals";
 import { InvestmentsSummary } from "@/components/investments/investments-summary";
 import {
-  InvestmentTxDrawer,
-  type InvestmentDrawerPrefill,
-} from "@/components/investments/investment-tx-drawer";
-import { PositionMoveDialog } from "@/components/investments/position-move-dialog";
-import {
-  type GroupByMode,
-  PositionsTable,
-} from "@/components/investments/positions-table";
-import { QdiiConfigDialog } from "@/components/investments/qdii-config-dialog";
+  type PositionMarketFilter,
+  type PositionPnlFilter,
+  type PositionSortKey,
+  PositionsFilterBar,
+  filterAndSortPositions,
+} from "@/components/investments/positions-filter-bar";
+import { type GroupByMode, PositionsTable } from "@/components/investments/positions-table";
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
@@ -36,6 +33,7 @@ import {
   fetchPositions,
 } from "@/lib/api/investments";
 import { type AccountOut, listAccounts } from "@/lib/api/ledger";
+import { applyFundEstimateMode } from "@/lib/positions-valuation";
 
 const AUTO_REFRESH_MS = 60_000;
 
@@ -61,9 +59,17 @@ export default function InvestmentsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [groupBy, setGroupBy] = useState<GroupByMode>("market");
+  const [includeFundEstimate, setIncludeFundEstimate] = useState(true);
   const [showFxBreakdown, setShowFxBreakdown] = useState(false);
   const [activeTab, setActiveTab] = useState<"positions" | "history">("positions");
 
+  const [query, setQuery] = useState("");
+  const [marketFilter, setMarketFilter] = useState<PositionMarketFilter>("all");
+  const [pnlFilter, setPnlFilter] = useState<PositionPnlFilter>("all");
+  const [sortKey, setSortKey] = useState<PositionSortKey>("default");
+  const [sortDesc, setSortDesc] = useState(true);
+
+  const [selectedPositionId, setSelectedPositionId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPrefill, setDrawerPrefill] = useState<InvestmentDrawerPrefill | null>(null);
   const [editingTx, setEditingTx] = useState<InvestmentTxOut | null>(null);
@@ -130,12 +136,35 @@ export default function InvestmentsPage() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadAll(false);
-      }
+      if (document.visibilityState === "visible") void loadAll(false);
     }, AUTO_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [loadAll]);
+
+  const adjustedView = useMemo(
+    () => applyFundEstimateMode(positionsRes, includeFundEstimate),
+    [positionsRes, includeFundEstimate],
+  );
+
+  const filteredItems = useMemo(
+    () =>
+      filterAndSortPositions(adjustedView.items, {
+        query, marketFilter, pnlFilter, sortKey, sortDesc,
+      }),
+    [adjustedView.items, query, marketFilter, pnlFilter, sortKey, sortDesc],
+  );
+
+  function handleSortChange(nextKey: PositionSortKey) {
+    if (nextKey === "default") {
+      setSortKey("default");
+      setSortDesc(true);
+    } else if (nextKey === sortKey) {
+      setSortDesc((prev) => !prev);
+    } else {
+      setSortKey(nextKey);
+      setSortDesc(nextKey !== "name");
+    }
+  }
 
   function openNewDrawer(prefill: InvestmentDrawerPrefill | null = null) {
     setEditingTx(null);
@@ -185,6 +214,7 @@ export default function InvestmentsPage() {
     try {
       if (confirmState.kind === "position") {
         const res = await deletePosition(confirmState.item.position_id);
+        if (selectedPositionId === confirmState.item.position_id) setSelectedPositionId(null);
         setNotice(
           `已删除持仓「${confirmState.item.name}」（清理 ${res.deleted_tx_count} 笔投资流水，回滚 ${res.reverted_cash_tx_count} 笔关联资金变动）`,
         );
@@ -195,27 +225,22 @@ export default function InvestmentsPage() {
       setConfirmState(null);
       await loadAll(false);
     } catch (err: unknown) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : confirmState.kind === "position"
-            ? "删除持仓失败"
-            : "删除投资流水失败",
-      );
+      setError(err instanceof ApiError ? err.message : "删除操作失败");
       setConfirmState(null);
     } finally {
       setConfirmBusy(false);
     }
   }
 
-  const summary = positionsRes?.summary;
+  const summary = adjustedView.summary;
   const baseCcy = summary?.base_currency ?? "CNY";
+  const fundEstimateExcluded = !includeFundEstimate && adjustedView.hasEstimatedFunds;
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="多市场投资持仓"
-        description="实时聚合 A/港/美股、公募基金、QDII 三级估值与加密货币，支持标的涨跌与汇率损益拆解"
+        description="严格区分昨日已结算与今日盘中/T+1待公布；点击任意持仓穿透查看回本涨幅、成本走势与单标的月历"
         actions={
           <>
             <button
@@ -248,31 +273,19 @@ export default function InvestmentsPage() {
         message={error}
         variant="error"
         onDismiss={() => setError(null)}
-        action={
-          error?.includes("登录") ? (
-            <Link href="/login" className="underline">
-              前往登录
-            </Link>
-          ) : undefined
-        }
+        action={error?.includes("登录") ? <Link href="/login" className="underline">前往登录</Link> : undefined}
       />
-      <NoticeBanner
-        message={notice}
-        variant="success"
-        autoHideMs={4500}
-        onDismiss={() => setNotice(null)}
-      />
+      <NoticeBanner message={notice} variant="success" autoHideMs={4500} onDismiss={() => setNotice(null)} />
 
-      {/* Top 4 KPI Summary Cards */}
       <InvestmentsSummary
         summary={summary}
         baseCcy={baseCcy}
         privacyHidden={privacyHidden}
         showFxBreakdown={showFxBreakdown}
+        fundEstimateExcluded={fundEstimateExcluded}
         onToggleFxBreakdown={() => setShowFxBreakdown((prev) => !prev)}
       />
 
-      {/* Toolbar: View Tabs + Group Mode */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           ariaLabel="切换持仓与投资流水视图"
@@ -295,7 +308,6 @@ export default function InvestmentsPage() {
                 { value: "account", label: "按账户" },
               ]}
             />
-
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground">
               <input
                 type="checkbox"
@@ -308,21 +320,36 @@ export default function InvestmentsPage() {
         ) : null}
       </div>
 
-      {/* Main Content */}
+      {activeTab === "positions" && !loading ? (
+        <PositionsFilterBar
+          query={query} onQueryChange={setQuery}
+          marketFilter={marketFilter} onMarketFilterChange={setMarketFilter}
+          pnlFilter={pnlFilter} onPnlFilterChange={setPnlFilter}
+          sortKey={sortKey} sortDesc={sortDesc} onSortChange={handleSortChange}
+        />
+      ) : null}
+
       {loading ? (
         <div className="ol-surface-card p-10 text-center text-sm text-muted-foreground">
           正在加载投资持仓与实时行情...
         </div>
       ) : activeTab === "positions" ? (
         <PositionsTable
-          items={positionsRes?.items ?? []}
+          items={filteredItems}
           groupBy={groupBy}
+          sortKey={sortKey}
+          sortDesc={sortDesc}
+          totalPortfolioMv={summary?.total_market_value}
+          isFiltered={Boolean(query.trim()) || marketFilter !== "all" || pnlFilter !== "all"}
+          includeFundEstimate={includeFundEstimate}
+          hasEstimatedFunds={adjustedView.hasEstimatedFunds}
+          excludedEstimatePnlById={adjustedView.excludedEstimatePnlById}
           privacyHidden={privacyHidden}
-          showFxBreakdown={showFxBreakdown}
+          onSortChange={handleSortChange}
+          onToggleFundEstimate={() => setIncludeFundEstimate((prev) => !prev)}
+          onSelectPosition={(item) => setSelectedPositionId(item.position_id)}
           onQuickTrade={handleQuickTrade}
-          onConfigureQdii={(item) =>
-            setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })
-          }
+          onConfigureQdii={(item) => setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })}
           onMoveAccount={(item) => setMovingPosition(item)}
           onInspectHistory={handleInspectHistory}
           onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
@@ -338,48 +365,30 @@ export default function InvestmentsPage() {
         />
       )}
 
-      <InvestmentTxDrawer
-        open={drawerOpen}
+      <InvestmentsModals
+        selectedPositionId={selectedPositionId}
+        onCloseDetail={() => setSelectedPositionId(null)}
+        drawerOpen={drawerOpen}
         accounts={accounts}
-        prefill={drawerPrefill}
+        drawerPrefill={drawerPrefill}
         editingTx={editingTx}
-        onClose={() => {
-          setDrawerOpen(false);
-          setEditingTx(null);
-        }}
-        onCreated={() => void loadAll(false)}
-        onUpdated={() => {
-          setNotice("投资流水已更新并重新计算持仓。");
-          void loadAll(false);
-        }}
-      />
-
-      <PositionMoveDialog
-        position={movingPosition}
-        accounts={accounts}
+        onCloseTxDrawer={() => { setDrawerOpen(false); setEditingTx(null); }}
+        movingPosition={movingPosition}
         existingPositions={positionsRes?.items ?? []}
-        onClose={() => setMovingPosition(null)}
-        onMoved={(res) => {
-          setNotice(
-            `已迁移 ${res.moved_tx_count} 笔投资流水至目标账户（同步搬迁 ${res.moved_cash_tx_count} 笔资金变动）`,
-          );
-          void loadAll(false);
-        }}
-      />
-
-      <QdiiConfigDialog
-        open={Boolean(qdiiAsset)}
-        assetId={qdiiAsset?.id ?? null}
-        assetLabel={qdiiAsset?.label}
-        onClose={() => setQdiiAsset(null)}
-        onSaved={() => void loadAll(true)}
-      />
-
-      <InvestmentDeleteDialog
+        onCloseMove={() => setMovingPosition(null)}
+        qdiiAsset={qdiiAsset}
+        onCloseQdii={() => setQdiiAsset(null)}
         confirmState={confirmState}
-        busy={confirmBusy}
-        onConfirm={() => void executeConfirmedAction()}
-        onCancel={() => setConfirmState(null)}
+        confirmBusy={confirmBusy}
+        onConfirmAction={() => void executeConfirmedAction()}
+        onCancelConfirm={() => setConfirmState(null)}
+        onQuickTrade={handleQuickTrade}
+        onConfigureQdii={(item) => setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })}
+        onMoveAccount={(item) => setMovingPosition(item)}
+        onEditTx={openEditTxDrawer}
+        onDeleteTx={(tx) => setConfirmState({ kind: "tx", tx })}
+        onReload={(force) => void loadAll(force)}
+        onNotice={setNotice}
       />
     </main>
   );
