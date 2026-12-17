@@ -84,6 +84,25 @@ function authHeaders(): HeadersInit {
   return accessTokenMemory ? { Authorization: `Bearer ${accessTokenMemory}` } : {};
 }
 
+async function callWithAuth<T>(
+  path: string,
+  init: RequestInit & { idempotencyKey?: string },
+): Promise<T> {
+  return apiFetch<T>(path, {
+    ...init,
+    headers: {
+      ...authHeaders(),
+      ...(init.headers ?? {}),
+    },
+  });
+}
+
+function expireSession(): void {
+  setAccessToken(null);
+  clearApiCache();
+  notifyUnauthorized();
+}
+
 export async function authedFetch<T>(
   path: string,
   init: RequestInit & { idempotencyKey?: string } = {},
@@ -95,27 +114,49 @@ export async function authedFetch<T>(
         accessTokenMemory = refreshed.access_token;
       }
     } catch {
-      setAccessToken(null);
-      clearApiCache();
-      notifyUnauthorized();
+      expireSession();
       throw new ApiError(401, "UNAUTHORIZED", "未登录或登录已过期");
     }
   }
+
+  const tokenUsed = accessTokenMemory;
   try {
-    return await apiFetch<T>(path, {
-      ...init,
-      headers: {
-        ...authHeaders(),
-        ...(init.headers ?? {}),
-      },
-    });
+    return await callWithAuth<T>(path, init);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
-      setAccessToken(null);
-      clearApiCache();
-      notifyUnauthorized();
+    if (!(err instanceof ApiError) || err.status !== 401) {
+      throw err;
     }
-    throw err;
+    // Business 401 from 2FA unlock dialog (wrong 6-digit code) must NOT log out the session
+    if (err.code === "INVALID_TOTP_CODE") {
+      throw err;
+    }
+
+    try {
+      if (!accessTokenMemory || accessTokenMemory === tokenUsed) {
+        await refreshSession();
+      }
+      if (!accessTokenMemory) {
+        throw new ApiError(401, "UNAUTHORIZED", "未登录或登录已过期");
+      }
+    } catch (refreshErr) {
+      expireSession();
+      throw refreshErr instanceof ApiError
+        ? refreshErr
+        : new ApiError(401, "UNAUTHORIZED", "未登录或登录已过期");
+    }
+
+    try {
+      return await callWithAuth<T>(path, init);
+    } catch (retryErr) {
+      if (
+        retryErr instanceof ApiError &&
+        retryErr.status === 401 &&
+        retryErr.code !== "INVALID_TOTP_CODE"
+      ) {
+        expireSession();
+      }
+      throw retryErr;
+    }
   }
 }
 
