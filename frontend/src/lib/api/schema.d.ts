@@ -703,6 +703,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/positions/{position_id}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Position Detail */
+        get: operations["getPositionDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/today": {
         parameters: {
             query?: never;
@@ -729,6 +746,23 @@ export interface paths {
         };
         /** Get Dashboard Trends */
         get: operations["getDashboardTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/investment-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Investment Stats */
+        get: operations["getInvestmentStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1452,6 +1486,26 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** DailyHoldingPnlItem */
+        DailyHoldingPnlItem: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Asset Class */
+            asset_class: ("CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO") | string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "stock" | "fund";
+            /** Pnl Base */
+            pnl_base: string;
+            /** Change Pct */
+            change_pct?: string | null;
+            /** Market Value Base */
+            market_value_base?: string | null;
+        };
         /** DashboardExpensesResponse */
         DashboardExpensesResponse: {
             /** Month */
@@ -1464,10 +1518,31 @@ export interface components {
             total_income: string;
             /** Net Cashflow */
             net_cashflow: string;
+            /** Saving Rate Pct */
+            saving_rate_pct?: string | null;
+            /**
+             * Avg Daily Expense
+             * @default 0.00
+             */
+            avg_daily_expense: string;
+            /** Max Expense Date */
+            max_expense_date?: string | null;
+            /**
+             * Max Expense Amount
+             * @default 0.00
+             */
+            max_expense_amount: string;
+            /**
+             * Tx Count
+             * @default 0
+             */
+            tx_count: number;
             /** By Category */
             by_category?: components["schemas"]["CategoryExpenseItem"][];
             /** Daily Series */
             daily_series?: components["schemas"]["DailyExpensePoint"][];
+            /** Monthly History */
+            monthly_history?: components["schemas"]["MonthlyExpenseSummaryItem"][];
             /** Budgets */
             budgets?: components["schemas"]["BudgetOut"][];
         };
@@ -1503,6 +1578,25 @@ export interface components {
              * @default false
              */
             has_estimated: boolean;
+            /** Latest Settled Date */
+            latest_settled_date?: string | null;
+            /** Yesterday Settled Pnl */
+            yesterday_settled_pnl?: string | null;
+            /** Yesterday Settled Pct */
+            yesterday_settled_pct?: string | null;
+            /** Yesterday Stock Pnl */
+            yesterday_stock_pnl?: string | null;
+            /** Yesterday Fund Pnl */
+            yesterday_fund_pnl?: string | null;
+            /** Today Live Pnl */
+            today_live_pnl?: string | null;
+            /**
+             * Pending Nav Count
+             * @default 0
+             */
+            pending_nav_count: number;
+            /** Recent Points */
+            recent_points?: components["schemas"]["MiniTrendPoint"][];
             /** Allocation */
             allocation?: components["schemas"]["AssetAllocationItem"][];
             /** Top Movers */
@@ -1518,7 +1612,9 @@ export interface components {
              * Range
              * @enum {string}
              */
-            range: "7d" | "30d" | "ytd" | "all";
+            range: "7d" | "30d" | "90d" | "ytd" | "all";
+            /** Latest Settled Date */
+            latest_settled_date?: string | null;
             /** Points */
             points?: components["schemas"]["TrendPointOut"][];
             /** Monthly Compare */
@@ -1527,6 +1623,15 @@ export interface components {
             total_pnl_in_range: string;
             /** Total Expense In Range */
             total_expense_in_range: string;
+            analytics?: components["schemas"]["InvestmentPeriodAnalytics"];
+            /** Weekly Summaries */
+            weekly_summaries?: components["schemas"]["PeriodSummaryItem"][];
+            /** Monthly Summaries */
+            monthly_summaries?: components["schemas"]["PeriodSummaryItem"][];
+            /** Yearly Summaries */
+            yearly_summaries?: components["schemas"]["PeriodSummaryItem"][];
+            /** Holding Attribution */
+            holding_attribution?: components["schemas"]["HoldingCumulativeAttributionItem"][];
         };
         /** FxRateOut */
         FxRateOut: {
@@ -1573,6 +1678,91 @@ export interface components {
             scheduler: "running" | "stopped";
             /** Version */
             version: string;
+        };
+        /** HoldingCumulativeAttributionItem */
+        HoldingCumulativeAttributionItem: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Asset Class */
+            asset_class: string;
+            /** Position Id */
+            position_id?: string | null;
+            /** Cumulative Pnl */
+            cumulative_pnl: string;
+            /**
+             * Win Days
+             * @default 0
+             */
+            win_days: number;
+            /**
+             * Loss Days
+             * @default 0
+             */
+            loss_days: number;
+            /**
+             * Latest Pnl
+             * @default 0.00
+             */
+            latest_pnl: string;
+        };
+        /** InvestmentPeriodAnalytics */
+        InvestmentPeriodAnalytics: {
+            /**
+             * Cumulative Pnl
+             * @default 0.00
+             */
+            cumulative_pnl: string;
+            /** Cumulative Rate Pct */
+            cumulative_rate_pct?: string | null;
+            /**
+             * Net Value Index
+             * @default 1000.00
+             */
+            net_value_index: string;
+            /**
+             * Trading Days
+             * @default 0
+             */
+            trading_days: number;
+            /**
+             * Win Days
+             * @default 0
+             */
+            win_days: number;
+            /**
+             * Loss Days
+             * @default 0
+             */
+            loss_days: number;
+            /**
+             * Flat Days
+             * @default 0
+             */
+            flat_days: number;
+            /** Win Rate Pct */
+            win_rate_pct?: string | null;
+            /**
+             * Max Drawdown Pct
+             * @default 0.00
+             */
+            max_drawdown_pct: string;
+            /** Profit Loss Ratio */
+            profit_loss_ratio?: string | null;
+            /**
+             * Avg Daily Pnl
+             * @default 0.00
+             */
+            avg_daily_pnl: string;
+            /** Best Day Date */
+            best_day_date?: string | null;
+            /** Best Day Pnl */
+            best_day_pnl?: string | null;
+            /** Worst Day Date */
+            worst_day_date?: string | null;
+            /** Worst Day Pnl */
+            worst_day_pnl?: string | null;
         };
         /** InvestmentTxCreate */
         InvestmentTxCreate: {
@@ -1754,6 +1944,31 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** MiniTrendPoint */
+        MiniTrendPoint: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Net Worth */
+            net_worth: string;
+            /**
+             * Cumulative Pnl
+             * @default 0.00
+             */
+            cumulative_pnl: string;
+            /**
+             * Daily Pnl
+             * @default 0.00
+             */
+            daily_pnl: string;
+            /**
+             * Has Full Net Worth
+             * @default true
+             */
+            has_full_net_worth: boolean;
+        };
         /** MonthlyCompareItem */
         MonthlyCompareItem: {
             /** Year Month */
@@ -1764,6 +1979,67 @@ export interface components {
             expense_total: string;
             /** Income Total */
             income_total: string;
+        };
+        /** MonthlyExpenseSummaryItem */
+        MonthlyExpenseSummaryItem: {
+            /** Year Month */
+            year_month: string;
+            /** Expense Total */
+            expense_total: string;
+            /** Income Total */
+            income_total: string;
+            /** Net Cashflow */
+            net_cashflow: string;
+        };
+        /** PeriodSummaryItem */
+        PeriodSummaryItem: {
+            /** Period */
+            period: string;
+            /** Trading Days */
+            trading_days: number;
+            /** Win Days */
+            win_days: number;
+            /** Stock Pnl */
+            stock_pnl: string;
+            /** Fund Pnl */
+            fund_pnl: string;
+            /** Total Pnl */
+            total_pnl: string;
+            /** Win Rate Pct */
+            win_rate_pct?: string | null;
+        };
+        /** PositionClassSlice */
+        PositionClassSlice: {
+            /**
+             * Asset Class
+             * @enum {string}
+             */
+            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Label */
+            label: string;
+            /** Market Value Base */
+            market_value_base: string;
+            /** Weight Pct */
+            weight_pct: string;
+        };
+        /** PositionDailyPnlPoint */
+        PositionDailyPnlPoint: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Daily Pnl */
+            daily_pnl: string;
+            /** Change Pct */
+            change_pct?: string | null;
+            /** Cumulative Pnl */
+            cumulative_pnl: string;
+            /**
+             * Settlement Status
+             * @default settled
+             */
+            settlement_status: string;
         };
         /** PositionDeleteResponse */
         PositionDeleteResponse: {
@@ -1776,6 +2052,79 @@ export interface components {
             deleted_tx_count: number;
             /** Reverted Cash Tx Count */
             reverted_cash_tx_count: number;
+        };
+        /** PositionDetailMetrics */
+        PositionDetailMetrics: {
+            /**
+             * Portfolio Weight Pct
+             * @default 0.00
+             */
+            portfolio_weight_pct: string;
+            /**
+             * Total Asset Weight Pct
+             * @default 0.00
+             */
+            total_asset_weight_pct: string;
+            /** Breakeven Gain Pct */
+            breakeven_gain_pct?: string | null;
+            /** Profit Cushion Pct */
+            profit_cushion_pct?: string | null;
+            /** Total Return Base */
+            total_return_base: string;
+            /** Total Return Pct */
+            total_return_pct?: string | null;
+            /**
+             * Holding Days
+             * @default 0
+             */
+            holding_days: number;
+            /** First Tx Date */
+            first_tx_date?: string | null;
+            /** Period High Price */
+            period_high_price?: string | null;
+            /** Period Low Price */
+            period_low_price?: string | null;
+            /**
+             * Win Days
+             * @default 0
+             */
+            win_days: number;
+            /**
+             * Loss Days
+             * @default 0
+             */
+            loss_days: number;
+            /**
+             * Flat Days
+             * @default 0
+             */
+            flat_days: number;
+            /** Win Rate Pct */
+            win_rate_pct?: string | null;
+            /** Best Day Date */
+            best_day_date?: string | null;
+            /** Best Day Pnl */
+            best_day_pnl?: string | null;
+            /** Worst Day Date */
+            worst_day_date?: string | null;
+            /** Worst Day Pnl */
+            worst_day_pnl?: string | null;
+            /**
+             * Cumulative Daily Pnl
+             * @default 0.00
+             */
+            cumulative_daily_pnl: string;
+        };
+        /** PositionDetailResponse */
+        PositionDetailResponse: {
+            position: components["schemas"]["PositionItemOut"];
+            metrics: components["schemas"]["PositionDetailMetrics"];
+            /** Price Series */
+            price_series?: components["schemas"]["PositionPricePoint"][];
+            /** Daily Pnl Series */
+            daily_pnl_series?: components["schemas"]["PositionDailyPnlPoint"][];
+            /** Transactions */
+            transactions?: components["schemas"]["InvestmentTxOut"][];
         };
         /** PositionItemOut */
         PositionItemOut: {
@@ -1823,6 +2172,8 @@ export interface components {
             prev_close?: string | null;
             /** Change Pct */
             change_pct?: string | null;
+            /** Price Date */
+            price_date?: string | null;
             /**
              * Is Estimated
              * @default false
@@ -1870,6 +2221,33 @@ export interface components {
             realized_pnl_base: string;
             /** Dividend Total Base */
             dividend_total_base: string;
+            /** Yesterday Pnl Base */
+            yesterday_pnl_base?: string | null;
+            /** Yesterday Change Pct */
+            yesterday_change_pct?: string | null;
+            /** Settled Date */
+            settled_date?: string | null;
+            /** Live Pnl Base */
+            live_pnl_base?: string | null;
+            /** Live Change Pct */
+            live_change_pct?: string | null;
+            /**
+             * Live Status
+             * @default closed
+             * @enum {string}
+             */
+            live_status: "live" | "estimated" | "pending_nav" | "closed";
+            /**
+             * Weight Pct
+             * @default 0.00
+             */
+            weight_pct: string;
+            /** Breakeven Gain Pct */
+            breakeven_gain_pct?: string | null;
+            /** Profit Cushion Pct */
+            profit_cushion_pct?: string | null;
+            /** Sparkline */
+            sparkline?: string[];
         };
         /** PositionMoveAccountRequest */
         PositionMoveAccountRequest: {
@@ -1900,6 +2278,21 @@ export interface components {
             moved_tx_count: number;
             /** Moved Cash Tx Count */
             moved_cash_tx_count: number;
+        };
+        /** PositionPricePoint */
+        PositionPricePoint: {
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Close Price */
+            close_price: string;
+            /**
+             * Is Estimated
+             * @default false
+             */
+            is_estimated: boolean;
         };
         /** PositionsResponse */
         PositionsResponse: {
@@ -1939,6 +2332,30 @@ export interface components {
              * @default false
              */
             has_estimated: boolean;
+            /** Latest Settled Date */
+            latest_settled_date?: string | null;
+            /** Yesterday Settled Pnl */
+            yesterday_settled_pnl?: string | null;
+            /** Yesterday Settled Pct */
+            yesterday_settled_pct?: string | null;
+            /** Yesterday Stock Pnl */
+            yesterday_stock_pnl?: string | null;
+            /** Yesterday Fund Pnl */
+            yesterday_fund_pnl?: string | null;
+            /** Today Live Pnl */
+            today_live_pnl?: string | null;
+            /**
+             * Today Live Count
+             * @default 0
+             */
+            today_live_count: number;
+            /**
+             * Pending Nav Count
+             * @default 0
+             */
+            pending_nav_count: number;
+            /** Allocation By Class */
+            allocation_by_class?: components["schemas"]["PositionClassSlice"][];
         };
         /** QdiiBackfillResponse */
         QdiiBackfillResponse: {
@@ -1954,7 +2371,7 @@ export interface components {
             snapshots_triggered: number;
         };
         /** QdiiHoldingItem */
-        "QdiiHoldingItem-Input": {
+        QdiiHoldingItem: {
             /** Symbol */
             symbol: string;
             /**
@@ -1971,8 +2388,8 @@ export interface components {
              */
             name: string;
         };
-        /** QdiiHoldingItem */
-        "QdiiHoldingItem-Output": {
+        /** QdiiHoldingQuoteOut */
+        QdiiHoldingQuoteOut: {
             /** Symbol */
             symbol: string;
             /**
@@ -1988,6 +2405,27 @@ export interface components {
              * @default
              */
             name: string;
+            /** Weight Pct */
+            weight_pct?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Latest Price */
+            latest_price?: string | null;
+            /** Prev Close */
+            prev_close?: string | null;
+            /** Change Pct */
+            change_pct?: string | null;
+            /** Trade Date */
+            trade_date?: string | null;
+            /** Quote Source */
+            quote_source?: string | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Contribution Pct */
+            contribution_pct?: string | null;
         };
         /** QdiiPresetItem */
         QdiiPresetItem: {
@@ -2039,9 +2477,20 @@ export interface components {
              */
             fx_pair: string;
             /** Top10 Holdings */
-            top10_holdings?: components["schemas"]["QdiiHoldingItem-Output"][];
+            top10_holdings?: components["schemas"]["QdiiHoldingQuoteOut"][];
             /** Report Quarter */
             report_quarter?: string | null;
+            /** Top10 Weight Sum */
+            top10_weight_sum?: string | null;
+            /**
+             * Top10 Covered Count
+             * @default 0
+             */
+            top10_covered_count: number;
+            /** Top10 Weighted Change Pct */
+            top10_weighted_change_pct?: string | null;
+            /** Top10 Estimated Equity Pct */
+            top10_estimated_equity_pct?: string | null;
             /**
              * Is Preset Default
              * @default false
@@ -2075,7 +2524,7 @@ export interface components {
              */
             fx_pair: string;
             /** Top10 Holdings */
-            top10_holdings?: components["schemas"]["QdiiHoldingItem-Input"][] | null;
+            top10_holdings?: components["schemas"]["QdiiHoldingItem"][] | null;
             /** Report Quarter */
             report_quarter?: string | null;
         };
@@ -2397,6 +2846,17 @@ export interface components {
             change_pct?: string | null;
             /** Today Pnl Base */
             today_pnl_base: string;
+            /** Yesterday Pnl Base */
+            yesterday_pnl_base?: string | null;
+            /** Yesterday Change Pct */
+            yesterday_change_pct?: string | null;
+            /**
+             * Live Status
+             * @default live
+             */
+            live_status: string;
+            /** Price Date */
+            price_date?: string | null;
             /**
              * Is Estimated
              * @default false
@@ -2564,6 +3024,40 @@ export interface components {
              * @default false
              */
             has_estimated: boolean;
+            /** Daily Pnl Pct */
+            daily_pnl_pct?: string | null;
+            /**
+             * Stock Pnl
+             * @default 0.00
+             */
+            stock_pnl: string;
+            /**
+             * Fund Pnl
+             * @default 0.00
+             */
+            fund_pnl: string;
+            /**
+             * Cumulative Pnl
+             * @default 0.00
+             */
+            cumulative_pnl: string;
+            /** Net Value Index */
+            net_value_index?: string | null;
+            /**
+             * Settlement Status
+             * @default settled
+             * @enum {string}
+             */
+            settlement_status: "settled" | "pending_qdii" | "intraday" | "non_trading";
+            /**
+             * Has Full Net Worth
+             * @default true
+             */
+            has_full_net_worth: boolean;
+            /** Note */
+            note?: string | null;
+            /** Items */
+            items?: components["schemas"]["DailyHoldingPnlItem"][];
         };
         /** UiPreferences */
         UiPreferences: {
@@ -3933,7 +4427,9 @@ export interface operations {
     };
     getQdiiValuationConfig: {
         parameters: {
-            query?: never;
+            query?: {
+                force_refresh?: boolean;
+            };
             header?: never;
             path: {
                 asset_id: string;
@@ -4291,6 +4787,39 @@ export interface operations {
             };
         };
     };
+    getPositionDetail: {
+        parameters: {
+            query?: {
+                force_refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                position_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getDashboardToday: {
         parameters: {
             query?: {
@@ -4325,7 +4854,38 @@ export interface operations {
     getDashboardTrends: {
         parameters: {
             query?: {
-                range?: "7d" | "30d" | "ytd" | "all";
+                range?: "7d" | "30d" | "90d" | "ytd" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTrendsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getInvestmentStats: {
+        parameters: {
+            query?: {
+                range?: "7d" | "30d" | "90d" | "ytd" | "all";
             };
             header?: never;
             path?: never;

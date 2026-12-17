@@ -2180,6 +2180,16 @@
               "format": "uuid",
               "title": "Asset Id"
             }
+          },
+          {
+            "name": "force_refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Refresh"
+            }
           }
         ],
         "responses": {
@@ -2804,6 +2814,64 @@
         }
       }
     },
+    "/api/v1/positions/{position_id}/detail": {
+      "get": {
+        "tags": [
+          "investments"
+        ],
+        "summary": "Get Position Detail",
+        "operationId": "getPositionDetail",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "position_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Position Id"
+            }
+          },
+          {
+            "name": "force_refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/today": {
       "get": {
         "tags": [
@@ -2873,11 +2941,67 @@
               "enum": [
                 "7d",
                 "30d",
+                "90d",
                 "ytd",
                 "all"
               ],
               "type": "string",
               "default": "30d",
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardTrendsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/investment-stats": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Investment Stats",
+        "operationId": "getInvestmentStats",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "ytd",
+                "all"
+              ],
+              "type": "string",
+              "default": "all",
               "title": "Range"
             }
           }
@@ -4796,6 +4920,80 @@
         ],
         "title": "DailyExpensePoint"
       },
+      "DailyHoldingPnlItem": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "asset_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CN_STOCK",
+                  "HK_STOCK",
+                  "US_STOCK",
+                  "CN_FUND",
+                  "CN_QDII",
+                  "CRYPTO"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Asset Class"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "stock",
+              "fund"
+            ],
+            "title": "Category"
+          },
+          "pnl_base": {
+            "type": "string",
+            "title": "Pnl Base"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "market_value_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Value Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "asset_class",
+          "category",
+          "pnl_base"
+        ],
+        "title": "DailyHoldingPnlItem"
+      },
       "DashboardExpensesResponse": {
         "properties": {
           "month": {
@@ -4818,6 +5016,44 @@
             "type": "string",
             "title": "Net Cashflow"
           },
+          "saving_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saving Rate Pct"
+          },
+          "avg_daily_expense": {
+            "type": "string",
+            "title": "Avg Daily Expense",
+            "default": "0.00"
+          },
+          "max_expense_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Expense Date"
+          },
+          "max_expense_amount": {
+            "type": "string",
+            "title": "Max Expense Amount",
+            "default": "0.00"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count",
+            "default": 0
+          },
           "by_category": {
             "items": {
               "$ref": "#/components/schemas/CategoryExpenseItem"
@@ -4831,6 +5067,13 @@
             },
             "type": "array",
             "title": "Daily Series"
+          },
+          "monthly_history": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyExpenseSummaryItem"
+            },
+            "type": "array",
+            "title": "Monthly History"
           },
           "budgets": {
             "items": {
@@ -4909,6 +5152,85 @@
             "title": "Has Estimated",
             "default": false
           },
+          "latest_settled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Settled Date"
+          },
+          "yesterday_settled_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Settled Pnl"
+          },
+          "yesterday_settled_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Settled Pct"
+          },
+          "yesterday_stock_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Stock Pnl"
+          },
+          "yesterday_fund_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Fund Pnl"
+          },
+          "today_live_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Live Pnl"
+          },
+          "pending_nav_count": {
+            "type": "integer",
+            "title": "Pending Nav Count",
+            "default": 0
+          },
+          "recent_points": {
+            "items": {
+              "$ref": "#/components/schemas/MiniTrendPoint"
+            },
+            "type": "array",
+            "title": "Recent Points"
+          },
           "allocation": {
             "items": {
               "$ref": "#/components/schemas/AssetAllocationItem"
@@ -4957,10 +5279,23 @@
             "enum": [
               "7d",
               "30d",
+              "90d",
               "ytd",
               "all"
             ],
             "title": "Range"
+          },
+          "latest_settled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Settled Date"
           },
           "points": {
             "items": {
@@ -4983,6 +5318,37 @@
           "total_expense_in_range": {
             "type": "string",
             "title": "Total Expense In Range"
+          },
+          "analytics": {
+            "$ref": "#/components/schemas/InvestmentPeriodAnalytics"
+          },
+          "weekly_summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodSummaryItem"
+            },
+            "type": "array",
+            "title": "Weekly Summaries"
+          },
+          "monthly_summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodSummaryItem"
+            },
+            "type": "array",
+            "title": "Monthly Summaries"
+          },
+          "yearly_summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodSummaryItem"
+            },
+            "type": "array",
+            "title": "Yearly Summaries"
+          },
+          "holding_attribution": {
+            "items": {
+              "$ref": "#/components/schemas/HoldingCumulativeAttributionItem"
+            },
+            "type": "array",
+            "title": "Holding Attribution"
           }
         },
         "type": "object",
@@ -5085,6 +5451,186 @@
           "version"
         ],
         "title": "HealthResponse"
+      },
+      "HoldingCumulativeAttributionItem": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "asset_class": {
+            "type": "string",
+            "title": "Asset Class"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "cumulative_pnl": {
+            "type": "string",
+            "title": "Cumulative Pnl"
+          },
+          "win_days": {
+            "type": "integer",
+            "title": "Win Days",
+            "default": 0
+          },
+          "loss_days": {
+            "type": "integer",
+            "title": "Loss Days",
+            "default": 0
+          },
+          "latest_pnl": {
+            "type": "string",
+            "title": "Latest Pnl",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "asset_class",
+          "cumulative_pnl"
+        ],
+        "title": "HoldingCumulativeAttributionItem"
+      },
+      "InvestmentPeriodAnalytics": {
+        "properties": {
+          "cumulative_pnl": {
+            "type": "string",
+            "title": "Cumulative Pnl",
+            "default": "0.00"
+          },
+          "cumulative_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumulative Rate Pct"
+          },
+          "net_value_index": {
+            "type": "string",
+            "title": "Net Value Index",
+            "default": "1000.00"
+          },
+          "trading_days": {
+            "type": "integer",
+            "title": "Trading Days",
+            "default": 0
+          },
+          "win_days": {
+            "type": "integer",
+            "title": "Win Days",
+            "default": 0
+          },
+          "loss_days": {
+            "type": "integer",
+            "title": "Loss Days",
+            "default": 0
+          },
+          "flat_days": {
+            "type": "integer",
+            "title": "Flat Days",
+            "default": 0
+          },
+          "win_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate Pct"
+          },
+          "max_drawdown_pct": {
+            "type": "string",
+            "title": "Max Drawdown Pct",
+            "default": "0.00"
+          },
+          "profit_loss_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Loss Ratio"
+          },
+          "avg_daily_pnl": {
+            "type": "string",
+            "title": "Avg Daily Pnl",
+            "default": "0.00"
+          },
+          "best_day_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Date"
+          },
+          "best_day_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Pnl"
+          },
+          "worst_day_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Date"
+          },
+          "worst_day_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Pnl"
+          }
+        },
+        "type": "object",
+        "title": "InvestmentPeriodAnalytics"
       },
       "InvestmentTxCreate": {
         "properties": {
@@ -5639,6 +6185,40 @@
         ],
         "title": "MessageResponse"
       },
+      "MiniTrendPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "net_worth": {
+            "type": "string",
+            "title": "Net Worth"
+          },
+          "cumulative_pnl": {
+            "type": "string",
+            "title": "Cumulative Pnl",
+            "default": "0.00"
+          },
+          "daily_pnl": {
+            "type": "string",
+            "title": "Daily Pnl",
+            "default": "0.00"
+          },
+          "has_full_net_worth": {
+            "type": "boolean",
+            "title": "Has Full Net Worth",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "net_worth"
+        ],
+        "title": "MiniTrendPoint"
+      },
       "MonthlyCompareItem": {
         "properties": {
           "year_month": {
@@ -5667,6 +6247,159 @@
         ],
         "title": "MonthlyCompareItem"
       },
+      "MonthlyExpenseSummaryItem": {
+        "properties": {
+          "year_month": {
+            "type": "string",
+            "title": "Year Month"
+          },
+          "expense_total": {
+            "type": "string",
+            "title": "Expense Total"
+          },
+          "income_total": {
+            "type": "string",
+            "title": "Income Total"
+          },
+          "net_cashflow": {
+            "type": "string",
+            "title": "Net Cashflow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year_month",
+          "expense_total",
+          "income_total",
+          "net_cashflow"
+        ],
+        "title": "MonthlyExpenseSummaryItem"
+      },
+      "PeriodSummaryItem": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "trading_days": {
+            "type": "integer",
+            "title": "Trading Days"
+          },
+          "win_days": {
+            "type": "integer",
+            "title": "Win Days"
+          },
+          "stock_pnl": {
+            "type": "string",
+            "title": "Stock Pnl"
+          },
+          "fund_pnl": {
+            "type": "string",
+            "title": "Fund Pnl"
+          },
+          "total_pnl": {
+            "type": "string",
+            "title": "Total Pnl"
+          },
+          "win_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "trading_days",
+          "win_days",
+          "stock_pnl",
+          "fund_pnl",
+          "total_pnl"
+        ],
+        "title": "PeriodSummaryItem"
+      },
+      "PositionClassSlice": {
+        "properties": {
+          "asset_class": {
+            "type": "string",
+            "enum": [
+              "CN_STOCK",
+              "HK_STOCK",
+              "US_STOCK",
+              "CN_FUND",
+              "CN_QDII",
+              "CRYPTO"
+            ],
+            "title": "Asset Class"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "market_value_base": {
+            "type": "string",
+            "title": "Market Value Base"
+          },
+          "weight_pct": {
+            "type": "string",
+            "title": "Weight Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_class",
+          "label",
+          "market_value_base",
+          "weight_pct"
+        ],
+        "title": "PositionClassSlice"
+      },
+      "PositionDailyPnlPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "daily_pnl": {
+            "type": "string",
+            "title": "Daily Pnl"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "cumulative_pnl": {
+            "type": "string",
+            "title": "Cumulative Pnl"
+          },
+          "settlement_status": {
+            "type": "string",
+            "title": "Settlement Status",
+            "default": "settled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "daily_pnl",
+          "cumulative_pnl"
+        ],
+        "title": "PositionDailyPnlPoint"
+      },
       "PositionDeleteResponse": {
         "properties": {
           "deleted_position_id": {
@@ -5690,6 +6423,215 @@
           "reverted_cash_tx_count"
         ],
         "title": "PositionDeleteResponse"
+      },
+      "PositionDetailMetrics": {
+        "properties": {
+          "portfolio_weight_pct": {
+            "type": "string",
+            "title": "Portfolio Weight Pct",
+            "default": "0.00"
+          },
+          "total_asset_weight_pct": {
+            "type": "string",
+            "title": "Total Asset Weight Pct",
+            "default": "0.00"
+          },
+          "breakeven_gain_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakeven Gain Pct"
+          },
+          "profit_cushion_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Cushion Pct"
+          },
+          "total_return_base": {
+            "type": "string",
+            "title": "Total Return Base"
+          },
+          "total_return_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Return Pct"
+          },
+          "holding_days": {
+            "type": "integer",
+            "title": "Holding Days",
+            "default": 0
+          },
+          "first_tx_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Tx Date"
+          },
+          "period_high_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period High Price"
+          },
+          "period_low_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Low Price"
+          },
+          "win_days": {
+            "type": "integer",
+            "title": "Win Days",
+            "default": 0
+          },
+          "loss_days": {
+            "type": "integer",
+            "title": "Loss Days",
+            "default": 0
+          },
+          "flat_days": {
+            "type": "integer",
+            "title": "Flat Days",
+            "default": 0
+          },
+          "win_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate Pct"
+          },
+          "best_day_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Date"
+          },
+          "best_day_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Day Pnl"
+          },
+          "worst_day_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Date"
+          },
+          "worst_day_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Day Pnl"
+          },
+          "cumulative_daily_pnl": {
+            "type": "string",
+            "title": "Cumulative Daily Pnl",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_return_base"
+        ],
+        "title": "PositionDetailMetrics"
+      },
+      "PositionDetailResponse": {
+        "properties": {
+          "position": {
+            "$ref": "#/components/schemas/PositionItemOut"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/PositionDetailMetrics"
+          },
+          "price_series": {
+            "items": {
+              "$ref": "#/components/schemas/PositionPricePoint"
+            },
+            "type": "array",
+            "title": "Price Series"
+          },
+          "daily_pnl_series": {
+            "items": {
+              "$ref": "#/components/schemas/PositionDailyPnlPoint"
+            },
+            "type": "array",
+            "title": "Daily Pnl Series"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/InvestmentTxOut"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "metrics"
+        ],
+        "title": "PositionDetailResponse"
       },
       "PositionItemOut": {
         "properties": {
@@ -5781,6 +6723,18 @@
               }
             ],
             "title": "Change Pct"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
           },
           "is_estimated": {
             "type": "boolean",
@@ -5897,6 +6851,107 @@
           "dividend_total_base": {
             "type": "string",
             "title": "Dividend Total Base"
+          },
+          "yesterday_pnl_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Pnl Base"
+          },
+          "yesterday_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Change Pct"
+          },
+          "settled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled Date"
+          },
+          "live_pnl_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Pnl Base"
+          },
+          "live_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Change Pct"
+          },
+          "live_status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "estimated",
+              "pending_nav",
+              "closed"
+            ],
+            "title": "Live Status",
+            "default": "closed"
+          },
+          "weight_pct": {
+            "type": "string",
+            "title": "Weight Pct",
+            "default": "0.00"
+          },
+          "breakeven_gain_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakeven Gain Pct"
+          },
+          "profit_cushion_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Cushion Pct"
+          },
+          "sparkline": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sparkline"
           }
         },
         "type": "object",
@@ -5978,6 +7033,30 @@
         ],
         "title": "PositionMoveAccountResponse"
       },
+      "PositionPricePoint": {
+        "properties": {
+          "trade_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trade Date"
+          },
+          "close_price": {
+            "type": "string",
+            "title": "Close Price"
+          },
+          "is_estimated": {
+            "type": "boolean",
+            "title": "Is Estimated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "trade_date",
+          "close_price"
+        ],
+        "title": "PositionPricePoint"
+      },
       "PositionsResponse": {
         "properties": {
           "summary": {
@@ -6056,6 +7135,90 @@
             "type": "boolean",
             "title": "Has Estimated",
             "default": false
+          },
+          "latest_settled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Settled Date"
+          },
+          "yesterday_settled_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Settled Pnl"
+          },
+          "yesterday_settled_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Settled Pct"
+          },
+          "yesterday_stock_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Stock Pnl"
+          },
+          "yesterday_fund_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Fund Pnl"
+          },
+          "today_live_pnl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Live Pnl"
+          },
+          "today_live_count": {
+            "type": "integer",
+            "title": "Today Live Count",
+            "default": 0
+          },
+          "pending_nav_count": {
+            "type": "integer",
+            "title": "Pending Nav Count",
+            "default": 0
+          },
+          "allocation_by_class": {
+            "items": {
+              "$ref": "#/components/schemas/PositionClassSlice"
+            },
+            "type": "array",
+            "title": "Allocation By Class"
           }
         },
         "type": "object",
@@ -6105,7 +7268,7 @@
         ],
         "title": "QdiiBackfillResponse"
       },
-      "QdiiHoldingItem-Input": {
+      "QdiiHoldingItem": {
         "properties": {
           "symbol": {
             "type": "string",
@@ -6147,7 +7310,7 @@
         ],
         "title": "QdiiHoldingItem"
       },
-      "QdiiHoldingItem-Output": {
+      "QdiiHoldingQuoteOut": {
         "properties": {
           "symbol": {
             "type": "string",
@@ -6173,6 +7336,100 @@
             "type": "string",
             "title": "Name",
             "default": ""
+          },
+          "weight_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Pct"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "latest_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Price"
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          },
+          "quote_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Source"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "contribution_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contribution Pct"
           }
         },
         "type": "object",
@@ -6180,7 +7437,7 @@
           "symbol",
           "weight"
         ],
-        "title": "QdiiHoldingItem"
+        "title": "QdiiHoldingQuoteOut"
       },
       "QdiiPresetItem": {
         "properties": {
@@ -6291,7 +7548,7 @@
           },
           "top10_holdings": {
             "items": {
-              "$ref": "#/components/schemas/QdiiHoldingItem-Output"
+              "$ref": "#/components/schemas/QdiiHoldingQuoteOut"
             },
             "type": "array",
             "title": "Top10 Holdings"
@@ -6306,6 +7563,44 @@
               }
             ],
             "title": "Report Quarter"
+          },
+          "top10_weight_sum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top10 Weight Sum"
+          },
+          "top10_covered_count": {
+            "type": "integer",
+            "title": "Top10 Covered Count",
+            "default": 0
+          },
+          "top10_weighted_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top10 Weighted Change Pct"
+          },
+          "top10_estimated_equity_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top10 Estimated Equity Pct"
           },
           "is_preset_default": {
             "type": "boolean",
@@ -6406,7 +7701,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/QdiiHoldingItem-Input"
+                  "$ref": "#/components/schemas/QdiiHoldingItem"
                 },
                 "type": "array"
               },
@@ -7351,6 +8646,45 @@
             "type": "string",
             "title": "Today Pnl Base"
           },
+          "yesterday_pnl_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Pnl Base"
+          },
+          "yesterday_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yesterday Change Pct"
+          },
+          "live_status": {
+            "type": "string",
+            "title": "Live Status",
+            "default": "live"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
           "is_estimated": {
             "type": "boolean",
             "title": "Is Estimated",
@@ -7896,6 +9230,77 @@
             "type": "boolean",
             "title": "Has Estimated",
             "default": false
+          },
+          "daily_pnl_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Pnl Pct"
+          },
+          "stock_pnl": {
+            "type": "string",
+            "title": "Stock Pnl",
+            "default": "0.00"
+          },
+          "fund_pnl": {
+            "type": "string",
+            "title": "Fund Pnl",
+            "default": "0.00"
+          },
+          "cumulative_pnl": {
+            "type": "string",
+            "title": "Cumulative Pnl",
+            "default": "0.00"
+          },
+          "net_value_index": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Value Index"
+          },
+          "settlement_status": {
+            "type": "string",
+            "enum": [
+              "settled",
+              "pending_qdii",
+              "intraday",
+              "non_trading"
+            ],
+            "title": "Settlement Status",
+            "default": "settled"
+          },
+          "has_full_net_worth": {
+            "type": "boolean",
+            "title": "Has Full Net Worth",
+            "default": true
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DailyHoldingPnlItem"
+            },
+            "type": "array",
+            "title": "Items"
           }
         },
         "type": "object",

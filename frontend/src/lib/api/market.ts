@@ -8,7 +8,8 @@ export type QuoteItemOut = components["schemas"]["QuoteItemOut"];
 export type LiveQuotesResponse = components["schemas"]["LiveQuotesResponse"];
 export type FxRateOut = components["schemas"]["FxRateOut"];
 export type QdiiPresetItem = components["schemas"]["QdiiPresetItem"];
-export type QdiiHoldingItemOutput = components["schemas"]["QdiiHoldingItem-Output"];
+export type QdiiHoldingQuoteOut = components["schemas"]["QdiiHoldingQuoteOut"];
+export type QdiiHoldingItemOutput = QdiiHoldingQuoteOut;
 export type QdiiValuationConfigOut = components["schemas"]["QdiiValuationConfigOut"];
 export type QdiiValuationConfigUpdate = components["schemas"]["QdiiValuationConfigUpdate"];
 export type QdiiBackfillResponse = components["schemas"]["QdiiBackfillResponse"];
@@ -47,8 +48,12 @@ export function fetchFxRate(
   return authedFetch<FxRateOut>(`/fx/rates?${params.toString()}`);
 }
 
-export function fetchQdiiConfig(assetId: string): Promise<QdiiValuationConfigOut> {
-  return authedFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config`);
+export function fetchQdiiConfig(
+  assetId: string,
+  forceRefresh = false,
+): Promise<QdiiValuationConfigOut> {
+  const qs = forceRefresh ? "?force_refresh=true" : "";
+  return authedFetch<QdiiValuationConfigOut>(`/assets/${assetId}/qdii-config${qs}`);
 }
 
 export function updateQdiiConfig(

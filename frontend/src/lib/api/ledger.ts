@@ -81,12 +81,16 @@ export function listTransactions(params?: {
   page?: number;
   page_size?: number;
   account_id?: string;
+  start?: string;
+  end?: string;
   q?: string;
 }): Promise<TransactionPageOut> {
   const sp = new URLSearchParams();
   if (params?.page) sp.set("page", String(params.page));
   if (params?.page_size) sp.set("page_size", String(params.page_size));
   if (params?.account_id) sp.set("account_id", params.account_id);
+  if (params?.start) sp.set("start", params.start);
+  if (params?.end) sp.set("end", params.end);
   if (params?.q) sp.set("q", params.q);
   const qs = sp.toString();
   return authedFetch<TransactionPageOut>(`/transactions${qs ? `?${qs}` : ""}`);

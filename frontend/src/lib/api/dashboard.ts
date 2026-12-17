@@ -5,9 +5,16 @@ export type TrendRange = components["schemas"]["DashboardTrendsResponse"]["range
 export type DashboardTodayResponse = components["schemas"]["DashboardTodayResponse"];
 export type DashboardTrendsResponse = components["schemas"]["DashboardTrendsResponse"];
 export type DashboardExpensesResponse = components["schemas"]["DashboardExpensesResponse"];
+export type MiniTrendPoint = components["schemas"]["MiniTrendPoint"];
+export type DailyHoldingPnlItem = components["schemas"]["DailyHoldingPnlItem"];
 export type TrendPointOut = components["schemas"]["TrendPointOut"];
 export type MonthlyCompareItem = components["schemas"]["MonthlyCompareItem"];
+export type InvestmentPeriodAnalytics = components["schemas"]["InvestmentPeriodAnalytics"];
+export type PeriodSummaryItem = components["schemas"]["PeriodSummaryItem"];
+export type HoldingCumulativeAttributionItem =
+  components["schemas"]["HoldingCumulativeAttributionItem"];
 export type CategoryExpenseItem = components["schemas"]["CategoryExpenseItem"];
+export type MonthlyExpenseSummaryItem = components["schemas"]["MonthlyExpenseSummaryItem"];
 export type BudgetOut = components["schemas"]["BudgetOut"];
 export type BudgetUpsert = components["schemas"]["BudgetUpsert"];
 export type SnapshotBackfillRequest = components["schemas"]["SnapshotBackfillRequest"];
@@ -20,6 +27,10 @@ export function fetchDashboardToday(forceRefresh = false): Promise<DashboardToda
 
 export function fetchDashboardTrends(range: TrendRange = "30d"): Promise<DashboardTrendsResponse> {
   return authedFetch<DashboardTrendsResponse>(`/dashboard/trends?range=${range}`);
+}
+
+export function fetchInvestmentStats(range: TrendRange = "all"): Promise<DashboardTrendsResponse> {
+  return authedFetch<DashboardTrendsResponse>(`/dashboard/investment-stats?range=${range}`);
 }
 
 export function fetchDashboardExpenses(month?: string): Promise<DashboardExpensesResponse> {

@@ -6,9 +6,14 @@ export type InvestmentTxCreate = components["schemas"]["InvestmentTxCreate"];
 export type InvestmentTxUpdate = components["schemas"]["InvestmentTxUpdate"];
 export type InvestmentTxOut = components["schemas"]["InvestmentTxOut"];
 export type InvestmentTxListResponse = components["schemas"]["InvestmentTxListResponse"];
+export type PositionClassSlice = components["schemas"]["PositionClassSlice"];
 export type PositionItemOut = components["schemas"]["PositionItemOut"];
 export type PositionsSummaryOut = components["schemas"]["PositionsSummaryOut"];
 export type PositionsResponse = components["schemas"]["PositionsResponse"];
+export type PositionPricePoint = components["schemas"]["PositionPricePoint"];
+export type PositionDailyPnlPoint = components["schemas"]["PositionDailyPnlPoint"];
+export type PositionDetailMetrics = components["schemas"]["PositionDetailMetrics"];
+export type PositionDetailResponse = components["schemas"]["PositionDetailResponse"];
 export type PositionMoveAccountRequest = components["schemas"]["PositionMoveAccountRequest"];
 export type PositionMoveAccountResponse = components["schemas"]["PositionMoveAccountResponse"];
 export type PositionDeleteResponse = components["schemas"]["PositionDeleteResponse"];
@@ -22,6 +27,14 @@ export function fetchPositions(options?: {
   if (options?.forceRefresh) params.set("force_refresh", "true");
   const qs = params.toString();
   return authedFetch<PositionsResponse>(qs ? `/positions?${qs}` : "/positions");
+}
+
+export function fetchPositionDetail(
+  positionId: string,
+  options?: { forceRefresh?: boolean },
+): Promise<PositionDetailResponse> {
+  const qs = options?.forceRefresh ? "?force_refresh=true" : "";
+  return authedFetch<PositionDetailResponse>(`/positions/${positionId}/detail${qs}`);
 }
 
 export function fetchInvestmentTransactions(options?: {

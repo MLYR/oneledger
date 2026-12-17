@@ -81,22 +81,24 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/assets/search?q=&asset_class=` | 跨市场搜索 A 股、港股、美股、公募基金、QDII、加密货币 |
-| `GET` | `/positions` | 获取当前所有活跃持仓（含最新价、`is_estimated`、均价、浮动/已实现盈亏、标的涨跌 vs 汇率损益拆解） |
+| `GET` | `/positions` | 获取当前所有活跃持仓（含最新价、`is_estimated`、均价、浮动/已实现盈亏、标的涨跌 vs 汇率损益拆解、昨日已结算与今日实时/待公布双口径、仓位占比%、回本涨幅/安全垫及近 14 日走势） |
+| `GET` | `/positions/{id}/detail` | 单一持仓全景穿透详情（基础信息、回本涨幅/安全垫、持有天数、含成本基准线价格/净值走势、单品种逐日盈亏走势与月历、交易流水） |
 | `POST` | `/positions/{id}/move-account` | 将指定持仓迁移至其他账户（自动合并同标的持仓重算加权均价，可选同步搬迁关联扣款/回款流水） |
 | `DELETE` | `/positions/{id}` | 撤销误录持仓（同事务删除全部关联投资流水、回滚资金户余额并移除持仓记录） |
 | `GET` / `POST` | `/investments/transactions` | 查询投资变动流水 / 录入 `INITIAL`、`BUY`、`SELL`、`DIVIDEND_CASH`、`DIVIDEND_REINVEST`、`SPLIT`、`AIRDROP`、`ADJUST` |
 | `PATCH` / `DELETE` | `/investments/transactions/{id}` | 编辑（含修改所属账户）或删除历史投资记录（自动重放重算持仓加权均价与关联资金户余额） |
-| `GET` / `PUT` | `/assets/{id}/qdii-config` | 查看或手动配置 QDII 估值模式（`proxy_index` / `top10_holdings` / `auto`）、映射标的、仓位系数与汇率对 |
-| `POST` | `/assets/{id}/qdii-config/refresh-top10` | 立即抓取并落库该 QDII 基金最新季报前十大重仓股及权重 |
+| `GET` / `PUT` | `/assets/{id}/qdii-config` | 查看（支持 `?force_refresh=true`）或手动配置 QDII 估值模式（`proxy_index` / `top10_holdings` / `auto`）、映射标的、仓位系数与汇率对；返回 `top10_holdings` 时实时附加各成分股最新/收盘价（`latest_price`）、昨收价（`prev_close`）、涨跌幅（`change_pct`）、币种（`currency`）、交易日（`trade_date`）、占比百分比（`weight_pct`）、估值贡献（`contribution_pct`）及 Tier 2 汇总指标（`top10_weight_sum`、`top10_covered_count`、`top10_weighted_change_pct`、`top10_estimated_equity_pct`） |
+| `POST` | `/assets/{id}/qdii-config/refresh-top10` | 立即抓取并落库该 QDII 基金最新季报前十大重仓股及权重，并返回附带最新成分股报价的完整配置 |
 | `POST` | `/assets/qdii/backfill` | 手动触发最近 N 个交易日公募基金 / QDII 官方正式净值回补并级联修正快照标志 |
 
 ### 2.5 行情刷新、四大看板与运维
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
-| `GET` | `/dashboard/today` | **今日总览**：总净资产、总资产、总负债、今日总盈亏、今日消费、资产大类占比 |
-| `GET` | `/dashboard/trends?range=30d` | **每日统计**：净资产历史曲线、每日盈亏日历/柱状图、收支与收益对比（`7d` / `30d` / `ytd` / `all`） |
-| `GET` | `/dashboard/expenses?month=YYYY-MM` | **消费统计**：分类占比、日支出趋势、月度预算执行进度 |
-| `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的官方净值拉取与历史快照重算 |
+| `GET` | `/dashboard/today` | **今日总览**：全资产汇总（总净资产、总资产、总负债、昨日已结算盈亏与今日实时/待公布盈亏、今日消费、资产大类占比） |
+| `GET` | `/dashboard/trends?range=30d` | **每日统计（投资向）**：支持交易日交割、A 股/QDII 归因分项、逐品种盈亏明细、累计投资收益/净值指数/总净资产曲线与自然月收益日历 |
+| `GET` | `/dashboard/investment-stats?range=30d` | **每日统计 · 投资统计专口**：完整返回交易日交割点、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行（`7d` / `30d` / `90d` / `ytd` / `all`） |
+| `GET` | `/dashboard/expenses?month=YYYY-MM` | **每日统计 · 收支统计专口**：纯消费记账月度统计（总支出、总收入、净储蓄与储蓄率、日均与峰值消费、分类占比、每日消费热力序列、近 6 月收支趋势及月度预算执行进度） |
+| `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |

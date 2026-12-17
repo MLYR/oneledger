@@ -28,7 +28,8 @@
 | **M9** | 自动加密备份、核心单测与交付验收 | M1–M8 | `6 / 6` | 100% | 已完成 |
 | **M10** | 多账户资产管理与投资资金全闭环联动 | M2, M6, M8 | `5 / 5` | 100% | 已完成 |
 | **M11** | 持仓账户迁移、误录撤销删除与投资流水编辑 | M6, M10 | `4 / 4` | 100% | 已完成 |
-| **合计** | **一期总计（12 个模块）** | — | **`70 / 70`** | **100%** | **已完成** |
+| **M12** | 投资归因修复、持仓全景穿透与每日统计双模块拆分 | M5, M6, M7 | `6 / 6` | 100% | 已完成 |
+| **合计** | **一期总计（13 个模块）** | — | **`76 / 76`** | **100%** | **已完成** |
 
 ---
 
@@ -162,6 +163,17 @@
 
 ---
 
+## M12：投资归因修复、持仓全景穿透与每日统计双模块拆分
+
+- [x] **M12-1** 修复日切收益错乱与跨日混算：`snapshot.py` 排除 `INITIAL` 建档成本差额、新增 `services/analytics.py` 按公布日结算口径（QDII `next_cn_weekday(trade_date)`）逐品种归因，严禁将 A 股今日盘中与 QDII 昨日净值混加 *(2026-12-17 完成，`tests/test_analytics_m12.py` 全通过)*
+- [x] **M12-2** 补全多市场日线历史回补：`SinaCnProvider.fetch_daily_history` + `services/market/history_backfill.py` 覆盖 A/港/美/基金/QDII/加密，接入 `scheduler.py` 与 `/admin/snapshots/backfill` *(2026-12-17 完成，实网补全 `600666`/`600777` 60 日线与 7 只 QDII 净值)*
+- [x] **M12-3** 导入历史真实交易日台账：`scripts/import_tzzb_history.py` 清理 12-16 前失真空白快照并导入 `11-19 ~ 12-16` 20 个交易日归因（`12-16` 对齐 `-212.29`、重算 `12-17` 无虚增、保留原账户余额与持仓成本不变） *(2026-12-17 完成)*
+- [x] **M12-4** 新增单持仓穿透详情接口 `GET /positions/{id}/detail` 与每日投资统计专口 `GET /dashboard/investment-stats`（同步 `docs/API_SPEC.md`、`docs/openapi.json` 与 `schema.d.ts`） *(2026-12-17 完成)*
+- [x] **M12-5** 升级 `/investments` 与 `/` 首页：拆分展示「昨日已结算」与「今日实时/待公布」，新增持仓占比条、搜索/筛选/排序、14 日 Sparkline、回本需涨幅度及 `PositionDetailDrawer` 全景穿透抽屉（含成本基准线走势与单标的月历） *(2026-12-17 完成)*
+- [x] **M12-6** 重构 `/trends` 彻底拆分为「投资统计」（交割卡+双品类归因+走势/周期统计+自然月 7 列收益日历+每日台账+品种累计归因）与「收支统计」（月度收支+消费热力日历下钻+6 月趋势+分类占比） *(2026-12-17 完成)*
+
+---
+
 ## 二期预留（暂不排期）
 
 - [-] **P2-1** 确定手机端技术栈（React Native / Flutter / 原生）并初始化移动端工程（直接复用一期 OpenAPI 契约）
@@ -214,3 +226,4 @@
 | 2026-12-16 | `UI-2` | 完成 Impeccable 审查项（`F1–F10` + `F12`）全量打磨：解耦独立 `--danger`/`--success` 系统状态色与行情涨跌色、拉开 `Stripe`（默认现代浮起）/ `Linear`（锐利线框）/ `Warm`（温润手账）三主题几何个性、顶栏精简并提升 `QuickEntryDialog` 为全局一键弹窗（含手机右下角悬浮 `+`）、修复持仓表末行菜单裁切、落地统一 `ConfirmDialog`/`NoticeBanner` 与全局 `:focus-visible` 无障碍收口；前端全量构建与 Docker `web` 容器重建验证通过 |
 | 2026-12-16 | `BUG-6` | 修复在主页通过顶栏或 `⌘K` 切换主题后点击右上角设置齿轮被回滚为服务端旧主题（如 `warm`）的问题：`ThemeProvider.setPrefs` 统一自动持久化 `PATCH /settings` 并串行排队，`/settings` 拉取前先 `waitForPendingPrefsSync()` 并按版本号 `hydratePrefs` 防覆盖；前端全量构建与 Docker `web` 容器重建验证通过 |
 | 2026-12-17 | `UI-3` | 按 `/brand`、`/banner-design`、`/design`、`/design-system` 规范完成全站品牌化与设计系统治理：`docs/brand-guidelines.md` + 三层 Token 架构 + `@layer components` 修复 + WCAG AA 对比度修正 + 首页 Hero 财富横幅与图表修复 + 千分位纯字符串格式化 + 定制 `BrandMark`/`icon.svg` + 实时主题预览与统一空状态/分段组件；`validate-tokens` 0 违规、`tsc`/`eslint`/`next build` 全通过、Docker `web` 容器重建与 `ego-browser` 6 页面×6 主题及 `375px` 移动端实机验收通过 |
+| 2026-12-17 | `M12-1 ~ M12-6` | 完成投资归因修复、持仓全景穿透与每日统计双模块拆分：修复 `INITIAL` 建档误算流入与跨日混算、按公布日口径逐品种归因并导入 `11-19 ~ 12-16` 20 个真实交易日与 260 条多市场日线；上线 `GET /positions/{id}/detail`（含回本涨幅/安全垫、成本线走势与单标的月历）与 `/dashboard/investment-stats`；首页聚焦全资产汇总、`/trends` 彻底拆分为「投资统计」（交割/周期/自然月日历/每日台账/累计归因）与「收支统计」；后端 `ruff`/`pytest` 57/57 通过、前端 `validate-tokens`/`tsc`/`eslint`/`next build` 全通过、Docker `api`+`web` 重建与 `ego-browser` 桌面+375px 移动端实机验收通过 |
