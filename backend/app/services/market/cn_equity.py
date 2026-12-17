@@ -186,6 +186,46 @@ class EastMoneyCnProvider(BaseQuoteProvider):
 class SinaCnProvider(BaseQuoteProvider):
     name = "sina_cn"
 
+    async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
+        sina_code = cn_symbol_to_sina_code(symbol)
+        url = "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData"
+        params = {
+            "symbol": sina_code,
+            "scale": "240",
+            "ma": "no",
+            "datalen": str(max(1, min(days, 365))),
+        }
+        async with build_http_client(use_proxy=False) as client:
+            resp = await client.get(
+                url,
+                params=params,
+                headers={"Referer": "https://finance.sina.com.cn"},
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+        if not isinstance(rows, list):
+            return []
+        bars: list[DailyBar] = []
+        prev: Decimal | None = None
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            raw_day = str(row.get("day") or "").strip()[:10]
+            price = _to_decimal(row.get("close"))
+            if not raw_day or price is None or price <= Decimal("0"):
+                continue
+            bars.append(
+                DailyBar(
+                    trade_date=date.fromisoformat(raw_day),
+                    close_price=price,
+                    prev_close=prev,
+                    is_estimated=False,
+                    source=self.name,
+                )
+            )
+            prev = price
+        return bars[-days:]
+
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         sina_map = {cn_symbol_to_sina_code(s): s.strip().upper() for s in symbols}
         if not sina_map:
@@ -222,6 +262,12 @@ class SinaCnProvider(BaseQuoteProvider):
                 if (change_amt is not None and prev_close and prev_close > 0)
                 else None
             )
+            t_date: date | None = None
+            if len(parts) > 30 and parts[30].strip():
+                try:
+                    t_date = date.fromisoformat(parts[30].strip()[:10])
+                except ValueError:
+                    t_date = None
             out[sym] = QuoteData(
                 asset_class="CN_STOCK",
                 symbol=sym,
@@ -233,5 +279,6 @@ class SinaCnProvider(BaseQuoteProvider):
                 change_pct=change_pct,
                 source=self.name,
                 as_of=now,
+                trade_date=t_date,
             )
         return out

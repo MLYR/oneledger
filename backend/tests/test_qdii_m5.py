@@ -17,6 +17,7 @@ from app.services.market.qdii_holdings import (
     date_str_to_quarter,
     normalize_holding_symbol_and_market,
     parse_eastmoney_jjcc_html,
+    parse_eastmoney_jjcc_rows,
 )
 from app.services.market.qdii_presets import resolve_qdii_preset
 from app.services.market.qdii_valuation import (
@@ -80,6 +81,12 @@ def test_qdii_preset_resolution_exact_and_keyword() -> None:
     p3 = resolve_qdii_preset("999999", "某某标普500指数联接A(QDII)")
     assert p3 is not None
     assert p3.proxy_symbol == "SPY"
+
+    # European equity QDII falls back to VGK + USDCNY
+    p4 = resolve_qdii_preset("019450", "摩根欧洲动力策略股票(QDII)C")
+    assert p4 is not None
+    assert p4.proxy_symbol == "VGK"
+    assert p4.fx_pair == "USDCNY"
 
     # Unrelated active fund returns None
     assert resolve_qdii_preset("888888", "某某全球精选主动混合QDII") is None
@@ -387,3 +394,249 @@ def test_qdii_routes_and_decimal_schema_serialization() -> None:
     assert q_dump["is_estimated"] is True
     assert q_dump["valuation_tier"] == "tier1_proxy_index"
     assert q_dump["nav_date"] == "2026-12-14"
+
+
+def test_parse_eastmoney_jjcc_rows_preserves_unify_mkt_and_flags_foreign_spans() -> None:
+    sample_js = (
+        'var apidata={ content:"<div><label>截止至：2026-09-30</label>'
+        "<table><thead><tr><th>序号</th><th>股票代码</th><th>股票名称</th><th>占净值比例</th></tr></thead>"
+        "<tbody>"
+        "<tr><td>1</td><td><a href='//quote.eastmoney.com/unify/r/105.NVDA'>NVDA</a></td>"
+        "<td>英伟达</td><td>7.05%</td></tr>"
+        "<tr><td>2</td><td><a href='//quote.eastmoney.com/unify/r/0.002463'>002463</a></td>"
+        "<td>沪电股份</td><td>2.41%</td></tr>"
+        "<tr><td>3</td><td><span data-texch=''>005930</span></td>"
+        "<td>三星电子</td><td>4.11%</td></tr>"
+        "<tr><td>4</td><td><span data-texch=''>ALV</span></td>"
+        "<td>安联保险</td><td>2.73%</td></tr>"
+        "</tbody></table></div>\",arryear:[2026]};"
+    )
+    quarter, rows = parse_eastmoney_jjcc_rows(sample_js)
+    assert quarter == "2026Q3"
+    assert len(rows) == 4
+    assert rows[0].eastmoney_mkt == "105"
+    assert rows[0].is_foreign_span is False
+    assert rows[1].eastmoney_mkt == "0"
+    assert rows[1].eastmoney_code == "002463"
+    assert rows[2].raw_code == "005930"
+    assert rows[2].is_foreign_span is True
+    assert rows[3].raw_code == "ALV"
+    assert rows[3].is_foreign_span is True
+
+    # Sync parser maps unify links accurately and does NOT misclassify foreign spans as A-share/US
+    sync_qtr, sync_entries = parse_eastmoney_jjcc_html(sample_js)
+    assert sync_qtr == "2026Q3"
+    assert [(e.symbol, e.market) for e in sync_entries] == [
+        ("NVDA", "US_STOCK"),
+        ("002463.SZ", "CN_STOCK"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_qdii_tier2_trade_date_guard_and_min_coverage() -> None:
+    nav_provider = _StubNavProvider(
+        {
+            "019450": [
+                DailyBar(
+                    trade_date=date(2026, 12, 15),
+                    close_price=Decimal("1.9800"),
+                    prev_close=Decimal("1.9600"),
+                ),
+                DailyBar(
+                    trade_date=date(2026, 12, 16),
+                    close_price=Decimal("2.0000"),
+                    prev_close=Decimal("1.9800"),
+                ),
+            ],
+            "014002": [
+                DailyBar(
+                    trade_date=date(2026, 12, 15),
+                    close_price=Decimal("2.0000"),
+                    prev_close=Decimal("1.9800"),
+                ),
+            ],
+        }
+    )
+    us_provider = _StubQuoteProvider(
+        {
+            "NVDA": QuoteData(
+                asset_class="US_STOCK",
+                symbol="NVDA",
+                name="NVIDIA",
+                currency="USD",
+                price=Decimal("104.00"),
+                prev_close=Decimal("100.00"),  # +4%
+                trade_date=date(2026, 12, 16),
+                source="stub_us",
+            ),
+            "AMD": QuoteData(
+                asset_class="US_STOCK",
+                symbol="AMD",
+                name="AMD",
+                currency="USD",
+                price=Decimal("102.00"),
+                prev_close=Decimal("100.00"),  # +2%
+                trade_date=date(2026, 12, 16),
+                source="stub_us",
+            ),
+            "OLD": QuoteData(
+                asset_class="US_STOCK",
+                symbol="OLD",
+                name="OLD",
+                currency="USD",
+                price=Decimal("110.00"),
+                prev_close=Decimal("100.00"),
+                trade_date=date(2026, 12, 15),  # stale <= nav_date
+                source="stub_us",
+            ),
+        }
+    )
+    agg = QuoteAggregator(providers_by_class={"US_STOCK": [us_provider]})
+    svc = QdiiValuationService(agg, _StubFxService(Decimal("7.25")), nav_provider=nav_provider)
+
+    # 1. Anti-double-counting: official nav_date=12-16 and holdings trade_date=12-16 -> Tier 3
+    cfg_stale = QdiiValuationConfig(
+        asset_id=uuid.uuid4(),
+        mode="top10_holdings",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[
+            {"symbol": "NVDA", "market": "US_STOCK", "weight": "0.1000"},
+            {"symbol": "AMD", "market": "US_STOCK", "weight": "0.1000"},
+        ],
+    )
+    q_stale = await svc.estimate_qdii_quote(symbol="019450", name="欧洲", config=cfg_stale)
+    assert q_stale is not None
+    assert q_stale.is_estimated is False
+    assert q_stale.valuation_tier == "tier3_official_nav"
+    assert q_stale.price == Decimal("2.0000")
+
+    # 2. Fresh holdings (> nav_date=2026-12-15) with >= 35% weight coverage -> Tier 2
+    cfg_fresh = QdiiValuationConfig(
+        asset_id=uuid.uuid4(),
+        mode="top10_holdings",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[
+            {"symbol": "NVDA", "market": "US_STOCK", "weight": "0.0600"},
+            {"symbol": "AMD", "market": "US_STOCK", "weight": "0.0400"},
+            {"symbol": "OLD", "market": "US_STOCK", "weight": "0.0500"},
+        ],
+    )
+    # covered fresh weight = 0.10 / 0.15 = 66.7% >= 35%
+    # weighted avg return = (0.06*4% + 0.04*2%)/0.10 = 3.2%
+    # 3.2% * 0.90 = 2.88% -> 2.0000 * 1.0288 = 2.0576
+    q_fresh = await svc.estimate_qdii_quote(symbol="014002", name="全球智能科技", config=cfg_fresh)
+    assert q_fresh is not None
+    assert q_fresh.is_estimated is True
+    assert q_fresh.valuation_tier == "tier2_top10_holdings"
+    assert q_fresh.price == Decimal("2.0576")
+    assert "覆盖 2/3" in (q_fresh.valuation_detail or "")
+
+    # 3. Insufficient fresh coverage (< 35% of parsed weight) -> falls back to Tier 3
+    cfg_low = QdiiValuationConfig(
+        asset_id=uuid.uuid4(),
+        mode="top10_holdings",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[
+            {"symbol": "AMD", "market": "US_STOCK", "weight": "0.0200"},
+            {"symbol": "OLD", "market": "US_STOCK", "weight": "0.1800"},
+        ],
+    )
+    svc.invalidate("014002")
+    q_low = await svc.estimate_qdii_quote(symbol="014002", name="全球智能科技", config=cfg_low)
+    assert q_low is not None
+    assert q_low.is_estimated is False
+    assert q_low.valuation_tier == "tier3_official_nav"
+
+
+@pytest.mark.asyncio
+async def test_serialize_config_with_quotes_computes_prices_and_contributions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.v1 import qdii as qdii_api
+
+    us_provider = _StubQuoteProvider(
+        {
+            "NVDA": QuoteData(
+                asset_class="US_STOCK",
+                symbol="NVDA",
+                name="NVIDIA",
+                currency="USD",
+                price=Decimal("104.00"),
+                prev_close=Decimal("100.00"),
+                change_pct=Decimal("4.00"),
+                source="tencent_us",
+                trade_date=date(2026, 12, 16),
+            )
+        }
+    )
+    cn_provider = _StubQuoteProvider(
+        {
+            "300308.SZ": QuoteData(
+                asset_class="CN_STOCK",
+                symbol="300308.SZ",
+                name="中际旭创",
+                currency="CNY",
+                price=Decimal("102.00"),
+                prev_close=Decimal("100.00"),
+                change_pct=Decimal("2.00"),
+                source="sina_cn",
+                trade_date=date(2026, 12, 17),
+            )
+        }
+    )
+    agg = QuoteAggregator(
+        providers_by_class={"US_STOCK": [us_provider], "CN_STOCK": [cn_provider]}
+    )
+    monkeypatch.setattr(qdii_api, "get_quote_aggregator", lambda: agg)
+
+    asset = Asset(
+        id=uuid.uuid4(),
+        asset_class="CN_QDII",
+        symbol="012922",
+        name="易方达全球成长精选混合(QDII)人民币C",
+        currency="CNY",
+    )
+    cfg = QdiiValuationConfig(
+        asset_id=asset.id,
+        mode="auto",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[
+            {"symbol": "NVDA", "market": "US_STOCK", "weight": "0.1000", "name": "英伟达"},
+            {"symbol": "300308.SZ", "market": "CN_STOCK", "weight": "0.1000", "name": "中际旭创"},
+            {"symbol": "MISS", "market": "US_STOCK", "weight": "0.0500", "name": "缺失股"},
+        ],
+    )
+
+    out = await qdii_api.serialize_config_with_quotes(asset, cfg)
+    dumped = out.model_dump(mode="json")
+
+    assert dumped["top10_weight_sum"] == "25.00"
+    assert dumped["top10_covered_count"] == 2
+    assert dumped["top10_weighted_change_pct"] == "3.00"
+    assert dumped["top10_estimated_equity_pct"] == "2.70"
+
+    nvda, zj, miss = dumped["top10_holdings"]
+    assert nvda["weight_pct"] == "10.00"
+    assert nvda["latest_price"] == "104.00"
+    assert nvda["prev_close"] == "100.00"
+    assert nvda["change_pct"] == "4.00"
+    assert nvda["currency"] == "USD"
+    assert nvda["trade_date"] == "2026-12-16"
+    assert nvda["contribution_pct"] == "1.80"
+
+    assert zj["latest_price"] == "102.00"
+    assert zj["currency"] == "CNY"
+    assert zj["trade_date"] == "2026-12-17"
+    assert zj["contribution_pct"] == "0.90"
+
+    assert miss["weight_pct"] == "5.00"
+    assert miss["latest_price"] is None
+    assert miss["contribution_pct"] is None

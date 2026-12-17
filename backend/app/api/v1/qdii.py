@@ -1,5 +1,7 @@
+import asyncio
+import logging
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -11,17 +13,26 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.market import (
     QdiiBackfillResponse,
-    QdiiHoldingItem,
+    QdiiHoldingQuoteOut,
     QdiiPresetItem,
     QdiiValuationConfigOut,
     QdiiValuationConfigUpdate,
 )
+from app.services.market.base import QuoteData
 from app.services.market.qdii_holdings import refresh_qdii_top10_for_asset
 from app.services.market.qdii_presets import COMMON_QDII_PRESETS, resolve_qdii_preset
-from app.services.market.qdii_valuation import backfill_official_fund_navs
-from app.services.market.registry import get_qdii_valuation_service
+from app.services.market.qdii_valuation import (
+    _quote_change_ratio,
+    backfill_official_fund_navs,
+)
+from app.services.market.registry import get_qdii_valuation_service, get_quote_aggregator
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["qdii"])
+
+ZERO = Decimal("0")
+ONE_HUNDRED = Decimal("100")
+PCT_QUANT = Decimal("0.01")
 
 
 def _preset_items() -> list[QdiiPresetItem]:
@@ -38,51 +49,158 @@ def _preset_items() -> list[QdiiPresetItem]:
     ]
 
 
-def _serialize_config(
-    asset: Asset, cfg: QdiiValuationConfig | None
+async def serialize_config_with_quotes(
+    asset: Asset,
+    cfg: QdiiValuationConfig | None,
+    *,
+    force_refresh: bool = False,
 ) -> QdiiValuationConfigOut:
     presets = _preset_items()
-    if cfg is not None:
-        holdings = [
-            QdiiHoldingItem(
-                symbol=str(item.get("symbol") or ""),
-                market=item.get("market") or "US_STOCK",
-                weight=Decimal(str(item.get("weight") or "0")),
-                name=str(item.get("name") or ""),
-            )
-            for item in (cfg.top10_holdings or [])
-            if item.get("symbol")
-        ]
+    if cfg is None:
+        preset = resolve_qdii_preset(asset.symbol, asset.name)
         return QdiiValuationConfigOut(
             asset_id=asset.id,
             symbol=asset.symbol,
             name=asset.name,
-            mode=cfg.mode,  # type: ignore[arg-type]
-            proxy_symbol=cfg.proxy_symbol,
-            proxy_market=cfg.proxy_market,  # type: ignore[arg-type]
-            equity_ratio=cfg.equity_ratio,
-            fx_pair=cfg.fx_pair,
-            top10_holdings=holdings,
-            report_quarter=cfg.report_quarter,
-            is_preset_default=False,
-            updated_at=cfg.updated_at,
+            mode="auto",
+            proxy_symbol=preset.proxy_symbol if preset else None,
+            proxy_market=preset.proxy_market if preset else "US_STOCK",  # type: ignore[arg-type]
+            equity_ratio=preset.equity_ratio if preset else Decimal("0.9000"),
+            fx_pair=preset.fx_pair if preset else "USDCNY",
+            top10_holdings=[],
+            report_quarter=None,
+            is_preset_default=True,
+            updated_at=None,
             presets=presets,
         )
 
-    preset = resolve_qdii_preset(asset.symbol, asset.name)
+    parsed_rows: list[tuple[str, str, Decimal, str]] = []
+    by_market: dict[str, list[str]] = {}
+    for item in cfg.top10_holdings or []:
+        h_sym = str(item.get("symbol") or "").strip().upper()
+        if not h_sym:
+            continue
+        h_mkt = str(item.get("market") or "US_STOCK").strip().upper()
+        try:
+            h_wt = Decimal(str(item.get("weight") or "0"))
+        except InvalidOperation:
+            h_wt = ZERO
+        h_name = str(item.get("name") or "")
+        parsed_rows.append((h_sym, h_mkt, h_wt, h_name))
+        if h_mkt not in by_market:
+            by_market[h_mkt] = []
+        if h_sym not in by_market[h_mkt]:
+            by_market[h_mkt].append(h_sym)
+
+    quotes_by_key: dict[tuple[str, str], QuoteData] = {}
+    if by_market:
+        aggregator = get_quote_aggregator()
+
+        async def _safe_fetch_market(mkt: str, syms: list[str]) -> tuple[str, dict[str, QuoteData]]:
+            target_cls = "US_STOCK" if mkt == "INDEX" else mkt
+            try:
+                fetched = await aggregator.get_live_quotes(
+                    target_cls, syms, force_refresh=force_refresh
+                )
+                return mkt, fetched
+            except Exception as exc:
+                logger.warning(
+                    "Failed to fetch QDII holding quotes for %s:%s: %s",
+                    mkt,
+                    syms,
+                    exc,
+                )
+                return mkt, {}
+
+        fetched_batches = await asyncio.gather(
+            *(_safe_fetch_market(mkt, syms) for mkt, syms in by_market.items())
+        )
+        for mkt, fetched in fetched_batches:
+            for q_sym, q_data in fetched.items():
+                quotes_by_key[(mkt, q_sym.strip().upper())] = q_data
+
+    total_weight = ZERO
+    covered_weight = ZERO
+    weighted_sum = ZERO
+    covered_count = 0
+    row_quotes: list[tuple[QuoteData | None, Decimal | None]] = []
+
+    for h_sym, h_mkt, h_wt, _h_name in parsed_rows:
+        if h_wt > ZERO:
+            total_weight += h_wt
+        q = quotes_by_key.get((h_mkt, h_sym))
+        ret = _quote_change_ratio(q) if q is not None else None
+        row_quotes.append((q, ret))
+        if h_wt > ZERO and q is not None and ret is not None:
+            covered_weight += h_wt
+            weighted_sum += h_wt * ret
+            covered_count += 1
+
+    top10_weight_sum = (
+        (total_weight * ONE_HUNDRED).quantize(PCT_QUANT) if total_weight > ZERO else None
+    )
+    top10_weighted_change_pct: Decimal | None = None
+    top10_estimated_equity_pct: Decimal | None = None
+    if covered_weight > ZERO:
+        portfolio_ret = weighted_sum / covered_weight
+        top10_weighted_change_pct = (portfolio_ret * ONE_HUNDRED).quantize(PCT_QUANT)
+        top10_estimated_equity_pct = (
+            portfolio_ret * Decimal(cfg.equity_ratio) * ONE_HUNDRED
+        ).quantize(PCT_QUANT)
+
+    holdings_out: list[QdiiHoldingQuoteOut] = []
+    for (h_sym, h_mkt, h_wt, h_name), (q, ret) in zip(parsed_rows, row_quotes, strict=True):
+        wt_pct = (h_wt * ONE_HUNDRED).quantize(PCT_QUANT) if h_wt >= ZERO else None
+        chg_pct: Decimal | None = None
+        contrib_pct: Decimal | None = None
+        if q is not None:
+            if q.change_pct is not None:
+                chg_pct = Decimal(q.change_pct).quantize(PCT_QUANT)
+            elif q.prev_close is not None and q.prev_close > ZERO:
+                chg_pct = (((q.price - q.prev_close) / q.prev_close) * ONE_HUNDRED).quantize(
+                    PCT_QUANT
+                )
+            if ret is not None and covered_weight > ZERO and h_wt > ZERO:
+                contrib_pct = (
+                    (h_wt / covered_weight) * ret * Decimal(cfg.equity_ratio) * ONE_HUNDRED
+                ).quantize(PCT_QUANT)
+
+        market_lit = h_mkt if h_mkt in ("US_STOCK", "HK_STOCK", "CN_STOCK") else "US_STOCK"
+        holdings_out.append(
+            QdiiHoldingQuoteOut(
+                symbol=h_sym,
+                market=market_lit,  # type: ignore[arg-type]
+                weight=h_wt,
+                name=h_name,
+                weight_pct=wt_pct,
+                currency=q.currency if q is not None else None,
+                latest_price=q.price if q is not None else None,
+                prev_close=q.prev_close if q is not None else None,
+                change_pct=chg_pct,
+                trade_date=q.trade_date if q is not None else None,
+                quote_source=q.source if q is not None else None,
+                stale=q.stale if q is not None else False,
+                contribution_pct=contrib_pct,
+            )
+        )
+
     return QdiiValuationConfigOut(
         asset_id=asset.id,
         symbol=asset.symbol,
         name=asset.name,
-        mode="auto",
-        proxy_symbol=preset.proxy_symbol if preset else None,
-        proxy_market=preset.proxy_market if preset else "US_STOCK",  # type: ignore[arg-type]
-        equity_ratio=preset.equity_ratio if preset else Decimal("0.9000"),
-        fx_pair=preset.fx_pair if preset else "USDCNY",
-        top10_holdings=[],
-        report_quarter=None,
-        is_preset_default=True,
-        updated_at=None,
+        mode=cfg.mode,  # type: ignore[arg-type]
+        proxy_symbol=cfg.proxy_symbol,
+        proxy_market=cfg.proxy_market,  # type: ignore[arg-type]
+        equity_ratio=cfg.equity_ratio,
+        fx_pair=cfg.fx_pair,
+        top10_holdings=holdings_out,
+        report_quarter=cfg.report_quarter,
+        top10_weight_sum=top10_weight_sum,
+        top10_covered_count=covered_count,
+        top10_weighted_change_pct=top10_weighted_change_pct,
+        top10_estimated_equity_pct=top10_estimated_equity_pct,
+        is_preset_default=False,
+        updated_at=cfg.updated_at,
         presets=presets,
     )
 
@@ -113,6 +231,7 @@ async def _get_qdii_asset_or_404(db: AsyncSession, asset_id: uuid.UUID) -> Asset
 )
 async def get_qdii_valuation_config(
     asset_id: uuid.UUID,
+    force_refresh: bool = Query(default=False),
     _current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> QdiiValuationConfigOut:
@@ -122,7 +241,7 @@ async def get_qdii_valuation_config(
             select(QdiiValuationConfig).where(QdiiValuationConfig.asset_id == asset.id)
         )
     ).scalar_one_or_none()
-    return _serialize_config(asset, cfg)
+    return await serialize_config_with_quotes(asset, cfg, force_refresh=force_refresh)
 
 
 @router.put(
@@ -185,7 +304,7 @@ async def update_qdii_valuation_config(
     await db.commit()
     await db.refresh(cfg)
     get_qdii_valuation_service().invalidate(asset.symbol)
-    return _serialize_config(asset, cfg)
+    return await serialize_config_with_quotes(asset, cfg)
 
 
 @router.post(
@@ -206,7 +325,7 @@ async def refresh_qdii_top10_endpoint(
             select(QdiiValuationConfig).where(QdiiValuationConfig.asset_id == asset.id)
         )
     ).scalar_one_or_none()
-    return _serialize_config(asset, cfg)
+    return await serialize_config_with_quotes(asset, cfg)
 
 
 @router.post(

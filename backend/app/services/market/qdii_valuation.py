@@ -29,6 +29,9 @@ NAV_QUANT = Decimal("0.0001")
 PCT_QUANT = Decimal("0.01")
 QDII_QUOTE_TTL_SEC = 60
 QDII_NAV_TTL_SEC = 1800
+TOP10_BOOTSTRAP_COOLDOWN_SEC = 21600
+TOP10_BOOTSTRAP_RETRY_SEC = 120
+TIER2_MIN_WEIGHT_COVERAGE = Decimal("0.35")
 
 
 @dataclass(slots=True)
@@ -125,6 +128,7 @@ class QdiiValuationService:
         self._quote_locks: dict[str, asyncio.Lock] = {}
         self._nav_cache: dict[str, _QdiiNavCacheEntry] = {}
         self._nav_locks: dict[str, asyncio.Lock] = {}
+        self._top10_bootstrap_cooldown: dict[uuid.UUID, float] = {}
 
     def invalidate(self, symbol: str | None = None) -> None:
         """Invalidate cached QDII live quotes and official NAVs."""
@@ -350,6 +354,8 @@ class QdiiValuationService:
         ).scalars().all()
         cfg_map = {c.asset_id: c for c in cfg_rows}
 
+        await self._bootstrap_missing_top10(db, assets, cfg_map, force_refresh=force_refresh)
+
         nav_rows = (
             await db.execute(
                 select(AssetPriceDaily)
@@ -400,6 +406,120 @@ class QdiiValuationService:
             for asset, quote in zip(assets, results, strict=True)
             if quote is not None
         }
+
+    async def _bootstrap_missing_top10(
+        self,
+        db: AsyncSession,
+        assets: list[Asset],
+        cfg_map: dict[uuid.UUID, QdiiValuationConfig],
+        *,
+        force_refresh: bool = False,
+    ) -> None:
+        """Lazy-fetch & persist Tier 2 quarterly top-10 holdings for unconfigured active QDIIs."""
+        now_mono = time.monotonic()
+        targets: list[Asset] = []
+        for asset in assets:
+            cfg = cfg_map.get(asset.id)
+            needs_top10 = (
+                cfg is None and resolve_qdii_preset(asset.symbol, asset.name) is None
+            ) or (
+                cfg is not None
+                and cfg.mode in ("auto", "top10_holdings")
+                and not cfg.proxy_symbol
+                and not cfg.top10_holdings
+            )
+            if not needs_top10:
+                continue
+            if not force_refresh and now_mono < self._top10_bootstrap_cooldown.get(asset.id, 0.0):
+                continue
+            targets.append(asset)
+
+        if not targets:
+            return
+
+        from app.services.market.qdii_holdings import (
+            fetch_qdii_top10_holdings,
+            infer_default_fx_pair,
+        )
+
+        bootstrap_sem = asyncio.Semaphore(2)
+
+        async def _safe_fetch(sym: str) -> tuple[str | None, list[Any]] | None:
+            async with bootstrap_sem:
+                try:
+                    return await fetch_qdii_top10_holdings(sym)
+                except Exception as exc:
+                    logger.warning("Auto-bootstrap QDII top10 failed for %s: %s", sym, exc)
+                    return None
+
+        fetched_list = await asyncio.gather(*(_safe_fetch(a.symbol) for a in targets))
+        persisted = False
+        now_utc = datetime.now(UTC)
+        for asset, res in zip(targets, fetched_list, strict=True):
+            self._top10_bootstrap_cooldown[asset.id] = (
+                time.monotonic() + TOP10_BOOTSTRAP_RETRY_SEC
+            )
+            if res is None:
+                continue
+            quarter, entries = res
+            if not entries:
+                continue
+            payload = [entry.to_json() for entry in entries]
+            default_fx = infer_default_fx_pair(asset.name, entries)
+            try:
+                upsert_stmt = (
+                    pg_insert(QdiiValuationConfig)
+                    .values(
+                        asset_id=asset.id,
+                        mode="auto",
+                        equity_ratio=Decimal("0.9000"),
+                        fx_pair=default_fx,
+                        top10_holdings=payload,
+                        report_quarter=quarter,
+                    )
+                    .on_conflict_do_update(
+                        index_elements=["asset_id"],
+                        set_={
+                            "top10_holdings": payload,
+                            "report_quarter": quarter,
+                        },
+                    )
+                )
+                await db.execute(upsert_stmt)
+                persisted = True
+                self._top10_bootstrap_cooldown[asset.id] = (
+                    time.monotonic() + TOP10_BOOTSTRAP_COOLDOWN_SEC
+                )
+                existing_cfg = cfg_map.get(asset.id)
+                if existing_cfg is not None:
+                    existing_cfg.top10_holdings = payload
+                    existing_cfg.report_quarter = quarter
+                    existing_cfg.updated_at = now_utc
+                else:
+                    cfg_map[asset.id] = QdiiValuationConfig(
+                        asset_id=asset.id,
+                        mode="auto",
+                        proxy_symbol=None,
+                        proxy_market=None,
+                        equity_ratio=Decimal("0.9000"),
+                        fx_pair=default_fx,
+                        top10_holdings=payload,
+                        report_quarter=quarter,
+                        updated_at=now_utc,
+                    )
+                self.invalidate(asset.symbol)
+            except Exception as exc:
+                logger.warning(
+                    "Failed to persist bootstrapped QDII config for %s: %s",
+                    asset.symbol,
+                    exc,
+                )
+
+        if persisted:
+            try:
+                await db.commit()
+            except Exception as exc:
+                logger.warning("Failed to commit bootstrapped QDII configs: %s", exc)
 
     async def _compute_qdii_quote_uncached(
         self,
@@ -467,7 +587,10 @@ class QdiiValuationService:
             proxy_quote = await self._fetch_proxy_quote(
                 proxy_symbol, proxy_market or "US_STOCK", force_refresh=force_refresh
             )
-            if proxy_quote is not None:
+            is_fresh_proxy = proxy_quote is not None and (
+                proxy_quote.trade_date is None or proxy_quote.trade_date > nav_date
+            )
+            if proxy_quote is not None and is_fresh_proxy:
                 proxy_ret = _quote_change_ratio(proxy_quote)
                 if proxy_ret is not None:
                     est_price, change_amt, change_pct = compute_tier1_estimate(
@@ -513,8 +636,6 @@ class QdiiValuationService:
                     parsed_holdings.append((h_sym, h_mkt, h_wt))
 
             fetched_by_key: dict[tuple[str, str], QuoteData] = {}
-            any_stale = False
-            latest_as_of = now_dt
             for mkt, syms in by_market.items():
                 target_cls = "US_STOCK" if mkt == "INDEX" else mkt
                 quotes = await self._aggregator.get_live_quotes(
@@ -522,23 +643,36 @@ class QdiiValuationService:
                 )
                 for q_sym, q_data in quotes.items():
                     fetched_by_key[(mkt, q_sym)] = q_data
-                    any_stale = any_stale or q_data.stale
-                    latest_as_of = q_data.as_of
 
+            total_parsed_weight = sum((wt for _sym, _mkt, wt in parsed_holdings), Decimal("0"))
             weighted_returns: list[tuple[Decimal, Decimal]] = []
+            any_stale = False
+            latest_as_of = now_dt
             for h_sym, h_mkt, h_wt in parsed_holdings:
                 q_data = fetched_by_key.get((h_mkt, h_sym))
                 if q_data is None:
                     continue
+                if q_data.trade_date is not None and q_data.trade_date <= nav_date:
+                    continue
                 ret = _quote_change_ratio(q_data)
                 if ret is not None:
                     weighted_returns.append((h_wt, ret))
+                    any_stale = any_stale or q_data.stale
+                    latest_as_of = q_data.as_of
 
-            tier2_res = compute_tier2_estimate(
-                last_nav=last_nav,
-                weighted_returns=weighted_returns,
-                equity_ratio=equity_ratio,
-                fx_return=fx_return,
+            covered_weight = sum((wt for wt, _ret in weighted_returns), Decimal("0"))
+            tier2_res = (
+                compute_tier2_estimate(
+                    last_nav=last_nav,
+                    weighted_returns=weighted_returns,
+                    equity_ratio=equity_ratio,
+                    fx_return=fx_return,
+                )
+                if (
+                    total_parsed_weight > Decimal("0")
+                    and covered_weight >= total_parsed_weight * TIER2_MIN_WEIGHT_COVERAGE
+                )
+                else None
             )
             if tier2_res is not None:
                 est_price, change_amt, change_pct = tier2_res

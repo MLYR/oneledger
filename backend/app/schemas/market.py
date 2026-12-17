@@ -75,6 +75,18 @@ class QdiiHoldingItem(BaseModel):
     name: str = ""
 
 
+class QdiiHoldingQuoteOut(QdiiHoldingItem):
+    weight_pct: DecimalStr | None = None
+    currency: str | None = None
+    latest_price: DecimalStr | None = None
+    prev_close: DecimalStr | None = None
+    change_pct: DecimalStr | None = None
+    trade_date: date | None = None
+    quote_source: str | None = None
+    stale: bool = False
+    contribution_pct: DecimalStr | None = None
+
+
 class QdiiPresetItem(BaseModel):
     key: str
     label: str
@@ -93,8 +105,12 @@ class QdiiValuationConfigOut(BaseModel):
     proxy_market: QdiiProxyMarket | None = None
     equity_ratio: DecimalStr = Decimal("0.9000")
     fx_pair: str = "USDCNY"
-    top10_holdings: list[QdiiHoldingItem] = Field(default_factory=list)
+    top10_holdings: list[QdiiHoldingQuoteOut] = Field(default_factory=list)
     report_quarter: str | None = None
+    top10_weight_sum: DecimalStr | None = None
+    top10_covered_count: int = 0
+    top10_weighted_change_pct: DecimalStr | None = None
+    top10_estimated_equity_pct: DecimalStr | None = None
     is_preset_default: bool = False
     updated_at: datetime | None = None
     presets: list[QdiiPresetItem] = Field(default_factory=list)

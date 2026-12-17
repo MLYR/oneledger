@@ -1,9 +1,14 @@
+import asyncio
 import csv
 import io
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
 
 from app.core.config import get_settings
 from app.services.market.base import (
@@ -22,6 +27,100 @@ def _to_decimal(val: object) -> Decimal | None:
         return Decimal(str(val))
     except InvalidOperation:
         return None
+
+
+def _safe_parse_date(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    cleaned = raw.strip().replace("/", "-")[:10]
+    try:
+        return date.fromisoformat(cleaned)
+    except ValueError:
+        return None
+
+
+_YAHOO_SEMAPHORE = asyncio.Semaphore(3)
+_YAHOO_CHART_HOSTS = (
+    "https://query1.finance.yahoo.com",
+    "https://query2.finance.yahoo.com",
+)
+
+
+async def _fetch_yahoo_chart_json(
+    client: httpx.AsyncClient, y_sym: str, params: dict[str, str]
+) -> dict[str, Any] | None:
+    """Fetch Yahoo v8 chart JSON with query1 -> query2 failover on 429/5xx/network error."""
+    last_exc: Exception | None = None
+    last_transient_resp: httpx.Response | None = None
+    for idx, host in enumerate(_YAHOO_CHART_HOSTS):
+        if idx > 0:
+            await asyncio.sleep(0.15)
+        url = f"{host}/v8/finance/chart/{y_sym}"
+        try:
+            async with _YAHOO_SEMAPHORE:
+                resp = await client.get(url, params=params)
+        except httpx.HTTPError as exc:
+            last_exc = exc
+            continue
+        if resp.status_code == 429 or resp.status_code >= 500:
+            last_transient_resp = resp
+            continue
+        if resp.status_code != 200:
+            return None
+        return dict(resp.json())
+
+    if last_transient_resp is not None:
+        last_transient_resp.raise_for_status()
+    if last_exc is not None:
+        raise last_exc
+    return None
+
+
+def extract_yahoo_prev_close_and_date(
+    result_obj: dict[str, Any],
+) -> tuple[Decimal | None, date | None]:
+    """Extract prior trading session close and local exchange trade_date from Yahoo v8 chart."""
+    meta = result_obj.get("meta") or {}
+    tz_name = str(meta.get("exchangeTimezoneName") or "UTC")
+    try:
+        exch_tz = ZoneInfo(tz_name)
+    except Exception:
+        exch_tz = UTC
+
+    rmt = meta.get("regularMarketTime")
+    trade_date: date | None = None
+    if rmt is not None:
+        try:
+            trade_date = datetime.fromtimestamp(int(rmt), tz=UTC).astimezone(exch_tz).date()
+        except (TypeError, ValueError, OSError):
+            trade_date = None
+
+    timestamps = result_obj.get("timestamp") or []
+    closes = (((result_obj.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+    valid_bars: list[tuple[date, Decimal]] = []
+    for ts, close_val in zip(timestamps, closes, strict=False):
+        close_dec = _to_decimal(close_val)
+        if close_dec is None or close_dec <= Decimal("0"):
+            continue
+        try:
+            bar_dt = datetime.fromtimestamp(int(ts), tz=UTC).astimezone(exch_tz).date()
+        except (TypeError, ValueError, OSError):
+            continue
+        valid_bars.append((bar_dt, close_dec))
+
+    explicit_prev = _to_decimal(meta.get("previousClose"))
+    if explicit_prev is not None and explicit_prev > Decimal("0"):
+        return explicit_prev, trade_date
+
+    if trade_date is not None:
+        prior_bars = [c for d, c in valid_bars if d < trade_date]
+        if prior_bars:
+            return prior_bars[-1], trade_date
+
+    if len(valid_bars) >= 2:
+        return valid_bars[-2][1], trade_date
+
+    return _to_decimal(meta.get("chartPreviousClose")), trade_date
 
 
 def normalize_hk_code(symbol: str) -> str:
@@ -52,19 +151,18 @@ class YahooEquityProvider(BaseQuoteProvider):
             for raw_sym in symbols:
                 sym = raw_sym.strip().upper()
                 y_sym = to_yahoo_symbol(sym, self.asset_class)
-                url = f"https://query1.finance.yahoo.com/v8/finance/chart/{y_sym}"
-                resp = await client.get(url, params={"interval": "1d", "range": "5d"})
-                if resp.status_code != 200:
+                payload = await _fetch_yahoo_chart_json(
+                    client, y_sym, {"interval": "1d", "range": "5d"}
+                )
+                if payload is None:
                     continue
-                payload = resp.json()
                 results = (payload.get("chart") or {}).get("result") or []
                 if not results:
                     continue
-                meta = results[0].get("meta") or {}
+                result_obj = results[0]
+                meta = result_obj.get("meta") or {}
                 reg_price = _to_decimal(meta.get("regularMarketPrice"))
-                prev_close = _to_decimal(
-                    meta.get("chartPreviousClose") or meta.get("previousClose")
-                )
+                prev_close, trade_date = extract_yahoo_prev_close_and_date(result_obj)
                 price = reg_price
                 if self.asset_class == "US_STOCK" and settings.us_extended_hours_enabled:
                     ext = _to_decimal(meta.get("postMarketPrice")) or _to_decimal(
@@ -94,17 +192,19 @@ class YahooEquityProvider(BaseQuoteProvider):
                     change_pct=change_pct,
                     source=self.name,
                     as_of=now,
+                    trade_date=trade_date,
                 )
         return out
 
     async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
         y_sym = to_yahoo_symbol(symbol, self.asset_class)
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{y_sym}"
         range_str = "3mo" if days <= 60 else "1y"
         async with build_http_client(use_proxy=True) as client:
-            resp = await client.get(url, params={"interval": "1d", "range": range_str})
-            resp.raise_for_status()
-            payload = resp.json()
+            payload = await _fetch_yahoo_chart_json(
+                client, y_sym, {"interval": "1d", "range": range_str}
+            )
+        if payload is None:
+            return []
         results = (payload.get("chart") or {}).get("result") or []
         if not results:
             return []
@@ -248,6 +348,7 @@ class SinaHkProvider(BaseQuoteProvider):
                 if (change_amt is not None and prev_close and prev_close > 0)
                 else None
             )
+            t_date = _safe_parse_date(parts[17]) if len(parts) > 17 else None
             out[sym] = QuoteData(
                 asset_class="HK_STOCK",
                 symbol=sym,
@@ -259,6 +360,71 @@ class SinaHkProvider(BaseQuoteProvider):
                 change_pct=change_pct,
                 source=self.name,
                 as_of=now,
+                trade_date=t_date,
+            )
+        return out
+
+
+class TencentUsProvider(BaseQuoteProvider):
+    """Tencent Finance US equity quote provider (pure US tickers without market suffixes)."""
+
+    name = "tencent_us"
+
+    async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
+        us_syms = [
+            s.strip().upper()
+            for s in symbols
+            if s.strip() and not any(ch in s for ch in (".", "^", "="))
+        ]
+        if not us_syms:
+            return {}
+        sym_map = {sym: sym for sym in us_syms}
+        codes = ",".join(f"us{sym}" for sym in us_syms)
+        url = f"https://qt.gtimg.cn/q={codes}"
+        async with build_http_client(use_proxy=False) as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            text = resp.content.decode("gbk", errors="ignore")
+
+        out: dict[str, QuoteData] = {}
+        now = datetime.now(UTC)
+        for match in re.finditer(r'v_us([A-Za-z0-9_-]+)="([^"]*)"', text):
+            raw_code, body = match.group(1).upper(), match.group(2)
+            sym = sym_map.get(raw_code)
+            if not sym or not body:
+                continue
+            parts = body.split("~")
+            if len(parts) <= 4:
+                continue
+            price = _to_decimal(parts[3])
+            prev_close = _to_decimal(parts[4])
+            if price is None or price <= Decimal("0"):
+                continue
+            name = parts[1].strip() or sym
+            t_date = _safe_parse_date(parts[30]) if len(parts) > 30 else None
+            change_amt = _to_decimal(parts[31]) if len(parts) > 31 else None
+            change_pct = _to_decimal(parts[32]) if len(parts) > 32 else None
+            if change_amt is None and prev_close and prev_close > Decimal("0"):
+                change_amt = price - prev_close
+            if (
+                change_pct is None
+                and change_amt is not None
+                and prev_close
+                and prev_close > Decimal("0")
+            ):
+                change_pct = ((change_amt / prev_close) * Decimal("100")).quantize(Decimal("0.01"))
+            out[sym] = QuoteData(
+                asset_class="US_STOCK",
+                symbol=sym,
+                name=name,
+                currency="USD",
+                price=price,
+                prev_close=prev_close,
+                change_amount=change_amt,
+                change_pct=change_pct,
+                source=self.name,
+                as_of=now,
+                trade_date=t_date,
             )
         return out
 

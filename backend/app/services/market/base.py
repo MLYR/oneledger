@@ -46,6 +46,7 @@ class QuoteData:
     valuation_tier: str | None = None
     valuation_detail: str | None = None
     nav_date: date | None = None
+    trade_date: date | None = None
 
 
 @dataclass(slots=True)
@@ -256,7 +257,6 @@ class QuoteAggregator:
                             expires_at=time.monotonic() + self._ttl_for(asset_class),
                         )
                         return quote
-                    self._breaker.record_failure(provider.name)
                 except Exception as exc:
                     logger.warning(
                         "Quote provider %s failed for %s:%s: %s",
@@ -282,6 +282,10 @@ class QuoteAggregator:
                     source=cached.quote.source,
                     market_status=m_status,
                     as_of=cached.quote.as_of,
+                    valuation_tier=cached.quote.valuation_tier,
+                    valuation_detail=cached.quote.valuation_detail,
+                    nav_date=cached.quote.nav_date,
+                    trade_date=cached.quote.trade_date,
                 )
                 return stale_quote
             return None

@@ -97,6 +97,15 @@ COMMON_QDII_PRESETS: tuple[QdiiPreset, ...] = (
         keywords=("德国", "DAX"),
     ),
     QdiiPreset(
+        key="europe_equity",
+        label="欧洲股票 (VGK)",
+        proxy_symbol="VGK",
+        proxy_market="US_STOCK",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        keywords=("欧洲", "欧元区", "泛欧"),
+    ),
+    QdiiPreset(
         key="crude_oil",
         label="国际原油 (USO)",
         proxy_symbol="USO",

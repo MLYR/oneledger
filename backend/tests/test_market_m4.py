@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -18,7 +18,11 @@ from app.services.market.cn_equity import cn_symbol_to_eastmoney_secid, cn_symbo
 from app.services.market.cn_fund import parse_tiantian_jsonp
 from app.services.market.crypto import normalize_crypto_base
 from app.services.market.fx import FxService
-from app.services.market.hk_us_equity import normalize_hk_code, to_yahoo_symbol
+from app.services.market.hk_us_equity import (
+    extract_yahoo_prev_close_and_date,
+    normalize_hk_code,
+    to_yahoo_symbol,
+)
 
 
 class _SlowSuccessProvider(BaseQuoteProvider):
@@ -224,3 +228,141 @@ async def test_cn_fund_search_handles_null_fund_base_info_and_filters_options(
     assert results[0].symbol == "012922"
     assert results[0].asset_class == "CN_QDII"
     assert results[0].name == "易方达全球成长精选混合(QDII)人民币C"
+
+
+def test_extract_yahoo_prev_close_and_date_handles_5d_chart_and_null_today_bar() -> None:
+    # 1. US equity 5d chart: chartPreviousClose is 5 days old (132.82), real prior close is 119.22
+    t_dec14 = int(datetime(2026, 12, 14, 14, 30, tzinfo=UTC).timestamp())
+    t_dec15 = int(datetime(2026, 12, 15, 14, 30, tzinfo=UTC).timestamp())
+    t_dec16 = int(datetime(2026, 12, 16, 14, 30, tzinfo=UTC).timestamp())
+    t_dec16_close = int(datetime(2026, 12, 16, 21, 0, tzinfo=UTC).timestamp())
+
+    us_result = {
+        "meta": {
+            "exchangeTimezoneName": "America/New_York",
+            "regularMarketTime": t_dec16_close,
+            "chartPreviousClose": 132.82,
+            "previousClose": None,
+        },
+        "timestamp": [t_dec14, t_dec15, t_dec16],
+        "indicators": {"quote": [{"close": [123.62, 119.22, 123.28]}]},
+    }
+    prev_us, dt_us = extract_yahoo_prev_close_and_date(us_result)
+    assert prev_us == Decimal("119.22")
+    assert dt_us == date(2026, 12, 16)
+
+    # 2. European equity where current day bar close is None in indicators.quote
+    t_eu14 = int(datetime(2026, 12, 14, 8, 0, tzinfo=UTC).timestamp())
+    t_eu15 = int(datetime(2026, 12, 15, 8, 0, tzinfo=UTC).timestamp())
+    t_eu16 = int(datetime(2026, 12, 16, 8, 0, tzinfo=UTC).timestamp())
+    t_eu16_rmt = int(datetime(2026, 12, 16, 16, 37, tzinfo=UTC).timestamp())
+
+    eu_result = {
+        "meta": {
+            "exchangeTimezoneName": "Europe/Amsterdam",
+            "regularMarketTime": t_eu16_rmt,
+            "chartPreviousClose": 1185.0,
+            "previousClose": None,
+        },
+        "timestamp": [t_eu14, t_eu15, t_eu16],
+        "indicators": {"quote": [{"close": [1214.6, 1197.4, None]}]},
+    }
+    prev_eu, dt_eu = extract_yahoo_prev_close_and_date(eu_result)
+    assert prev_eu == Decimal("1197.4")
+    assert dt_eu == date(2026, 12, 16)
+
+
+class _EmptyQuoteProvider(BaseQuoteProvider):
+    name = "empty_primary"
+
+    async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
+        return {}
+
+
+@pytest.mark.asyncio
+async def test_quote_aggregator_empty_quote_does_not_trip_circuit_breaker() -> None:
+    empty = _EmptyQuoteProvider()
+    backup = _SlowSuccessProvider(price=Decimal("10.50"))
+    backup.name = "cn_backup"
+    breaker = CircuitBreaker(failure_threshold=2, recovery_sec=60.0)
+    agg = QuoteAggregator(providers_by_class={"CN_STOCK": [empty, backup]}, breaker=breaker)
+
+    for sym in ("404AAA", "404BBB", "404CCC"):
+        res = await agg.get_live_quotes("CN_STOCK", [sym], force_refresh=True)
+        assert res[sym].price == Decimal("10.50")
+
+    # Empty {} means symbol not covered on that provider, NOT an outage -> breaker stays closed
+    assert breaker.is_open("empty_primary") is False
+
+    # Exception DOES trip breaker after threshold=2
+    broken = _AlwaysFailProvider()
+    agg2 = QuoteAggregator(providers_by_class={"CN_STOCK": [broken, backup]}, breaker=breaker)
+    for sym in ("ERR1", "ERR2"):
+        await agg2.get_live_quotes("CN_STOCK", [sym], force_refresh=True)
+    assert breaker.is_open("broken_primary") is True
+
+
+@pytest.mark.asyncio
+async def test_yahoo_provider_fails_over_from_query1_429_to_query2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.market import hk_us_equity
+    from app.services.market.hk_us_equity import YahooEquityProvider
+
+    t_dec15 = int(datetime(2026, 12, 15, 8, 0, tzinfo=UTC).timestamp())
+    t_dec16 = int(datetime(2026, 12, 16, 16, 37, tzinfo=UTC).timestamp())
+    calls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict[str, object]) -> None:
+            self.status_code = status_code
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self) -> dict[str, object]:
+            return self._payload
+
+    class _FakeClient:
+        async def __aenter__(self) -> "_FakeClient":
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def get(self, url: str, **_kwargs: object) -> _FakeResp:
+            calls.append(url)
+            if "query1.finance.yahoo.com" in url:
+                return _FakeResp(429, {})
+            return _FakeResp(
+                200,
+                {
+                    "chart": {
+                        "result": [
+                            {
+                                "meta": {
+                                    "currency": "EUR",
+                                    "symbol": "ASML.AS",
+                                    "exchangeTimezoneName": "Europe/Amsterdam",
+                                    "regularMarketPrice": 1226.0,
+                                    "regularMarketTime": t_dec16,
+                                    "chartPreviousClose": 1185.0,
+                                },
+                                "timestamp": [t_dec15],
+                                "indicators": {"quote": [{"close": [1197.4]}]},
+                            }
+                        ]
+                    }
+                },
+            )
+
+    monkeypatch.setattr(hk_us_equity, "build_http_client", lambda **_kwargs: _FakeClient())
+    quotes = await YahooEquityProvider("US_STOCK").fetch_live_quotes(["ASML.AS"])
+    assert len(calls) == 2
+    assert "query1.finance.yahoo.com" in calls[0]
+    assert "query2.finance.yahoo.com" in calls[1]
+    assert "ASML.AS" in quotes
+    assert quotes["ASML.AS"].price == Decimal("1226.0")
+    assert quotes["ASML.AS"].prev_close == Decimal("1197.4")
+    assert quotes["ASML.AS"].trade_date == date(2026, 12, 16)
