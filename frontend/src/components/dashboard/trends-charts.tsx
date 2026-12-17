@@ -139,34 +139,31 @@ export function DailyPnlHeatmap({
   const maxAbs = Math.max(...points.map((p) => Math.abs(Number(p.daily_pnl))), 1);
 
   return (
-    <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-10">
+    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7 lg:grid-cols-10">
       {points.map((p) => {
         const val = Number(p.daily_pnl);
         const intensity = Math.min(1, Math.max(0.18, Math.abs(val) / maxAbs));
         const isSelected = selectedDate === p.date;
         const bgColor =
           val > 0
-            ? `color-mix(in srgb, var(--pnl-up) ${Math.round(intensity * 35)}%, var(--surface))`
+            ? `color-mix(in srgb, var(--pnl-up) ${Math.round(intensity * 32)}%, var(--surface))`
             : val < 0
-              ? `color-mix(in srgb, var(--pnl-down) ${Math.round(intensity * 35)}%, var(--surface))`
-              : "var(--background)";
+              ? `color-mix(in srgb, var(--pnl-down) ${Math.round(intensity * 32)}%, var(--surface))`
+              : "var(--surface-subtle)";
 
         return (
           <button
             key={p.date}
             type="button"
             onClick={() => onSelectDate(p.date)}
-            className={`border p-2 text-left transition-transform hover:-translate-y-0.5 ${
+            className={`rounded-[var(--radius-sm)] border p-2 text-left transition-transform hover:-translate-y-0.5 ${
               isSelected ? "border-primary ring-1 ring-primary" : "border-border"
             }`}
-            style={{
-              backgroundColor: bgColor,
-              borderRadius: "calc(var(--radius) * 0.75)",
-            }}
+            style={{ backgroundColor: bgColor }}
           >
             <div className="flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
               <span>{p.date.slice(5)}</span>
-              {p.has_estimated ? <span className="text-primary">估</span> : null}
+              {p.has_estimated ? <span className="font-semibold text-accent-ink">估</span> : null}
             </div>
             <div className={`mt-1 truncate text-[11px] font-semibold tabular-nums ${pnlClass(p.daily_pnl)}`}>
               {maskAmount(formatSigned(p.daily_pnl), privacyHidden)}
@@ -213,18 +210,18 @@ export function MonthlyCompareBars({ items, privacyHidden }: MonthlyCompareProps
                 · 消费 {maskAmount(item.expense_total, privacyHidden)}
               </span>
             </div>
-            <div className="grid grid-cols-1 gap-1">
-              <div className="h-2 w-full overflow-hidden bg-background" style={{ borderRadius: "4px" }}>
+            <div className="grid grid-cols-1 gap-1.5">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
                 <div
-                  className="h-full"
+                  className="h-full rounded-full"
                   style={{
                     width: `${pnlPct}%`,
                     backgroundColor: pnlVal >= 0 ? "var(--pnl-up)" : "var(--pnl-down)",
                   }}
                 />
               </div>
-              <div className="h-2 w-full overflow-hidden bg-background" style={{ borderRadius: "4px" }}>
-                <div className="h-full bg-primary/70" style={{ width: `${expPct}%` }} />
+              <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                <div className="h-full rounded-full bg-primary/75" style={{ width: `${expPct}%` }} />
               </div>
             </div>
           </div>

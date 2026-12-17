@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Calendar, History, RefreshCw } from "lucide-react";
 import {
@@ -9,6 +8,7 @@ import {
   NetWorthCurveChart,
 } from "@/components/dashboard/trends-charts";
 import { formatSigned, maskAmount, pnlClass } from "@/components/investments/positions-table";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -116,34 +116,27 @@ export default function TrendsPage() {
   const ccy = data?.base_currency ?? "CNY";
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-3 py-5 sm:px-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-primary">
-              今日总览
-            </Link>
-            <span>/</span>
-            <span className="font-medium text-foreground">每日统计与趋势</span>
-          </div>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
             净资产曲线与每日收益
           </h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            基于日切快照与官方净值回补生成历史曲线、每日红绿收益日历及月度收益消费对比
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="inline-flex overflow-hidden border border-border bg-surface text-xs"
-            style={{ borderRadius: "var(--radius)" }}
-          >
+          <div className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-border-strong bg-surface-subtle p-1 text-xs">
             {RANGES.map((r) => (
               <button
                 key={r.key}
                 type="button"
                 onClick={() => setRange(r.key)}
-                className={`px-3 py-1.5 font-medium ${
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                   range === r.key
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-surface font-semibold text-accent-ink shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -156,8 +149,7 @@ export default function TrendsPage() {
             type="button"
             disabled={backfilling}
             onClick={() => void handleBackfill30d()}
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn disabled:opacity-50"
           >
             <History className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>{backfilling ? "回补中..." : "回补近 30 天快照"}</span>
@@ -167,68 +159,49 @@ export default function TrendsPage() {
             type="button"
             onClick={() => void load(range)}
             aria-label="刷新趋势"
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn w-[34px] px-0"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
         </div>
       </header>
 
-      {error ? (
-        <div
-          className="border border-pnl-up/40 bg-surface px-4 py-3 text-sm text-pnl-up"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          {error}
-        </div>
-      ) : null}
-      {notice ? (
-        <div
-          className="border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs text-primary"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          {notice}
-        </div>
-      ) : null}
+      <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
+      <NoticeBanner
+        message={notice}
+        variant="success"
+        autoHideMs={4500}
+        onDismiss={() => setNotice(null)}
+      />
 
-      <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="ol-surface-card p-5">
           <div className="text-xs text-muted-foreground">区间累计投资盈亏 ({ccy})</div>
           <div
-            className={`mt-1.5 text-xl font-semibold tabular-nums ${pnlClass(data?.total_pnl_in_range)}`}
+            className={`mt-2 text-2xl font-bold tracking-[-0.02em] tabular-nums ${pnlClass(data?.total_pnl_in_range)}`}
           >
             {maskAmount(formatSigned(data?.total_pnl_in_range ?? "0.00"), privacyHidden)}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">已剔除买入/卖出净入金干扰</div>
+          <div className="mt-1.5 text-[11.5px] text-muted-foreground">已剔除买入/卖出净入金干扰</div>
         </div>
 
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+        <div className="ol-surface-card p-5">
           <div className="text-xs text-muted-foreground">区间累计消费支出 ({ccy})</div>
-          <div className="mt-1.5 text-xl font-semibold text-foreground tabular-nums">
+          <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
             {maskAmount(data?.total_expense_in_range ?? "0.00", privacyHidden)}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+          <div className="mt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
             共 {data?.points?.length ?? 0} 个日切快照点
           </div>
         </div>
 
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Calendar className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+        <div className="ol-surface-card p-5">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
             <span>选中日期下钻：{selectedPoint ? selectedPoint.date : "--"}</span>
           </div>
           {selectedPoint ? (
-            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
+            <div className="ol-metric-well mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 py-2 text-xs tabular-nums">
               <span className="text-muted-foreground">净资产</span>
               <span className="text-right font-semibold text-foreground">
                 {maskAmount(selectedPoint.net_worth, privacyHidden)}
@@ -243,16 +216,13 @@ export default function TrendsPage() {
               </span>
             </div>
           ) : (
-            <p className="mt-2 text-xs text-muted-foreground">点击下方曲线或日历格子查看明细</p>
+            <p className="mt-2.5 text-xs text-muted-foreground">点击下方曲线或日历格子查看明细</p>
           )}
         </div>
       </section>
 
-      <section
-        className="border border-border bg-surface p-4 sm:p-5"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
-        <h2 className="text-sm font-semibold text-foreground">净资产历史面积曲线 ({ccy})</h2>
+      <section className="ol-surface-card p-5">
+        <h2 className="text-[15.5px] font-bold text-foreground">净资产历史面积曲线 ({ccy})</h2>
         <div className="mt-3">
           <NetWorthCurveChart
             points={data?.points ?? []}
@@ -264,11 +234,8 @@ export default function TrendsPage() {
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div
-          className="border border-border bg-surface p-4 sm:p-5 lg:col-span-3"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          <h2 className="text-sm font-semibold text-foreground">每日收益红绿日历</h2>
+        <div className="ol-surface-card p-5 lg:col-span-3">
+          <h2 className="text-[15.5px] font-bold text-foreground">每日收益红绿日历</h2>
           <div className="mt-3">
             <DailyPnlHeatmap
               points={data?.points ?? []}
@@ -279,11 +246,8 @@ export default function TrendsPage() {
           </div>
         </div>
 
-        <div
-          className="border border-border bg-surface p-4 sm:p-5 lg:col-span-2"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          <h2 className="text-sm font-semibold text-foreground">月度投资收益 vs 消费支出</h2>
+        <div className="ol-surface-card p-5 lg:col-span-2">
+          <h2 className="text-[15.5px] font-bold text-foreground">月度投资收益 vs 消费支出</h2>
           <div className="mt-3">
             <MonthlyCompareBars
               items={data?.monthly_compare ?? []}

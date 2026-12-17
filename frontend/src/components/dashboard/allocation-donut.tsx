@@ -37,7 +37,7 @@ export function AllocationDonut({
     return <p className="mt-4 text-xs text-muted-foreground">暂无资产分布数据。</p>;
   }
 
-  const radius = 52;
+  const radius = 55;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
 
@@ -57,15 +57,15 @@ export function AllocationDonut({
 
   return (
     <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-      <div className="relative h-36 w-36 shrink-0">
+      <div className="relative h-40 w-40 shrink-0">
         <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" role="img" aria-label="资产大类环形图">
           <circle
             cx="70"
             cy="70"
             r={radius}
             fill="none"
-            stroke="var(--background)"
-            strokeWidth="16"
+            stroke="var(--surface-subtle)"
+            strokeWidth="13"
           />
           {segments.map((seg) => (
             <circle
@@ -75,7 +75,7 @@ export function AllocationDonut({
               r={radius}
               fill="none"
               stroke={seg.color}
-              strokeWidth="16"
+              strokeWidth="13"
               strokeDasharray={`${seg.dash} ${circumference - seg.dash}`}
               strokeDashoffset={-seg.offset}
             >
@@ -85,7 +85,7 @@ export function AllocationDonut({
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-[10px] text-muted-foreground">总资产 ({baseCurrency})</span>
-          <span className="mt-0.5 max-w-[92px] truncate text-xs font-semibold text-foreground tabular-nums">
+          <span className="mt-0.5 max-w-[104px] truncate text-[11.5px] font-bold text-foreground tabular-nums">
             {maskAmount(totalAssets, privacyHidden)}
           </span>
         </div>
