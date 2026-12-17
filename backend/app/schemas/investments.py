@@ -19,11 +19,12 @@ InvestmentEventType = Literal[
     "ADJUST",
 ]
 
+LiveQuoteStatus = Literal["live", "estimated", "pending_nav", "closed"]
+
 
 class InvestmentTxCreate(BaseModel):
     account_id: uuid.UUID
     asset_id: uuid.UUID | None = None
-    # 当 asset_id 为空时，可通过以下字段自动创建或复用 assets 表记录
     asset_class: AssetClass | None = None
     symbol: str | None = Field(default=None, min_length=1, max_length=64)
     asset_name: str | None = Field(default=None, min_length=1, max_length=128)
@@ -38,7 +39,6 @@ class InvestmentTxCreate(BaseModel):
     occurred_at: datetime
     note: str | None = Field(default=None, max_length=2000)
 
-    # 可选联动资金户：BUY 扣减余额 / SELL 增加余额 / DIVIDEND_CASH 记入 income
     link_cash_account: bool = False
     cash_account_id: uuid.UUID | None = None
 
@@ -102,6 +102,13 @@ class InvestmentTxListResponse(BaseModel):
     page_size: int
 
 
+class PositionClassSlice(BaseModel):
+    asset_class: AssetClass
+    label: str
+    market_value_base: DecimalStr
+    weight_pct: DecimalStr
+
+
 class PositionItemOut(BaseModel):
     position_id: uuid.UUID
     account_id: uuid.UUID
@@ -121,6 +128,7 @@ class PositionItemOut(BaseModel):
     latest_price: DecimalStr
     prev_close: DecimalStr | None = None
     change_pct: DecimalStr | None = None
+    price_date: date | None = None
     is_estimated: bool = False
     stale: bool = False
     quote_source: str = ""
@@ -142,6 +150,18 @@ class PositionItemOut(BaseModel):
     realized_pnl_base: DecimalStr
     dividend_total_base: DecimalStr
 
+    # Separated yesterday settled vs today live/pending + drilldown metrics
+    yesterday_pnl_base: DecimalStr | None = None
+    yesterday_change_pct: DecimalStr | None = None
+    settled_date: date | None = None
+    live_pnl_base: DecimalStr | None = None
+    live_change_pct: DecimalStr | None = None
+    live_status: LiveQuoteStatus = "closed"
+    weight_pct: DecimalStr = Decimal("0.00")
+    breakeven_gain_pct: DecimalStr | None = None
+    profit_cushion_pct: DecimalStr | None = None
+    sparkline: list[DecimalStr] = Field(default_factory=list)
+
 
 class PositionsSummaryOut(BaseModel):
     base_currency: str
@@ -156,8 +176,62 @@ class PositionsSummaryOut(BaseModel):
     total_dividend: DecimalStr
     has_estimated: bool = False
 
+    latest_settled_date: date | None = None
+    yesterday_settled_pnl: DecimalStr | None = None
+    yesterday_settled_pct: DecimalStr | None = None
+    yesterday_stock_pnl: DecimalStr | None = None
+    yesterday_fund_pnl: DecimalStr | None = None
+    today_live_pnl: DecimalStr | None = None
+    today_live_count: int = 0
+    pending_nav_count: int = 0
+    allocation_by_class: list[PositionClassSlice] = Field(default_factory=list)
+
 
 class PositionsResponse(BaseModel):
     summary: PositionsSummaryOut
     items: list[PositionItemOut] = Field(default_factory=list)
     fetched_at: datetime
+
+
+class PositionPricePoint(BaseModel):
+    trade_date: date
+    close_price: DecimalStr
+    is_estimated: bool = False
+
+
+class PositionDailyPnlPoint(BaseModel):
+    date: date
+    daily_pnl: DecimalStr
+    change_pct: DecimalStr | None = None
+    cumulative_pnl: DecimalStr
+    settlement_status: str = "settled"
+
+
+class PositionDetailMetrics(BaseModel):
+    portfolio_weight_pct: DecimalStr = Decimal("0.00")
+    total_asset_weight_pct: DecimalStr = Decimal("0.00")
+    breakeven_gain_pct: DecimalStr | None = None
+    profit_cushion_pct: DecimalStr | None = None
+    total_return_base: DecimalStr
+    total_return_pct: DecimalStr | None = None
+    holding_days: int = 0
+    first_tx_date: date | None = None
+    period_high_price: DecimalStr | None = None
+    period_low_price: DecimalStr | None = None
+    win_days: int = 0
+    loss_days: int = 0
+    flat_days: int = 0
+    win_rate_pct: DecimalStr | None = None
+    best_day_date: date | None = None
+    best_day_pnl: DecimalStr | None = None
+    worst_day_date: date | None = None
+    worst_day_pnl: DecimalStr | None = None
+    cumulative_daily_pnl: DecimalStr = Decimal("0.00")
+
+
+class PositionDetailResponse(BaseModel):
+    position: PositionItemOut
+    metrics: PositionDetailMetrics
+    price_series: list[PositionPricePoint] = Field(default_factory=list)
+    daily_pnl_series: list[PositionDailyPnlPoint] = Field(default_factory=list)
+    transactions: list[InvestmentTxOut] = Field(default_factory=list)

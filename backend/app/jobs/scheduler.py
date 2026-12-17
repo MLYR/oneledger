@@ -6,8 +6,11 @@ from apscheduler.triggers.cron import CronTrigger
 from app.db.session import AsyncSessionLocal
 from app.services.backup import run_database_backup
 from app.services.market.fx import freeze_daily_fx_rates
+from app.services.market.history_backfill import (
+    backfill_all_active_asset_bars,
+    trigger_snapshot_recalc_for_bars,
+)
 from app.services.market.qdii_holdings import refresh_all_qdii_top10_holdings
-from app.services.market.qdii_valuation import backfill_official_fund_navs
 from app.services.market.registry import get_fx_service
 from app.services.recurring import run_due_recurring_rules
 from app.services.snapshot import (
@@ -41,16 +44,21 @@ async def _run_daily_fx_freeze_job() -> None:
 async def _run_official_nav_backfill_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
-            summary = await backfill_official_fund_navs(db, days=5)
+            summary = await backfill_all_active_asset_bars(db, days=7)
+            snapshots = await trigger_snapshot_recalc_for_bars(
+                db, affected_dates=summary.affected_dates
+            )
+            await db.commit()
             logger.info(
-                "Official NAV backfill done: assets=%d bars=%d est_overwritten=%d snapshots=%d",
+                "Multi-market bar backfill done: assets=%d bars=%d est_ov=%d corr=%d snaps=%d",
                 summary.assets_scanned,
                 summary.bars_upserted,
                 summary.estimated_overwritten,
-                summary.snapshots_triggered,
+                summary.prices_corrected,
+                snapshots,
             )
     except Exception:
-        logger.exception("Error while backfilling official fund/QDII NAVs")
+        logger.exception("Error while backfilling multi-market daily bars")
 
 
 async def _run_weekly_qdii_top10_job() -> None:

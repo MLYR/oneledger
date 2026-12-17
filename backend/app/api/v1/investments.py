@@ -1,15 +1,18 @@
 import asyncio
+import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.investment import Asset, InvestmentTransaction, Position
+from app.db.models.investment import Asset, InvestmentTransaction, Position, QdiiValuationConfig
 from app.db.models.ledger import Account
+from app.db.models.market import AssetPriceDaily, NetWorthSnapshot
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.investments import (
@@ -18,14 +21,25 @@ from app.schemas.investments import (
     InvestmentTxListResponse,
     InvestmentTxOut,
     InvestmentTxUpdate,
+    LiveQuoteStatus,
+    PositionClassSlice,
     PositionDeleteResponse,
+    PositionDetailResponse,
     PositionItemOut,
     PositionMoveAccountRequest,
     PositionMoveAccountResponse,
     PositionsResponse,
     PositionsSummaryOut,
 )
+from app.services.analytics import (
+    ONE_HUNDRED,
+    PCT_QUANT,
+    compute_breakeven_metrics,
+    next_cn_weekday,
+)
 from app.services.market.base import QuoteData
+from app.services.market.qdii_holdings import refresh_qdii_top10_for_asset
+from app.services.market.qdii_presets import resolve_qdii_preset
 from app.services.market.registry import (
     get_fx_service,
     get_qdii_valuation_service,
@@ -40,8 +54,26 @@ from app.services.portfolio import (
     move_position_account_atomic,
     update_investment_tx_atomic,
 )
+from app.services.position_detail import build_position_detail
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["investments"])
+
+ASSET_CLASS_LABELS: dict[str, str] = {
+    "CN_STOCK": "A 股 / ETF",
+    "HK_STOCK": "港股",
+    "US_STOCK": "美股",
+    "CN_FUND": "公募基金",
+    "CN_QDII": "QDII 基金",
+    "CRYPTO": "加密货币",
+}
+
+
+def _safe_tz(tz_name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(tz_name)
+    except Exception:
+        return ZoneInfo("Asia/Shanghai")
 
 
 def _serialize_inv_tx(
@@ -184,6 +216,23 @@ async def create_investment_transaction(
         fx_tx_to_cash=fx_tx_to_cash,
         idempotency_key=idempotency_key,
     )
+    if asset.asset_class == "CN_QDII":
+        get_qdii_valuation_service().invalidate(asset.symbol)
+        if resolve_qdii_preset(asset.symbol, asset.name) is None:
+            try:
+                existing_cfg = await db.scalar(
+                    select(QdiiValuationConfig.asset_id).where(
+                        QdiiValuationConfig.asset_id == asset.id
+                    )
+                )
+                if existing_cfg is None:
+                    await refresh_qdii_top10_for_asset(db, asset)
+            except Exception as exc:
+                logger.warning(
+                    "Auto-refresh QDII top10 on tx create failed for %s: %s",
+                    asset.symbol,
+                    exc,
+                )
     return _serialize_inv_tx(inv_tx, asset, account)
 
 
@@ -288,11 +337,13 @@ async def list_positions(
     rows = (await db.execute(stmt.order_by(Asset.asset_class.asc(), Asset.symbol.asc()))).all()
 
     base_ccy = current_user.base_currency.upper()
+    tz = _safe_tz(current_user.timezone)
+    today_local = datetime.now(UTC).astimezone(tz).date()
+
     aggregator = get_quote_aggregator()
     fx_service = get_fx_service()
     qdii_service = get_qdii_valuation_service()
 
-    # Batch-fetch live quotes grouped by asset_class
     quotes_by_asset_id: dict[uuid.UUID, QuoteData] = {}
     grouped: dict[str, list[Asset]] = {}
     seen_assets: dict[uuid.UUID, Asset] = {}
@@ -308,7 +359,6 @@ async def list_positions(
         )
         quotes_by_asset_id.update(qdii_quotes)
 
-    # Fetch all remaining asset classes and FX rates concurrently
     non_qdii_items = list(grouped.items())
     foreign_ccys = sorted(
         {
@@ -343,21 +393,113 @@ async def list_positions(
         if fx_data is not None and fx_data.rate > ZERO:
             fx_cache[ccy] = fx_data.rate
 
+    # Fetch recent official daily bars (for sparklines & fallback dates) + latest settled snapshot
+    asset_ids_list = list(seen_assets.keys())
+    sparkline_map: dict[uuid.UUID, list[Decimal]] = {}
+    latest_bar_map: dict[uuid.UUID, tuple[date, Decimal, Decimal | None]] = {}
+    if asset_ids_list:
+        cutoff = today_local - timedelta(days=45)
+        bar_rows = (
+            await db.execute(
+                select(AssetPriceDaily)
+                .where(
+                    AssetPriceDaily.asset_id.in_(asset_ids_list),
+                    AssetPriceDaily.trade_date >= cutoff,
+                    AssetPriceDaily.is_estimated.is_(False),
+                )
+                .order_by(AssetPriceDaily.asset_id.asc(), AssetPriceDaily.trade_date.asc())
+            )
+        ).scalars().all()
+        for b in bar_rows:
+            sparkline_map.setdefault(b.asset_id, []).append(Decimal(b.close_price))
+            latest_bar_map[b.asset_id] = (
+                b.trade_date,
+                Decimal(b.close_price),
+                Decimal(b.prev_close) if b.prev_close is not None else None,
+            )
+
+    recent_snaps = (
+        await db.execute(
+            select(NetWorthSnapshot)
+            .where(
+                NetWorthSnapshot.user_id == current_user.id,
+                NetWorthSnapshot.granularity == "daily",
+                NetWorthSnapshot.snapshot_date <= today_local,
+            )
+            .order_by(NetWorthSnapshot.snapshot_date.desc())
+            .limit(10)
+        )
+    ).scalars().all()
+
+    settled_snap: NetWorthSnapshot | None = None
+    for s in recent_snaps:
+        bd = s.breakdown if isinstance(s.breakdown, dict) else {}
+        if bd.get("settlement_status") == "settled" and (
+            s.snapshot_date < today_local or bd.get("items")
+        ):
+            settled_snap = s
+            break
+    if settled_snap is None:
+        for s in recent_snaps:
+            if s.snapshot_date < today_local:
+                settled_snap = s
+                break
+
+    latest_settled_date: date | None = None
+    yesterday_settled_pnl: Decimal | None = None
+    yesterday_settled_pct: Decimal | None = None
+    yesterday_stock_pnl: Decimal | None = None
+    yesterday_fund_pnl: Decimal | None = None
+    yesterday_item_map: dict[str, tuple[Decimal, Decimal | None]] = {}
+
+    if settled_snap is not None:
+        bd = settled_snap.breakdown if isinstance(settled_snap.breakdown, dict) else {}
+        latest_settled_date = settled_snap.snapshot_date
+        yesterday_settled_pnl = Decimal(settled_snap.daily_pnl).quantize(Decimal("0.01"))
+        if bd.get("daily_pnl_pct") is not None:
+            yesterday_settled_pct = Decimal(str(bd["daily_pnl_pct"])).quantize(PCT_QUANT)
+        if bd.get("stock_pnl") is not None:
+            yesterday_stock_pnl = Decimal(str(bd["stock_pnl"])).quantize(Decimal("0.01"))
+        if bd.get("fund_pnl") is not None:
+            yesterday_fund_pnl = Decimal(str(bd["fund_pnl"])).quantize(Decimal("0.01"))
+        for item in bd.get("items") or []:
+            sym = str(item.get("symbol") or item.get("code") or "").strip().upper()
+            if not sym:
+                continue
+            p_val = Decimal(str(item.get("pnl_base", item.get("profit", "0")))).quantize(
+                Decimal("0.01")
+            )
+            if item.get("change_pct") is not None:
+                c_pct: Decimal | None = Decimal(str(item["change_pct"])).quantize(PCT_QUANT)
+            elif item.get("rate") is not None:
+                c_pct = (Decimal(str(item["rate"])) * ONE_HUNDRED).quantize(PCT_QUANT)
+            else:
+                c_pct = None
+            yesterday_item_map[sym] = (p_val, c_pct)
+
     items: list[PositionItemOut] = []
     total_mv = ZERO
     total_cost = ZERO
     total_unrealized = ZERO
     total_asset_pnl = ZERO
     total_fx_pnl = ZERO
-    total_today_pnl = ZERO
+    total_live_pnl = ZERO
     total_realized = ZERO
     total_dividend = ZERO
     has_estimated = False
+    today_live_count = 0
+    pending_nav_count = 0
+    mv_by_class: dict[str, Decimal] = {}
 
     for pos, asset, account in rows:
         quote = quotes_by_asset_id.get(asset.id)
-        latest_price = quote.price if quote is not None else pos.avg_cost
-        prev_close = quote.prev_close if quote is not None else None
+        latest_bar = latest_bar_map.get(asset.id)
+        latest_price = quote.price if quote is not None else (
+            latest_bar[1] if latest_bar is not None else pos.avg_cost
+        )
+        prev_close = quote.prev_close if quote is not None else (
+            latest_bar[2] if latest_bar is not None else None
+        )
         ccy = asset.currency.upper()
         current_fx = fx_cache.get(ccy, pos.avg_cost_fx if pos.avg_cost_fx > ZERO else Decimal("1"))
 
@@ -375,14 +517,90 @@ async def list_positions(
         is_est = quote.is_estimated if quote is not None else False
         has_estimated = has_estimated or is_est
 
+        # Determine strict live_status vs pending_nav
+        live_status: LiveQuoteStatus = "closed"
+        live_pnl_base: Decimal | None = None
+        live_change_pct: Decimal | None = None
+        price_date: date | None = None
+
+        if pos.quantity > ZERO:
+            if asset.asset_class == "CN_QDII":
+                nav_d = quote.nav_date if quote and quote.nav_date else (
+                    latest_bar[0] if latest_bar else None
+                )
+                price_date = today_local if is_est else nav_d
+                if is_est:
+                    live_status = "estimated"
+                    live_pnl_base = pnl.today_pnl_base
+                    live_change_pct = quote.change_pct if quote else None
+                    total_live_pnl += pnl.today_pnl_base
+                    today_live_count += 1
+                elif nav_d is not None and next_cn_weekday(nav_d) >= today_local:
+                    live_status = "live"
+                    live_pnl_base = pnl.today_pnl_base
+                    live_change_pct = quote.change_pct if quote else None
+                    total_live_pnl += pnl.today_pnl_base
+                    today_live_count += 1
+                else:
+                    live_status = "pending_nav"
+                    pending_nav_count += 1
+            elif asset.asset_class == "CN_FUND":
+                nav_d = quote.nav_date if quote and quote.nav_date else (
+                    latest_bar[0] if latest_bar else None
+                )
+                price_date = today_local if is_est else nav_d
+                if is_est:
+                    live_status = "estimated"
+                    live_pnl_base = pnl.today_pnl_base
+                    live_change_pct = quote.change_pct if quote else None
+                    total_live_pnl += pnl.today_pnl_base
+                    today_live_count += 1
+                elif nav_d == today_local:
+                    live_status = "live"
+                    live_pnl_base = pnl.today_pnl_base
+                    live_change_pct = quote.change_pct if quote else None
+                    total_live_pnl += pnl.today_pnl_base
+                    today_live_count += 1
+                else:
+                    live_status = "pending_nav"
+                    pending_nav_count += 1
+            else:
+                price_date = (
+                    quote.as_of.astimezone(tz).date()
+                    if quote and quote.as_of
+                    else (latest_bar[0] if latest_bar else today_local)
+                )
+                if quote is not None:
+                    live_status = "live"
+                    live_pnl_base = pnl.today_pnl_base
+                    live_change_pct = quote.change_pct
+                    total_live_pnl += pnl.today_pnl_base
+                    today_live_count += 1
+
+        sym_u = asset.symbol.upper()
+        y_info = yesterday_item_map.get(sym_u)
+        y_pnl: Decimal | None = y_info[0] if y_info else None
+        y_pct: Decimal | None = y_info[1] if y_info else None
+
+        breakeven_pct, cushion_pct = compute_breakeven_metrics(
+            avg_cost=pos.avg_cost, latest_price=latest_price
+        )
+        spark = [p.quantize(Decimal("0.0001")) for p in sparkline_map.get(asset.id, [])[-14:]]
+
         total_mv += pnl.market_value_base
         total_cost += pnl.cost_basis_base
         total_unrealized += pnl.unrealized_pnl_base
         total_asset_pnl += pnl.asset_pnl_base
         total_fx_pnl += pnl.fx_pnl_base
-        total_today_pnl += pnl.today_pnl_base
         total_realized += pnl.realized_pnl_base
         total_dividend += pnl.dividend_total_base
+        if pnl.market_value_base > ZERO:
+            mv_by_class[asset.asset_class] = (
+                mv_by_class.get(asset.asset_class, ZERO) + pnl.market_value_base
+            )
+
+        # Legacy `today_pnl_base` strictly mirrors live_pnl_base (or 0.00 when pending_nav)
+        safe_today_pnl = live_pnl_base if live_pnl_base is not None else ZERO
 
         items.append(
             PositionItemOut(
@@ -402,12 +620,15 @@ async def list_positions(
                 latest_price=latest_price,
                 prev_close=prev_close,
                 change_pct=quote.change_pct if quote is not None else None,
+                price_date=price_date,
                 is_estimated=is_est,
                 stale=quote.stale if quote is not None else True,
                 quote_source=quote.source if quote is not None else "cost_fallback",
                 valuation_tier=quote.valuation_tier if quote is not None else None,
                 valuation_detail=quote.valuation_detail if quote is not None else None,
-                nav_date=quote.nav_date if quote is not None else None,
+                nav_date=quote.nav_date if quote is not None else (
+                    latest_bar[0] if latest_bar else None
+                ),
                 as_of=quote.as_of if quote is not None else None,
                 base_currency=base_ccy,
                 current_fx_rate=current_fx,
@@ -418,11 +639,40 @@ async def list_positions(
                 unrealized_pnl_pct=pnl.unrealized_pnl_pct,
                 asset_pnl_base=pnl.asset_pnl_base,
                 fx_pnl_base=pnl.fx_pnl_base,
-                today_pnl_base=pnl.today_pnl_base,
+                today_pnl_base=safe_today_pnl,
                 realized_pnl_base=pnl.realized_pnl_base,
                 dividend_total_base=pnl.dividend_total_base,
+                yesterday_pnl_base=y_pnl,
+                yesterday_change_pct=y_pct,
+                settled_date=latest_settled_date,
+                live_pnl_base=live_pnl_base,
+                live_change_pct=live_change_pct,
+                live_status=live_status,
+                breakeven_gain_pct=breakeven_pct,
+                profit_cushion_pct=cushion_pct,
+                sparkline=spark,
             )
         )
+
+    # Populate weights after total_mv is computed
+    if total_mv > ZERO:
+        for item in items:
+            mv = Decimal(item.market_value_base)
+            item.weight_pct = ((mv / total_mv) * ONE_HUNDRED).quantize(PCT_QUANT)
+
+    allocation_by_class = [
+        PositionClassSlice(
+            asset_class=cls,  # type: ignore[arg-type]
+            label=ASSET_CLASS_LABELS.get(cls, cls),
+            market_value_base=mv.quantize(Decimal("0.01")),
+            weight_pct=(
+                ((mv / total_mv) * ONE_HUNDRED).quantize(PCT_QUANT)
+                if total_mv > ZERO
+                else Decimal("0.00")
+            ),
+        )
+        for cls, mv in sorted(mv_by_class.items(), key=lambda kv: kv[1], reverse=True)
+    ]
 
     total_unrealized_pct = (
         ((total_unrealized / total_cost) * Decimal("100")).quantize(Decimal("0.01"))
@@ -439,11 +689,56 @@ async def list_positions(
             total_unrealized_pnl_pct=total_unrealized_pct,
             total_asset_pnl=total_asset_pnl.quantize(Decimal("0.01")),
             total_fx_pnl=total_fx_pnl.quantize(Decimal("0.01")),
-            total_today_pnl=total_today_pnl.quantize(Decimal("0.01")),
+            total_today_pnl=total_live_pnl.quantize(Decimal("0.01")),
             total_realized_pnl=total_realized.quantize(Decimal("0.01")),
             total_dividend=total_dividend.quantize(Decimal("0.01")),
             has_estimated=has_estimated,
+            latest_settled_date=latest_settled_date,
+            yesterday_settled_pnl=yesterday_settled_pnl,
+            yesterday_settled_pct=yesterday_settled_pct,
+            yesterday_stock_pnl=yesterday_stock_pnl,
+            yesterday_fund_pnl=yesterday_fund_pnl,
+            today_live_pnl=(
+                total_live_pnl.quantize(Decimal("0.01")) if today_live_count > 0 else None
+            ),
+            today_live_count=today_live_count,
+            pending_nav_count=pending_nav_count,
+            allocation_by_class=allocation_by_class,
         ),
         items=items,
         fetched_at=datetime.now(UTC),
+    )
+
+
+@router.get(
+    "/positions/{position_id}/detail",
+    response_model=PositionDetailResponse,
+    operation_id="getPositionDetail",
+)
+async def get_position_detail(
+    position_id: uuid.UUID,
+    force_refresh: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PositionDetailResponse:
+    positions_res = await list_positions(
+        include_closed=True,
+        force_refresh=force_refresh,
+        current_user=current_user,
+        db=db,
+    )
+    matched = next((p for p in positions_res.items if p.position_id == position_id), None)
+    if matched is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "POSITION_NOT_FOUND", "message": "未找到对应持仓", "details": {}},
+        )
+    return await build_position_detail(
+        db,
+        current_user=current_user,
+        position_id=position_id,
+        live_position_item=matched,
+        total_portfolio_mv=Decimal(positions_res.summary.total_market_value),
     )

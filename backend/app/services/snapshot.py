@@ -9,10 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.investment import Asset, InvestmentTransaction, Position, QdiiValuationConfig
+from app.db.models.investment import Asset, InvestmentTransaction, Position
 from app.db.models.ledger import Account, Transaction
 from app.db.models.market import AssetPriceDaily, FxRateDaily, NetWorthSnapshot
 from app.db.models.user import User
+from app.services.analytics import (
+    classify_holding_category,
+    resolve_settlement_bar_for_day,
+)
 from app.services.ledger import compute_balance_deltas
 from app.services.market.base import QuoteData
 from app.services.market.fx import FxService
@@ -27,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 ZERO = Decimal("0")
 MONEY_QUANT = Decimal("0.01")
+PCT_QUANT = Decimal("0.01")
+ONE_HUNDRED = Decimal("100")
 FX_ONE = Decimal("1.00000000")
 
 
@@ -53,10 +59,7 @@ def compute_daily_pnl_net_of_flows(
     sell_outflow_base: Decimal,
     cash_dividend_base: Decimal,
 ) -> Decimal:
-    """Compute daily investment PnL stripped of buy/sell capital flow distortion.
-
-    daily_pnl = (V_today - V_prev) - (buy_inflow - sell_outflow) + cash_dividend
-    """
+    """Legacy flow-adjusted net worth delta helper (retained for unit test compatibility)."""
     if invest_total_prev is None:
         return cash_dividend_base.quantize(MONEY_QUANT)
     net_inflow = buy_inflow_base - sell_outflow_base
@@ -70,17 +73,11 @@ def split_cash_and_liability(
     """Split account balances (account_type, base_amount) into (cash_total, liability_total)."""
     cash_total = ZERO
     liability_total = ZERO
-    for acc_type, amt_base in balances_in_base:
-        if acc_type == "credit_card":
-            if amt_base < ZERO:
-                liability_total += abs(amt_base)
-            else:
-                cash_total += amt_base
+    for _acc_type, amt_base in balances_in_base:
+        if amt_base < ZERO:
+            liability_total += abs(amt_base)
         else:
-            if amt_base < ZERO:
-                liability_total += abs(amt_base)
-            else:
-                cash_total += amt_base
+            cash_total += amt_base
     return cash_total.quantize(MONEY_QUANT), liability_total.quantize(MONEY_QUANT)
 
 
@@ -110,7 +107,6 @@ async def get_fx_rate_as_of(
     if rate is not None and rate > ZERO:
         return Decimal(rate)
 
-    # Fallback: try live FX service
     svc = fx_service or get_fx_service()
     live = await svc.get_rate(base, quote)
     if live is not None and live.rate > ZERO:
@@ -125,7 +121,10 @@ async def _compute_day_flows_and_expense(
     target_date: date,
     fx_cache: dict[str, Decimal],
 ) -> tuple[Decimal, Decimal, Decimal, Decimal]:
-    """Return (buy_inflow_base, sell_outflow_base, cash_dividend_base, daily_expense_base)."""
+    """Return (buy_inflow_base, sell_outflow_base, cash_dividend_base, daily_expense_base).
+
+    INITIAL events establish historical baseline and MUST NOT count as same-day buy inflow.
+    """
     start_utc, end_utc = user_day_bounds_utc(target_date, user.timezone)
     base_ccy = user.base_currency.upper()
 
@@ -150,7 +149,7 @@ async def _compute_day_flows_and_expense(
     cash_dividend = ZERO
     for row in inv_rows:
         fx = row.fx_rate_used if row.fx_rate_used > ZERO else await _rate(row.currency)
-        if row.event_type in ("INITIAL", "BUY"):
+        if row.event_type == "BUY":
             buy_inflow += (abs(row.quantity_delta) * row.unit_price + row.fee) * fx
         elif row.event_type == "SELL":
             sell_outflow += max(ZERO, abs(row.quantity_delta) * row.unit_price - row.fee) * fx
@@ -175,7 +174,6 @@ async def _compute_day_flows_and_expense(
 
     daily_expense = ZERO
     for tx in tx_rows:
-        # Exclude linked investment buy expense from daily consumption expense
         if tx.source == "investment_link":
             continue
         fx = await _rate(tx.currency)
@@ -186,6 +184,250 @@ async def _compute_day_flows_and_expense(
         sell_outflow.quantize(MONEY_QUANT),
         cash_dividend.quantize(MONEY_QUANT),
         daily_expense.quantize(MONEY_QUANT),
+    )
+
+
+async def _load_bars_by_asset(
+    db: AsyncSession,
+    asset_ids: list[uuid.UUID],
+    max_date: date,
+) -> dict[uuid.UUID, dict[date, tuple[Decimal, Decimal | None]]]:
+    if not asset_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(AssetPriceDaily)
+            .where(
+                AssetPriceDaily.asset_id.in_(asset_ids),
+                AssetPriceDaily.trade_date <= max_date,
+                AssetPriceDaily.is_estimated.is_(False),
+            )
+            .order_by(AssetPriceDaily.asset_id.asc(), AssetPriceDaily.trade_date.asc())
+        )
+    ).scalars().all()
+    out: dict[uuid.UUID, dict[date, tuple[Decimal, Decimal | None]]] = {}
+    for row in rows:
+        out.setdefault(row.asset_id, {})[row.trade_date] = (
+            Decimal(row.close_price),
+            Decimal(row.prev_close) if row.prev_close is not None else None,
+        )
+    return out
+
+
+async def _compute_day_attribution_from_events(
+    *,
+    target_date: date,
+    today_local: date,
+    start_utc: datetime,
+    end_utc: datetime,
+    inv_rows: list[InvestmentTransaction],
+    assets_map: dict[uuid.UUID, Asset],
+    bars_by_asset: dict[uuid.UUID, dict[date, tuple[Decimal, Decimal | None]]],
+    live_quotes_by_asset: dict[uuid.UUID, QuoteData] | None,
+    rate_fn: Any,
+) -> tuple[
+    Decimal,
+    Decimal,
+    Decimal,
+    Decimal | None,
+    str,
+    bool,
+    dict[str, Decimal],
+    list[dict[str, Any]],
+]:
+    """Compute per-holding day P&L attribution using publication-date settlement rules."""
+    events_by_key: dict[tuple[uuid.UUID, uuid.UUID], list[InvestmentTransaction]] = {}
+    for row in inv_rows:
+        if row.occurred_at < end_utc:
+            events_by_key.setdefault((row.account_id, row.asset_id), []).append(row)
+
+    invest_total = ZERO
+    stock_pnl = ZERO
+    fund_pnl = ZERO
+    has_estimated = False
+    qdii_pending = False
+    used_live = False
+    any_settled_bar = False
+    by_class: dict[str, Decimal] = {}
+    item_agg: dict[str, dict[str, Any]] = {}
+
+    for (_acc_id, aid), rows in events_by_key.items():
+        rows_sorted = sorted(rows, key=lambda r: (r.occurred_at, r.created_at, r.id))
+        prior_events = [
+            ReplayEvent(
+                event_type=r.event_type,
+                quantity_delta=r.quantity_delta,
+                unit_price=r.unit_price,
+                fee=r.fee,
+                fx_rate_used=r.fx_rate_used,
+                occurred_at=r.occurred_at,
+            )
+            for r in rows_sorted
+            if r.occurred_at < start_utc
+        ]
+        day_rows = [r for r in rows_sorted if start_utc <= r.occurred_at < end_utc]
+        all_events = [
+            ReplayEvent(
+                event_type=r.event_type,
+                quantity_delta=r.quantity_delta,
+                unit_price=r.unit_price,
+                fee=r.fee,
+                fx_rate_used=r.fx_rate_used,
+                occurred_at=r.occurred_at,
+            )
+            for r in rows_sorted
+        ]
+
+        prior_state = replay_position_events(prior_events)
+        end_state = replay_position_events(all_events)
+
+        # INITIAL rows on target_date represent carried-in opening positions, not today buys
+        initial_today_qty = sum(
+            (abs(r.quantity_delta) for r in day_rows if r.event_type == "INITIAL"),
+            ZERO,
+        )
+        opening_qty = prior_state.quantity + initial_today_qty
+
+        if opening_qty <= ZERO and end_state.quantity <= ZERO and not day_rows:
+            continue
+
+        asset = assets_map.get(aid)
+        if asset is None:
+            continue
+
+        bars_map = bars_by_asset.get(aid, {})
+        close_p, prev_p, _nav_d = resolve_settlement_bar_for_day(
+            asset_class=asset.asset_class,
+            bars_by_date=bars_map,
+            target_date=target_date,
+        )
+
+        live_q = live_quotes_by_asset.get(aid) if live_quotes_by_asset else None
+        mv_price: Decimal | None = close_p
+
+        if close_p is not None:
+            any_settled_bar = True
+        elif target_date == today_local and live_q is not None:
+            if asset.asset_class != "CN_QDII" or live_q.is_estimated:
+                close_p = live_q.price
+                prev_p = live_q.prev_close
+                mv_price = live_q.price
+                used_live = True
+                if live_q.is_estimated:
+                    has_estimated = True
+            else:
+                qdii_pending = True
+        elif asset.asset_class == "CN_QDII" and target_date.weekday() < 5:
+            if target_date >= today_local - timedelta(days=1):
+                qdii_pending = True
+
+        if mv_price is None:
+            if live_q is not None and live_q.price > ZERO:
+                mv_price = live_q.price
+            elif bars_map:
+                latest_d = max(bars_map.keys())
+                mv_price = bars_map[latest_d][0]
+            else:
+                mv_price = end_state.avg_cost
+
+        fx = await rate_fn(asset.currency)
+        mv_base = (end_state.quantity * mv_price * fx).quantize(MONEY_QUANT)
+        invest_total += mv_base
+        by_class[asset.asset_class] = by_class.get(asset.asset_class, ZERO) + mv_base
+
+        # Calculate holding day P&L
+        day_pnl_native = ZERO
+        chg_pct: Decimal | None = None
+        if close_p is not None and prev_p is not None and prev_p > ZERO:
+            if opening_qty > ZERO:
+                day_pnl_native += opening_qty * (close_p - prev_p)
+            for dr in day_rows:
+                if dr.event_type == "BUY":
+                    day_pnl_native += abs(dr.quantity_delta) * (close_p - dr.unit_price) - dr.fee
+                elif dr.event_type == "SELL":
+                    day_pnl_native += abs(dr.quantity_delta) * (dr.unit_price - prev_p) - dr.fee
+            chg_pct = (((close_p - prev_p) / prev_p) * ONE_HUNDRED).quantize(PCT_QUANT)
+
+        for dr in day_rows:
+            if dr.event_type == "DIVIDEND_CASH":
+                raw_div = (
+                    dr.quantity_delta * dr.unit_price - dr.fee
+                    if (dr.quantity_delta > ZERO and dr.unit_price > ZERO)
+                    else dr.unit_price - dr.fee
+                )
+                day_pnl_native += raw_div
+
+        day_pnl_base = (day_pnl_native * fx).quantize(MONEY_QUANT)
+        cat = classify_holding_category(asset.asset_class)
+        if cat == "stock":
+            stock_pnl += day_pnl_base
+        else:
+            fund_pnl += day_pnl_base
+
+        if end_state.quantity > ZERO or day_pnl_base != ZERO:
+            sym = asset.symbol.upper()
+            existing_item = item_agg.get(sym)
+            if existing_item is None:
+                item_agg[sym] = {
+                    "symbol": sym,
+                    "name": asset.name,
+                    "asset_class": asset.asset_class,
+                    "category": cat,
+                    "pnl_base": day_pnl_base,
+                    "change_pct": chg_pct,
+                    "market_value_base": mv_base,
+                }
+            else:
+                existing_item["pnl_base"] = (existing_item["pnl_base"] + day_pnl_base).quantize(
+                    MONEY_QUANT
+                )
+                existing_item["market_value_base"] = (
+                    existing_item["market_value_base"] + mv_base
+                ).quantize(MONEY_QUANT)
+
+    invest_total = invest_total.quantize(MONEY_QUANT)
+    stock_pnl = stock_pnl.quantize(MONEY_QUANT)
+    fund_pnl = fund_pnl.quantize(MONEY_QUANT)
+    total_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
+
+    prev_mv = invest_total - total_pnl
+    daily_pnl_pct = (
+        ((total_pnl / prev_mv) * ONE_HUNDRED).quantize(PCT_QUANT)
+        if prev_mv > ZERO
+        else None
+    )
+
+    if target_date.weekday() >= 5 and not any_settled_bar and total_pnl == ZERO:
+        settlement_status = "non_trading"
+    elif qdii_pending:
+        settlement_status = "pending_qdii"
+    elif used_live:
+        settlement_status = "intraday"
+    else:
+        settlement_status = "settled"
+
+    items_out = [
+        {
+            "symbol": it["symbol"],
+            "name": it["name"],
+            "asset_class": it["asset_class"],
+            "category": it["category"],
+            "pnl_base": str(it["pnl_base"]),
+            "change_pct": str(it["change_pct"]) if it["change_pct"] is not None else None,
+            "market_value_base": str(it["market_value_base"]),
+        }
+        for it in sorted(item_agg.values(), key=lambda x: abs(x["pnl_base"]), reverse=True)
+    ]
+
+    return (
+        invest_total,
+        stock_pnl,
+        fund_pnl,
+        daily_pnl_pct,
+        settlement_status,
+        has_estimated,
+        by_class,
+        items_out,
     )
 
 
@@ -255,11 +497,12 @@ async def capture_net_worth_snapshot(
     granularity: str = "hourly",
     snapshot_at: datetime | None = None,
 ) -> NetWorthSnapshot:
-    """Capture live hourly or daily net worth snapshot and freeze FX rates in breakdown."""
+    """Capture live hourly or daily net worth snapshot using per-holding attribution."""
     now_utc = (snapshot_at or datetime.now(UTC)).astimezone(UTC)
     tz = _safe_tz(user.timezone)
     local_dt = now_utc.astimezone(tz)
     snap_date = local_dt.date()
+    today_local = datetime.now(UTC).astimezone(tz).date()
 
     if granularity == "daily":
         snap_at = datetime.combine(snap_date, time(0, 0, 0), tzinfo=tz).astimezone(UTC)
@@ -275,7 +518,6 @@ async def capture_net_worth_snapshot(
             fx_cache[c] = await get_fx_rate_as_of(db, c, base_ccy, snap_date)
         return fx_cache[c]
 
-    # 1. Accounts -> cash_total & liability_total
     accounts = (
         await db.execute(
             select(Account).where(Account.user_id == user.id, Account.is_archived.is_(False))
@@ -287,7 +529,6 @@ async def capture_net_worth_snapshot(
         acc_balances_base.append((acc.account_type, Decimal(acc.current_balance) * fx))
     cash_total, liability_total = split_cash_and_liability(acc_balances_base)
 
-    # 2. Active positions -> live quotes / QDII valuation -> invest_total
     pos_rows = (
         await db.execute(
             select(Position, Asset)
@@ -308,24 +549,8 @@ async def capture_net_worth_snapshot(
     quotes_by_asset: dict[uuid.UUID, QuoteData] = {}
     qdii_assets = grouped.pop("CN_QDII", [])
     if qdii_assets:
-        cfg_rows = (
-            await db.execute(
-                select(QdiiValuationConfig).where(
-                    QdiiValuationConfig.asset_id.in_([a.id for a in qdii_assets])
-                )
-            )
-        ).scalars().all()
-        cfg_map = {c.asset_id: c for c in cfg_rows}
-        for asset in qdii_assets:
-            q = await qdii_service.estimate_qdii_quote(
-                symbol=asset.symbol,
-                name=asset.name,
-                asset_id=asset.id,
-                config=cfg_map.get(asset.id),
-                db=db,
-            )
-            if q is not None:
-                quotes_by_asset[asset.id] = q
+        qdii_quotes = await qdii_service.estimate_qdii_quotes_batch(db, qdii_assets)
+        quotes_by_asset.update(qdii_quotes)
 
     for cls, assets in grouped.items():
         fetched = await aggregator.get_live_quotes(cls, [a.symbol for a in assets])
@@ -334,48 +559,69 @@ async def capture_net_worth_snapshot(
             if q is not None:
                 quotes_by_asset[asset.id] = q
 
-    invest_total = ZERO
-    has_estimated = False
-    by_class: dict[str, Decimal] = {}
-    for pos, asset in pos_rows:
-        q = quotes_by_asset.get(asset.id)
-        price = q.price if q is not None else pos.avg_cost
-        fx = await _rate(asset.currency)
-        mv_base = (pos.quantity * price * fx).quantize(MONEY_QUANT)
-        invest_total += mv_base
-        by_class[asset.asset_class] = by_class.get(asset.asset_class, ZERO) + mv_base
-        if q is not None and q.is_estimated:
-            has_estimated = True
-
-    invest_total = invest_total.quantize(MONEY_QUANT)
-
-    # 3. Previous daily snapshot & today's flows for daily_pnl
-    prev_invest = await db.scalar(
-        select(NetWorthSnapshot.invest_total)
-        .where(
-            NetWorthSnapshot.user_id == user.id,
-            NetWorthSnapshot.granularity == "daily",
-            NetWorthSnapshot.snapshot_date < snap_date,
+    start_utc, end_utc = user_day_bounds_utc(snap_date, user.timezone)
+    inv_rows = (
+        await db.execute(
+            select(InvestmentTransaction)
+            .where(
+                InvestmentTransaction.user_id == user.id,
+                InvestmentTransaction.occurred_at < end_utc,
+            )
+            .order_by(
+                InvestmentTransaction.occurred_at.asc(),
+                InvestmentTransaction.created_at.asc(),
+                InvestmentTransaction.id.asc(),
+            )
         )
-        .order_by(NetWorthSnapshot.snapshot_date.desc())
-        .limit(1)
+    ).scalars().all()
+    asset_ids = list({r.asset_id for r in inv_rows} | set(seen_assets.keys()))
+    if asset_ids:
+        all_assets = (
+            await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))
+        ).scalars().all()
+        assets_map = {a.id: a for a in all_assets}
+    else:
+        assets_map = {}
+
+    bars_by_asset = await _load_bars_by_asset(db, asset_ids, snap_date)
+    (
+        invest_total,
+        stock_pnl,
+        fund_pnl,
+        daily_pnl_pct,
+        settlement_status,
+        has_estimated,
+        by_class,
+        items_out,
+    ) = await _compute_day_attribution_from_events(
+        target_date=snap_date,
+        today_local=today_local,
+        start_utc=start_utc,
+        end_utc=end_utc,
+        inv_rows=list(inv_rows),
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset=quotes_by_asset,
+        rate_fn=_rate,
     )
-    buy_in, sell_out, cash_div, daily_exp = await _compute_day_flows_and_expense(
+    daily_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
+
+    _, _, _, daily_exp = await _compute_day_flows_and_expense(
         db, user=user, target_date=snap_date, fx_cache=fx_cache
-    )
-    daily_pnl = compute_daily_pnl_net_of_flows(
-        invest_total_today=invest_total,
-        invest_total_prev=Decimal(prev_invest) if prev_invest is not None else None,
-        buy_inflow_base=buy_in,
-        sell_outflow_base=sell_out,
-        cash_dividend_base=cash_div,
     )
 
     breakdown: dict[str, Any] = {
+        "source": "oneledger",
+        "settlement_status": settlement_status,
+        "stock_pnl": str(stock_pnl),
+        "fund_pnl": str(fund_pnl),
+        "daily_pnl_pct": str(daily_pnl_pct) if daily_pnl_pct is not None else None,
+        "has_full_net_worth": True,
         "cash": str(cash_total),
         "liability": str(liability_total),
         "by_asset_class": {k: str(v.quantize(MONEY_QUANT)) for k, v in by_class.items()},
         "fx_rates": {k: str(v) for k, v in fx_cache.items()},
+        "items": items_out,
     }
     snap = await _upsert_snapshot(
         db,
@@ -403,14 +649,32 @@ async def recalculate_daily_snapshot(
     *,
     cascade_next_day: bool = True,
 ) -> bool:
-    """Recompute historical daily snapshot by replaying transactions & using daily prices/FX."""
+    """Recompute historical daily snapshot by replaying transactions & per-holding attribution."""
     user = await db.scalar(select(User).where(User.id == user_id))
     if user is None:
         return False
 
     tz = _safe_tz(user.timezone)
+    today_local = datetime.now(UTC).astimezone(tz).date()
     snap_at = datetime.combine(target_date, time(0, 0, 0), tzinfo=tz).astimezone(UTC)
-    _start_utc, end_utc = user_day_bounds_utc(target_date, user.timezone)
+
+    # Preserve imported pre-onboarding history (e.g., tzzb_import 11-19 ~ 12-15)
+    existing_snap = await db.scalar(
+        select(NetWorthSnapshot).where(
+            NetWorthSnapshot.user_id == user.id,
+            NetWorthSnapshot.granularity == "daily",
+            NetWorthSnapshot.snapshot_date == target_date,
+        )
+    )
+    if (
+        existing_snap is not None
+        and isinstance(existing_snap.breakdown, dict)
+        and existing_snap.breakdown.get("source") == "tzzb_import"
+        and not existing_snap.breakdown.get("has_full_net_worth", False)
+    ):
+        return False
+
+    start_utc, end_utc = user_day_bounds_utc(target_date, user.timezone)
     base_ccy = user.base_currency.upper()
     fx_cache: dict[str, Decimal] = {base_ccy: FX_ONE}
 
@@ -449,7 +713,7 @@ async def recalculate_daily_snapshot(
         acc_balances_base.append((acc.account_type, bal_by_acc[acc.id] * fx))
     cash_total, liability_total = split_cash_and_liability(acc_balances_base)
 
-    # 2. Replay investment_transactions <= end_utc to get exact historical positions
+    # 2. Replay investment_transactions <= end_utc and attribute P&L per holding
     inv_rows = (
         await db.execute(
             select(InvestmentTransaction)
@@ -465,91 +729,52 @@ async def recalculate_daily_snapshot(
         )
     ).scalars().all()
 
-    events_by_key: dict[tuple[uuid.UUID, uuid.UUID], list[ReplayEvent]] = {}
-    asset_ids: set[uuid.UUID] = set()
-    for row in inv_rows:
-        asset_ids.add(row.asset_id)
-        events_by_key.setdefault((row.account_id, row.asset_id), []).append(
-            ReplayEvent(
-                event_type=row.event_type,
-                quantity_delta=row.quantity_delta,
-                unit_price=row.unit_price,
-                fee=row.fee,
-                fx_rate_used=row.fx_rate_used,
-                occurred_at=row.occurred_at,
-            )
-        )
+    asset_ids = list({r.asset_id for r in inv_rows})
+    if not asset_ids:
+        return False
 
-    assets_map: dict[uuid.UUID, Asset] = {}
-    if asset_ids:
-        assets = (
-            await db.execute(select(Asset).where(Asset.id.in_(list(asset_ids))))
-        ).scalars().all()
-        assets_map = {a.id: a for a in assets}
+    assets = (await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
+    assets_map = {a.id: a for a in assets}
+    bars_by_asset = await _load_bars_by_asset(db, asset_ids, target_date)
 
-    invest_total = ZERO
-    has_estimated = False
-    by_class: dict[str, Decimal] = {}
-    for (_acc_id, aid), evs in events_by_key.items():
-        state = replay_position_events(evs)
-        if state.quantity <= ZERO:
-            continue
-        asset = assets_map.get(aid)
-        if asset is None:
-            continue
-
-        price_row = (
-            await db.execute(
-                select(AssetPriceDaily)
-                .where(
-                    AssetPriceDaily.asset_id == aid,
-                    AssetPriceDaily.trade_date <= target_date,
-                )
-                .order_by(AssetPriceDaily.trade_date.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-
-        if price_row is not None and price_row.close_price > ZERO:
-            price = Decimal(price_row.close_price)
-            if price_row.trade_date == target_date and price_row.is_estimated:
-                has_estimated = True
-        else:
-            price = state.avg_cost
-
-        fx = await _rate(asset.currency)
-        mv_base = (state.quantity * price * fx).quantize(MONEY_QUANT)
-        invest_total += mv_base
-        by_class[asset.asset_class] = by_class.get(asset.asset_class, ZERO) + mv_base
-
-    invest_total = invest_total.quantize(MONEY_QUANT)
-
-    prev_invest = await db.scalar(
-        select(NetWorthSnapshot.invest_total)
-        .where(
-            NetWorthSnapshot.user_id == user.id,
-            NetWorthSnapshot.granularity == "daily",
-            NetWorthSnapshot.snapshot_date < target_date,
-        )
-        .order_by(NetWorthSnapshot.snapshot_date.desc())
-        .limit(1)
+    (
+        invest_total,
+        stock_pnl,
+        fund_pnl,
+        daily_pnl_pct,
+        settlement_status,
+        has_estimated,
+        by_class,
+        items_out,
+    ) = await _compute_day_attribution_from_events(
+        target_date=target_date,
+        today_local=today_local,
+        start_utc=start_utc,
+        end_utc=end_utc,
+        inv_rows=list(inv_rows),
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset=None,
+        rate_fn=_rate,
     )
-    buy_in, sell_out, cash_div, daily_exp = await _compute_day_flows_and_expense(
+    daily_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
+
+    _, _, _, daily_exp = await _compute_day_flows_and_expense(
         db, user=user, target_date=target_date, fx_cache=fx_cache
-    )
-    daily_pnl = compute_daily_pnl_net_of_flows(
-        invest_total_today=invest_total,
-        invest_total_prev=Decimal(prev_invest) if prev_invest is not None else None,
-        buy_inflow_base=buy_in,
-        sell_outflow_base=sell_out,
-        cash_dividend_base=cash_div,
     )
 
     breakdown: dict[str, Any] = {
+        "source": "oneledger",
+        "settlement_status": settlement_status,
+        "stock_pnl": str(stock_pnl),
+        "fund_pnl": str(fund_pnl),
+        "daily_pnl_pct": str(daily_pnl_pct) if daily_pnl_pct is not None else None,
+        "has_full_net_worth": True,
         "cash": str(cash_total),
         "liability": str(liability_total),
         "by_asset_class": {k: str(v.quantize(MONEY_QUANT)) for k, v in by_class.items()},
         "fx_rates": {k: str(v) for k, v in fx_cache.items()},
+        "items": items_out,
     }
     await _upsert_snapshot(
         db,
@@ -567,29 +792,20 @@ async def recalculate_daily_snapshot(
         breakdown=breakdown,
     )
 
-    # Cascade next day's daily_pnl if a snapshot already exists for target_date + 1
     if cascade_next_day:
         next_date = target_date + timedelta(days=1)
-        next_snap = (
-            await db.execute(
-                select(NetWorthSnapshot).where(
+        if next_date <= today_local:
+            next_exists = await db.scalar(
+                select(NetWorthSnapshot.id).where(
                     NetWorthSnapshot.user_id == user.id,
                     NetWorthSnapshot.granularity == "daily",
                     NetWorthSnapshot.snapshot_date == next_date,
                 )
             )
-        ).scalar_one_or_none()
-        if next_snap is not None:
-            next_buy, next_sell, next_div, _ = await _compute_day_flows_and_expense(
-                db, user=user, target_date=next_date, fx_cache={}
-            )
-            next_snap.daily_pnl = compute_daily_pnl_net_of_flows(
-                invest_total_today=Decimal(next_snap.invest_total),
-                invest_total_prev=invest_total,
-                buy_inflow_base=next_buy,
-                sell_outflow_base=next_sell,
-                cash_dividend_base=next_div,
-            )
+            if next_exists is not None:
+                await recalculate_daily_snapshot(
+                    db, user.id, next_date, cascade_next_day=False
+                )
 
     await db.flush()
     return True
