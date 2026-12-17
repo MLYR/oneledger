@@ -125,14 +125,13 @@ export function AccountTransferDialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md border border-border bg-surface p-5 text-foreground"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
+        className="ol-dialog-panel w-full max-w-md p-5 text-foreground"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ArrowLeftRight className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h2 id="transfer-dialog-title" className="text-base font-semibold">
+            <ArrowLeftRight className="h-4 w-4 text-accent-ink" aria-hidden="true" />
+            <h2 id="transfer-dialog-title" className="text-base font-bold">
               账户划转 / 银证转账
             </h2>
           </div>
@@ -140,8 +139,7 @@ export function AccountTransferDialog({
             type="button"
             onClick={onClose}
             aria-label="关闭划转弹窗"
-            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-foreground"
-            style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+            className="ol-tool-btn w-[34px] px-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -149,10 +147,7 @@ export function AccountTransferDialog({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {error ? (
-            <div
-              className="border border-pnl-up/40 bg-background px-3 py-2 text-xs text-pnl-up"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
             </div>
           ) : null}

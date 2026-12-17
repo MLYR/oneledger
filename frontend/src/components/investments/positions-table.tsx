@@ -119,10 +119,7 @@ export function PositionsTable({
 
   if (items.length === 0) {
     return (
-      <div
-        className="border border-border bg-surface p-8 text-center text-sm text-muted-foreground"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
+      <div className="ol-surface-card p-8 text-center text-sm text-muted-foreground">
         暂无活跃持仓。点击右上角“录入持仓”即可快速建档或记入买卖流水。
       </div>
     );
@@ -135,24 +132,20 @@ export function PositionsTable({
   return (
     <div className="space-y-4">
       {groups.map(([groupKey, group]) => (
-        <section
-          key={groupKey}
-          className="overflow-hidden border border-border bg-surface"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          <div className="flex items-center justify-between border-b border-border bg-background/60 px-4 py-2.5">
-            <h3 className="text-xs font-semibold tracking-wide text-foreground">
+        <section key={groupKey} className="ol-surface-card">
+          <div className="flex items-center justify-between rounded-t-[var(--radius-lg)] border-b border-border bg-surface-subtle/70 px-4 py-3">
+            <h3 className="text-xs font-bold tracking-wide text-foreground">
               {group.title}
             </h3>
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
               {group.rows.length} 项持仓
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="max-lg:overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-border text-[11px] font-medium text-muted-foreground">
+                <tr className="border-b border-border text-[11px] font-semibold text-muted-foreground">
                   <th className="px-4 py-2.5">标的</th>
                   <th className="px-3 py-2.5 text-right">最新价</th>
                   <th className="px-3 py-2.5 text-right">当日涨跌</th>
@@ -163,18 +156,20 @@ export function PositionsTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {group.rows.map((row) => {
+                {group.rows.map((row, rowIdx) => {
                   const isExpanded = showFxBreakdown || Boolean(expandedRows[row.position_id]);
                   const isForeign = row.currency !== row.base_currency;
+                  const openUpwards = group.rows.length >= 2 && rowIdx >= group.rows.length - 1;
                   return (
-                    <tr key={row.position_id} className="align-top transition-colors hover:bg-background/50">
+                    <tr key={row.position_id} className="align-top transition-colors hover:bg-surface-subtle/40">
                       <td className="px-4 py-3">
                         <div className="flex items-start gap-1.5">
                           <button
                             type="button"
                             onClick={() => toggleRow(row.position_id)}
                             aria-label={`展开 ${row.name} 盈亏与汇率拆解`}
-                            className="mt-0.5 text-muted-foreground hover:text-foreground"
+                            aria-expanded={isExpanded}
+                            className="-ml-1 rounded p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
                           >
                             {isExpanded ? (
                               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -184,16 +179,16 @@ export function PositionsTable({
                           </button>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-foreground">{row.name}</span>
+                              <span className="text-[13px] font-semibold text-foreground">{row.name}</span>
                               {row.stale ? (
                                 <span
                                   title="当前命中降级缓存或成本兜底价"
-                                  className="inline-block h-1.5 w-1.5 rounded-full bg-primary/60"
+                                  className="inline-block h-1.5 w-1.5 rounded-full bg-warning"
                                 />
                               ) : null}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <span className="tabular-nums">{row.symbol}</span>
+                              <span className="font-mono tabular-nums">{row.symbol}</span>
                               <span>·</span>
                               <span>{groupBy === "market" ? row.account_name : MARKET_LABELS[row.asset_class]}</span>
                               <span>·</span>
@@ -201,10 +196,7 @@ export function PositionsTable({
                             </div>
 
                             {isExpanded ? (
-                              <div
-                                className="mt-2 space-y-1 border border-border bg-background px-2.5 py-2 text-[11px] text-muted-foreground"
-                                style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
-                              >
+                              <div className="ol-metric-well mt-2 space-y-1 px-3 py-2 text-[11px] text-muted-foreground">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <span>标的涨跌贡献</span>
                                   <span className={`font-medium tabular-nums ${pnlClass(row.asset_pnl_base)}`}>
@@ -303,15 +295,14 @@ export function PositionsTable({
                       <td className="px-4 py-3 text-right">
                         <div
                           ref={openMenuId === row.position_id ? menuContainerRef : null}
-                          className="relative inline-flex items-center justify-end gap-1"
+                          className="relative inline-flex items-center justify-end gap-1.5"
                         >
                           <button
                             type="button"
                             onClick={() => onQuickTrade(row)}
                             aria-label={`为 ${row.name} 录入交易`}
                             title="加仓 / 卖出 / 分红"
-                            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
-                            style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
                           >
                             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -321,8 +312,7 @@ export function PositionsTable({
                               onClick={() => onConfigureQdii(row)}
                               aria-label={`配置 ${row.name} QDII 估值映射`}
                               title="QDII 估值映射配置"
-                              className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
-                              style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
                             >
                               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -337,8 +327,7 @@ export function PositionsTable({
                             }}
                             aria-label={`${row.name} 更多操作`}
                             aria-expanded={openMenuId === row.position_id}
-                            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
-                            style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
                           >
                             <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -346,11 +335,9 @@ export function PositionsTable({
                           {openMenuId === row.position_id ? (
                             <div
                               role="menu"
-                              className="absolute top-full right-0 z-30 mt-1 w-40 border border-border bg-surface p-1 text-left text-xs"
-                              style={{
-                                borderRadius: "var(--radius)",
-                                boxShadow: "var(--card-shadow)",
-                              }}
+                              className={`ol-dialog-panel absolute right-0 z-30 w-44 p-1.5 text-left text-xs ${
+                                openUpwards ? "bottom-full mb-1.5" : "top-full mt-1.5"
+                              }`}
                             >
                               <button
                                 type="button"
@@ -359,8 +346,7 @@ export function PositionsTable({
                                   setOpenMenuId(null);
                                   onMoveAccount(row);
                                 }}
-                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-foreground hover:bg-primary/10 hover:text-primary"
-                                style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+                                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-foreground hover:bg-accent-soft hover:text-accent-ink"
                               >
                                 <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>迁移到其他账户</span>
@@ -372,12 +358,12 @@ export function PositionsTable({
                                   setOpenMenuId(null);
                                   onInspectHistory(row);
                                 }}
-                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-foreground hover:bg-primary/10 hover:text-primary"
-                                style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+                                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-foreground hover:bg-accent-soft hover:text-accent-ink"
                               >
                                 <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>编辑 / 查看流水</span>
                               </button>
+                              <div className="my-1 border-t border-border" />
                               <button
                                 type="button"
                                 role="menuitem"
@@ -385,8 +371,7 @@ export function PositionsTable({
                                   setOpenMenuId(null);
                                   onDeletePosition(row);
                                 }}
-                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-pnl-up hover:bg-background"
-                                style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+                                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-danger hover:bg-danger-soft"
                               >
                                 <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>删除该持仓</span>

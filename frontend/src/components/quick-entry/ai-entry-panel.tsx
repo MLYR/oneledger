@@ -183,14 +183,11 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
   }
 
   return (
-    <section
-      className="border border-border bg-surface p-4 sm:p-5"
-      style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-    >
+    <section className="ol-surface-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold text-foreground">AI 一句话 / 截图记账</h2>
+          <Sparkles className="h-4 w-4 text-accent-ink" aria-hidden="true" />
+          <h2 className="text-[15.5px] font-bold text-foreground">AI 一句话 / 截图记账</h2>
         </div>
         <span className="text-xs text-muted-foreground">
           仅解析草稿不自动写库，核对后一键确认入账
@@ -203,8 +200,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
           ref={suggestionRef}
           type="button"
           onClick={() => setText(AI_SUGGESTIONS[suggestionIdx])}
-          className="border border-border bg-background px-2.5 py-1 text-foreground hover:border-primary"
-          style={{ borderRadius: "var(--radius)" }}
+          className="rounded-full border border-border bg-surface-subtle px-3 py-1 text-foreground transition-colors hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink"
         >
           “{AI_SUGGESTIONS[suggestionIdx]}”
         </button>
@@ -216,15 +212,13 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="输入一句话，如：支付宝买了杯咖啡 28，或上传账单截图..."
-          className="min-w-0 flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-          style={{ borderRadius: "var(--radius)" }}
+          className="ol-input min-w-0 flex-1 px-3 py-2 text-sm"
         />
         <div className="flex gap-2">
           <button
             type="submit"
             disabled={parsing || !text.trim()}
-            className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn-primary h-auto px-4 py-2 text-sm disabled:opacity-50"
           >
             {parsing ? "解析中..." : "AI 解析"}
           </button>
@@ -240,10 +234,9 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
             disabled={parsing}
             onClick={() => fileInputRef.current?.click()}
             aria-label="上传账单截图识别"
-            className="inline-flex items-center gap-1.5 border border-border bg-background px-3 py-2 text-sm text-foreground hover:border-primary disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn h-auto px-3.5 py-2 text-sm disabled:opacity-50"
           >
-            <ImagePlus className="h-4 w-4" />
+            <ImagePlus className="h-4 w-4" aria-hidden="true" />
             <span>传截图</span>
           </button>
         </div>
@@ -255,13 +248,12 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
           value={imageHint}
           onChange={(e) => setImageHint(e.target.value)}
           placeholder="可选：截图补充说明（例如：这是上周五招行信用卡消费）"
-          className="w-full border border-border bg-background px-3 py-1.5 text-xs text-foreground outline-none focus:border-primary"
-          style={{ borderRadius: "var(--radius)" }}
+          className="ol-input w-full px-3 py-1.5 text-xs"
         />
       </div>
 
       {error && (
-        <p className="mt-3 text-xs text-pnl-up" role="alert">
+        <p className="ol-danger-box mt-3 px-3 py-2 text-xs font-medium" role="alert">
           {error}
         </p>
       )}
@@ -401,7 +393,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                 </div>
 
                 {draft._error && (
-                  <p className="mt-2 text-xs text-pnl-up" role="alert">
+                  <p className="mt-2 text-xs font-medium text-danger" role="alert">
                     {draft._error}
                   </p>
                 )}

@@ -325,7 +325,7 @@ export function QuickEntryDialog({
           </div>
 
           {error && (
-            <p className="text-xs text-pnl-up" role="alert">
+            <p className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
             </p>
           )}

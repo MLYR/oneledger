@@ -85,8 +85,7 @@ export function QdiiEstimateBadge({
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline-flex h-5 items-center gap-0.5 border border-primary/30 bg-primary/10 px-1.5 text-[11px] font-semibold leading-none text-primary transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-        style={{ borderRadius: "calc(var(--radius) * 0.65)" }}
+        className="inline-flex min-h-[24px] items-center gap-0.5 rounded-[var(--radius-sm)] border border-accent-border bg-accent-soft px-2 py-0.5 text-[11px] font-semibold leading-none text-accent-ink transition-opacity hover:opacity-90"
       >
         <span>估</span>
         <Info className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />

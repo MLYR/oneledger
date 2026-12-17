@@ -128,14 +128,11 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
   }
 
   return (
-    <section
-      className="border border-border bg-surface p-4 sm:p-5"
-      style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-    >
+    <section className="ol-surface-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <FileSpreadsheet className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold text-foreground">支付宝 / 微信 CSV 账单导入</h2>
+          <FileSpreadsheet className="h-4 w-4 text-accent-ink" aria-hidden="true" />
+          <h2 className="text-[15.5px] font-bold text-foreground">支付宝 / 微信 CSV 账单导入</h2>
         </div>
         <div>
           <input
@@ -149,10 +146,9 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
             type="button"
             disabled={loading}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:border-primary disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn disabled:opacity-50"
           >
-            <Upload className="h-4 w-4" />
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             {loading ? "解析中..." : "选择 CSV 账单"}
           </button>
         </div>
@@ -163,57 +159,50 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
       </p>
 
       {error && (
-        <p className="mt-3 text-xs text-pnl-up" role="alert">
+        <p className="ol-danger-box mt-3 px-3 py-2 text-xs font-medium" role="alert">
           {error}
         </p>
       )}
 
       {resultMsg && (
         <div
-          className="mt-3 flex items-center gap-2 border border-border bg-background px-3 py-2 text-xs text-foreground"
-          style={{ borderRadius: "var(--radius)" }}
+          role="status"
+          className="mt-3 flex items-center gap-2 rounded-[var(--radius)] border px-3 py-2 text-xs font-medium"
+          style={{
+            backgroundColor: "var(--success-soft)",
+            borderColor: "var(--success-border)",
+            color: "var(--success)",
+          }}
         >
-          <CheckCircle2 className="h-4 w-4 text-primary" />
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{resultMsg}</span>
         </div>
       )}
 
       {preview && (
         <div className="mt-4 space-y-3">
-          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-            <div
-              className="border border-border bg-background p-2.5"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+          <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+            <div className="ol-metric-well p-3">
               <div className="text-muted-foreground">识别平台 / 编码</div>
-              <div className="mt-0.5 font-medium text-foreground">
+              <div className="mt-0.5 font-semibold text-foreground">
                 {preview.provider === "alipay" ? "支付宝" : "微信支付"} · {preview.encoding}
               </div>
             </div>
-            <div
-              className="border border-border bg-background p-2.5"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3">
               <div className="text-muted-foreground">有效解析</div>
-              <div className="tabular-nums mt-0.5 font-medium text-foreground">
+              <div className="tabular-nums mt-0.5 font-semibold text-foreground">
                 {preview.parsed_count} / {preview.total_rows} 条
               </div>
             </div>
-            <div
-              className="border border-border bg-background p-2.5"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3">
               <div className="text-muted-foreground">自动过滤</div>
-              <div className="tabular-nums mt-0.5 font-medium text-foreground">
+              <div className="tabular-nums mt-0.5 font-semibold text-foreground">
                 {preview.skipped_count} 条
               </div>
             </div>
-            <div
-              className="border border-border bg-background p-2.5"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3">
               <div className="text-muted-foreground">重复高亮</div>
-              <div className="tabular-nums mt-0.5 font-medium text-pnl-up">
+              <div className="tabular-nums mt-0.5 font-semibold text-danger">
                 {preview.duplicate_count} 条
               </div>
             </div>
@@ -239,8 +228,8 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                   style={{
                     borderRadius: "var(--radius)",
                     backgroundColor: item.is_duplicate
-                      ? "var(--pnl-up-soft)"
-                      : "var(--background)",
+                      ? "var(--danger-soft)"
+                      : "var(--surface-subtle)",
                   }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -257,12 +246,12 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                       />
                       <span>{item.note}</span>
                       {item.is_refund && (
-                        <span className="border border-border bg-surface px-1.5 py-0.5 text-[10px]">
+                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px]">
                           退款
                         </span>
                       )}
                       {item.is_duplicate && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-pnl-up">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-danger">
                           <AlertTriangle className="h-3 w-3" />
                           重复项
                         </span>
@@ -270,7 +259,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                     </label>
                     <span
                       className={`tabular-nums font-semibold ${
-                        item.tx_type === "income" ? "text-pnl-up" : "text-foreground"
+                        item.tx_type === "income" ? "text-success" : "text-foreground"
                       }`}
                     >
                       {item.tx_type === "income" ? "+" : "-"}

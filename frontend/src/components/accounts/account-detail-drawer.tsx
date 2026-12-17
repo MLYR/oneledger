@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeftRight,
-  CheckCircle2,
   Pencil,
   Plus,
   Scale,
@@ -16,6 +15,7 @@ import {
   trimTrailingZeros,
 } from "@/components/investments/positions-table";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { ApiError } from "@/lib/api/client";
 import {
   type InvestmentTxOut,
@@ -126,14 +126,14 @@ export function AccountDetailDrawer({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-xl flex-col border-l border-border bg-surface text-foreground"
-        style={{ boxShadow: "var(--card-shadow)" }}
+        className="flex h-full w-full max-w-xl flex-col border-l border-border-strong bg-surface text-foreground"
+        style={{ boxShadow: "var(--float-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶栏 */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <h2 id="acc-detail-title" className="truncate text-base font-semibold">
+            <h2 id="acc-detail-title" className="truncate text-base font-bold">
               {account.name}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -144,8 +144,7 @@ export function AccountDetailDrawer({
             type="button"
             onClick={onClose}
             aria-label="关闭账户详情抽屉"
-            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-foreground"
-            style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+            className="ol-tool-btn w-[34px] px-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -154,79 +153,60 @@ export function AccountDetailDrawer({
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {/* 资产拆解卡 */}
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div
-              className="border border-border bg-background p-3"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">
                 可用资金 ({account.currency})
               </div>
               <div
-                className={`mt-1 text-base font-semibold tabular-nums ${
-                  account.is_negative_cash ? "text-pnl-up" : "text-foreground"
+                className={`mt-1 text-base font-bold tabular-nums ${
+                  account.is_negative_cash ? "text-danger" : "text-foreground"
                 }`}
               >
                 {maskAmount(account.current_balance, privacyHidden)}
               </div>
             </div>
 
-            <div
-              className="border border-border bg-background p-3"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">持仓市值 ({baseCurrency})</div>
-              <div className="mt-1 text-base font-semibold text-foreground tabular-nums">
+              <div className="mt-1 text-base font-bold text-foreground tabular-nums">
                 {maskAmount(account.invest_market_value_base, privacyHidden)}
               </div>
             </div>
 
-            <div
-              className="border border-border bg-background p-3"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">账户总资产 ({baseCurrency})</div>
-              <div className="mt-1 text-base font-semibold text-foreground tabular-nums">
+              <div className="mt-1 text-base font-bold text-foreground tabular-nums">
                 {maskAmount(account.total_asset_base, privacyHidden)}
               </div>
             </div>
 
-            <div
-              className="border border-border bg-background p-3"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">今日持仓盈亏</div>
-              <div className={`mt-1 text-base font-semibold tabular-nums ${pnlClass(account.today_pnl_base)}`}>
+              <div className={`mt-1 text-base font-bold tabular-nums ${pnlClass(account.today_pnl_base)}`}>
                 {maskAmount(formatSigned(account.today_pnl_base), privacyHidden)}
               </div>
             </div>
           </div>
 
           {account.is_negative_cash ? (
-            <div
-              className="border border-border bg-background px-3 py-2 text-xs text-muted-foreground"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-danger-box px-3.5 py-2.5 text-xs font-medium">
               当前可用资金为负，建议点击下方「划转」补录一笔银证转入，或点击「校准」修正当前余额。
             </div>
           ) : null}
 
-          {notice ? (
-            <div
-              className="flex items-center gap-1.5 border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{notice}</span>
-            </div>
-          ) : null}
+          <NoticeBanner
+            message={notice}
+            variant="info"
+            autoHideMs={5000}
+            onDismiss={() => setNotice(null)}
+          />
 
           {/* 快捷操作条 */}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => onTransfer(account)}
-              className="inline-flex items-center gap-1.5 bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-tool-btn-primary"
             >
               <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
               <span>划转 / 银证转账</span>
@@ -234,8 +214,7 @@ export function AccountDetailDrawer({
             <button
               type="button"
               onClick={() => onAddInvestment(account)}
-              className="inline-flex items-center gap-1.5 border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-tool-btn"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>录一笔持仓</span>
@@ -243,8 +222,8 @@ export function AccountDetailDrawer({
             <button
               type="button"
               onClick={() => onEdit(account)}
-              className="inline-flex items-center gap-1.5 border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
+              title="手动修正当前账面余额（会按差额调整初始余额）"
+              className="ol-tool-btn"
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               <span>编辑 / 校准余额</span>
@@ -253,8 +232,8 @@ export function AccountDetailDrawer({
               type="button"
               disabled={reconciling}
               onClick={() => void handleReconcile()}
-              className="inline-flex items-center gap-1.5 border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary disabled:opacity-50"
-              style={{ borderRadius: "var(--radius)" }}
+              title="按全部历史流水重算余额并校验账面是否一致"
+              className="ol-tool-btn disabled:opacity-50"
             >
               <Scale className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{reconciling ? "对账中..." : "一键对账"}</span>
@@ -371,7 +350,7 @@ export function AccountDetailDrawer({
                       </div>
                       <div
                         className={`shrink-0 font-semibold tabular-nums ${
-                          isIn ? "text-pnl-up" : "text-foreground"
+                          isIn ? "text-success" : "text-foreground"
                         }`}
                       >
                         {isIn ? "+" : "-"}

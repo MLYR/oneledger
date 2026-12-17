@@ -315,10 +315,7 @@ export function InvestmentTxDrawer({
 
         <form onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {error ? (
-            <div
-              className="border border-pnl-up/40 bg-background px-3 py-2 text-xs text-pnl-up"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
             </div>
           ) : null}
@@ -684,7 +681,7 @@ export function InvestmentTxDrawer({
                       </p>
                     ) : null}
                     {willGoNegative ? (
-                      <p className="text-[11px] text-pnl-up">
+                      <p className="text-[11px] font-medium text-danger">
                         提示：当前资金户余额不足，提交后余额将暂时变为负数，可稍后补录转账或校准余额。
                       </p>
                     ) : null}

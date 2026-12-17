@@ -25,6 +25,9 @@ import {
   trimTrailingZeros,
 } from "@/components/investments/positions-table";
 import { QdiiConfigDialog } from "@/components/investments/qdii-config-dialog";
+import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -76,6 +79,12 @@ export default function InvestmentsPage() {
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [qdiiAsset, setQdiiAsset] = useState<{ id: string; label: string } | null>(null);
+  const [confirmState, setConfirmState] = useState<
+    | { kind: "position"; item: PositionItemOut }
+    | { kind: "tx"; tx: InvestmentTxOut }
+    | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
@@ -119,6 +128,12 @@ export default function InvestmentsPage() {
 
   useEffect(() => {
     void loadAll(false);
+  }, [loadAll]);
+
+  useEffect(() => {
+    const onDataChanged = () => void loadAll(false);
+    window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
   }, [loadAll]);
 
   useEffect(() => {
@@ -170,36 +185,34 @@ export default function InvestmentsPage() {
     setActiveTab("history");
   }
 
-  async function handleDeletePosition(item: PositionItemOut) {
-    if (
-      !window.confirm(
-        `确认撤销并删除持仓「${item.name} (${item.symbol})」？\n将删除该持仓下的全部投资流水并回滚关联资金户余额，且不会保留在已清仓记录中。`,
-      )
-    ) {
-      return;
-    }
+  async function executeConfirmedAction() {
+    if (!confirmState) return;
+    setConfirmBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await deletePosition(item.position_id);
-      setNotice(
-        `已删除持仓「${item.name}」（清理 ${res.deleted_tx_count} 笔投资流水，回滚 ${res.reverted_cash_tx_count} 笔关联资金变动）`,
+      if (confirmState.kind === "position") {
+        const res = await deletePosition(confirmState.item.position_id);
+        setNotice(
+          `已删除持仓「${confirmState.item.name}」（清理 ${res.deleted_tx_count} 笔投资流水，回滚 ${res.reverted_cash_tx_count} 笔关联资金变动）`,
+        );
+      } else {
+        await deleteInvestmentTransaction(confirmState.tx.id);
+        setNotice(`已删除 ${confirmState.tx.asset_name} 的一笔投资流水并重新计算持仓。`);
+      }
+      setConfirmState(null);
+      await loadAll(false);
+    } catch (err: unknown) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : confirmState.kind === "position"
+            ? "删除持仓失败"
+            : "删除投资流水失败",
       );
-      await loadAll(false);
-    } catch (err: unknown) {
-      setError(err instanceof ApiError ? err.message : "删除持仓失败");
-    }
-  }
-
-  async function handleDeleteTx(txId: string) {
-    if (!window.confirm("确认删除该笔投资流水？系统将按时间顺序自动重放重算该持仓均价与盈亏。")) {
-      return;
-    }
-    try {
-      await deleteInvestmentTransaction(txId);
-      await loadAll(false);
-    } catch (err: unknown) {
-      setError(err instanceof ApiError ? err.message : "删除投资流水失败");
+      setConfirmState(null);
+    } finally {
+      setConfirmBusy(false);
     }
   }
 
@@ -207,24 +220,16 @@ export default function InvestmentsPage() {
   const baseCcy = summary?.base_currency ?? "CNY";
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-3 py-5 sm:px-6 sm:py-8">
+    <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       {/* 顶栏 */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-primary">
-              首页
-            </Link>
-            <span>/</span>
-            <Link href="/ledger" className="hover:text-primary">
-              消费账本
-            </Link>
-            <span>/</span>
-            <span className="font-medium text-foreground">投资持仓</span>
-          </div>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
             多市场投资持仓
           </h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            实时聚合 A/港/美股、公募基金、QDII 三级估值与加密货币，支持标的涨跌与汇率损益拆解
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -233,8 +238,7 @@ export default function InvestmentsPage() {
             disabled={refreshing}
             onClick={() => void loadAll(true)}
             aria-label="强制刷新实时行情"
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-primary disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -246,8 +250,7 @@ export default function InvestmentsPage() {
           <button
             type="button"
             onClick={() => openNewDrawer(null)}
-            className="inline-flex items-center gap-1.5 bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn-primary"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>录入持仓</span>
@@ -255,67 +258,56 @@ export default function InvestmentsPage() {
         </div>
       </header>
 
-      {error ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border border-pnl-up/40 bg-surface px-4 py-3 text-sm text-pnl-up"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          <span>{error}</span>
-          <Link href="/login" className="underline">
-            前往登录
-          </Link>
-        </div>
-      ) : null}
-
-      {notice ? (
-        <div
-          className="border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs text-primary"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          {notice}
-        </div>
-      ) : null}
+      <NoticeBanner
+        message={error}
+        variant="error"
+        onDismiss={() => setError(null)}
+        action={
+          error?.includes("登录") ? (
+            <Link href="/login" className="underline">
+              前往登录
+            </Link>
+          ) : undefined
+        }
+      />
+      <NoticeBanner
+        message={notice}
+        variant="success"
+        autoHideMs={4500}
+        onDismiss={() => setNotice(null)}
+      />
 
       {/* 顶部汇总条 */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="ol-surface-card p-5">
           <div className="text-xs text-muted-foreground">总市值 ({baseCcy})</div>
-          <div className="mt-1.5 text-xl font-semibold text-foreground tabular-nums">
+          <div className="mt-1.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
             {maskAmount(summary?.total_market_value ?? "0.00", privacyHidden)}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground tabular-nums">
-            成本 {maskAmount(summary?.total_cost_basis ?? "0.00", privacyHidden)}
+          <div className="mt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+            持仓成本 {maskAmount(summary?.total_cost_basis ?? "0.00", privacyHidden)}
           </div>
         </div>
 
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+        <div className="ol-surface-card p-5">
           <div className="text-xs text-muted-foreground">当日盈亏 ({baseCcy})</div>
           <div
-            className={`mt-1.5 text-xl font-semibold tabular-nums ${pnlClass(summary?.total_today_pnl)}`}
+            className={`mt-1.5 text-2xl font-bold tracking-[-0.02em] tabular-nums ${pnlClass(summary?.total_today_pnl)}`}
           >
             {maskAmount(formatSigned(summary?.total_today_pnl ?? "0.00"), privacyHidden)}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">
+          <div className="mt-1.5 text-[11.5px] text-muted-foreground">
             {summary?.has_estimated ? "含 QDII 盘中估算净值" : "每 60 秒自动刷新"}
           </div>
         </div>
 
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+        <div className="ol-surface-card p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">总浮动盈亏</span>
             <button
               type="button"
               onClick={() => setShowFxBreakdown((prev) => !prev)}
-              className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
+              className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-accent-ink hover:underline"
             >
               <span>{showFxBreakdown ? "收起拆解" : "标的/汇率"}</span>
               {showFxBreakdown ? (
@@ -326,26 +318,26 @@ export default function InvestmentsPage() {
             </button>
           </div>
           <div
-            className={`mt-1.5 text-xl font-semibold tabular-nums ${pnlClass(summary?.total_unrealized_pnl)}`}
+            className={`mt-1.5 text-2xl font-bold tracking-[-0.02em] tabular-nums ${pnlClass(summary?.total_unrealized_pnl)}`}
           >
             {maskAmount(formatSigned(summary?.total_unrealized_pnl ?? "0.00"), privacyHidden)}
           </div>
-          <div className={`mt-1 text-[11px] tabular-nums ${pnlClass(summary?.total_unrealized_pnl_pct)}`}>
+          <div className={`mt-1.5 text-[11.5px] font-medium tabular-nums ${pnlClass(summary?.total_unrealized_pnl_pct)}`}>
             {summary?.total_unrealized_pnl_pct
               ? `${formatSigned(summary.total_unrealized_pnl_pct)}%`
               : "--"}
           </div>
           {showFxBreakdown && summary ? (
-            <div className="mt-2 space-y-0.5 border-t border-border pt-2 text-[11px] text-muted-foreground">
+            <div className="ol-metric-well mt-2.5 space-y-1 px-3 py-2 text-[11.5px] text-muted-foreground">
               <div className="flex justify-between">
                 <span>标的涨跌</span>
-                <span className={`tabular-nums ${pnlClass(summary.total_asset_pnl)}`}>
+                <span className={`font-semibold tabular-nums ${pnlClass(summary.total_asset_pnl)}`}>
                   {maskAmount(formatSigned(summary.total_asset_pnl), privacyHidden)}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>汇率波动</span>
-                <span className={`tabular-nums ${pnlClass(summary.total_fx_pnl)}`}>
+                <span className={`font-semibold tabular-nums ${pnlClass(summary.total_fx_pnl)}`}>
                   {maskAmount(formatSigned(summary.total_fx_pnl), privacyHidden)}
                 </span>
               </div>
@@ -353,17 +345,14 @@ export default function InvestmentsPage() {
           ) : null}
         </div>
 
-        <div
-          className="border border-border bg-surface p-4"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+        <div className="ol-surface-card p-5">
           <div className="text-xs text-muted-foreground">累计已实现 / 分红</div>
           <div
-            className={`mt-1.5 text-xl font-semibold tabular-nums ${pnlClass(summary?.total_realized_pnl)}`}
+            className={`mt-1.5 text-2xl font-bold tracking-[-0.02em] tabular-nums ${pnlClass(summary?.total_realized_pnl)}`}
           >
             {maskAmount(formatSigned(summary?.total_realized_pnl ?? "0.00"), privacyHidden)}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+          <div className="mt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
             现金分红 {maskAmount(summary?.total_dividend ?? "0.00", privacyHidden)}
           </div>
         </div>
@@ -457,7 +446,7 @@ export default function InvestmentsPage() {
           }
           onMoveAccount={(item) => setMovingPosition(item)}
           onInspectHistory={handleInspectHistory}
-          onDeletePosition={(item) => void handleDeletePosition(item)}
+          onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
         />
       ) : (() => {
         const displayedTxs = historyFilter
@@ -468,19 +457,16 @@ export default function InvestmentsPage() {
             )
           : txList;
         return (
-          <section
-            className="overflow-hidden border border-border bg-surface"
-            style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-          >
+          <section className="ol-surface-card overflow-hidden">
             {historyFilter ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle/70 px-4 py-2.5 text-xs">
                 <span className="text-muted-foreground">
                   当前仅显示：<strong className="text-foreground">{historyFilter.label}</strong>
                 </span>
                 <button
                   type="button"
                   onClick={() => setHistoryFilter(null)}
-                  className="text-primary hover:underline"
+                  className="font-semibold text-accent-ink hover:underline"
                 >
                   显示全部流水
                 </button>
@@ -492,7 +478,7 @@ export default function InvestmentsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border text-[11px] font-medium text-muted-foreground">
+                    <tr className="border-b border-border bg-surface-subtle/50 text-[11px] font-semibold text-muted-foreground">
                       <th className="px-4 py-2.5">时间</th>
                       <th className="px-3 py-2.5">标的 / 账户</th>
                       <th className="px-3 py-2.5">事件</th>
@@ -503,7 +489,7 @@ export default function InvestmentsPage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {displayedTxs.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-background/50">
+                      <tr key={tx.id} className="hover:bg-surface-subtle/40">
                         <td className="px-4 py-2.5 text-muted-foreground tabular-nums">
                           {new Date(tx.occurred_at).toLocaleString("zh-CN", {
                             month: "2-digit",
@@ -514,17 +500,16 @@ export default function InvestmentsPage() {
                           })}
                         </td>
                         <td className="px-3 py-2.5">
-                          <div className="font-medium text-foreground">
+                          <div className="font-semibold text-foreground">
                             {tx.asset_name}{" "}
-                            <span className="text-muted-foreground tabular-nums">({tx.symbol})</span>
+                            <span className="font-mono font-normal text-muted-foreground tabular-nums">
+                              ({tx.symbol})
+                            </span>
                           </div>
                           <div className="text-[11px] text-muted-foreground">{tx.account_name}</div>
                         </td>
                         <td className="px-3 py-2.5">
-                          <span
-                            className="border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground"
-                            style={{ borderRadius: "calc(var(--radius) * 0.6)" }}
-                          >
+                          <span className="rounded-[var(--radius-sm)] border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-foreground">
                             {tx.event_type}
                           </span>
                         </td>
@@ -540,24 +525,22 @@ export default function InvestmentsPage() {
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => openEditTxDrawer(tx)}
                               aria-label={`编辑 ${tx.symbol} 投资流水`}
                               title="编辑该笔流水（可修改所属账户、数量、单价）"
-                              className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
-                              style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
                             >
                               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteTx(tx.id)}
+                              onClick={() => setConfirmState({ kind: "tx", tx })}
                               aria-label={`删除 ${tx.symbol} 投资流水`}
                               title="删除该笔流水"
-                              className="border border-border bg-background p-1.5 text-muted-foreground hover:border-pnl-up hover:text-pnl-up"
-                              style={{ borderRadius: "calc(var(--radius) * 0.7)" }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-danger-border hover:bg-danger-soft hover:text-danger sm:h-7 sm:w-7"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -608,6 +591,41 @@ export default function InvestmentsPage() {
         assetLabel={qdiiAsset?.label}
         onClose={() => setQdiiAsset(null)}
         onSaved={() => void loadAll(true)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={
+          confirmState?.kind === "position"
+            ? `撤销并删除持仓「${confirmState.item.name}」`
+            : "确认删除该笔投资流水"
+        }
+        description={
+          confirmState?.kind === "position"
+            ? "该操作用于撤销误录持仓，将彻底移除对应记录（不会保留在已清仓列表中）。"
+            : "删除后系统将按时间顺序自动重放剩余流水，重新计算该持仓的加权均价与盈亏。"
+        }
+        details={
+          confirmState?.kind === "position"
+            ? [
+                `标的：${confirmState.item.name} (${confirmState.item.symbol}) · 账户：${confirmState.item.account_name}`,
+                "同事务删除该持仓名下的全部历史投资流水",
+                "自动回滚此前关联扣减或入账的资金账户余额",
+              ]
+            : confirmState?.kind === "tx"
+              ? [
+                  `标的：${confirmState.tx.asset_name} (${confirmState.tx.symbol}) · 事件：${confirmState.tx.event_type}`,
+                  confirmState.tx.linked_tx_id
+                    ? "该笔流水已关联资金账户，删除将同步回滚账户余额"
+                    : "该笔流水未联动资金账户，不影响现金余额",
+                ]
+              : undefined
+        }
+        confirmLabel={confirmState?.kind === "position" ? "确认删除持仓" : "确认删除流水"}
+        variant="danger"
+        busy={confirmBusy}
+        onConfirm={() => void executeConfirmedAction()}
+        onCancel={() => setConfirmState(null)}
       />
     </main>
   );

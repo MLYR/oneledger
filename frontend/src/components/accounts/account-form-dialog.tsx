@@ -155,20 +155,18 @@ export function AccountFormDialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md border border-border bg-surface p-5 text-foreground"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
+        className="ol-dialog-panel w-full max-w-md p-5 text-foreground"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 id="account-form-title" className="text-base font-semibold">
+          <h2 id="account-form-title" className="text-base font-bold">
             {isEdit ? "编辑账户 / 校准余额" : "新建资金 / 投资账户"}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭账户弹窗"
-            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-foreground"
-            style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+            className="ol-tool-btn w-[34px] px-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -176,10 +174,7 @@ export function AccountFormDialog({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {error ? (
-            <div
-              className="border border-pnl-up/40 bg-background px-3 py-2 text-xs text-pnl-up"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+            <div className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
             </div>
           ) : null}

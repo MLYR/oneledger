@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { CsvImportWizard } from "@/components/import/csv-import-wizard";
+import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ExpenseSummaryPanel } from "@/components/ledger/expense-summary-panel";
 import { AiEntryPanel } from "@/components/quick-entry/ai-entry-panel";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { ApiError } from "@/lib/api/client";
 import { type DashboardExpensesResponse, fetchDashboardExpenses } from "@/lib/api/dashboard";
 import {
@@ -30,6 +33,9 @@ export default function LedgerPage() {
   const [error, setError] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [creatingDefaultAcc, setCreatingDefaultAcc] = useState(false);
+  const [deletingTx, setDeletingTx] = useState<TransactionOut | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const loadAll = useCallback(async (monthParam = selectedMonth) => {
     setLoading(true);
@@ -58,6 +64,12 @@ export default function LedgerPage() {
 
   useEffect(() => {
     void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    const onDataChanged = () => void loadAll();
+    window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
   }, [loadAll]);
 
   // Global shortcut: N (outside inputs) or Cmd/Ctrl + J
@@ -135,90 +147,75 @@ export default function LedgerPage() {
     }
   }
 
-  async function handleDeleteTx(id: string) {
+  async function confirmDeleteTx() {
+    if (!deletingTx) return;
+    setDeleteBusy(true);
+    setError(null);
     try {
-      await deleteTransaction(id);
+      await deleteTransaction(deletingTx.id);
+      setNotice("已删除该笔消费流水并同步回滚账户余额。");
+      setDeletingTx(null);
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "删除流水失败");
+      setDeletingTx(null);
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl space-y-5 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-primary">
-              今日总览
-            </Link>
-            <span>/</span>
-            <Link href="/trends" className="hover:text-primary">
-              每日统计
-            </Link>
-            <span>/</span>
-            <Link href="/investments" className="hover:text-primary">
-              投资持仓
-            </Link>
-            <span>/</span>
-            <span className="font-medium text-foreground">消费账本</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
             消费账本工作台
           </h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            3 秒极速记账、AI 一句话/截图识别、支付宝与微信 CSV 去重导入与月度预算追踪
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setQuickOpen(true)}
-            className="inline-flex items-center gap-1.5 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn-primary"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span>3 秒记一笔 (N)</span>
           </button>
           <button
             type="button"
             onClick={() => void loadAll()}
             aria-label="刷新账本数据"
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn w-[34px] px-0"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
-          <Link
-            href="/settings"
-            aria-label="前往系统设置"
-            className="border border-border bg-surface p-2 text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <Settings className="h-4 w-4" />
-          </Link>
         </div>
       </header>
 
-      {error && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border border-border bg-surface p-4 text-sm text-pnl-up"
-          style={{ borderRadius: "var(--radius)" }}
-          role="alert"
-        >
-          <span>{error}</span>
-          <Link
-            href="/login"
-            className="border border-border bg-background px-3 py-1 text-xs text-foreground hover:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            前往登录
-          </Link>
-        </div>
-      )}
+      <NoticeBanner
+        message={error}
+        variant="error"
+        onDismiss={() => setError(null)}
+        action={
+          error?.includes("登录") ? (
+            <Link href="/login" className="underline">
+              前往登录
+            </Link>
+          ) : undefined
+        }
+      />
+      <NoticeBanner
+        message={notice}
+        variant="success"
+        autoHideMs={4000}
+        onDismiss={() => setNotice(null)}
+      />
 
       {!loading && !error && accounts.length === 0 && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface p-4 text-sm"
-          style={{ borderRadius: "var(--radius)" }}
-        >
+        <div className="ol-surface-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
           <span className="text-muted-foreground">
             当前尚未创建任何账户，可一键初始化常用账户（支付宝 / 微信零钱 / 招商银行）以开始记账。
           </span>
@@ -226,8 +223,7 @@ export default function LedgerPage() {
             type="button"
             disabled={creatingDefaultAcc}
             onClick={handleQuickSeedAccounts}
-            className="bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn-primary disabled:opacity-50"
           >
             {creatingDefaultAcc ? "创建中..." : "一键创建常用账户"}
           </button>
@@ -257,20 +253,17 @@ export default function LedgerPage() {
         onImported={() => void loadAll()}
       />
 
-      <section
-        className="border border-border bg-surface p-4 sm:p-5"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
+      <section className="ol-surface-card p-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-foreground">最近流水</h2>
-          <span className="tabular-nums text-xs text-muted-foreground">
+          <h2 className="text-[15.5px] font-bold text-foreground">最近流水</h2>
+          <span className="tabular-nums rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-xs text-muted-foreground">
             共 {transactions.length} 条
           </span>
         </div>
 
         {transactions.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
-            暂无消费流水。按 <kbd className="border border-border px-1.5 py-0.5 text-xs">N</kbd>{" "}
+            暂无消费流水。按 <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs">N</kbd>{" "}
             立即记录第一笔，或使用上方 AI 记账 / CSV 导入。
           </p>
         ) : (
@@ -278,7 +271,7 @@ export default function LedgerPage() {
             {transactions.map((tx) => (
               <div
                 key={tx.id}
-                className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                className="flex items-center justify-between gap-3 py-3 text-sm"
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium text-foreground">
@@ -295,7 +288,7 @@ export default function LedgerPage() {
                   <span
                     className={`tabular-nums font-semibold ${
                       tx.tx_type === "income"
-                        ? "text-pnl-up"
+                        ? "text-success"
                         : tx.tx_type === "transfer"
                           ? "text-muted-foreground"
                           : "text-foreground"
@@ -307,10 +300,10 @@ export default function LedgerPage() {
                   <button
                     type="button"
                     aria-label="删除该条流水"
-                    onClick={() => void handleDeleteTx(tx.id)}
-                    className="text-muted-foreground hover:text-pnl-up"
+                    onClick={() => setDeletingTx(tx)}
+                    className="rounded-md p-1.5 text-muted-foreground hover:bg-danger-soft hover:text-danger"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -325,6 +318,25 @@ export default function LedgerPage() {
         accounts={accounts}
         categories={categories}
         onCreated={() => void loadAll()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingTx)}
+        title="确认删除该笔流水"
+        description="删除后系统将在同一事务中自动回滚对应资金账户的余额变动。"
+        details={
+          deletingTx
+            ? [
+                `金额：${deletingTx.amount} ${deletingTx.currency} · 账户：${accountNameMap.get(deletingTx.account_id) ?? "未知账户"}`,
+                deletingTx.note ? `备注：${deletingTx.note}` : "无备注",
+              ]
+            : undefined
+        }
+        confirmLabel="确认删除"
+        variant="danger"
+        busy={deleteBusy}
+        onConfirm={() => void confirmDeleteTx()}
+        onCancel={() => setDeletingTx(null)}
       />
     </main>
   );

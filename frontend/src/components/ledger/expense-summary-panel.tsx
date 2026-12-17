@@ -66,13 +66,10 @@ export function ExpenseSummaryPanel({
   return (
     <section className="space-y-4">
       {/* 月度收支汇总 + 月份切换 */}
-      <div
-        className="border border-border bg-surface p-4 sm:p-5"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
+      <div className="ol-surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-foreground">月度收支与预算执行</h2>
+            <h2 className="text-[15.5px] font-bold text-foreground">月度收支与预算执行</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               按一级分类统计占比，支持快速设定本月总预算
             </p>
@@ -83,16 +80,14 @@ export function ExpenseSummaryPanel({
               value={month}
               onChange={(e) => onMonthChange(e.target.value)}
               aria-label="选择统计月份"
-              className="border border-border bg-background px-2.5 py-1.5 text-xs text-foreground tabular-nums focus:border-primary focus:outline-none"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-input h-[34px] px-2.5 text-xs tabular-nums"
             />
             <button
               type="button"
               onClick={() => setEditingTotalBudget((v) => !v)}
-              className="inline-flex items-center gap-1 border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-tool-btn"
             >
-              <PiggyBank className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <PiggyBank className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
               <span>设月预算</span>
             </button>
           </div>
@@ -106,46 +101,39 @@ export function ExpenseSummaryPanel({
               value={budgetInput}
               onChange={(e) => setBudgetInput(e.target.value)}
               placeholder="输入本月总预算，如 5000"
-              className="w-48 border border-border bg-background px-3 py-1.5 text-xs text-foreground tabular-nums focus:border-primary focus:outline-none"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-input h-[34px] w-48 px-3 text-xs tabular-nums"
             />
             <button
               type="submit"
               disabled={savingBudget}
-              className="bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-tool-btn-primary disabled:opacity-50"
             >
               {savingBudget ? "保存中..." : "保存"}
             </button>
-            {budgetError ? <span className="text-xs text-pnl-up">{budgetError}</span> : null}
+            {budgetError ? (
+              <span className="text-xs font-medium text-danger" role="alert">
+                {budgetError}
+              </span>
+            ) : null}
           </form>
         ) : null}
 
         <div className="mt-4 grid grid-cols-3 gap-3">
-          <div
-            className="border border-border bg-background p-3"
-            style={{ borderRadius: "calc(var(--radius) * 0.85)" }}
-          >
+          <div className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月支出</div>
-            <div className="mt-1 text-base font-semibold text-foreground tabular-nums">
+            <div className="mt-1 text-lg font-bold text-foreground tabular-nums">
               {maskAmount(stats?.total_expense ?? "0.00", privacyHidden)}
             </div>
           </div>
-          <div
-            className="border border-border bg-background p-3"
-            style={{ borderRadius: "calc(var(--radius) * 0.85)" }}
-          >
+          <div className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月收入</div>
-            <div className="mt-1 text-base font-semibold text-pnl-up tabular-nums">
+            <div className="mt-1 text-lg font-bold text-success tabular-nums">
               {maskAmount(stats?.total_income ?? "0.00", privacyHidden)}
             </div>
           </div>
-          <div
-            className="border border-border bg-background p-3"
-            style={{ borderRadius: "calc(var(--radius) * 0.85)" }}
-          >
+          <div className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月结余</div>
-            <div className="mt-1 text-base font-semibold text-foreground tabular-nums">
+            <div className="mt-1 text-lg font-bold text-foreground tabular-nums">
               {maskAmount(stats?.net_cashflow ?? "0.00", privacyHidden)}
             </div>
           </div>
@@ -163,19 +151,16 @@ export function ExpenseSummaryPanel({
                     <span className="font-medium text-foreground">
                       {b.category_name ?? "本月总预算"}
                     </span>
-                    <span className="text-muted-foreground tabular-nums">
+                    <span className={`tabular-nums ${over ? "font-semibold text-danger" : "text-muted-foreground"}`}>
                       已用 {b.spent_amount} / {b.amount_limit} ({pct.toFixed(1)}%)
                     </span>
                   </div>
-                  <div
-                    className="mt-1 h-2 w-full overflow-hidden bg-background"
-                    style={{ borderRadius: "4px" }}
-                  >
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
                     <div
-                      className="h-full transition-all"
+                      className="h-full rounded-full transition-all"
                       style={{
                         width: `${pct}%`,
-                        backgroundColor: over ? "var(--pnl-up)" : "var(--primary)",
+                        backgroundColor: over ? "var(--danger)" : "var(--primary)",
                       }}
                     />
                   </div>
@@ -188,11 +173,8 @@ export function ExpenseSummaryPanel({
 
       {/* 分类占比 + 账户与信用卡欠款卡片 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div
-          className="border border-border bg-surface p-4 sm:p-5"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
-          <h3 className="text-sm font-semibold text-foreground">分类支出占比</h3>
+        <div className="ol-surface-card p-5">
+          <h3 className="text-[15px] font-bold text-foreground">分类支出占比</h3>
           {!stats?.by_category || stats.by_category.length === 0 ? (
             <p className="mt-3 text-xs text-muted-foreground">本月暂无消费分类数据。</p>
           ) : (
@@ -203,7 +185,7 @@ export function ExpenseSummaryPanel({
                   <div key={c.category_id ?? c.category_name} className="text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                        <CategoryIcon icon={null} className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <CategoryIcon icon={null} className="h-3.5 w-3.5 shrink-0 text-accent-ink" />
                         <span className="truncate">{c.category_name}</span>
                         <span className="shrink-0 font-normal text-muted-foreground">
                           ({c.tx_count} 笔)
@@ -213,11 +195,8 @@ export function ExpenseSummaryPanel({
                         {maskAmount(c.amount, privacyHidden)} ({pct.toFixed(1)}%)
                       </span>
                     </div>
-                    <div
-                      className="mt-1 h-1.5 w-full overflow-hidden bg-background"
-                      style={{ borderRadius: "4px" }}
-                    >
-                      <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
                 );
@@ -226,13 +205,10 @@ export function ExpenseSummaryPanel({
           )}
         </div>
 
-        <div
-          className="border border-border bg-surface p-4 sm:p-5"
-          style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-        >
+        <div className="ol-surface-card p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">账户余额与信用卡欠款</h3>
-            <Link href="/accounts" className="text-xs font-medium text-primary hover:underline">
+            <h3 className="text-[15px] font-bold text-foreground">账户余额与信用卡欠款</h3>
+            <Link href="/accounts" className="text-xs font-semibold text-accent-ink hover:underline">
               管理全部账户 →
             </Link>
           </div>
@@ -243,11 +219,10 @@ export function ExpenseSummaryPanel({
               {cashAccounts.map((acc) => (
                 <div
                   key={acc.id}
-                  className="flex items-center justify-between gap-2 border border-border bg-background px-3 py-2 text-xs"
-                  style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                  className="ol-metric-well flex items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
                   <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                    <Wallet className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <Wallet className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
                     <span>{acc.name}</span>
                   </span>
                   <span className="font-semibold text-foreground tabular-nums">
@@ -260,16 +235,15 @@ export function ExpenseSummaryPanel({
                 return (
                   <div
                     key={cc.id}
-                    className="flex items-center justify-between gap-2 border border-border bg-background px-3 py-2 text-xs"
-                    style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                    className="ol-metric-well flex items-center justify-between gap-2 px-3 py-2 text-xs"
                   >
                     <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                      <CreditCard className="h-3.5 w-3.5 text-pnl-up" aria-hidden="true" />
+                      <CreditCard className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
                       <span>{cc.name}</span>
                     </span>
                     <span
                       className={`font-semibold tabular-nums ${
-                        isDebt ? "text-pnl-up" : "text-foreground"
+                        isDebt ? "text-danger" : "text-foreground"
                       }`}
                     >
                       {isDebt
