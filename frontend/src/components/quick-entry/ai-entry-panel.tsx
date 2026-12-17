@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { Check, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountOut,
@@ -252,11 +253,11 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
         />
       </div>
 
-      {error && (
-        <p className="ol-danger-box mt-3 px-3 py-2 text-xs font-medium" role="alert">
-          {error}
-        </p>
-      )}
+      {error ? (
+        <div className="mt-3">
+          <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
+        </div>
+      ) : null}
 
       {drafts.length > 0 && (
         <div className="mt-4 space-y-3">
@@ -272,8 +273,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
             return (
               <div
                 key={draft._key}
-                className="border border-border bg-background p-3.5"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-metric-well p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="tabular-nums text-xs text-muted-foreground">
@@ -284,9 +284,9 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                     type="button"
                     aria-label="移除该草稿"
                     onClick={() => setDrafts((prev) => prev.filter((d) => d._key !== draft._key))}
-                    className="text-muted-foreground hover:text-foreground"
+                    className="rounded-[var(--radius-sm)] p-1 text-muted-foreground hover:bg-danger-soft hover:text-danger"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -299,8 +299,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                         tx_type: e.target.value as EditableDraft["tx_type"],
                       })
                     }
-                    className="border border-border bg-surface px-2.5 py-1.5 text-sm text-foreground"
-                    style={{ borderRadius: "var(--radius)" }}
+                    className="ol-input px-2.5 py-1.5 text-sm"
                   >
                     <option value="expense">支出</option>
                     <option value="income">收入</option>
@@ -314,16 +313,14 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                     value={draft.amount ?? ""}
                     onChange={(e) => updateDraft(draft._key, { amount: e.target.value })}
                     placeholder="金额"
-                    className="tabular-nums border border-border bg-surface px-2.5 py-1.5 text-sm font-semibold text-foreground"
-                    style={{ borderRadius: "var(--radius)" }}
+                    className="ol-input px-2.5 py-1.5 text-sm font-semibold tabular-nums"
                   />
 
                   <select
                     value={draft.account_id ?? ""}
                     disabled={draft._saved}
                     onChange={(e) => updateDraft(draft._key, { account_id: e.target.value || null })}
-                    className="border border-border bg-surface px-2.5 py-1.5 text-sm text-foreground"
-                    style={{ borderRadius: "var(--radius)" }}
+                    className="ol-input px-2.5 py-1.5 text-sm"
                   >
                     <option value="">选择账户</option>
                     {activeAccounts.map((a) => (
@@ -340,8 +337,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                       onChange={(e) =>
                         updateDraft(draft._key, { to_account_id: e.target.value || null })
                       }
-                      className="border border-border bg-surface px-2.5 py-1.5 text-sm text-foreground"
-                      style={{ borderRadius: "var(--radius)" }}
+                      className="ol-input px-2.5 py-1.5 text-sm"
                     >
                       <option value="">选择转入账户</option>
                       {activeAccounts.map((a) => (
@@ -357,8 +353,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                       onChange={(e) =>
                         updateDraft(draft._key, { category_id: e.target.value || null })
                       }
-                      className="border border-border bg-surface px-2.5 py-1.5 text-sm text-foreground"
-                      style={{ borderRadius: "var(--radius)" }}
+                      className="ol-input px-2.5 py-1.5 text-sm"
                     >
                       <option value="">未分类</option>
                       {scopedCats.map((c) => (
@@ -377,18 +372,16 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                     value={draft.note ?? ""}
                     onChange={(e) => updateDraft(draft._key, { note: e.target.value })}
                     placeholder="备注"
-                    className="min-w-0 flex-1 border border-border bg-surface px-2.5 py-1.5 text-sm text-foreground"
-                    style={{ borderRadius: "var(--radius)" }}
+                    className="ol-input min-w-0 flex-1 px-2.5 py-1.5 text-sm"
                   />
                   <button
                     type="button"
                     disabled={draft._saving || draft._saved}
                     onClick={() => commitDraft(draft)}
-                    className="inline-flex items-center justify-center gap-1.5 bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                    style={{ borderRadius: "var(--radius)" }}
+                    className="ol-tool-btn-primary px-3.5"
                   >
-                    <Check className="h-4 w-4" />
-                    {draft._saved ? "已入账" : draft._saving ? "入账中..." : "确认入账"}
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>{draft._saved ? "已入账" : draft._saving ? "入账中..." : "确认入账"}</span>
                   </button>
                 </div>
 

@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BrandMark } from "@/components/brand/brand-mark";
 import { NoticeBanner } from "@/components/ui/notice-banner";
-import { ApiError } from "@/lib/api/client";
 import { setupAdmin } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
 
 export default function SetupPage() {
   const router = useRouter();
@@ -36,27 +37,27 @@ export default function SetupPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
-      <div className="ol-surface-card p-6 sm:p-8">
-        <div className="flex items-center gap-3">
-          <span className="ol-icon-badge" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-              <rect x="13" y="3" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-              <rect x="3" y="13" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-              <rect x="13" y="13" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-            </svg>
-          </span>
-          <div>
-            <h1 className="text-xl font-bold tracking-[-0.02em] text-foreground">
-              初始化 OneLedger 管理员
-            </h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              仅首次启动执行一次，完成后即可配置账户、持仓与三主题外观
-            </p>
+      <div className="ol-surface-card overflow-hidden">
+        <div className="ol-hero-banner rounded-none border-0 border-b border-border px-6 py-5 sm:px-7">
+          <div className="flex items-center gap-3.5">
+            <BrandMark size="lg" />
+            <div>
+              <h1 className="text-xl font-bold tracking-[-0.02em] text-foreground">
+                初始化 OneLedger 管理员
+              </h1>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                仅首次启动执行一次，完成后即可配置账户、持仓与三主题外观
+              </p>
+            </div>
+          </div>
+          <div className="mt-3.5 flex flex-wrap gap-1.5">
+            <span className="ol-badge">私有部署</span>
+            <span className="ol-badge">Decimal 全精度</span>
+            <span className="ol-badge">三主题系统</span>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 p-6 sm:p-7">
           <label className="block space-y-1.5 text-sm">
             <span className="text-xs font-medium text-secondary-foreground">登录邮箱</span>
             <input
@@ -118,7 +119,7 @@ export default function SetupPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="ol-tool-btn-primary h-10 w-full text-sm disabled:opacity-50"
+            className="ol-tool-btn-primary h-10 w-full text-sm"
           >
             {submitting ? "正在初始化..." : "完成初始化并进入"}
           </button>

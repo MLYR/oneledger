@@ -41,7 +41,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="ol-overlay-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="ol-confirm-title"
@@ -90,7 +90,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
             aria-label="关闭确认框"
-            className="rounded-md p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground disabled:opacity-50"
+            className="rounded-[var(--radius-sm)] p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

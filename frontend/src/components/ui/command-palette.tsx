@@ -96,7 +96,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-3 pt-16 backdrop-blur-[2px] sm:pt-24"
+      className="ol-overlay-backdrop fixed inset-0 z-50 flex items-start justify-center px-3 pt-16 sm:pt-24"
       role="dialog"
       aria-modal="true"
       aria-label="全局命令搜索"
@@ -121,7 +121,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             type="button"
             onClick={onClose}
             aria-label="关闭命令面板"
-            className="rounded-md p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            className="rounded-[var(--radius-sm)] p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -245,6 +245,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               ))}
             </div>
           ) : null}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle/60 px-3.5 py-2 text-[11px] text-muted-foreground">
+          <span>快捷键：Alt+1~5 切换视图 · ⌘J 极速记账</span>
+          <span className="font-mono">Esc 关闭</span>
         </div>
       </div>
     </div>

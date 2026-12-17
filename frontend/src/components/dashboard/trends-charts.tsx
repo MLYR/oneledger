@@ -1,7 +1,15 @@
 "use client";
 
+import { BarChart3 } from "lucide-react";
+import { pnlClass } from "@/components/investments/positions-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { MonthlyCompareItem, TrendPointOut } from "@/lib/api/dashboard";
-import { formatSigned, maskAmount, pnlClass } from "@/components/investments/positions-table";
+import {
+  formatCompactPnl,
+  formatGroupedDecimal,
+  formatMaskedMoney,
+  formatSignedMaskedMoney,
+} from "@/lib/format";
 
 interface NetWorthCurveProps {
   points: TrendPointOut[];
@@ -18,49 +26,68 @@ export function NetWorthCurveChart({
 }: NetWorthCurveProps) {
   if (points.length === 0) {
     return (
-      <div className="py-10 text-center text-xs text-muted-foreground">
-        暂无历史快照数据。可点击右上角“回补近 30 天快照”立即生成净资产曲线。
-      </div>
+      <EmptyState
+        icon={BarChart3}
+        title="暂无历史快照数据"
+        description="点击右上角「回补近 30 天快照」即可立即生成日切净资产历史曲线。"
+        compact
+      />
     );
   }
 
-  const width = 720;
-  const height = 220;
-  const padX = 28;
-  const padY = 20;
+  const width = 960;
+  const height = 240;
+  const padLeft = 72;
+  const padRight = 24;
+  const padTop = 20;
+  const padBottom = 30;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
 
   const values = points.map((p) => Number(p.net_worth));
   const minVal = Math.min(...values);
   const maxVal = Math.max(...values);
+  const midVal = (minVal + maxVal) / 2;
   const span = maxVal - minVal || 1;
 
   const coords = points.map((p, idx) => {
-    const x =
-      points.length === 1
-        ? width / 2
-        : padX + (idx / (points.length - 1)) * (width - padX * 2);
-    const y = height - padY - ((Number(p.net_worth) - minVal) / span) * (height - padY * 2);
+    const x = points.length === 1 ? padLeft + plotW / 2 : padLeft + (idx / (points.length - 1)) * plotW;
+    const y = padTop + plotH - ((Number(p.net_worth) - minVal) / span) * plotH;
     return { x, y, point: p };
   });
 
   const linePath = coords
     .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
     .join(" ");
-  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(height - padY).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(height - padY).toFixed(1)} Z`;
+  const baselineY = (padTop + plotH).toFixed(1);
+  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${baselineY} L ${coords[0].x.toFixed(1)} ${baselineY} Z`;
+
+  const selectedCoord = coords.find((c) => c.point.date === selectedDate) ?? null;
+
+  const gridTicks = [
+    { val: maxVal, y: padTop },
+    { val: midVal, y: padTop + plotH / 2 },
+    { val: minVal, y: padTop + plotH },
+  ];
+
+  const formatAxisVal = (val: number): string => {
+    if (privacyHidden) return "****";
+    return formatGroupedDecimal(Math.round(val).toString());
+  };
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="tabular-nums">
-          区间低点 {maskAmount(minVal.toFixed(2), privacyHidden)} · 高点{" "}
-          {maskAmount(maxVal.toFixed(2), privacyHidden)}
+          区间低点 {formatMaskedMoney(minVal.toFixed(2), privacyHidden)} · 高点{" "}
+          {formatMaskedMoney(maxVal.toFixed(2), privacyHidden)}
         </span>
-        <span>空心圆点表示含 QDII 估算净值，点击任意节点下钻</span>
+        <span>空心圆点表示含 QDII 估算净值，点击节点下钻当日明细</span>
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-52 w-full overflow-visible"
+        className="h-56 w-full"
         role="img"
         aria-label="净资产历史面积曲线"
       >
@@ -71,14 +98,42 @@ export function NetWorthCurveChart({
           </linearGradient>
         </defs>
 
-        <line
-          x1={padX}
-          y1={height - padY}
-          x2={width - padX}
-          y2={height - padY}
-          stroke="var(--border)"
-          strokeWidth="1"
-        />
+        {gridTicks.map((tick, i) => (
+          <g key={i}>
+            <line
+              x1={padLeft}
+              y1={tick.y}
+              x2={width - padRight}
+              y2={tick.y}
+              stroke="var(--border)"
+              strokeWidth="1"
+              strokeDasharray={i === 2 ? undefined : "4 4"}
+            />
+            <text
+              x={padLeft - 10}
+              y={tick.y + 4}
+              textAnchor="end"
+              fill="var(--muted-foreground)"
+              fontSize="11"
+              className="tabular-nums"
+            >
+              {formatAxisVal(tick.val)}
+            </text>
+          </g>
+        ))}
+
+        {selectedCoord ? (
+          <line
+            x1={selectedCoord.x}
+            y1={padTop}
+            x2={selectedCoord.x}
+            y2={padTop + plotH}
+            stroke="var(--accent-border)"
+            strokeWidth="1.2"
+            strokeDasharray="3 3"
+          />
+        ) : null}
+
         <path d={areaPath} fill="url(#ol-nw-area)" />
         <path d={linePath} fill="none" stroke="var(--primary)" strokeWidth="2.2" />
 
@@ -90,17 +145,17 @@ export function NetWorthCurveChart({
               className="cursor-pointer"
               onClick={() => onSelectDate(point.date)}
             >
-              <circle cx={x} cy={y} r={10} fill="transparent" />
+              <circle cx={x} cy={y} r={12} fill="transparent" />
               <circle
                 cx={x}
                 cy={y}
-                r={isSelected ? 5 : point.has_estimated ? 3.8 : 2.8}
+                r={isSelected ? 5.5 : point.has_estimated ? 4 : 3}
                 fill={point.has_estimated ? "var(--surface)" : "var(--primary)"}
                 stroke="var(--primary)"
-                strokeWidth={isSelected ? 2.5 : 1.6}
+                strokeWidth={isSelected ? 2.5 : 1.8}
               >
                 <title>
-                  {`${point.date} 净资产 ${maskAmount(point.net_worth, privacyHidden)}${
+                  {`${point.date} 净资产 ${formatMaskedMoney(point.net_worth, privacyHidden)}${
                     point.has_estimated ? " (含估)" : ""
                   }`}
                 </title>
@@ -108,13 +163,38 @@ export function NetWorthCurveChart({
             </g>
           );
         })}
-      </svg>
 
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-        <span>{points[0].date}</span>
-        <span>{points[Math.floor(points.length / 2)].date}</span>
-        <span>{points[points.length - 1].date}</span>
-      </div>
+        <text
+          x={padLeft}
+          y={height - 6}
+          textAnchor="start"
+          fill="var(--muted-foreground)"
+          fontSize="11"
+          className="tabular-nums"
+        >
+          {points[0].date}
+        </text>
+        <text
+          x={padLeft + plotW / 2}
+          y={height - 6}
+          textAnchor="middle"
+          fill="var(--muted-foreground)"
+          fontSize="11"
+          className="tabular-nums"
+        >
+          {points[Math.floor(points.length / 2)].date}
+        </text>
+        <text
+          x={width - padRight}
+          y={height - 6}
+          textAnchor="end"
+          fill="var(--muted-foreground)"
+          fontSize="11"
+          className="tabular-nums"
+        >
+          {points[points.length - 1].date}
+        </text>
+      </svg>
     </div>
   );
 }
@@ -133,44 +213,75 @@ export function DailyPnlHeatmap({
   privacyHidden,
 }: DailyPnlCalendarProps) {
   if (points.length === 0) {
-    return <p className="py-6 text-center text-xs text-muted-foreground">暂无每日盈亏数据。</p>;
+    return (
+      <EmptyState
+        icon={BarChart3}
+        title="暂无每日盈亏日历"
+        description="生成历史日切快照后即可按日历查看红绿收益分布。"
+        compact
+      />
+    );
   }
 
   const maxAbs = Math.max(...points.map((p) => Math.abs(Number(p.daily_pnl))), 1);
 
   return (
-    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7 lg:grid-cols-10">
-      {points.map((p) => {
-        const val = Number(p.daily_pnl);
-        const intensity = Math.min(1, Math.max(0.18, Math.abs(val) / maxAbs));
-        const isSelected = selectedDate === p.date;
-        const bgColor =
-          val > 0
-            ? `color-mix(in srgb, var(--pnl-up) ${Math.round(intensity * 32)}%, var(--surface))`
-            : val < 0
-              ? `color-mix(in srgb, var(--pnl-down) ${Math.round(intensity * 32)}%, var(--surface))`
-              : "var(--surface-subtle)";
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-pnl-up" aria-hidden="true" />
+            <span>盈利</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-pnl-down" aria-hidden="true" />
+            <span>亏损</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-full border border-border bg-surface-subtle"
+              aria-hidden="true"
+            />
+            <span>持平</span>
+          </span>
+        </div>
+        <span>点击方块下钻当日快照</span>
+      </div>
 
-        return (
-          <button
-            key={p.date}
-            type="button"
-            onClick={() => onSelectDate(p.date)}
-            className={`rounded-[var(--radius-sm)] border p-2 text-left transition-transform hover:-translate-y-0.5 ${
-              isSelected ? "border-primary ring-1 ring-primary" : "border-border"
-            }`}
-            style={{ backgroundColor: bgColor }}
-          >
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
-              <span>{p.date.slice(5)}</span>
-              {p.has_estimated ? <span className="font-semibold text-accent-ink">估</span> : null}
-            </div>
-            <div className={`mt-1 truncate text-[11px] font-semibold tabular-nums ${pnlClass(p.daily_pnl)}`}>
-              {maskAmount(formatSigned(p.daily_pnl), privacyHidden)}
-            </div>
-          </button>
-        );
-      })}
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
+        {points.map((p) => {
+          const val = Number(p.daily_pnl);
+          const intensity = Math.min(1, Math.max(0.18, Math.abs(val) / maxAbs));
+          const isSelected = selectedDate === p.date;
+          const bgColor =
+            val > 0
+              ? `color-mix(in srgb, var(--pnl-up) ${Math.round(intensity * 30)}%, var(--surface))`
+              : val < 0
+                ? `color-mix(in srgb, var(--pnl-down) ${Math.round(intensity * 30)}%, var(--surface))`
+                : "var(--surface-subtle)";
+
+          return (
+            <button
+              key={p.date}
+              type="button"
+              onClick={() => onSelectDate(p.date)}
+              title={`${p.date} · 当日盈亏 ${formatSignedMaskedMoney(p.daily_pnl, privacyHidden)}`}
+              className={`rounded-[var(--radius-sm)] border px-2.5 py-2 text-left transition-transform hover:-translate-y-0.5 ${
+                isSelected ? "border-primary ring-1 ring-primary" : "border-border"
+              }`}
+              style={{ backgroundColor: bgColor }}
+            >
+              <div className="flex items-center justify-between text-[10.5px] text-muted-foreground tabular-nums">
+                <span>{p.date.slice(5)}</span>
+                {p.has_estimated ? <span className="font-semibold text-accent-ink">估</span> : null}
+              </div>
+              <div className={`mt-1 text-[11.5px] font-semibold tabular-nums ${pnlClass(p.daily_pnl)}`}>
+                {formatCompactPnl(p.daily_pnl, privacyHidden)}
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -182,7 +293,14 @@ interface MonthlyCompareProps {
 
 export function MonthlyCompareBars({ items, privacyHidden }: MonthlyCompareProps) {
   if (items.length === 0) {
-    return <p className="py-6 text-center text-xs text-muted-foreground">暂无月度对比数据。</p>;
+    return (
+      <EmptyState
+        icon={BarChart3}
+        title="暂无月度对比数据"
+        description="持续记录消费与持仓收益后将自动汇总各月对比。"
+        compact
+      />
+    );
   }
 
   const maxVal = Math.max(
@@ -191,7 +309,18 @@ export function MonthlyCompareBars({ items, privacyHidden }: MonthlyCompareProps
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-pnl-up" aria-hidden="true" />
+          <span>投资盈亏</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-primary/75" aria-hidden="true" />
+          <span>消费支出</span>
+        </span>
+      </div>
+
       {items.map((item) => {
         const pnlVal = Number(item.invest_pnl);
         const expVal = Number(item.expense_total);
@@ -199,15 +328,15 @@ export function MonthlyCompareBars({ items, privacyHidden }: MonthlyCompareProps
         const expPct = Math.min(100, (expVal / maxVal) * 100);
 
         return (
-          <div key={item.year_month} className="space-y-1 text-xs">
+          <div key={item.year_month} className="space-y-1.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-foreground tabular-nums">{item.year_month}</span>
               <span className="text-[11px] text-muted-foreground tabular-nums">
-                投资盈亏{" "}
+                投资{" "}
                 <strong className={pnlClass(item.invest_pnl)}>
-                  {maskAmount(formatSigned(item.invest_pnl), privacyHidden)}
+                  {formatSignedMaskedMoney(item.invest_pnl, privacyHidden)}
                 </strong>{" "}
-                · 消费 {maskAmount(item.expense_total, privacyHidden)}
+                · 消费 {formatMaskedMoney(item.expense_total, privacyHidden)}
               </span>
             </div>
             <div className="grid grid-cols-1 gap-1.5">

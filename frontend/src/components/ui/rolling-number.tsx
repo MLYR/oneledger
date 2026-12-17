@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import { formatGroupedDecimal } from "@/lib/format";
 
 interface RollingNumberProps {
   value: string;
@@ -13,7 +14,7 @@ interface RollingNumberProps {
 
 /**
  * GSAP-powered rolling number (PaceUI gsap-rolling-number adapted).
- * Always settles on the exact backend decimal string to avoid JS float drift.
+ * Always settles on the exact backend decimal string with thousands grouping.
  */
 export function RollingNumber({
   value,
@@ -22,7 +23,7 @@ export function RollingNumber({
   suffix = "",
   className = "",
 }: RollingNumberProps) {
-  const [display, setDisplay] = useState(value);
+  const [display, setDisplay] = useState(() => formatGroupedDecimal(value));
   const prevNumericRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -35,13 +36,13 @@ export function RollingNumber({
 
     if (!Number.isFinite(target) || reduced || prevNumericRef.current === null) {
       prevNumericRef.current = Number.isFinite(target) ? target : 0;
-      setDisplay(value);
+      setDisplay(formatGroupedDecimal(value));
       return;
     }
 
     const fromVal = prevNumericRef.current;
     if (fromVal === target) {
-      setDisplay(value);
+      setDisplay(formatGroupedDecimal(value));
       return;
     }
 
@@ -54,11 +55,12 @@ export function RollingNumber({
       ease: "power2.out",
       onUpdate: () => {
         const formatted = proxy.val.toFixed(decimals);
-        setDisplay(hasPlus && proxy.val > 0 ? `+${formatted}` : formatted);
+        const signed = hasPlus && proxy.val > 0 ? `+${formatted}` : formatted;
+        setDisplay(formatGroupedDecimal(signed));
       },
       onComplete: () => {
         prevNumericRef.current = target;
-        setDisplay(value);
+        setDisplay(formatGroupedDecimal(value));
       },
     });
 

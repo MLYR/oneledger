@@ -175,7 +175,7 @@ export function QuickEntryDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+      className="ol-overlay-backdrop fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label="3 秒极速记账"

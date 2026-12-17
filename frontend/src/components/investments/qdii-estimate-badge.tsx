@@ -95,21 +95,12 @@ export function QdiiEstimateBadge({
         <div
           id={tooltipId}
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-40 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 border border-border bg-surface p-3 text-left text-xs text-foreground"
-          style={{
-            borderRadius: "var(--radius)",
-            boxShadow: "var(--card-shadow)",
-          }}
+          className="ol-dialog-panel absolute bottom-full left-1/2 z-40 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 p-3 text-left text-xs text-foreground"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-foreground">{tierLabel}</span>
             {stale ? (
-              <span
-                className="border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                style={{ borderRadius: "calc(var(--radius) * 0.5)" }}
-              >
-                缓存降级
-              </span>
+              <span className="ol-badge">缓存降级</span>
             ) : null}
           </div>
 
@@ -140,8 +131,7 @@ export function QdiiEstimateBadge({
                 setOpen(false);
                 onConfigureClick();
               }}
-              className="mt-2.5 w-full border border-border bg-background px-2.5 py-1.5 text-center text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-              style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+              className="mt-2.5 w-full rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-1.5 text-center text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
             >
               微调映射标的与仓位系数
             </button>

@@ -1,6 +1,8 @@
 "use client";
 
-import { maskAmount } from "@/components/investments/positions-table";
+import { PieChart } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { formatMaskedMoney } from "@/lib/format";
 
 interface AllocationSlice {
   category: string;
@@ -34,7 +36,16 @@ export function AllocationDonut({
   privacyHidden,
 }: AllocationDonutProps) {
   if (items.length === 0) {
-    return <p className="mt-4 text-xs text-muted-foreground">暂无资产分布数据。</p>;
+    return (
+      <div className="mt-4">
+        <EmptyState
+          icon={PieChart}
+          title="暂无资产分布数据"
+          description="添加账户余额或持仓后将自动生成大类配置环形图。"
+          compact
+        />
+      </div>
+    );
   }
 
   const radius = 55;
@@ -56,7 +67,7 @@ export function AllocationDonut({
   });
 
   return (
-    <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+    <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row sm:items-center">
       <div className="relative h-40 w-40 shrink-0">
         <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90" role="img" aria-label="资产大类环形图">
           <circle
@@ -79,21 +90,24 @@ export function AllocationDonut({
               strokeDasharray={`${seg.dash} ${circumference - seg.dash}`}
               strokeDashoffset={-seg.offset}
             >
-              <title>{`${seg.label}: ${maskAmount(seg.amount, privacyHidden)} (${seg.pct.toFixed(1)}%)`}</title>
+              <title>{`${seg.label}: ${formatMaskedMoney(seg.amount, privacyHidden)} (${seg.pct.toFixed(1)}%)`}</title>
             </circle>
           ))}
         </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-[10px] text-muted-foreground">总资产 ({baseCurrency})</span>
-          <span className="mt-0.5 max-w-[104px] truncate text-[11.5px] font-bold text-foreground tabular-nums">
-            {maskAmount(totalAssets, privacyHidden)}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+          <span className="text-[10.5px] text-muted-foreground">总资产 ({baseCurrency})</span>
+          <span className="mt-0.5 max-w-[106px] truncate text-[12px] font-bold text-foreground tabular-nums">
+            {formatMaskedMoney(totalAssets, privacyHidden)}
           </span>
         </div>
       </div>
 
-      <div className="w-full min-w-0 flex-1 space-y-2">
+      <div className="w-full min-w-0 flex-1 space-y-2.5">
         {segments.map((seg) => (
-          <div key={seg.category} className="flex items-center justify-between gap-2 text-xs">
+          <div
+            key={seg.category}
+            className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-xs transition-colors hover:bg-surface-subtle/60"
+          >
             <span className="flex min-w-0 items-center gap-2">
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -103,7 +117,7 @@ export function AllocationDonut({
               <span className="truncate font-medium text-foreground">{seg.label}</span>
             </span>
             <span className="shrink-0 text-muted-foreground tabular-nums">
-              {maskAmount(seg.amount, privacyHidden)} ({seg.pct.toFixed(1)}%)
+              {formatMaskedMoney(seg.amount, privacyHidden)} ({seg.pct.toFixed(1)}%)
             </span>
           </div>
         ))}

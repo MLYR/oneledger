@@ -3,19 +3,23 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeftRight,
+  Briefcase,
+  History,
   Pencil,
   Plus,
+  ReceiptText,
   Scale,
   X,
 } from "lucide-react";
 import {
   formatSigned,
-  maskAmount,
   pnlClass,
   trimTrailingZeros,
 } from "@/components/investments/positions-table";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ApiError } from "@/lib/api/client";
 import {
   type InvestmentTxOut,
@@ -29,6 +33,11 @@ import {
   listTransactions,
   reconcileAccount,
 } from "@/lib/api/ledger";
+import {
+  formatGroupedDecimal,
+  formatMaskedMoney,
+  formatSignedMaskedMoney,
+} from "@/lib/format";
 import { useThemePrefs } from "@/lib/theme";
 
 interface AccountDetailDrawerProps {
@@ -119,7 +128,7 @@ export function AccountDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-foreground/30 backdrop-blur-[2px]"
+      className="ol-overlay-backdrop fixed inset-0 z-40 flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="acc-detail-title"
@@ -162,28 +171,28 @@ export function AccountDetailDrawer({
                   account.is_negative_cash ? "text-danger" : "text-foreground"
                 }`}
               >
-                {maskAmount(account.current_balance, privacyHidden)}
+                {formatMaskedMoney(account.current_balance, privacyHidden)}
               </div>
             </div>
 
             <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">持仓市值 ({baseCurrency})</div>
               <div className="mt-1 text-base font-bold text-foreground tabular-nums">
-                {maskAmount(account.invest_market_value_base, privacyHidden)}
+                {formatMaskedMoney(account.invest_market_value_base, privacyHidden)}
               </div>
             </div>
 
             <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">账户总资产 ({baseCurrency})</div>
               <div className="mt-1 text-base font-bold text-foreground tabular-nums">
-                {maskAmount(account.total_asset_base, privacyHidden)}
+                {formatMaskedMoney(account.total_asset_base, privacyHidden)}
               </div>
             </div>
 
             <div className="ol-metric-well p-3.5">
               <div className="text-[11px] text-muted-foreground">今日持仓盈亏</div>
               <div className={`mt-1 text-base font-bold tabular-nums ${pnlClass(account.today_pnl_base)}`}>
-                {maskAmount(formatSigned(account.today_pnl_base), privacyHidden)}
+                {formatSignedMaskedMoney(account.today_pnl_base, privacyHidden)}
               </div>
             </div>
           </div>
@@ -240,53 +249,25 @@ export function AccountDetailDrawer({
             </button>
           </div>
 
-          {/* 详情 Tab */}
-          <div className="flex items-center gap-1.5 border-b border-border pb-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setTab("positions")}
-              className={`border px-2.5 py-1 font-medium ${
-                tab === "positions"
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background text-muted-foreground hover:text-foreground"
-              }`}
-              style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
-            >
-              持仓明细 ({positions.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("cash_tx")}
-              className={`border px-2.5 py-1 font-medium ${
-                tab === "cash_tx"
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background text-muted-foreground hover:text-foreground"
-              }`}
-              style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
-            >
-              资金与转账 ({cashTxs.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("inv_tx")}
-              className={`border px-2.5 py-1 font-medium ${
-                tab === "inv_tx"
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background text-muted-foreground hover:text-foreground"
-              }`}
-              style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
-            >
-              投资流水 ({invTxs.length})
-            </button>
+          {/* Detail Tabs */}
+          <div className="border-b border-border pb-3">
+            <SegmentedControl
+              ariaLabel="账户详情明细分类"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "positions", label: "持仓明细", count: positions.length },
+                { value: "cash_tx", label: "资金与转账", count: cashTxs.length },
+                { value: "inv_tx", label: "投资流水", count: invTxs.length },
+              ]}
+            />
           </div>
 
           {loading ? (
             <div className="py-8 text-center text-xs text-muted-foreground">正在加载明细...</div>
           ) : tab === "positions" ? (
             positions.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
-                该账户下暂无活跃投资持仓。
-              </p>
+              <EmptyState icon={Briefcase} title="该账户下暂无活跃投资持仓" compact />
             ) : (
               <div className="divide-y divide-border">
                 {positions.map((p) => (
@@ -302,16 +283,16 @@ export function AccountDetailDrawer({
                         />
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {p.symbol} · {maskAmount(trimTrailingZeros(p.quantity, 0), privacyHidden)} 股/份 · 现价{" "}
-                        {trimTrailingZeros(p.latest_price, 2)}
+                        {p.symbol} · {formatMaskedMoney(trimTrailingZeros(p.quantity, 0), privacyHidden)} 股/份 · 现价{" "}
+                        {formatGroupedDecimal(trimTrailingZeros(p.latest_price, 2))}
                       </div>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">
                       <div className="font-semibold text-foreground">
-                        {maskAmount(p.market_value_base, privacyHidden)}
+                        {formatMaskedMoney(p.market_value_base, privacyHidden)}
                       </div>
                       <div className={`text-[11px] ${pnlClass(p.unrealized_pnl_base)}`}>
-                        {maskAmount(formatSigned(p.unrealized_pnl_base), privacyHidden)}
+                        {formatMaskedMoney(formatSigned(p.unrealized_pnl_base), privacyHidden)}
                       </div>
                     </div>
                   </div>
@@ -320,7 +301,7 @@ export function AccountDetailDrawer({
             )
           ) : tab === "cash_tx" ? (
             cashTxs.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">暂无资金或转账流水。</p>
+              <EmptyState icon={ReceiptText} title="暂无资金或转账流水" compact />
             ) : (
               <div className="divide-y divide-border">
                 {cashTxs.map((tx) => {
@@ -354,7 +335,7 @@ export function AccountDetailDrawer({
                         }`}
                       >
                         {isIn ? "+" : "-"}
-                        {maskAmount(amtDisplay, privacyHidden)}
+                        {formatMaskedMoney(amtDisplay, privacyHidden)}
                       </div>
                     </div>
                   );
@@ -362,22 +343,22 @@ export function AccountDetailDrawer({
               </div>
             )
           ) : invTxs.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">暂无投资事件流水。</p>
+            <EmptyState icon={History} title="暂无投资事件流水" compact />
           ) : (
             <div className="divide-y divide-border">
               {invTxs.map((tx) => (
                 <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
                   <div className="min-w-0">
                     <div className="truncate font-medium text-foreground">
-                      <span className="mr-1.5 border border-border bg-background px-1 py-0.5 text-[10px]">
+                      <span className="mr-1.5 rounded-[var(--radius-sm)] border border-border bg-background px-1.5 py-0.5 text-[10px]">
                         {tx.event_type}
                       </span>
                       {tx.asset_name} ({tx.symbol})
                     </div>
                     <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                       {new Date(tx.occurred_at).toLocaleDateString("zh-CN")} · 数量{" "}
-                      {trimTrailingZeros(tx.quantity_delta, 0)} · 单价{" "}
-                      {trimTrailingZeros(tx.unit_price, 2)} {tx.currency}
+                      {formatMaskedMoney(trimTrailingZeros(tx.quantity_delta, 0), privacyHidden)} · 单价{" "}
+                      {formatGroupedDecimal(trimTrailingZeros(tx.unit_price, 2))} {tx.currency}
                     </div>
                   </div>
                   <div className="shrink-0 text-[11px] text-muted-foreground">

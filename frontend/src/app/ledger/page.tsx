@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, ReceiptText, RefreshCw, Trash2 } from "lucide-react";
 import { CsvImportWizard } from "@/components/import/csv-import-wizard";
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ExpenseSummaryPanel } from "@/components/ledger/expense-summary-panel";
 import { AiEntryPanel } from "@/components/quick-entry/ai-entry-panel";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { PageBanner } from "@/components/ui/page-banner";
 import { ApiError } from "@/lib/api/client";
 import { type DashboardExpensesResponse, fetchDashboardExpenses } from "@/lib/api/dashboard";
 import {
@@ -22,8 +24,11 @@ import {
   listCategories,
   listTransactions,
 } from "@/lib/api/ledger";
+import { formatMaskedMoney } from "@/lib/format";
+import { useThemePrefs } from "@/lib/theme";
 
 export default function LedgerPage() {
+  const { privacyHidden } = useThemePrefs();
   const [accounts, setAccounts] = useState<AccountOut[]>([]);
   const [categories, setCategories] = useState<CategoryTreeOut[]>([]);
   const [transactions, setTransactions] = useState<TransactionOut[]>([]);
@@ -37,30 +42,33 @@ export default function LedgerPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadAll = useCallback(async (monthParam = selectedMonth) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [accs, cats, txPage, stats] = await Promise.all([
-        listAccounts(),
-        listCategories(),
-        listTransactions({ page: 1, page_size: 30 }),
-        fetchDashboardExpenses(monthParam),
-      ]);
-      setAccounts(accs);
-      setCategories(cats);
-      setTransactions(txPage.items);
-      setExpenseStats(stats);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setError("请先登录后再访问消费账本。");
-      } else {
-        setError(err instanceof ApiError ? err.message : "加载账本数据失败");
+  const loadAll = useCallback(
+    async (monthParam = selectedMonth) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [accs, cats, txPage, stats] = await Promise.all([
+          listAccounts(),
+          listCategories(),
+          listTransactions({ page: 1, page_size: 30 }),
+          fetchDashboardExpenses(monthParam),
+        ]);
+        setAccounts(accs);
+        setCategories(cats);
+        setTransactions(txPage.items);
+        setExpenseStats(stats);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          setError("请先登录后再访问消费账本。");
+        } else {
+          setError(err instanceof ApiError ? err.message : "加载账本数据失败");
+        }
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedMonth]);
+    },
+    [selectedMonth],
+  );
 
   useEffect(() => {
     void loadAll();
@@ -72,14 +80,9 @@ export default function LedgerPage() {
     return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
   }, [loadAll]);
 
-  // Global shortcut: N (outside inputs) or Cmd/Ctrl + J
+  // Page-local single-key shortcut: N (outside inputs); Cmd/Ctrl+J is handled globally by AppShell
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
-        e.preventDefault();
-        setQuickOpen(true);
-        return;
-      }
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
       if (
         !e.metaKey &&
@@ -166,34 +169,33 @@ export default function LedgerPage() {
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
-            消费账本工作台
-          </h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            3 秒极速记账、AI 一句话/截图识别、支付宝与微信 CSV 去重导入与月度预算追踪
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setQuickOpen(true)}
-            className="ol-tool-btn-primary"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>3 秒记一笔 (N)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            aria-label="刷新账本数据"
-            className="ol-tool-btn w-[34px] px-0"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+      <PageBanner
+        title="消费账本工作台"
+        description="3 秒极速记账、AI 一句话/截图识别、支付宝与微信 CSV 去重导入与月度预算追踪"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setQuickOpen(true)}
+              className="ol-tool-btn-primary"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>3 秒记一笔 (N)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              aria-label="刷新账本数据"
+              className="ol-tool-btn w-[34px] px-0"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </>
+        }
+      />
 
       <NoticeBanner
         message={error}
@@ -223,7 +225,7 @@ export default function LedgerPage() {
             type="button"
             disabled={creatingDefaultAcc}
             onClick={handleQuickSeedAccounts}
-            className="ol-tool-btn-primary disabled:opacity-50"
+            className="ol-tool-btn-primary"
           >
             {creatingDefaultAcc ? "创建中..." : "一键创建常用账户"}
           </button>
@@ -256,16 +258,28 @@ export default function LedgerPage() {
       <section className="ol-surface-card p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[15.5px] font-bold text-foreground">最近流水</h2>
-          <span className="tabular-nums rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-xs text-muted-foreground">
-            共 {transactions.length} 条
-          </span>
+          <span className="ol-badge tabular-nums">共 {transactions.length} 条</span>
         </div>
 
         {transactions.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            暂无消费流水。按 <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs">N</kbd>{" "}
-            立即记录第一笔，或使用上方 AI 记账 / CSV 导入。
-          </p>
+          <div className="mt-4">
+            <EmptyState
+              icon={ReceiptText}
+              title="暂无消费流水"
+              description="按 N 键或点击右上角「3 秒记一笔」记录第一笔消费，也可使用上方 AI 记账或 CSV 导入。"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setQuickOpen(true)}
+                  className="ol-tool-btn-primary"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>立即记一笔</span>
+                </button>
+              }
+              compact
+            />
+          </div>
         ) : (
           <div className="mt-3 divide-y divide-border">
             {transactions.map((tx) => (
@@ -277,7 +291,7 @@ export default function LedgerPage() {
                   <div className="truncate font-medium text-foreground">
                     {tx.note || (tx.category_id ? categoryNameMap.get(tx.category_id) : "未命名流水")}
                   </div>
-                  <div className="tabular-nums mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                  <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground tabular-nums">
                     <span>{new Date(tx.occurred_at).toLocaleString("zh-CN")}</span>
                     <span>· {accountNameMap.get(tx.account_id) ?? "未知账户"}</span>
                     {tx.category_id && <span>· {categoryNameMap.get(tx.category_id)}</span>}
@@ -286,7 +300,7 @@ export default function LedgerPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span
-                    className={`tabular-nums font-semibold ${
+                    className={`font-semibold tabular-nums ${
                       tx.tx_type === "income"
                         ? "text-success"
                         : tx.tx_type === "transfer"
@@ -295,13 +309,13 @@ export default function LedgerPage() {
                     }`}
                   >
                     {tx.tx_type === "income" ? "+" : tx.tx_type === "expense" ? "-" : ""}
-                    {tx.amount} {tx.currency}
+                    {formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
                   </span>
                   <button
                     type="button"
                     aria-label="删除该条流水"
                     onClick={() => setDeletingTx(tx)}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                    className="rounded-[var(--radius-sm)] p-1.5 text-muted-foreground hover:bg-danger-soft hover:text-danger"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -327,7 +341,7 @@ export default function LedgerPage() {
         details={
           deletingTx
             ? [
-                `金额：${deletingTx.amount} ${deletingTx.currency} · 账户：${accountNameMap.get(deletingTx.account_id) ?? "未知账户"}`,
+                `金额：${formatMaskedMoney(deletingTx.amount, privacyHidden)} ${deletingTx.currency} · 账户：${accountNameMap.get(deletingTx.account_id) ?? "未知账户"}`,
                 deletingTx.note ? `备注：${deletingTx.note}` : "无备注",
               ]
             : undefined

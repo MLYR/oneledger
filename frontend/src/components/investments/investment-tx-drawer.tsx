@@ -287,7 +287,7 @@ export function InvestmentTxDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-foreground/30 backdrop-blur-[2px]"
+      className="ol-overlay-backdrop fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="inv-drawer-title"

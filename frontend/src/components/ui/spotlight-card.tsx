@@ -11,6 +11,7 @@ interface SpotlightCardProps {
 /**
  * Pure CSS Spotlight Card (React Bits SpotlightCard-TS-TW adapted).
  * Spotlight opacity is controlled per-theme via `--spotlight-opacity`.
+ * Direct children stay at z-index 1 via CSS so layout flex/grid applies directly.
  */
 export function SpotlightCard({ children, className = "", style }: SpotlightCardProps) {
   function handleMouseMove(e: MouseEvent<HTMLDivElement>) {
@@ -25,7 +26,7 @@ export function SpotlightCard({ children, className = "", style }: SpotlightCard
       className={`ol-spotlight-card ol-surface-card ${className}`}
       style={style}
     >
-      <div className="relative z-10">{children}</div>
+      {children}
     </div>
   );
 }

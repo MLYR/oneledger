@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CreditCard, PiggyBank, Wallet } from "lucide-react";
-import { maskAmount } from "@/components/investments/positions-table";
+import { CreditCard, PieChart, PiggyBank, Wallet } from "lucide-react";
 import { CategoryIcon } from "@/components/ui/category-icon";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError } from "@/lib/api/client";
 import {
   type DashboardExpensesResponse,
   upsertBudget,
 } from "@/lib/api/dashboard";
 import type { AccountOut } from "@/lib/api/ledger";
+import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
 import { useThemePrefs } from "@/lib/theme";
 
 interface ExpenseSummaryPanelProps {
@@ -118,23 +119,27 @@ export function ExpenseSummaryPanel({
           </form>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-3 gap-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月支出</div>
             <div className="mt-1 text-lg font-bold text-foreground tabular-nums">
-              {maskAmount(stats?.total_expense ?? "0.00", privacyHidden)}
+              {formatMaskedMoney(stats?.total_expense ?? "0.00", privacyHidden)}
             </div>
           </div>
           <div className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月收入</div>
-            <div className="mt-1 text-lg font-bold text-success tabular-nums">
-              {maskAmount(stats?.total_income ?? "0.00", privacyHidden)}
+            <div
+              className={`mt-1 text-lg font-bold tabular-nums ${
+                isZeroAmount(stats?.total_income) ? "text-foreground" : "text-success"
+              }`}
+            >
+              {formatMaskedMoney(stats?.total_income ?? "0.00", privacyHidden)}
             </div>
           </div>
           <div className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月结余</div>
             <div className="mt-1 text-lg font-bold text-foreground tabular-nums">
-              {maskAmount(stats?.net_cashflow ?? "0.00", privacyHidden)}
+              {formatMaskedMoney(stats?.net_cashflow ?? "0.00", privacyHidden)}
             </div>
           </div>
         </div>
@@ -152,7 +157,8 @@ export function ExpenseSummaryPanel({
                       {b.category_name ?? "本月总预算"}
                     </span>
                     <span className={`tabular-nums ${over ? "font-semibold text-danger" : "text-muted-foreground"}`}>
-                      已用 {b.spent_amount} / {b.amount_limit} ({pct.toFixed(1)}%)
+                      已用 {formatMaskedMoney(b.spent_amount, privacyHidden)} /{" "}
+                      {formatMaskedMoney(b.amount_limit, privacyHidden)} ({pct.toFixed(1)}%)
                     </span>
                   </div>
                   <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
@@ -176,7 +182,14 @@ export function ExpenseSummaryPanel({
         <div className="ol-surface-card p-5">
           <h3 className="text-[15px] font-bold text-foreground">分类支出占比</h3>
           {!stats?.by_category || stats.by_category.length === 0 ? (
-            <p className="mt-3 text-xs text-muted-foreground">本月暂无消费分类数据。</p>
+            <div className="mt-3">
+              <EmptyState
+                icon={PieChart}
+                title="本月暂无消费分类数据"
+                description="记入支出流水后，将在此展示按一级分类聚合的消费结构。"
+                compact
+              />
+            </div>
           ) : (
             <div className="mt-3 space-y-2.5">
               {stats.by_category.slice(0, 8).map((c) => {
@@ -192,7 +205,7 @@ export function ExpenseSummaryPanel({
                         </span>
                       </span>
                       <span className="shrink-0 text-muted-foreground tabular-nums">
-                        {maskAmount(c.amount, privacyHidden)} ({pct.toFixed(1)}%)
+                        {formatMaskedMoney(c.amount, privacyHidden)} ({pct.toFixed(1)}%)
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
@@ -213,7 +226,9 @@ export function ExpenseSummaryPanel({
             </Link>
           </div>
           {activeAccounts.length === 0 ? (
-            <p className="mt-3 text-xs text-muted-foreground">暂无活跃账户。</p>
+            <div className="mt-3">
+              <EmptyState icon={Wallet} title="暂无活跃账户" compact />
+            </div>
           ) : (
             <div className="mt-3 space-y-2">
               {cashAccounts.map((acc) => (
@@ -226,7 +241,7 @@ export function ExpenseSummaryPanel({
                     <span>{acc.name}</span>
                   </span>
                   <span className="font-semibold text-foreground tabular-nums">
-                    {maskAmount(acc.current_balance, privacyHidden)} {acc.currency}
+                    {formatMaskedMoney(acc.current_balance, privacyHidden)} {acc.currency}
                   </span>
                 </div>
               ))}
@@ -247,8 +262,8 @@ export function ExpenseSummaryPanel({
                       }`}
                     >
                       {isDebt
-                        ? `待还 ${maskAmount(cc.current_balance.replace("-", ""), privacyHidden)}`
-                        : maskAmount(cc.current_balance, privacyHidden)}{" "}
+                        ? `待还 ${formatMaskedMoney(cc.current_balance.replace("-", ""), privacyHidden)}`
+                        : formatMaskedMoney(cc.current_balance, privacyHidden)}{" "}
                       {cc.currency}
                     </span>
                   </div>

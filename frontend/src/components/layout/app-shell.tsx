@@ -18,6 +18,7 @@ import {
   Sun,
   Wallet,
 } from "lucide-react";
+import { BrandMark } from "@/components/brand/brand-mark";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
 import { CommandPalette } from "@/components/ui/command-palette";
 import {
@@ -198,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
     };
-  }, [pathname, authState, isExcluded, positionIndicator]);
+  }, [pathname, authState, isExcluded, prefs.theme, positionIndicator]);
 
   if (isExcluded) {
     return <>{children}</>;
@@ -230,18 +231,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             title="回到 OneLedger 总览"
             className="inline-flex items-center gap-2.5 rounded-[var(--radius-sm)] px-1 py-0.5 transition-opacity hover:opacity-90"
           >
-            <span
-              className="grid h-[30px] w-[30px] shrink-0 place-items-center border border-accent-border bg-accent-soft text-accent-ink"
-              style={{ borderRadius: "var(--radius-sm)" }}
-              aria-hidden="true"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-                <rect x="13" y="3" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-                <rect x="3" y="13" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-                <rect x="13" y="13" width="8" height="8" rx="2" stroke="currentColor" strokeWidth="1.8" />
-              </svg>
-            </span>
+            <BrandMark size="sm" />
             <span className="truncate text-[15px] font-bold tracking-[-0.015em] text-foreground">
               OneLedger
             </span>

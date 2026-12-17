@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, Upload } from "lucide-react";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountOut,
@@ -12,6 +13,7 @@ import {
   confirmCsvImport,
   previewCsvImport,
 } from "@/lib/api/ledger";
+import { formatGroupedDecimal } from "@/lib/format";
 
 interface CsvImportWizardProps {
   accounts: AccountOut[];
@@ -158,26 +160,22 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
         自动识别 GBK / UTF-8 BOM 编码、跳过说明表头、过滤不计收支并按 SHA-256 去重哈希高亮重复项。
       </p>
 
-      {error && (
-        <p className="ol-danger-box mt-3 px-3 py-2 text-xs font-medium" role="alert">
-          {error}
-        </p>
-      )}
-
-      {resultMsg && (
-        <div
-          role="status"
-          className="mt-3 flex items-center gap-2 rounded-[var(--radius)] border px-3 py-2 text-xs font-medium"
-          style={{
-            backgroundColor: "var(--success-soft)",
-            borderColor: "var(--success-border)",
-            color: "var(--success)",
-          }}
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{resultMsg}</span>
+      {error ? (
+        <div className="mt-3">
+          <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
         </div>
-      )}
+      ) : null}
+
+      {resultMsg ? (
+        <div className="mt-3">
+          <NoticeBanner
+            message={resultMsg}
+            variant="success"
+            autoHideMs={5000}
+            onDismiss={() => setResultMsg(null)}
+          />
+        </div>
+      ) : null}
 
       {preview && (
         <div className="mt-4 space-y-3">
@@ -263,7 +261,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                       }`}
                     >
                       {item.tx_type === "income" ? "+" : "-"}
-                      {item.amount} {item.currency}
+                      {formatGroupedDecimal(item.amount)} {item.currency}
                     </span>
                   </div>
 
@@ -279,8 +277,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                           [key]: { ...prev[key], accountId: e.target.value },
                         }))
                       }
-                      className="border border-border bg-surface px-2 py-1 text-foreground"
-                      style={{ borderRadius: "var(--radius)" }}
+                      className="ol-input px-2 py-1 text-xs"
                     >
                       <option value="">选择账户</option>
                       {activeAccounts.map((a) => (
@@ -297,8 +294,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                           [key]: { ...prev[key], categoryId: e.target.value },
                         }))
                       }
-                      className="border border-border bg-surface px-2 py-1 text-foreground"
-                      style={{ borderRadius: "var(--radius)" }}
+                      className="ol-input px-2 py-1 text-xs"
                     >
                       <option value="">未分类</option>
                       {scopedCats.map((c) => (
@@ -321,8 +317,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-tool-btn"
               >
                 取消
               </button>
@@ -330,8 +325,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                 type="button"
                 disabled={importing || selectedCount === 0}
                 onClick={handleConfirmImport}
-                className="bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-tool-btn-primary"
               >
                 {importing ? "入库中..." : `确认导入 (${selectedCount})`}
               </button>

@@ -3,32 +3,26 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Archive,
   ArrowLeftRight,
   Briefcase,
   CreditCard,
+  Landmark,
   Plus,
   RefreshCw,
   Wallet,
 } from "lucide-react";
 import { AccountDetailDrawer } from "@/components/accounts/account-detail-drawer";
-import {
-  ACCOUNT_TYPE_OPTIONS,
-  AccountFormDialog,
-} from "@/components/accounts/account-form-dialog";
+import { AccountFormDialog } from "@/components/accounts/account-form-dialog";
+import { AccountGroupSection } from "@/components/accounts/account-group-section";
 import { AccountTransferDialog } from "@/components/accounts/account-transfer-dialog";
 import {
   InvestmentTxDrawer,
   type InvestmentDrawerPrefill,
 } from "@/components/investments/investment-tx-drawer";
-import {
-  formatSigned,
-  maskAmount,
-  pnlClass,
-} from "@/components/investments/positions-table";
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { PageBanner } from "@/components/ui/page-banner";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -38,11 +32,8 @@ import {
   archiveAccount,
   fetchAccountsSummary,
 } from "@/lib/api/ledger";
+import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
 import { useThemePrefs } from "@/lib/theme";
-
-const TYPE_LABEL_MAP = Object.fromEntries(
-  ACCOUNT_TYPE_OPTIONS.map((o) => [o.value, o.label]),
-) as Record<string, string>;
 
 export default function AccountsPage() {
   const { privacyHidden } = useThemePrefs();
@@ -157,235 +148,55 @@ export default function AccountsPage() {
   }
 
   const baseCcy = summary?.base_currency ?? "CNY";
-
-  const renderGroup = (
-    title: string,
-    subtitle: string,
-    list: AccountSummaryItem[],
-    kind: "cash" | "investment" | "liability",
-  ) => (
-    <section className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <p className="text-[11px] text-muted-foreground">{subtitle}</p>
-        </div>
-        <span className="text-xs text-muted-foreground tabular-nums">{list.length} 个账户</span>
-      </div>
-
-      {list.length === 0 ? (
-        <div
-          className="border border-border bg-surface px-4 py-5 text-xs text-muted-foreground"
-          style={{ borderRadius: "var(--radius)" }}
-        >
-          暂无此类账户，点击右上角「新建账户」即可添加。
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {list.map((acc) => {
-            const hasPositions = acc.position_count > 0 || kind === "investment";
-            const isDebt = kind === "liability" && Number(acc.current_balance) < 0;
-            return (
-              <div
-                key={acc.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setSelectedAccountId(acc.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedAccountId(acc.id);
-                  }
-                }}
-                aria-label={`查看账户 ${acc.name} 详情`}
-                className="ol-surface-card ol-surface-card-interactive cursor-pointer p-5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={`ol-icon-badge ${
-                        kind === "investment"
-                          ? "ol-icon-badge-teal"
-                          : kind === "liability"
-                            ? "ol-icon-badge-warn"
-                            : ""
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {kind === "investment" ? (
-                        <Briefcase className="h-[18px] w-[18px]" />
-                      ) : kind === "liability" ? (
-                        <CreditCard className="h-[18px] w-[18px]" />
-                      ) : (
-                        <Wallet className="h-[18px] w-[18px]" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-[15px] font-bold text-foreground">
-                        {acc.name}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                        <span>{TYPE_LABEL_MAP[acc.account_type] ?? acc.account_type}</span>
-                        <span>·</span>
-                        <span>{acc.currency}</span>
-                        {acc.position_count > 0 ? (
-                          <>
-                            <span>·</span>
-                            <span className="font-medium text-accent-ink">
-                              {acc.position_count} 项持仓
-                            </span>
-                          </>
-                        ) : null}
-                        {acc.is_archived ? <span>· 已归档</span> : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  {!acc.is_archived ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setArchivingAccount(acc);
-                      }}
-                      aria-label={`归档 ${acc.name}`}
-                      className="rounded-md p-1.5 text-muted-foreground hover:bg-danger-soft hover:text-danger"
-                    >
-                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-
-                {/* 金额展示：投资类合并可用资金 + 持仓市值 */}
-                {hasPositions ? (
-                  <div className="mt-4 space-y-3">
-                    <div>
-                      <div className="text-[11.5px] text-muted-foreground">
-                        账户总资产 ({baseCcy})
-                      </div>
-                      <div className="mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.02em] text-foreground tabular-nums">
-                        {maskAmount(acc.total_asset_base, privacyHidden)}
-                      </div>
-                    </div>
-                    <div className="ol-metric-well grid grid-cols-2 gap-2.5 px-3.5 py-2.5 text-xs">
-                      <div>
-                        <div className="text-[11px] text-muted-foreground">
-                          可用资金 ({acc.currency})
-                        </div>
-                        <div
-                          className={`mt-0.5 text-[13px] font-semibold tabular-nums ${
-                            acc.is_negative_cash ? "text-danger" : "text-foreground"
-                          }`}
-                        >
-                          {maskAmount(acc.current_balance, privacyHidden)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-muted-foreground">持仓市值</div>
-                        <div className="mt-0.5 text-[13px] font-semibold text-foreground tabular-nums">
-                          {maskAmount(acc.invest_market_value_base, privacyHidden)}
-                        </div>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-between border-t border-border pt-2 text-[11.5px]">
-                        <span className="text-muted-foreground">今日持仓盈亏</span>
-                        <span className={`font-semibold tabular-nums ${pnlClass(acc.today_pnl_base)}`}>
-                          {maskAmount(formatSigned(acc.today_pnl_base), privacyHidden)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-4 space-y-2.5">
-                    <div>
-                      <div className="text-[11.5px] text-muted-foreground">
-                        {isDebt ? "当前待还" : "当前余额"}
-                      </div>
-                      <div
-                        className={`mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.02em] tabular-nums ${
-                          isDebt || acc.is_negative_cash ? "text-danger" : "text-foreground"
-                        }`}
-                      >
-                        {isDebt
-                          ? maskAmount(acc.current_balance.replace("-", ""), privacyHidden)
-                          : maskAmount(acc.current_balance, privacyHidden)}{" "}
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {acc.currency}
-                        </span>
-                      </div>
-                    </div>
-                    {acc.credit_limit ? (
-                      <div className="ol-metric-well flex items-center justify-between px-3 py-2 text-[11.5px] text-muted-foreground tabular-nums">
-                        <span>信用额度</span>
-                        <span className="font-semibold text-foreground">
-                          {maskAmount(acc.credit_limit, privacyHidden)} {acc.currency}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-
-                {acc.is_negative_cash ? (
-                  <p className="mt-2.5 text-[11.5px] font-medium text-danger">
-                    可用资金为负，点击可补录转入或校准余额
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
+  const hasLiability = !isZeroAmount(summary?.total_liability_base);
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
-            多账户与投资资金管理
-          </h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            统一管理日常资金户、证券/交易所投资账户与信用卡负债，点击任意卡片查看持仓与流水明细
-          </p>
-        </div>
+      <PageBanner
+        title="多账户与投资资金管理"
+        description="统一管理日常资金户、证券/交易所投资账户与信用卡负债，点击任意卡片查看持仓与流水明细"
+        actions={
+          <>
+            <button
+              type="button"
+              disabled={items.length < 2}
+              onClick={() => {
+                setTransferFromId(null);
+                setTransferOpen(true);
+              }}
+              className="ol-tool-btn"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
+              <span>账户划转</span>
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={items.length < 2}
-            onClick={() => {
-              setTransferFromId(null);
-              setTransferOpen(true);
-            }}
-            className="ol-tool-btn disabled:opacity-50"
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
-            <span>账户划转</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingAccount(null);
+                setFormOpen(true);
+              }}
+              className="ol-tool-btn-primary"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>新建账户</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingAccount(null);
-              setFormOpen(true);
-            }}
-            className="ol-tool-btn-primary"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>新建账户</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => void loadAll(true)}
-            aria-label="刷新账户资产"
-            className="ol-tool-btn w-[34px] px-0 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void loadAll(true)}
+              aria-label="刷新账户资产"
+              className="ol-tool-btn w-[34px] px-0"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </>
+        }
+      />
 
       <NoticeBanner
         message={error}
@@ -406,30 +217,57 @@ export default function AccountsPage() {
         onDismiss={() => setNotice(null)}
       />
 
-      {/* 顶部汇总 4 卡 */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {/* Top 4 KPI Summary Cards */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="ol-surface-card p-5">
-          <div className="text-xs text-muted-foreground">净资产 ({baseCcy})</div>
-          <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {maskAmount(summary?.net_worth_base ?? "0.00", privacyHidden)}
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge h-8 w-8" aria-hidden="true">
+              <Landmark className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">净资产 ({baseCcy})</span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
+            {formatMaskedMoney(summary?.net_worth_base ?? "0.00", privacyHidden)}
           </div>
         </div>
+
         <div className="ol-surface-card p-5">
-          <div className="text-xs text-muted-foreground">总可用资金 ({baseCcy})</div>
-          <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {maskAmount(summary?.total_cash_base ?? "0.00", privacyHidden)}
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge ol-icon-badge-ok h-8 w-8" aria-hidden="true">
+              <Wallet className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">总可用资金 ({baseCcy})</span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
+            {formatMaskedMoney(summary?.total_cash_base ?? "0.00", privacyHidden)}
           </div>
         </div>
+
         <div className="ol-surface-card p-5">
-          <div className="text-xs text-muted-foreground">投资持仓市值 ({baseCcy})</div>
-          <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {maskAmount(summary?.total_invest_base ?? "0.00", privacyHidden)}
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge ol-icon-badge-teal h-8 w-8" aria-hidden="true">
+              <Briefcase className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">投资持仓市值 ({baseCcy})</span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
+            {formatMaskedMoney(summary?.total_invest_base ?? "0.00", privacyHidden)}
           </div>
         </div>
+
         <div className="ol-surface-card p-5">
-          <div className="text-xs text-muted-foreground">信用卡与负债 ({baseCcy})</div>
-          <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-danger tabular-nums">
-            {maskAmount(summary?.total_liability_base ?? "0.00", privacyHidden)}
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge ol-icon-badge-warn h-8 w-8" aria-hidden="true">
+              <CreditCard className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">信用卡与负债 ({baseCcy})</span>
+          </div>
+          <div
+            className={`mt-2.5 text-2xl font-bold tracking-[-0.02em] tabular-nums ${
+              hasLiability ? "text-danger" : "text-foreground"
+            }`}
+          >
+            {formatMaskedMoney(summary?.total_liability_base ?? "0.00", privacyHidden)}
           </div>
         </div>
       </section>
@@ -446,32 +284,41 @@ export default function AccountsPage() {
       </div>
 
       {loading ? (
-        <div
-          className="border border-border bg-surface p-10 text-center text-sm text-muted-foreground"
-          style={{ borderRadius: "var(--radius)" }}
-        >
+        <div className="ol-surface-card p-10 text-center text-sm text-muted-foreground">
           正在聚合账户余额与投资持仓...
         </div>
       ) : (
         <div className="space-y-6">
-          {renderGroup(
-            "证券 / 投资账户与交易所",
-            "自动合并账户可用资金与名下全部活跃持仓市值，点击查看持仓与银证转账",
-            grouped.investment,
-            "investment",
-          )}
-          {renderGroup(
-            "日常资金账户",
-            "支付宝、微信零钱、银行卡与现金；亦可直接持有基金并联动扣款",
-            grouped.cash,
-            "cash",
-          )}
-          {renderGroup(
-            "信用卡与负债账户",
-            "欠款记负数，自动抵减个人总净资产",
-            grouped.liability,
-            "liability",
-          )}
+          <AccountGroupSection
+            title="证券 / 投资账户与交易所"
+            subtitle="自动合并账户可用资金与名下全部活跃持仓市值，点击查看持仓与银证转账"
+            list={grouped.investment}
+            kind="investment"
+            baseCcy={baseCcy}
+            privacyHidden={privacyHidden}
+            onSelect={(acc) => setSelectedAccountId(acc.id)}
+            onArchive={(acc) => setArchivingAccount(acc)}
+          />
+          <AccountGroupSection
+            title="日常资金账户"
+            subtitle="支付宝、微信零钱、银行卡与现金；亦可直接持有基金并联动扣款"
+            list={grouped.cash}
+            kind="cash"
+            baseCcy={baseCcy}
+            privacyHidden={privacyHidden}
+            onSelect={(acc) => setSelectedAccountId(acc.id)}
+            onArchive={(acc) => setArchivingAccount(acc)}
+          />
+          <AccountGroupSection
+            title="信用卡与负债账户"
+            subtitle="欠款记负数，自动抵减个人总净资产"
+            list={grouped.liability}
+            kind="liability"
+            baseCcy={baseCcy}
+            privacyHidden={privacyHidden}
+            onSelect={(acc) => setSelectedAccountId(acc.id)}
+            onArchive={(acc) => setArchivingAccount(acc)}
+          />
         </div>
       )}
 
@@ -529,7 +376,7 @@ export default function AccountsPage() {
         details={
           archivingAccount
             ? [
-                `当前余额：${archivingAccount.current_balance} ${archivingAccount.currency}`,
+                `当前余额：${formatMaskedMoney(archivingAccount.current_balance, privacyHidden)} ${archivingAccount.currency}`,
                 "随时可勾选「显示已归档账户」查看历史记录",
               ]
             : undefined

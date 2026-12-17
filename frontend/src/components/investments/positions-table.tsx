@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRightLeft,
+  Briefcase,
   ChevronDown,
   ChevronRight,
   History,
@@ -12,8 +13,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { PositionItemOut } from "@/lib/api/investments";
 import type { AssetClass } from "@/lib/api/market";
+import { formatGroupedDecimal, formatMaskedMoney } from "@/lib/format";
 
 export type GroupByMode = "market" | "account";
 
@@ -63,7 +66,7 @@ export function trimTrailingZeros(value: string, minDecimals = 2): string {
 }
 
 export function maskAmount(value: string, hidden: boolean): string {
-  return hidden ? "****" : value;
+  return formatMaskedMoney(value, hidden);
 }
 
 export function PositionsTable({
@@ -119,8 +122,12 @@ export function PositionsTable({
 
   if (items.length === 0) {
     return (
-      <div className="ol-surface-card p-8 text-center text-sm text-muted-foreground">
-        暂无活跃持仓。点击右上角“录入持仓”即可快速建档或记入买卖流水。
+      <div className="ol-surface-card p-5">
+        <EmptyState
+          icon={Briefcase}
+          title="暂无活跃持仓"
+          description="点击右上角「录入持仓」即可快速建档或记入买卖流水。"
+        />
       </div>
     );
   }
@@ -233,7 +240,7 @@ export function PositionsTable({
                       <td className="px-3 py-3 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <span className="font-medium text-foreground tabular-nums">
-                            {trimTrailingZeros(row.latest_price, 2)}
+                            {formatGroupedDecimal(trimTrailingZeros(row.latest_price, 2))}
                           </span>
                           <QdiiEstimateBadge
                             isEstimated={row.is_estimated}
@@ -268,7 +275,7 @@ export function PositionsTable({
                           {maskAmount(trimTrailingZeros(row.quantity, 0), privacyHidden)}
                         </div>
                         <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          均价 {trimTrailingZeros(row.avg_cost, 2)}
+                          均价 {formatGroupedDecimal(trimTrailingZeros(row.avg_cost, 2))}
                         </div>
                       </td>
 

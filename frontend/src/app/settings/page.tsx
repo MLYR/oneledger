@@ -2,22 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Check, LogOut } from "lucide-react";
+import { SecuritySection } from "@/components/settings/security-section";
 import { NoticeBanner } from "@/components/ui/notice-banner";
-import { ApiError } from "@/lib/api/client";
+import { PageBanner } from "@/components/ui/page-banner";
 import {
+  type SettingsResponse,
+  type UiPreferences,
   getSettings,
   logout,
   updateSettings,
-  type SettingsResponse,
-  type UiPreferences,
 } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
 import {
   getPrefsVersion,
   useThemePrefs,
   waitForPendingPrefsSync,
 } from "@/lib/theme";
-import { SecuritySection } from "@/components/settings/security-section";
 
 const THEMES: Array<{ id: UiPreferences["theme"]; label: string; desc: string }> = [
   { id: "stripe", label: "Stripe 现代浮起（默认）", desc: "蓝灰清透画布、12/16px 柔和圆角与多层投影" },
@@ -116,24 +117,24 @@ export default function SettingsPage() {
     );
   }
 
+  const previewDark = prefs.color_mode === "dark";
+
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">系统设置</h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            当前账号：{data?.email} · 管理三主题外观、涨跌色、AI 记账接口与 2FA 安全策略
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="ol-tool-btn text-danger hover:border-danger-border hover:bg-danger-soft"
-        >
-          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>退出登录</span>
-        </button>
-      </header>
+      <PageBanner
+        title="系统设置"
+        description={`当前账号：${data?.email ?? "--"} · 管理三主题外观、涨跌色、AI 记账接口与 2FA 安全策略`}
+        actions={
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="ol-tool-btn text-danger hover:border-danger-border hover:bg-danger-soft"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>退出登录</span>
+          </button>
+        }
+      />
 
       <section className="ol-surface-card p-5 sm:p-6">
         <h2 className="text-[15.5px] font-bold text-foreground">外观与三主题切换</h2>
@@ -152,13 +153,37 @@ export default function SettingsPage() {
                     : "border-border bg-surface-subtle hover:border-accent-border"
                 }`}
               >
-                <p
-                  className={`text-sm font-semibold ${
-                    active ? "text-accent-ink" : "text-foreground"
+                {/* Live Theme Swatch Preview powered by scoped data-theme tokens */}
+                <div
+                  data-theme={item.id}
+                  className={`mb-3 rounded-[var(--radius)] border border-border bg-background p-2.5 ${
+                    previewDark ? "dark" : ""
                   }`}
+                  aria-hidden="true"
                 >
-                  {item.label}
-                </p>
+                  <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+                      <span className="h-2 w-10 rounded-full bg-foreground/75" />
+                    </div>
+                    <span className="h-3.5 w-8 rounded-[var(--radius-sm)] bg-accent-soft border border-accent-border" />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <p
+                    className={`text-sm font-semibold ${
+                      active ? "text-accent-ink" : "text-foreground"
+                    }`}
+                  >
+                    {item.label}
+                  </p>
+                  {active ? (
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                  ) : null}
+                </div>
                 <p className="mt-1 text-xs text-muted-foreground">{item.desc}</p>
               </button>
             );
@@ -312,7 +337,7 @@ export default function SettingsPage() {
         <button
           type="submit"
           disabled={saving}
-          className="ol-tool-btn-primary h-9 px-4 disabled:opacity-50"
+          className="ol-tool-btn-primary h-9 px-4"
         >
           {saving ? "保存中..." : "保存配置"}
         </button>

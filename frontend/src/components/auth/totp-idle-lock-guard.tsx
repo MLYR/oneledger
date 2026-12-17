@@ -139,7 +139,7 @@ export function TotpIdleLockGuard() {
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="ol-overlay-backdrop-strong fixed inset-0 z-[60] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="空闲超时二次验证解锁"

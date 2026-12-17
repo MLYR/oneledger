@@ -182,7 +182,7 @@ export function QdiiConfigDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-3 backdrop-blur-[2px] sm:p-4"
+      className="ol-overlay-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="qdii-config-dialog-title"

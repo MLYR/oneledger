@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Calendar, History, RefreshCw } from "lucide-react";
+import { Calendar, History, ReceiptText, RefreshCw, TrendingUp } from "lucide-react";
 import {
   DailyPnlHeatmap,
   MonthlyCompareBars,
   NetWorthCurveChart,
 } from "@/components/dashboard/trends-charts";
-import { formatSigned, maskAmount, pnlClass } from "@/components/investments/positions-table";
+import { pnlClass } from "@/components/investments/positions-table";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { PageBanner } from "@/components/ui/page-banner";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -17,13 +19,14 @@ import {
   backfillSnapshots,
   fetchDashboardTrends,
 } from "@/lib/api/dashboard";
+import { formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
 import { useThemePrefs } from "@/lib/theme";
 
-const RANGES: { key: TrendRange; label: string }[] = [
-  { key: "7d", label: "7D" },
-  { key: "30d", label: "30D" },
-  { key: "ytd", label: "YTD" },
-  { key: "all", label: "ALL" },
+const RANGES: Array<{ value: TrendRange; label: string }> = [
+  { value: "7d", label: "7D" },
+  { value: "30d", label: "30D" },
+  { value: "ytd", label: "YTD" },
+  { value: "all", label: "ALL" },
 ];
 
 function isoDateDaysAgo(days: number): string {
@@ -117,54 +120,45 @@ export default function TrendsPage() {
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
-            净资产曲线与每日收益
-          </h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            基于日切快照与官方净值回补生成历史曲线、每日红绿收益日历及月度收益消费对比
-          </p>
-        </div>
+      <PageBanner
+        title="净资产曲线与每日收益"
+        description="基于日切快照与官方净值回补生成历史曲线、每日红绿收益日历及月度收益消费对比"
+        actions={
+          <>
+            <SegmentedControl
+              ariaLabel="选择统计时间区间"
+              options={RANGES}
+              value={range}
+              onChange={setRange}
+            />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-border-strong bg-surface-subtle p-1 text-xs">
-            {RANGES.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => setRange(r.key)}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  range === r.key
-                    ? "bg-surface font-semibold text-accent-ink shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+            <button
+              type="button"
+              disabled={backfilling}
+              onClick={() => void handleBackfill30d()}
+              className="ol-tool-btn"
+            >
+              <History
+                className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>{backfilling ? "回补中..." : "回补近 30 天快照"}</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={backfilling}
-            onClick={() => void handleBackfill30d()}
-            className="ol-tool-btn disabled:opacity-50"
-          >
-            <History className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>{backfilling ? "回补中..." : "回补近 30 天快照"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void load(range)}
-            aria-label="刷新趋势"
-            className="ol-tool-btn w-[34px] px-0"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+            <button
+              type="button"
+              onClick={() => void load(range)}
+              aria-label="刷新趋势"
+              className="ol-tool-btn w-[34px] px-0"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </>
+        }
+      />
 
       <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
       <NoticeBanner
@@ -176,19 +170,35 @@ export default function TrendsPage() {
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="ol-surface-card p-5">
-          <div className="text-xs text-muted-foreground">区间累计投资盈亏 ({ccy})</div>
-          <div
-            className={`mt-2 text-2xl font-bold tracking-[-0.02em] tabular-nums ${pnlClass(data?.total_pnl_in_range)}`}
-          >
-            {maskAmount(formatSigned(data?.total_pnl_in_range ?? "0.00"), privacyHidden)}
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge ol-icon-badge-ok h-8 w-8" aria-hidden="true">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              区间累计投资盈亏 ({ccy})
+            </span>
           </div>
-          <div className="mt-1.5 text-[11.5px] text-muted-foreground">已剔除买入/卖出净入金干扰</div>
+          <div
+            className={`mt-3 text-2xl font-bold tracking-[-0.02em] tabular-nums ${pnlClass(data?.total_pnl_in_range)}`}
+          >
+            {formatSignedMaskedMoney(data?.total_pnl_in_range ?? "0.00", privacyHidden)}
+          </div>
+          <div className="mt-1.5 text-[11.5px] text-muted-foreground">
+            已剔除买入/卖出净入金干扰
+          </div>
         </div>
 
         <div className="ol-surface-card p-5">
-          <div className="text-xs text-muted-foreground">区间累计消费支出 ({ccy})</div>
-          <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {maskAmount(data?.total_expense_in_range ?? "0.00", privacyHidden)}
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge ol-icon-badge-warn h-8 w-8" aria-hidden="true">
+              <ReceiptText className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              区间累计消费支出 ({ccy})
+            </span>
+          </div>
+          <div className="mt-3 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
+            {formatMaskedMoney(data?.total_expense_in_range ?? "0.00", privacyHidden)}
           </div>
           <div className="mt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
             共 {data?.points?.length ?? 0} 个日切快照点
@@ -196,27 +206,29 @@ export default function TrendsPage() {
         </div>
 
         <div className="ol-surface-card p-5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Calendar className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <div className="ol-icon-badge h-8 w-8" aria-hidden="true">
+              <Calendar className="h-4 w-4" />
+            </div>
             <span>选中日期下钻：{selectedPoint ? selectedPoint.date : "--"}</span>
           </div>
           {selectedPoint ? (
-            <div className="ol-metric-well mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 py-2 text-xs tabular-nums">
+            <div className="ol-metric-well mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 py-2 text-xs tabular-nums">
               <span className="text-muted-foreground">净资产</span>
               <span className="text-right font-semibold text-foreground">
-                {maskAmount(selectedPoint.net_worth, privacyHidden)}
+                {formatMaskedMoney(selectedPoint.net_worth, privacyHidden)}
               </span>
               <span className="text-muted-foreground">当日盈亏</span>
               <span className={`text-right font-semibold ${pnlClass(selectedPoint.daily_pnl)}`}>
-                {maskAmount(formatSigned(selectedPoint.daily_pnl), privacyHidden)}
+                {formatSignedMaskedMoney(selectedPoint.daily_pnl, privacyHidden)}
               </span>
               <span className="text-muted-foreground">当日消费</span>
               <span className="text-right text-foreground">
-                {maskAmount(selectedPoint.daily_expense, privacyHidden)}
+                {formatMaskedMoney(selectedPoint.daily_expense, privacyHidden)}
               </span>
             </div>
           ) : (
-            <p className="mt-2.5 text-xs text-muted-foreground">点击下方曲线或日历格子查看明细</p>
+            <p className="mt-3 text-xs text-muted-foreground">点击下方曲线或日历格子查看明细</p>
           )}
         </div>
       </section>
