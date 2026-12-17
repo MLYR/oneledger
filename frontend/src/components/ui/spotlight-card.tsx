@@ -22,12 +22,8 @@ export function SpotlightCard({ children, className = "", style }: SpotlightCard
   return (
     <div
       onMouseMove={handleMouseMove}
-      className={`ol-spotlight-card border border-border bg-surface ${className}`}
-      style={{
-        borderRadius: "var(--radius)",
-        boxShadow: "var(--card-shadow)",
-        ...style,
-      }}
+      className={`ol-spotlight-card ol-surface-card ${className}`}
+      style={style}
     >
       <div className="relative z-10">{children}</div>
     </div>

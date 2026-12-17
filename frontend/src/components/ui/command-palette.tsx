@@ -96,25 +96,24 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-foreground/30 px-3 pt-16 backdrop-blur-[2px] sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-3 pt-16 backdrop-blur-[2px] sm:pt-24"
       role="dialog"
       aria-modal="true"
       aria-label="全局命令搜索"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden border border-border bg-surface text-foreground"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
+        className="ol-dialog-panel w-full max-w-lg overflow-hidden text-foreground"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
+        <div className="flex items-center gap-2 border-b border-border px-3.5 py-3">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             autoFocus
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="跳转页面、切换主题，或输入代码/名称搜索跨市场标的..."
+            placeholder="跳转页面、切换主题/涨跌色，或搜索跨市场标的..."
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground focus:outline-none"
           />
           {searching ? <span className="ol-ring-arc text-primary" aria-label="搜索中" /> : null}
@@ -122,7 +121,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             type="button"
             onClick={onClose}
             aria-label="关闭命令面板"
-            className="p-1 text-muted-foreground hover:text-foreground"
+            className="rounded-md p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -131,7 +130,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div className="max-h-80 overflow-y-auto p-2 text-xs">
           {filteredNav.length > 0 ? (
             <div className="mb-2">
-              <div className="px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase">
+              <div className="px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
                 页面导航
               </div>
               {filteredNav.map((item) => {
@@ -141,8 +140,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     key={item.id}
                     type="button"
                     onClick={() => go(item.href)}
-                    className="flex w-full items-center gap-2.5 px-2.5 py-2 text-left text-foreground hover:bg-primary/10 hover:text-primary"
-                    style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                    className="flex w-full items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-foreground hover:bg-accent-soft hover:text-accent-ink"
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{item.label}</span>
@@ -153,29 +151,47 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           ) : null}
 
           <div className="mb-2">
-            <div className="px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase">
-              快捷偏好
+            <div className="px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+              外观与涨跌色偏好
             </div>
             <div className="grid grid-cols-2 gap-1.5 px-1">
-              {(["linear", "stripe", "warm"] as const).map((t) => (
+              {(
+                [
+                  { id: "stripe", label: "Stripe 现代浮起" },
+                  { id: "linear", label: "Linear 精密线框" },
+                  { id: "warm", label: "Warm 温润手账" },
+                ] as const
+              ).map((t) => (
                 <button
-                  key={t}
+                  key={t.id}
                   type="button"
                   onClick={() => {
-                    setPrefs({ ...prefs, theme: t });
+                    setPrefs({ ...prefs, theme: t.id });
                     onClose();
                   }}
-                  className={`flex items-center gap-2 border px-2.5 py-1.5 text-left ${
-                    prefs.theme === t
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-foreground hover:border-primary"
+                  className={`flex items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-left ${
+                    prefs.theme === t.id
+                      ? "border-accent-border bg-accent-soft font-semibold text-accent-ink"
+                      : "border-border bg-surface-subtle text-foreground hover:border-accent-border"
                   }`}
-                  style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
                 >
-                  <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="capitalize">主题：{t}</span>
+                  <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t.label}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const nextScheme = prefs.pnl_color_scheme === "cn" ? "global" : "cn";
+                  setPrefs({ ...prefs, pnl_color_scheme: nextScheme });
+                  onClose();
+                }}
+                className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-border bg-surface-subtle px-2.5 py-1.5 text-left text-foreground hover:border-accent-border"
+              >
+                <span>
+                  涨跌色：{prefs.pnl_color_scheme === "cn" ? "红涨绿跌 → 绿涨" : "绿涨红跌 → 红涨"}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -183,13 +199,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                   setPrefs({ ...prefs, color_mode: nextMode });
                   onClose();
                 }}
-                className="flex items-center gap-2 border border-border bg-background px-2.5 py-1.5 text-left text-foreground hover:border-primary"
-                style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-border bg-surface-subtle px-2.5 py-1.5 text-left text-foreground hover:border-accent-border"
               >
                 {prefs.color_mode === "dark" ? (
-                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 ) : (
-                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 )}
                 <span>切换{prefs.color_mode === "dark" ? "亮色" : "暗色"}模式</span>
               </button>
@@ -199,10 +214,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                   togglePrivacy();
                   onClose();
                 }}
-                className="flex items-center gap-2 border border-border bg-background px-2.5 py-1.5 text-left text-foreground hover:border-primary"
-                style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-border bg-surface-subtle px-2.5 py-1.5 text-left text-foreground hover:border-accent-border"
               >
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{privacyHidden ? "关闭隐私打码" : "开启隐私打码"}</span>
               </button>
             </div>
@@ -210,7 +224,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
           {assetHits.length > 0 ? (
             <div>
-              <div className="px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase">
+              <div className="px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
                 跨市场标的搜索结果
               </div>
               {assetHits.map((a) => (
@@ -218,14 +232,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                   key={`${a.asset_class}:${a.symbol}`}
                   type="button"
                   onClick={() => go("/investments")}
-                  className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left hover:bg-primary/10"
-                  style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left hover:bg-accent-soft"
                 >
                   <span className="truncate">
-                    <strong className="tabular-nums">{a.symbol}</strong>{" "}
+                    <strong className="font-mono tabular-nums">{a.symbol}</strong>{" "}
                     <span className="text-muted-foreground">{a.name}</span>
                   </span>
-                  <span className="shrink-0 text-[10px] text-muted-foreground">
+                  <span className="shrink-0 text-[10.5px] text-muted-foreground">
                     {a.asset_class} · {a.currency}
                   </span>
                 </button>
