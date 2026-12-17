@@ -144,13 +144,10 @@ export function TotpIdleLockGuard() {
       aria-modal="true"
       aria-label="空闲超时二次验证解锁"
     >
-      <div
-        className="w-full max-w-sm border border-border bg-surface p-6 text-foreground"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
-        <div className="flex items-center gap-2 text-primary">
+      <div className="ol-dialog-panel w-full max-w-sm p-6 text-foreground">
+        <div className="flex items-center gap-2 text-accent-ink">
           <ShieldCheck className="h-5 w-5" />
-          <h2 className="text-base font-semibold text-foreground">需要二次验证 (2FA)</h2>
+          <h2 className="text-base font-bold text-foreground">需要二次验证 (2FA)</h2>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
           已超过 <span className="tabular-nums font-medium text-foreground">{timeoutMinutes}</span>{" "}
@@ -168,12 +165,11 @@ export function TotpIdleLockGuard() {
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             placeholder="输入 6 位动态码"
-            className="tabular-nums w-full border border-border bg-background px-3 py-2.5 text-center font-mono text-lg tracking-widest text-foreground outline-none focus:border-primary"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-input tabular-nums w-full px-3 py-2.5 text-center font-mono text-lg tracking-widest"
           />
 
           {error && (
-            <p className="text-xs text-pnl-up" role="alert">
+            <p className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
             </p>
           )}
@@ -181,8 +177,7 @@ export function TotpIdleLockGuard() {
           <button
             type="submit"
             disabled={submitting || code.length !== 6}
-            className="w-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn-primary h-10 w-full text-sm disabled:opacity-50"
           >
             {submitting ? "验证中..." : "验证并解锁"}
           </button>
@@ -190,8 +185,7 @@ export function TotpIdleLockGuard() {
           <button
             type="button"
             onClick={() => void handleSwitchAccount()}
-            className="w-full border border-border bg-background px-4 py-2 text-xs text-muted-foreground hover:border-primary hover:text-foreground"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn w-full"
           >
             退出登录
           </button>

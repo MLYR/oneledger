@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import { ApiError } from "@/lib/api/client";
 import {
   confirmTotp,
@@ -105,21 +106,30 @@ export function SecuritySection({
   }
 
   return (
-    <div className="space-y-6">
-      <section
-        className="border border-border bg-surface p-5 sm:p-6"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
+    <div className="space-y-5">
+      <section className="ol-surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-foreground">TOTP 二次验证 (2FA)</h2>
+            <h2 className="text-[15.5px] font-bold text-foreground">TOTP 二次验证 (2FA)</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               兼容 Google Authenticator / Bitwarden / 1Password，密钥在服务端 AES-GCM 加密存储。
             </p>
           </div>
           <span
-            className="border border-border px-2.5 py-1 text-xs font-medium text-foreground"
-            style={{ borderRadius: "var(--radius)" }}
+            className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
+            style={
+              totpEnabled
+                ? {
+                    backgroundColor: "var(--success-soft)",
+                    borderColor: "var(--success-border)",
+                    color: "var(--success)",
+                  }
+                : {
+                    backgroundColor: "var(--surface-subtle)",
+                    borderColor: "var(--border)",
+                    color: "var(--muted-foreground)",
+                  }
+            }
           >
             {totpEnabled ? "已启用" : "未启用"}
           </span>
@@ -130,8 +140,7 @@ export function SecuritySection({
             type="button"
             disabled={busy}
             onClick={handleStartTotp}
-            className="mt-4 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            style={{ borderRadius: "var(--radius)" }}
+            className="ol-tool-btn-primary mt-4 h-9 px-4 disabled:opacity-50"
           >
             生成 2FA 绑定密钥
           </button>
@@ -139,12 +148,9 @@ export function SecuritySection({
 
         {totpDraft && (
           <form onSubmit={handleConfirmTotp} className="mt-4 space-y-3">
-            <div
-              className="border border-border bg-background p-3 text-xs break-all text-muted-foreground"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              <p className="font-medium text-foreground">手动录入密钥：{totpDraft.secret}</p>
-              <p className="mt-1">URI：{totpDraft.otpauth_uri}</p>
+            <div className="ol-metric-well break-all p-3.5 text-xs text-muted-foreground">
+              <p className="font-mono font-semibold text-foreground">手动录入密钥：{totpDraft.secret}</p>
+              <p className="mt-1 font-mono">URI：{totpDraft.otpauth_uri}</p>
             </div>
             <div className="flex gap-2">
               <input
@@ -155,14 +161,12 @@ export function SecuritySection({
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
                 placeholder="输入 6 位动态码确认"
-                className="flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums outline-none focus:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-input flex-1 px-3 py-2 text-sm tabular-nums"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-tool-btn-primary h-auto px-4 disabled:opacity-50"
               >
                 确认开启
               </button>
@@ -173,7 +177,7 @@ export function SecuritySection({
         {totpEnabled && (
           <div className="mt-4 space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-xs text-muted-foreground">
+              <label className="block text-xs font-medium text-muted-foreground">
                 2FA 免重复验证与空闲锁屏时长
               </label>
               <select
@@ -197,8 +201,7 @@ export function SecuritySection({
                     setBusy(false);
                   }
                 }}
-                className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-input w-full px-3 py-2 text-sm"
               >
                 {IDLE_TIMEOUT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -220,14 +223,12 @@ export function SecuritySection({
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
                 placeholder="输入当前 6 位动态码以关闭"
-                className="min-w-0 flex-1 border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums outline-none focus:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-input min-w-0 flex-1 px-3 py-2 text-sm tabular-nums"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary disabled:opacity-50"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-tool-btn h-auto px-4 text-danger hover:border-danger-border hover:bg-danger-soft disabled:opacity-50"
               >
                 关闭 2FA
               </button>
@@ -236,23 +237,17 @@ export function SecuritySection({
         )}
       </section>
 
-      <section
-        className="border border-border bg-surface p-5 sm:p-6"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
+      <section className="ol-surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-foreground">
+            <h2 className="text-[15.5px] font-bold text-foreground">
               快捷记账 Webhook Token（安卓自动化）
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               用于安卓 HTTP Shortcuts / Tasker / MacroDroid 直连 POST /api/v1/transactions/shortcut，仅授予记账写入权限。
             </p>
           </div>
-          <span
-            className="border border-border px-2.5 py-1 text-xs text-muted-foreground"
-            style={{ borderRadius: "var(--radius)" }}
-          >
+          <span className="rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-xs text-secondary-foreground">
             {hasShortcutToken ? "已配置" : "未生成"}
           </span>
         </div>
@@ -261,33 +256,28 @@ export function SecuritySection({
           type="button"
           disabled={busy}
           onClick={handleRotateShortcut}
-          className="mt-4 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-          style={{ borderRadius: "var(--radius)" }}
+          className="ol-tool-btn-primary mt-4 h-9 px-4 disabled:opacity-50"
         >
           {hasShortcutToken ? "重置并生成新 Token" : "生成快捷记账 Token"}
         </button>
 
         {shortcutPlaintext && (
-          <div
-            className="mt-4 border border-border bg-background p-3 font-mono text-xs break-all text-foreground"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <p className="mb-1 text-muted-foreground">请立即复制保存（刷新后不再明文展示）：</p>
+          <div className="ol-metric-well mt-4 break-all p-3.5 font-mono text-xs text-foreground">
+            <p className="mb-1 font-sans text-muted-foreground">
+              请立即复制保存（刷新后不再明文展示）：
+            </p>
             <code>{shortcutPlaintext}</code>
           </div>
         )}
       </section>
 
-      {statusMsg && (
-        <p className="text-sm" style={{ color: "var(--pnl-up)" }}>
-          {statusMsg}
-        </p>
-      )}
-      {errorMsg && (
-        <p className="text-sm" style={{ color: "var(--pnl-down)" }}>
-          {errorMsg}
-        </p>
-      )}
+      <NoticeBanner
+        message={statusMsg}
+        variant="success"
+        autoHideMs={4500}
+        onDismiss={() => setStatusMsg(null)}
+      />
+      <NoticeBanner message={errorMsg} variant="error" onDismiss={() => setErrorMsg(null)} />
     </div>
   );
 }

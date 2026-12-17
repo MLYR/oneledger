@@ -1,20 +1,45 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { UiPreferences } from "@/lib/api/auth";
+import {
+  getAccessToken,
+  updateSettings,
+  type SettingsResponse,
+  type UiPreferences,
+} from "@/lib/api/auth";
 
 const STORAGE_KEY = "oneledger_ui_prefs";
 const PRIVACY_KEY = "oneledger_privacy_hidden";
 
 const DEFAULT_PREFS: UiPreferences = {
-  theme: "linear",
-  color_mode: "dark",
+  theme: "stripe",
+  color_mode: "light",
   pnl_color_scheme: "cn",
 };
 
+let prefsVersion = 0;
+let pendingSyncPromise: Promise<unknown> | null = null;
+
+export function getPrefsVersion(): number {
+  return prefsVersion;
+}
+
+export async function waitForPendingPrefsSync(): Promise<void> {
+  if (!pendingSyncPromise) return;
+  try {
+    await pendingSyncPromise;
+  } catch {
+    // ignore sync errors so settings page still loads
+  }
+}
+
 interface ThemeContextValue {
   prefs: UiPreferences;
-  setPrefs: (next: UiPreferences) => void;
+  setPrefs: (
+    next: UiPreferences,
+    options?: { persist?: boolean },
+  ) => Promise<SettingsResponse | null>;
+  hydratePrefs: (serverPrefs: UiPreferences, expectedVersion?: number) => void;
   privacyHidden: boolean;
   togglePrivacy: () => void;
   setPrivacyHidden: (hidden: boolean) => void;
@@ -22,7 +47,8 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue>({
   prefs: DEFAULT_PREFS,
-  setPrefs: () => {},
+  setPrefs: async () => null,
+  hydratePrefs: () => {},
   privacyHidden: false,
   togglePrivacy: () => {},
   setPrivacyHidden: () => {},
@@ -30,9 +56,9 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 function applyToDom(prefs: UiPreferences): void {
   const root = document.documentElement;
-  root.setAttribute("data-theme", prefs.theme ?? "linear");
+  root.setAttribute("data-theme", prefs.theme ?? "stripe");
   root.setAttribute("data-pnl-scheme", prefs.pnl_color_scheme ?? "cn");
-  const mode = prefs.color_mode ?? "dark";
+  const mode = prefs.color_mode ?? "light";
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const isDark = mode === "dark" || (mode === "system" && prefersDark);
   root.classList.toggle("dark", isDark);
@@ -52,8 +78,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<UiPreferences>;
         const merged: UiPreferences = {
-          theme: parsed.theme ?? "linear",
-          color_mode: parsed.color_mode ?? "dark",
+          theme: parsed.theme ?? "stripe",
+          color_mode: parsed.color_mode ?? "light",
           pnl_color_scheme: parsed.pnl_color_scheme ?? "cn",
         };
         setPrefsState(merged);
@@ -66,11 +92,46 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyToDom(DEFAULT_PREFS);
   }, []);
 
-  const setPrefs = useCallback((next: UiPreferences) => {
-    setPrefsState(next);
-    applyToDom(next);
+  const setPrefs = useCallback(
+    (next: UiPreferences, options?: { persist?: boolean }): Promise<SettingsResponse | null> => {
+      prefsVersion += 1;
+      setPrefsState(next);
+      applyToDom(next);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+
+      if (options?.persist === false || !getAccessToken()) {
+        return Promise.resolve(null);
+      }
+
+      const prevChain = pendingSyncPromise ?? Promise.resolve();
+      const task = prevChain
+        .catch(() => undefined)
+        .then(() => updateSettings({ ui_preferences: next }))
+        .catch(() => null);
+
+      pendingSyncPromise = task.finally(() => {
+        if (pendingSyncPromise === task) {
+          pendingSyncPromise = null;
+        }
+      });
+
+      return task;
+    },
+    [],
+  );
+
+  const hydratePrefs = useCallback((serverPrefs: UiPreferences, expectedVersion?: number) => {
+    if (expectedVersion !== undefined && expectedVersion !== prefsVersion) {
+      return;
+    }
+    setPrefsState(serverPrefs);
+    applyToDom(serverPrefs);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(serverPrefs));
     } catch {
       // ignore storage errors
     }
@@ -99,7 +160,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider
-      value={{ prefs, setPrefs, privacyHidden, togglePrivacy, setPrivacyHidden }}
+      value={{ prefs, setPrefs, hydratePrefs, privacyHidden, togglePrivacy, setPrivacyHidden }}
     >
       {children}
     </ThemeContext.Provider>
