@@ -516,9 +516,16 @@
     align-items: center;
     gap: 2px;
     padding: 3px;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
     background-color: var(--surface-subtle);
+  }
+
+  .ol-segmented::-webkit-scrollbar {
+    display: none;
   }
 
   .ol-segmented-item {

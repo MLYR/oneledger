@@ -1,0 +1,337 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { pnlClass } from "@/components/investments/positions-table";
+import { formatCompactPnl, formatMaskedMoney, formatSignedMaskedMoney, isZeroAmount } from "@/lib/format";
+
+export interface CalendarDayEntry {
+  date: string; // YYYY-MM-DD
+  value: string; // daily_pnl or daily_expense
+  pct?: string | null;
+  status?: string; // "settled" | "pending_qdii" | "intraday" | "non_trading"
+}
+
+interface MonthlyPnlCalendarProps {
+  entries: CalendarDayEntry[];
+  mode?: "investment" | "expense";
+  selectedDate: string | null;
+  onSelectDate: (date: string) => void;
+  privacyHidden: boolean;
+  initialMonth?: string;
+  hideMonthSwitcher?: boolean;
+}
+
+const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+
+function buildMonthGrid(yearMonth: string): Array<string | null> {
+  const [yrStr, moStr] = yearMonth.split("-");
+  const yr = Number(yrStr);
+  const mo = Number(moStr);
+  if (!Number.isFinite(yr) || !Number.isFinite(mo)) return [];
+  const firstDate = new Date(Date.UTC(yr, mo - 1, 1));
+  const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+  // Monday=0 .. Sunday=6
+  const startOffset = (firstDate.getUTCDay() + 6) % 7;
+  const cells: Array<string | null> = Array.from({ length: startOffset }, () => null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push(`${yrStr}-${moStr.padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push(null);
+  }
+  return cells;
+}
+
+function shiftMonth(ym: string, delta: number): string {
+  const [yrStr, moStr] = ym.split("-");
+  let yr = Number(yrStr);
+  let mo = Number(moStr) + delta;
+  while (mo <= 0) {
+    mo += 12;
+    yr -= 1;
+  }
+  while (mo > 12) {
+    mo -= 12;
+    yr += 1;
+  }
+  return `${yr}-${String(mo).padStart(2, "0")}`;
+}
+
+export function MonthlyPnlCalendar({
+  entries,
+  mode = "investment",
+  selectedDate,
+  onSelectDate,
+  privacyHidden,
+  initialMonth,
+  hideMonthSwitcher = false,
+}: MonthlyPnlCalendarProps) {
+  const entryMap = useMemo(() => new Map(entries.map((e) => [e.date, e])), [entries]);
+
+  const monthsAvailable = useMemo(() => {
+    const s = new Set<string>();
+    for (const e of entries) s.add(e.date.slice(0, 7));
+    return Array.from(s).sort();
+  }, [entries]);
+
+  const latestMonth =
+    initialMonth ??
+    (monthsAvailable.length > 0
+      ? monthsAvailable[monthsAvailable.length - 1]
+      : new Date().toISOString().slice(0, 7));
+
+  const [month, setMonth] = useState(latestMonth);
+  const activeMonth = hideMonthSwitcher && initialMonth ? initialMonth : month;
+
+  const cells = useMemo(() => buildMonthGrid(activeMonth), [activeMonth]);
+  const monthEntries = useMemo(
+    () => entries.filter((e) => e.date.startsWith(`${activeMonth}-`)),
+    [entries, activeMonth],
+  );
+
+  const maxAbs = useMemo(() => {
+    const vals = monthEntries.map((e) => Math.abs(Number(e.value))).filter(Number.isFinite);
+    return Math.max(...vals, 1);
+  }, [monthEntries]);
+
+  const monthStats = useMemo(() => {
+    let sum = 0;
+    let wins = 0;
+    let losses = 0;
+    let activeDays = 0;
+    for (const e of monthEntries) {
+      if (e.status === "non_trading") continue;
+      const v = Number(e.value);
+      if (!Number.isFinite(v)) continue;
+      if (mode === "expense") {
+        sum += v;
+        if (v > 0) activeDays += 1;
+      } else {
+        sum += v;
+        if (v > 0) {
+          wins += 1;
+          activeDays += 1;
+        } else if (v < 0) {
+          losses += 1;
+          activeDays += 1;
+        } else if (e.status === "settled") {
+          activeDays += 1;
+        }
+      }
+    }
+    const winRate = activeDays > 0 ? ((wins / activeDays) * 100).toFixed(1) : null;
+    return { sumStr: sum.toFixed(2), wins, losses, activeDays, winRate };
+  }, [monthEntries, mode]);
+
+  const [yrDisp, moDisp] = activeMonth.split("-");
+
+  return (
+    <div className="space-y-3">
+      {/* Header & Month Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span className="text-[14px] font-bold text-foreground tabular-nums">
+            {yrDisp} 年 {Number(moDisp)} 月
+          </span>
+          {mode === "investment" ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              <span>
+                月度净盈亏{" "}
+                <strong className={pnlClass(monthStats.sumStr)}>
+                  {formatSignedMaskedMoney(monthStats.sumStr, privacyHidden)}
+                </strong>
+              </span>
+              <span>· 盈 {monthStats.wins} / 亏 {monthStats.losses}</span>
+              {monthStats.winRate !== null ? <span>· 胜率 {monthStats.winRate}%</span> : null}
+            </div>
+          ) : (
+            <div className="text-xs text-muted-foreground tabular-nums">
+              消费合计{" "}
+              <strong className="text-foreground">
+                {formatMaskedMoney(monthStats.sumStr, privacyHidden)}
+              </strong>{" "}
+              · 有消费 {monthStats.activeDays} 天
+            </div>
+          )}
+        </div>
+
+        {!hideMonthSwitcher ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+              aria-label="上一月"
+              className="ol-tool-btn h-8 px-2"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>上一月</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonth(latestMonth)}
+              className="ol-tool-btn h-8 px-2.5"
+            >
+              最新月
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              aria-label="下一月"
+              className="ol-tool-btn h-8 px-2"
+            >
+              <span>下一月</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Natural Mon-Sun 7-Column Calendar */}
+      <div className="overflow-x-auto pb-1">
+        <div className="min-w-[560px] space-y-1.5">
+          <div className="grid grid-cols-7 gap-1.5">
+            {WEEKDAYS.map((wd) => (
+              <div
+                key={wd}
+                className="py-1 text-center text-[11px] font-semibold text-muted-foreground"
+              >
+                {wd}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {cells.map((dateStr, idx) => {
+              if (!dateStr) {
+                return (
+                  <div
+                    key={`blank-${idx}`}
+                    className="min-h-[68px] rounded-[var(--radius-sm)] border border-dashed border-border/50 bg-transparent"
+                  />
+                );
+              }
+
+              const dayNum = Number(dateStr.slice(8, 10));
+              const entry = entryMap.get(dateStr);
+              const isSelected = selectedDate === dateStr;
+              const isPending = entry?.status === "pending_qdii";
+              const isNonTrading = !entry || entry.status === "non_trading";
+              const numVal = entry ? Number(entry.value) : 0;
+              const intensity = entry ? Math.min(1, Math.max(0.2, Math.abs(numVal) / maxAbs)) : 0;
+
+              let bgColor = "var(--surface-subtle)";
+              if (entry && !isNonTrading) {
+                if (mode === "expense") {
+                  bgColor =
+                    numVal > 0
+                      ? `color-mix(in srgb, var(--primary) ${Math.round(intensity * 26)}%, var(--surface))`
+                      : "var(--surface-subtle)";
+                } else {
+                  bgColor =
+                    numVal > 0
+                      ? `color-mix(in srgb, var(--pnl-up) ${Math.round(intensity * 30)}%, var(--surface))`
+                      : numVal < 0
+                        ? `color-mix(in srgb, var(--pnl-down) ${Math.round(intensity * 30)}%, var(--surface))`
+                        : "var(--surface-subtle)";
+                }
+              }
+
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  disabled={!entry}
+                  onClick={() => entry && onSelectDate(dateStr)}
+                  title={
+                    entry
+                      ? `${dateStr} · ${
+                          mode === "expense"
+                            ? `支出 ${formatMaskedMoney(entry.value, privacyHidden)}`
+                            : `盈亏 ${formatSignedMaskedMoney(entry.value, privacyHidden)}`
+                        }`
+                      : `${dateStr} 无数据`
+                  }
+                  className={`flex min-h-[68px] flex-col justify-between rounded-[var(--radius-sm)] border p-2 text-left transition-colors ${
+                    isSelected
+                      ? "border-primary ring-2 ring-primary/40"
+                      : isPending
+                        ? "border-dashed border-warning"
+                        : "border-border"
+                  } ${entry ? "cursor-pointer hover:border-accent-border" : "cursor-default opacity-60"}`}
+                  style={{ backgroundColor: bgColor }}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] text-muted-foreground tabular-nums">
+                    <span className={isSelected ? "font-bold text-primary" : ""}>{dayNum}</span>
+                    {isPending ? (
+                      <span className="font-semibold text-warning">待公布</span>
+                    ) : entry?.status === "intraday" ? (
+                      <span className="font-semibold text-accent-ink">盘中</span>
+                    ) : null}
+                  </div>
+
+                  {entry && !isNonTrading ? (
+                    <div>
+                      <div
+                        className={`text-[11.5px] font-bold leading-tight tabular-nums ${
+                          mode === "expense"
+                            ? isZeroAmount(entry.value)
+                              ? "text-muted-foreground"
+                              : "text-foreground"
+                            : pnlClass(entry.value)
+                        }`}
+                      >
+                        {mode === "expense"
+                          ? isZeroAmount(entry.value)
+                            ? "--"
+                            : formatMaskedMoney(entry.value, privacyHidden)
+                          : formatCompactPnl(entry.value, privacyHidden)}
+                      </div>
+                      {entry.pct ? (
+                        <div className={`mt-0.5 text-[10px] tabular-nums ${pnlClass(entry.pct)}`}>
+                          {Number(entry.pct) > 0 ? `+${entry.pct}%` : `${entry.pct}%`}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-[10.5px] text-muted-foreground/70">
+                      {entry ? "休市" : "--"}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Legend */}
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+        {mode === "investment" ? (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-pnl-up" aria-hidden="true" />
+              <span>盈利（深浅按幅度）</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-pnl-down" aria-hidden="true" />
+              <span>亏损（深浅按幅度）</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2.5 w-2.5 rounded-[3px] border border-dashed border-warning"
+                aria-hidden="true"
+              />
+              <span>QDII 待公布</span>
+            </span>
+          </>
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-primary/60" aria-hidden="true" />
+            <span>点击有消费日期下钻当日明细</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
