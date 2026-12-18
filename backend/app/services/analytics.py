@@ -1,7 +1,13 @@
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
+
+from app.services.market.base import NEW_YORK_TZ, SHANGHAI_TZ
+
+if TYPE_CHECKING:
+    from app.services.market.base import QuoteData
 
 ZERO = Decimal("0")
 MONEY_QUANT = Decimal("0.01")
@@ -103,6 +109,60 @@ class DayAttributionResult:
 
 def classify_holding_category(asset_class: str) -> str:
     return "fund" if asset_class in ("CN_FUND", "CN_QDII") else "stock"
+
+
+def resolve_equity_live_state(
+    *,
+    asset_class: str,
+    quote: "QuoteData | None",
+    latest_bar_date: date | None,
+    now_utc: datetime,
+    user_tz: ZoneInfo,
+) -> tuple[str, date | None, bool]:
+    """Determine (live_status, price_date, has_today_pnl) for non-fund holdings.
+
+    Prevents yesterday's closing price/change from being counted as today's live P&L
+    before the target exchange opens (or on weekends/holidays).
+    """
+    if asset_class == "CRYPTO":
+        if quote is not None:
+            return "live", quote.as_of.astimezone(user_tz).date(), True
+        return "closed", latest_bar_date, False
+
+    if quote is None:
+        return "closed", latest_bar_date, False
+
+    if asset_class in ("CN_STOCK", "HK_STOCK"):
+        exch_now = now_utc.astimezone(SHANGHAI_TZ)
+        exch_today = exch_now.date()
+        open_hhmm = 915 if asset_class == "CN_STOCK" else 900
+        hhmm = exch_now.hour * 100 + exch_now.minute
+        prior_date = (
+            quote.trade_date
+            if (quote.trade_date is not None and quote.trade_date < exch_today)
+            else (latest_bar_date or prev_cn_weekday(exch_today))
+        )
+        if exch_now.weekday() >= 5 or hhmm < open_hhmm:
+            return "closed", prior_date, False
+        if quote.trade_date is not None:
+            if quote.trade_date < exch_today:
+                return "closed", quote.trade_date, False
+            return "live", quote.trade_date, True
+        if quote.change_pct is None and quote.change_amount is None:
+            return "closed", latest_bar_date or prev_cn_weekday(exch_today), False
+        return "live", quote.as_of.astimezone(user_tz).date(), True
+
+    # US_STOCK / other exchanges
+    exch_now = now_utc.astimezone(NEW_YORK_TZ)
+    exch_today = exch_now.date()
+    us_hhmm = exch_now.hour * 100 + exch_now.minute
+    if quote.trade_date is not None:
+        if quote.trade_date < exch_today:
+            return "closed", quote.trade_date, False
+        return "live", quote.trade_date, True
+    if quote.market_status == "closed" and (exch_now.weekday() >= 5 or us_hhmm < 400):
+        return "closed", latest_bar_date or prev_cn_weekday(exch_today), False
+    return "live", quote.as_of.astimezone(user_tz).date(), True
 
 
 def compute_period_analytics(

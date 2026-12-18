@@ -36,6 +36,7 @@ from app.services.analytics import (
     PCT_QUANT,
     compute_breakeven_metrics,
     next_cn_weekday,
+    resolve_equity_live_state,
 )
 from app.services.market.base import QuoteData
 from app.services.market.qdii_holdings import refresh_qdii_top10_for_asset
@@ -338,7 +339,8 @@ async def list_positions(
 
     base_ccy = current_user.base_currency.upper()
     tz = _safe_tz(current_user.timezone)
-    today_local = datetime.now(UTC).astimezone(tz).date()
+    now_utc = datetime.now(UTC)
+    today_local = now_utc.astimezone(tz).date()
 
     aggregator = get_quote_aggregator()
     fx_service = get_fx_service()
@@ -565,13 +567,16 @@ async def list_positions(
                     live_status = "pending_nav"
                     pending_nav_count += 1
             else:
-                price_date = (
-                    quote.as_of.astimezone(tz).date()
-                    if quote and quote.as_of
-                    else (latest_bar[0] if latest_bar else today_local)
+                eq_status, eq_date, has_today_pnl = resolve_equity_live_state(
+                    asset_class=asset.asset_class,
+                    quote=quote,
+                    latest_bar_date=latest_bar[0] if latest_bar else None,
+                    now_utc=now_utc,
+                    user_tz=tz,
                 )
-                if quote is not None:
-                    live_status = "live"
+                live_status = eq_status  # type: ignore[assignment]
+                price_date = eq_date or today_local
+                if has_today_pnl and quote is not None:
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct
                     total_live_pnl += pnl.today_pnl_base

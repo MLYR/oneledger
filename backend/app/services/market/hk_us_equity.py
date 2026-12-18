@@ -18,6 +18,7 @@ from app.services.market.base import (
     QuoteData,
     build_http_client,
 )
+from app.services.market.cn_equity import parse_eastmoney_trade_date
 
 
 def _to_decimal(val: object) -> Decimal | None:
@@ -276,7 +277,7 @@ class EastMoneyHkProvider(BaseQuoteProvider):
         params = {
             "fltt": "2",
             "invt": "2",
-            "fields": "f2,f3,f4,f12,f14,f18",
+            "fields": "f2,f3,f4,f12,f14,f18,f124",
             "secids": ",".join(secid_map.keys()),
         }
         async with build_http_client(use_proxy=False) as client:
@@ -293,20 +294,25 @@ class EastMoneyHkProvider(BaseQuoteProvider):
             sym = code_to_sym.get(code)
             if not sym:
                 continue
-            price = _to_decimal(item.get("f2")) or _to_decimal(item.get("f18"))
+            raw_price = _to_decimal(item.get("f2"))
+            prev_close = _to_decimal(item.get("f18"))
+            has_live_trade = raw_price is not None and raw_price > Decimal("0")
+            price = raw_price if has_live_trade else prev_close
             if price is None or price <= Decimal("0"):
                 continue
+            t_date = parse_eastmoney_trade_date(item.get("f124")) if has_live_trade else None
             out[sym] = QuoteData(
                 asset_class="HK_STOCK",
                 symbol=sym,
                 name=str(item.get("f14") or sym),
                 currency="HKD",
                 price=price,
-                prev_close=_to_decimal(item.get("f18")),
+                prev_close=prev_close,
                 change_amount=_to_decimal(item.get("f4")),
                 change_pct=_to_decimal(item.get("f3")),
                 source=self.name,
                 as_of=now,
+                trade_date=t_date,
             )
         return out
 

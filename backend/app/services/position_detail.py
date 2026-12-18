@@ -169,12 +169,14 @@ async def build_position_detail(
     period_low = min((p.close_price for p in price_series), default=None)
 
     # 4. Daily P&L series: merge daily snapshot items for this symbol + fallback from bars
+    today_local = datetime.now(UTC).astimezone(_safe_tz(current_user.timezone)).date()
     snap_rows = (
         await db.execute(
             select(NetWorthSnapshot)
             .where(
                 NetWorthSnapshot.user_id == current_user.id,
                 NetWorthSnapshot.granularity == "daily",
+                NetWorthSnapshot.snapshot_date <= today_local,
             )
             .order_by(NetWorthSnapshot.snapshot_date.asc())
         )

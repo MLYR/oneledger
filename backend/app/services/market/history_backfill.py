@@ -2,8 +2,9 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -154,21 +155,26 @@ async def trigger_snapshot_recalc_for_bars(
     from app.db.models.user import User
     from app.services.snapshot import recalculate_daily_snapshot
 
-    if user_ids is None:
-        users = (await db.execute(select(User.id))).scalars().all()
-        target_users = list(users)
-    else:
-        target_users = user_ids
+    stmt = select(User.id, User.timezone)
+    if user_ids is not None:
+        stmt = stmt.where(User.id.in_(user_ids))
+    user_rows = (await db.execute(stmt)).all()
 
     settlement_dates = sorted(
         {d for d in affected_dates} | {next_cn_weekday(d) for d in affected_dates}
     )
-    today_utc = datetime.now(UTC).date() + timedelta(days=1)
-    settlement_dates = [d for d in settlement_dates if d <= today_utc]
+    now_utc = datetime.now(UTC)
 
     count = 0
-    for uid in target_users:
+    for uid, tz_name in user_rows:
+        try:
+            tz = ZoneInfo(tz_name or "Asia/Shanghai")
+        except Exception:
+            tz = ZoneInfo("Asia/Shanghai")
+        today_local = now_utc.astimezone(tz).date()
         for s_date in settlement_dates:
+            if s_date > today_local:
+                continue
             if await recalculate_daily_snapshot(db, uid, s_date, cascade_next_day=False):
                 count += 1
     return count

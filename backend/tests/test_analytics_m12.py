@@ -2,7 +2,9 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from app.db.models.investment import Asset, InvestmentTransaction
@@ -12,8 +14,12 @@ from app.services.analytics import (
     compute_period_analytics,
     next_cn_weekday,
     prev_cn_weekday,
+    resolve_equity_live_state,
     resolve_settlement_bar_for_day,
 )
+from app.services.market import cn_equity as cn_equity_mod
+from app.services.market.base import QuoteData
+from app.services.market.cn_equity import EastMoneyCnProvider
 from app.services.snapshot import _compute_day_attribution_from_events
 
 
@@ -249,3 +255,208 @@ def test_new_m12_routes_registered_in_openapi() -> None:
     paths = set(app.openapi()["paths"].keys())
     assert "/api/v1/positions/{position_id}/detail" in paths
     assert "/api/v1/dashboard/investment-stats" in paths
+
+
+def test_resolve_equity_live_state_prevents_preopen_yesterday_leak() -> None:
+    tz = ZoneInfo("Asia/Shanghai")
+    # 2026-12-18 08:46 CST == 2026-12-18 00:46 UTC (before 09:30 A-share open)
+    preopen_utc = datetime(2026, 12, 18, 0, 46, tzinfo=UTC)
+    y_quote = QuoteData(
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        price=Decimal("2.76"),
+        prev_close=Decimal("2.79"),
+        change_amount=Decimal("-0.03"),
+        change_pct=Decimal("-1.08"),
+        market_status="closed",
+        source="sina_cn",
+        as_of=preopen_utc,
+        trade_date=date(2026, 12, 17),
+    )
+    st, p_date, has_today = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=y_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=preopen_utc,
+        user_tz=tz,
+    )
+    assert st == "closed"
+    assert p_date == date(2026, 12, 17)
+    assert has_today is False
+
+    # Even if provider omitted trade_date, closed before 09:15 falls back to prior bar
+    no_td_quote = QuoteData(
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        price=Decimal("2.76"),
+        prev_close=Decimal("2.79"),
+        market_status="closed",
+        source="eastmoney_cn",
+        as_of=preopen_utc,
+        trade_date=None,
+    )
+    st2, p_date2, has_today2 = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=no_td_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=preopen_utc,
+        user_tz=tz,
+    )
+    assert st2 == "closed"
+    assert p_date2 == date(2026, 12, 17)
+    assert has_today2 is False
+
+    # Active trading session on 2026-12-18 10:30 CST -> live
+    open_utc = datetime(2026, 12, 18, 2, 30, tzinfo=UTC)
+    live_quote = QuoteData(
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        price=Decimal("2.81"),
+        prev_close=Decimal("2.76"),
+        change_pct=Decimal("1.81"),
+        market_status="open",
+        source="eastmoney_cn",
+        as_of=open_utc,
+        trade_date=date(2026, 12, 18),
+    )
+    st3, p_date3, has_today3 = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=live_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=open_utc,
+        user_tz=tz,
+    )
+    assert st3 == "live"
+    assert p_date3 == date(2026, 12, 18)
+    assert has_today3 is True
+
+    # After close on same trading day (15:30 CST) -> still counts as today's closed session
+    after_utc = datetime(2026, 12, 18, 7, 30, tzinfo=UTC)
+    st4, p_date4, has_today4 = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=live_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=after_utc,
+        user_tz=tz,
+    )
+    assert st4 == "live"
+    assert p_date4 == date(2026, 12, 18)
+    assert has_today4 is True
+
+    # Pre-open at 08:58 CST: heartbeat trade_date == 2026-12-18 still must resolve closed
+    preopen_0858 = datetime(2026, 12, 18, 0, 58, tzinfo=UTC)
+    heartbeat_quote = QuoteData(
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        price=Decimal("2.76"),
+        prev_close=Decimal("2.76"),
+        market_status="closed",
+        source="eastmoney_cn",
+        as_of=preopen_0858,
+        trade_date=date(2026, 12, 18),
+    )
+    st5, p_date5, has_today5 = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=heartbeat_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=preopen_0858,
+        user_tz=tz,
+    )
+    assert st5 == "closed"
+    assert p_date5 == date(2026, 12, 17)
+    assert has_today5 is False
+
+    # Weekday holiday at 10:30 CST when EastMoney returns f2='-' (trade_date=None, no change fields)
+    holiday_quote = QuoteData(
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        price=Decimal("2.76"),
+        prev_close=Decimal("2.76"),
+        change_amount=None,
+        change_pct=None,
+        market_status="open",
+        source="eastmoney_cn",
+        as_of=open_utc,
+        trade_date=None,
+    )
+    st6, p_date6, has_today6 = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=holiday_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=open_utc,
+        user_tz=tz,
+    )
+    assert st6 == "closed"
+    assert p_date6 == date(2026, 12, 17)
+    assert has_today6 is False
+
+    # Active flat stock during open hours (0.00% change is explicit Decimal("0.00"), not None)
+    flat_quote = QuoteData(
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        price=Decimal("2.76"),
+        prev_close=Decimal("2.76"),
+        change_amount=Decimal("0.00"),
+        change_pct=Decimal("0.00"),
+        market_status="open",
+        source="eastmoney_cn",
+        as_of=open_utc,
+        trade_date=date(2026, 12, 18),
+    )
+    st7, p_date7, has_today7 = resolve_equity_live_state(
+        asset_class="CN_STOCK",
+        quote=flat_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=open_utc,
+        user_tz=tz,
+    )
+    assert st7 == "live"
+    assert p_date7 == date(2026, 12, 18)
+    assert has_today7 is True
+
+
+@pytest.mark.asyncio
+async def test_eastmoney_preopen_dash_ignores_heartbeat_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = {
+        "rc": 0,
+        "data": {
+            "total": 1,
+            "diff": [
+                {
+                    "f2": "-",
+                    "f3": "-",
+                    "f4": "-",
+                    "f12": "600666",
+                    "f14": "奥瑞德",
+                    "f18": 2.76,
+                    "f124": 1797553806,
+                }
+            ],
+        },
+    }
+    transport = httpx.MockTransport(lambda _req: httpx.Response(200, json=payload))
+    monkeypatch.setattr(
+        cn_equity_mod,
+        "build_http_client",
+        lambda **_kwargs: httpx.AsyncClient(transport=transport),
+    )
+    res = await EastMoneyCnProvider().fetch_live_quotes(["600666"])
+    q = res["600666"]
+    assert q.price == Decimal("2.76")
+    assert q.trade_date is None
+    assert q.change_pct is None
+    assert q.change_amount is None

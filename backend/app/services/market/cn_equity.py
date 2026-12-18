@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
 from app.services.market.base import (
+    SHANGHAI_TZ,
     AssetSearchResult,
     BaseQuoteProvider,
     DailyBar,
@@ -18,6 +19,16 @@ def _to_decimal(val: object) -> Decimal | None:
     try:
         return Decimal(str(val))
     except InvalidOperation:
+        return None
+
+
+def parse_eastmoney_trade_date(raw_ts: object) -> date | None:
+    """Convert EastMoney unix timestamp (f124) into an Asia/Shanghai calendar date."""
+    if raw_ts in (None, "-", ""):
+        return None
+    try:
+        return datetime.fromtimestamp(int(str(raw_ts)), tz=UTC).astimezone(SHANGHAI_TZ).date()
+    except (TypeError, ValueError, OSError):
         return None
 
 
@@ -50,7 +61,7 @@ class EastMoneyCnProvider(BaseQuoteProvider):
         params = {
             "fltt": "2",
             "invt": "2",
-            "fields": "f2,f3,f4,f12,f14,f18",
+            "fields": "f2,f3,f4,f12,f14,f18,f124",
             "secids": ",".join(secid_map.keys()),
         }
         async with build_http_client(use_proxy=False) as client:
@@ -70,14 +81,15 @@ class EastMoneyCnProvider(BaseQuoteProvider):
             sym = code_to_sym.get(code)
             if not sym:
                 continue
-            price = _to_decimal(item.get("f2"))
+            raw_price = _to_decimal(item.get("f2"))
             prev_close = _to_decimal(item.get("f18"))
-            if price is None and prev_close is not None:
-                price = prev_close
+            has_live_trade = raw_price is not None and raw_price > Decimal("0")
+            price = raw_price if has_live_trade else prev_close
             if price is None or price <= Decimal("0"):
                 continue
             change_pct = _to_decimal(item.get("f3"))
             change_amt = _to_decimal(item.get("f4"))
+            t_date = parse_eastmoney_trade_date(item.get("f124")) if has_live_trade else None
             out[sym] = QuoteData(
                 asset_class="CN_STOCK",
                 symbol=sym,
@@ -89,6 +101,7 @@ class EastMoneyCnProvider(BaseQuoteProvider):
                 change_pct=change_pct,
                 source=self.name,
                 as_of=now,
+                trade_date=t_date,
             )
         return out
 

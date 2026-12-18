@@ -15,6 +15,7 @@ from app.db.models.market import AssetPriceDaily, FxRateDaily, NetWorthSnapshot
 from app.db.models.user import User
 from app.services.analytics import (
     classify_holding_category,
+    resolve_equity_live_state,
     resolve_settlement_bar_for_day,
 )
 from app.services.ledger import compute_balance_deltas
@@ -308,15 +309,37 @@ async def _compute_day_attribution_from_events(
         if close_p is not None:
             any_settled_bar = True
         elif target_date == today_local and live_q is not None:
-            if asset.asset_class != "CN_QDII" or live_q.is_estimated:
-                close_p = live_q.price
-                prev_p = live_q.prev_close
-                mv_price = live_q.price
-                used_live = True
+            if asset.asset_class == "CN_QDII":
                 if live_q.is_estimated:
+                    close_p = live_q.price
+                    prev_p = live_q.prev_close
+                    mv_price = live_q.price
+                    used_live = True
                     has_estimated = True
+                else:
+                    qdii_pending = True
+            elif asset.asset_class == "CN_FUND":
+                if live_q.nav_date == today_local or live_q.is_estimated:
+                    close_p = live_q.price
+                    prev_p = live_q.prev_close
+                    mv_price = live_q.price
+                    used_live = True
+                    if live_q.is_estimated:
+                        has_estimated = True
             else:
-                qdii_pending = True
+                now_utc = datetime.now(UTC)
+                _st, _pd, has_today_pnl = resolve_equity_live_state(
+                    asset_class=asset.asset_class,
+                    quote=live_q,
+                    latest_bar_date=max(bars_map.keys()) if bars_map else None,
+                    now_utc=now_utc,
+                    user_tz=ZoneInfo("Asia/Shanghai"),
+                )
+                mv_price = live_q.price
+                if has_today_pnl:
+                    close_p = live_q.price
+                    prev_p = live_q.prev_close
+                    used_live = True
         elif asset.asset_class == "CN_QDII" and target_date.weekday() < 5:
             if target_date >= today_local - timedelta(days=1):
                 qdii_pending = True
@@ -656,6 +679,8 @@ async def recalculate_daily_snapshot(
 
     tz = _safe_tz(user.timezone)
     today_local = datetime.now(UTC).astimezone(tz).date()
+    if target_date > today_local:
+        return False
     snap_at = datetime.combine(target_date, time(0, 0, 0), tzinfo=tz).astimezone(UTC)
 
     # Preserve imported pre-onboarding history (e.g., tzzb_import 11-19 ~ 12-15)
