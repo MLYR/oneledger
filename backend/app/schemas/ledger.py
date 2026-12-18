@@ -121,6 +121,7 @@ class CategoryOut(BaseModel):
     flow_type: str
     icon: str | None
     sort_order: int
+    tx_count: int = 0
 
 
 class CategoryTreeOut(CategoryOut):

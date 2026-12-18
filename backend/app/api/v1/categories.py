@@ -1,14 +1,15 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.ledger import Category
+from app.db.models.ledger import Category, RecurringRule, Transaction
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import CategoryCreate, CategoryOut, CategoryTreeOut, CategoryUpdate
+from app.services.ledger import seed_default_categories, seed_missing_default_categories
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
@@ -19,24 +20,97 @@ async def list_categories(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[CategoryTreeOut]:
+    has_any = await db.scalar(
+        select(Category.id).where(Category.user_id == current_user.id).limit(1)
+    )
+    if has_any is None:
+        await seed_default_categories(db, current_user.id)
+        await db.commit()
+
     stmt = select(Category).where(Category.user_id == current_user.id)
     if flow_type:
         stmt = stmt.where(Category.flow_type == flow_type)
     stmt = stmt.order_by(Category.sort_order.asc(), Category.created_at.asc())
     rows = (await db.execute(stmt)).scalars().all()
 
-    roots: dict[uuid.UUID, CategoryTreeOut] = {}
-    orphans: list[CategoryTreeOut] = []
+    count_rows = (
+        await db.execute(
+            select(Transaction.category_id, func.count(Transaction.id))
+            .where(Transaction.user_id == current_user.id, Transaction.category_id.is_not(None))
+            .group_by(Transaction.category_id)
+        )
+    ).all()
+    counts_by_id: dict[uuid.UUID, int] = {
+        cat_id: int(cnt) for cat_id, cnt in count_rows if cat_id is not None
+    }
+
+    children_by_parent: dict[uuid.UUID, list[CategoryOut]] = {}
+    root_rows: list[Category] = []
+    orphan_rows: list[Category] = []
+    row_ids = {r.id for r in rows}
+
     for r in rows:
         if r.parent_id is None:
-            roots[r.id] = CategoryTreeOut.model_validate(r)
-    for r in rows:
-        if r.parent_id is not None:
-            if r.parent_id in roots:
-                roots[r.parent_id].children.append(CategoryOut.model_validate(r))
-            else:
-                orphans.append(CategoryTreeOut.model_validate(r))
-    return list(roots.values()) + orphans
+            root_rows.append(r)
+        elif r.parent_id in row_ids:
+            children_by_parent.setdefault(r.parent_id, []).append(
+                CategoryOut(
+                    id=r.id,
+                    parent_id=r.parent_id,
+                    name=r.name,
+                    flow_type=r.flow_type,
+                    icon=r.icon,
+                    sort_order=r.sort_order,
+                    tx_count=counts_by_id.get(r.id, 0),
+                )
+            )
+        else:
+            orphan_rows.append(r)
+
+    result: list[CategoryTreeOut] = []
+    for r in root_rows:
+        children = children_by_parent.get(r.id, [])
+        total_tx = counts_by_id.get(r.id, 0) + sum(c.tx_count for c in children)
+        result.append(
+            CategoryTreeOut(
+                id=r.id,
+                parent_id=None,
+                name=r.name,
+                flow_type=r.flow_type,
+                icon=r.icon,
+                sort_order=r.sort_order,
+                tx_count=total_tx,
+                children=children,
+            )
+        )
+    for r in orphan_rows:
+        result.append(
+            CategoryTreeOut(
+                id=r.id,
+                parent_id=r.parent_id,
+                name=r.name,
+                flow_type=r.flow_type,
+                icon=r.icon,
+                sort_order=r.sort_order,
+                tx_count=counts_by_id.get(r.id, 0),
+                children=[],
+            )
+        )
+    return result
+
+
+@router.post(
+    "/seed-defaults",
+    response_model=list[CategoryTreeOut],
+    operation_id="seedDefaultCategories",
+)
+async def seed_default_categories_endpoint(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[CategoryTreeOut]:
+    await seed_missing_default_categories(db, current_user.id)
+    await db.commit()
+    return await list_categories(flow_type=None, current_user=current_user, db=db)
 
 
 @router.post(
@@ -123,5 +197,26 @@ async def delete_category(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "CATEGORY_NOT_FOUND", "message": "分类不存在", "details": {}},
         )
-    await db.delete(cat)
+    child_ids = (
+        await db.execute(
+            select(Category.id).where(
+                Category.user_id == current_user.id, Category.parent_id == category_id
+            )
+        )
+    ).scalars().all()
+    target_ids = [category_id, *child_ids]
+
+    await db.execute(
+        update(Transaction)
+        .where(Transaction.user_id == current_user.id, Transaction.category_id.in_(target_ids))
+        .values(category_id=None)
+    )
+    await db.execute(
+        update(RecurringRule)
+        .where(RecurringRule.user_id == current_user.id, RecurringRule.category_id.in_(target_ids))
+        .values(category_id=None)
+    )
+    await db.execute(
+        delete(Category).where(Category.user_id == current_user.id, Category.id.in_(target_ids))
+    )
     await db.commit()

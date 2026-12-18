@@ -53,6 +53,51 @@ class MiniTrendPoint(BaseModel):
     has_full_net_worth: bool = True
 
 
+class MonthPulseSummary(BaseModel):
+    month: str
+    month_invest_pnl: DecimalStr = Decimal("0.00")
+    month_expense: DecimalStr = Decimal("0.00")
+    month_income: DecimalStr = Decimal("0.00")
+    month_net_cashflow: DecimalStr = Decimal("0.00")
+    month_saving_rate_pct: DecimalStr | None = None
+    month_budget_limit: DecimalStr | None = None
+    month_budget_used: DecimalStr = Decimal("0.00")
+    month_budget_ratio: DecimalStr | None = None
+
+
+class AccountSnapshotItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    account_type: str
+    currency: str
+    cash_balance_base: DecimalStr
+    invest_value_base: DecimalStr
+    total_value_base: DecimalStr
+
+
+class RecentTxItem(BaseModel):
+    id: uuid.UUID
+    tx_type: str
+    account_name: str
+    category_name: str | None = None
+    category_icon: str | None = None
+    amount: DecimalStr
+    currency: str
+    amount_base: DecimalStr
+    occurred_at: datetime
+    note: str | None = None
+    source: str = "manual"
+
+
+class UpcomingRecurringItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    tx_type: str
+    amount: DecimalStr
+    currency: str
+    next_run_at: datetime
+
+
 class DashboardTodayResponse(BaseModel):
     base_currency: str
     as_of: datetime
@@ -79,6 +124,11 @@ class DashboardTodayResponse(BaseModel):
     allocation: list[AssetAllocationItem] = Field(default_factory=list)
     top_movers: list[TopMoverItem] = Field(default_factory=list)
     today_expenses: list[TodayExpenseItem] = Field(default_factory=list)
+    month_pulse: MonthPulseSummary | None = None
+    account_snapshots: list[AccountSnapshotItem] = Field(default_factory=list)
+    recent_transactions: list[RecentTxItem] = Field(default_factory=list)
+    upcoming_recurring: list[UpcomingRecurringItem] = Field(default_factory=list)
+    over_budget_count: int = 0
 
 
 class DailyHoldingPnlItem(BaseModel):
@@ -173,7 +223,7 @@ class DashboardTrendsResponse(BaseModel):
     holding_attribution: list[HoldingCumulativeAttributionItem] = Field(default_factory=list)
 
 
-class CategoryExpenseItem(BaseModel):
+class SubCategoryExpenseItem(BaseModel):
     category_id: uuid.UUID | None = None
     category_name: str
     amount: DecimalStr
@@ -181,9 +231,43 @@ class CategoryExpenseItem(BaseModel):
     tx_count: int
 
 
+class CategoryExpenseItem(BaseModel):
+    category_id: uuid.UUID | None = None
+    category_name: str
+    icon: str | None = None
+    amount: DecimalStr
+    ratio: DecimalStr
+    tx_count: int
+    children: list[SubCategoryExpenseItem] = Field(default_factory=list)
+
+
+class AccountExpenseItem(BaseModel):
+    account_id: uuid.UUID
+    account_name: str
+    account_type: str
+    amount: DecimalStr
+    ratio: DecimalStr
+    tx_count: int
+
+
+class ExpenseHabitInsights(BaseModel):
+    weekday_avg_expense: DecimalStr = Decimal("0.00")
+    weekend_avg_expense: DecimalStr = Decimal("0.00")
+    weekday_days: int = 0
+    weekend_days: int = 0
+    zero_expense_days: int = 0
+    active_expense_days: int = 0
+    avg_per_tx: DecimalStr = Decimal("0.00")
+    top_frequency_category: str | None = None
+    top_frequency_count: int = 0
+
+
 class DailyExpensePoint(BaseModel):
     date: date
     amount: DecimalStr
+    income_amount: DecimalStr = Decimal("0.00")
+    net_amount: DecimalStr = Decimal("0.00")
+    tx_count: int = 0
 
 
 class MonthlyExpenseSummaryItem(BaseModel):
@@ -195,6 +279,9 @@ class MonthlyExpenseSummaryItem(BaseModel):
 
 class DashboardExpensesResponse(BaseModel):
     month: str
+    start_date: date | None = None
+    end_date: date | None = None
+    span_days: int = 0
     base_currency: str
     total_expense: DecimalStr
     total_income: DecimalStr
@@ -204,10 +291,19 @@ class DashboardExpensesResponse(BaseModel):
     max_expense_date: date | None = None
     max_expense_amount: DecimalStr = Decimal("0.00")
     tx_count: int = 0
+    prev_period_expense: DecimalStr = Decimal("0.00")
+    prev_period_income: DecimalStr = Decimal("0.00")
+    prev_period_net_cashflow: DecimalStr = Decimal("0.00")
+    expense_change_pct: DecimalStr | None = None
+    income_change_pct: DecimalStr | None = None
     by_category: list[CategoryExpenseItem] = Field(default_factory=list)
+    by_account: list[AccountExpenseItem] = Field(default_factory=list)
     daily_series: list[DailyExpensePoint] = Field(default_factory=list)
     monthly_history: list[MonthlyExpenseSummaryItem] = Field(default_factory=list)
     budgets: list[BudgetOut] = Field(default_factory=list)
+    top_expenses: list[RecentTxItem] = Field(default_factory=list)
+    habits: ExpenseHabitInsights = Field(default_factory=ExpenseHabitInsights)
+    remaining_days_in_month: int = 0
 
 
 class SnapshotBackfillRequest(BaseModel):

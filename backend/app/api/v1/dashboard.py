@@ -1,5 +1,3 @@
-import uuid
-from calendar import monthrange
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -10,17 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.api.v1.budgets import _month_bounds
 from app.api.v1.investments import list_positions
 from app.db.models.investment import Asset, InvestmentTransaction, Position
-from app.db.models.ledger import Account, Budget, Category, Transaction
+from app.db.models.ledger import Account, Category, Transaction
 from app.db.models.market import NetWorthSnapshot
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.dashboard import (
     AssetAllocationItem,
-    CategoryExpenseItem,
-    DailyExpensePoint,
     DailyHoldingPnlItem,
     DashboardExpensesResponse,
     DashboardTodayResponse,
@@ -29,7 +24,6 @@ from app.schemas.dashboard import (
     InvestmentPeriodAnalytics,
     MiniTrendPoint,
     MonthlyCompareItem,
-    MonthlyExpenseSummaryItem,
     PeriodSummaryItem,
     SnapshotBackfillRequest,
     SnapshotBackfillResponse,
@@ -38,8 +32,8 @@ from app.schemas.dashboard import (
     TrendPointOut,
     TrendRange,
 )
-from app.schemas.ledger import BudgetOut
 from app.services.analytics import ONE_HUNDRED, PCT_QUANT, compute_period_analytics
+from app.services.expense_analytics import build_dashboard_expenses_report
 from app.services.market.history_backfill import backfill_all_active_asset_bars
 from app.services.snapshot import (
     FX_ONE,
@@ -50,6 +44,7 @@ from app.services.snapshot import (
     split_cash_and_liability,
     user_day_bounds_utc,
 )
+from app.services.today_pulse import build_today_pulse_extras
 
 router = APIRouter(tags=["dashboard"])
 
@@ -192,6 +187,7 @@ async def get_dashboard_today(
             .where(
                 NetWorthSnapshot.user_id == current_user.id,
                 NetWorthSnapshot.granularity == "daily",
+                NetWorthSnapshot.snapshot_date <= today_local,
             )
             .order_by(NetWorthSnapshot.snapshot_date.asc())
         )
@@ -256,6 +252,29 @@ async def get_dashboard_today(
         elif tx.tx_type == "income":
             today_income += amt_base
 
+    (
+        month_pulse,
+        account_snapshots,
+        recent_transactions,
+        upcoming_recurring,
+        over_budget_count,
+    ) = await build_today_pulse_extras(
+        db,
+        current_user=current_user,
+        today_local=today_local,
+        now_utc=now_utc,
+        accounts=list(accounts),
+        pos_items=pos_res.items,
+        recent_snaps=list(recent_snaps),
+        today_live_pnl=(
+            Decimal(pos_res.summary.today_live_pnl)
+            if pos_res.summary.today_live_pnl is not None
+            else None
+        ),
+        cat_rows=list(cat_rows),
+        rate_fn=_rate,
+    )
+
     return DashboardTodayResponse(
         base_currency=base_ccy,
         as_of=now_utc,
@@ -276,10 +295,15 @@ async def get_dashboard_today(
         yesterday_fund_pnl=pos_res.summary.yesterday_fund_pnl,
         today_live_pnl=pos_res.summary.today_live_pnl,
         pending_nav_count=pos_res.summary.pending_nav_count,
-        recent_points=recent_points[-14:],
+        recent_points=recent_points[-30:],
         allocation=allocation,
         top_movers=top_movers,
         today_expenses=today_expenses_out[:20],
+        month_pulse=month_pulse,
+        account_snapshots=account_snapshots,
+        recent_transactions=recent_transactions,
+        upcoming_recurring=upcoming_recurring,
+        over_budget_count=over_budget_count,
     )
 
 
@@ -307,6 +331,7 @@ async def _build_investment_trends(
         .where(
             NetWorthSnapshot.user_id == current_user.id,
             NetWorthSnapshot.granularity == "daily",
+            NetWorthSnapshot.snapshot_date <= today_local,
         )
         .order_by(NetWorthSnapshot.snapshot_date.asc())
     )
@@ -540,212 +565,17 @@ async def get_investment_stats(
 )
 async def get_dashboard_expenses(
     month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardExpensesResponse:
-    tz = _user_tz(current_user.timezone)
-    target_month = month or datetime.now(UTC).astimezone(tz).strftime("%Y-%m")
-    start_utc, end_utc = _month_bounds(target_month, current_user.timezone)
-    base_ccy = current_user.base_currency.upper()
-
-    tx_rows = (
-        await db.execute(
-            select(Transaction).where(
-                Transaction.user_id == current_user.id,
-                Transaction.tx_type.in_(("expense", "income")),
-                Transaction.occurred_at >= start_utc,
-                Transaction.occurred_at < end_utc,
-            )
-        )
-    ).scalars().all()
-
-    cat_rows = (
-        await db.execute(select(Category).where(Category.user_id == current_user.id))
-    ).scalars().all()
-    cat_map = {c.id: c for c in cat_rows}
-    children_by_parent: dict[uuid.UUID, list[uuid.UUID]] = {}
-    for c in cat_rows:
-        if c.parent_id:
-            children_by_parent.setdefault(c.parent_id, []).append(c.id)
-
-    total_expense = ZERO
-    total_income = ZERO
-    tx_count = 0
-    spent_by_cat: dict[uuid.UUID | None, Decimal] = {}
-    count_by_cat: dict[uuid.UUID | None, int] = {}
-    daily_map: dict[date, Decimal] = {}
-
-    for tx in tx_rows:
-        if tx.source == "investment_link":
-            continue
-        amt = Decimal(tx.amount)
-        if tx.tx_type == "income":
-            total_income += amt
-            continue
-        tx_count += 1
-        total_expense += amt
-        spent_by_cat[tx.category_id] = spent_by_cat.get(tx.category_id, ZERO) + amt
-        count_by_cat[tx.category_id] = count_by_cat.get(tx.category_id, 0) + 1
-        d_local = tx.occurred_at.astimezone(tz).date()
-        daily_map[d_local] = daily_map.get(d_local, ZERO) + amt
-
-    top_cat_amount: dict[uuid.UUID | None, Decimal] = {}
-    top_cat_count: dict[uuid.UUID | None, int] = {}
-    for cat_id, amt in spent_by_cat.items():
-        if cat_id is not None and cat_id in cat_map and cat_map[cat_id].parent_id is not None:
-            top_id: uuid.UUID | None = cat_map[cat_id].parent_id
-        else:
-            top_id = cat_id
-        top_cat_amount[top_id] = top_cat_amount.get(top_id, ZERO) + amt
-        top_cat_count[top_id] = top_cat_count.get(top_id, 0) + count_by_cat.get(cat_id, 0)
-
-    by_category: list[CategoryExpenseItem] = []
-    for cat_id, amt in sorted(top_cat_amount.items(), key=lambda kv: kv[1], reverse=True):
-        name = cat_map[cat_id].name if (cat_id is not None and cat_id in cat_map) else "未分类"
-        ratio = (amt / total_expense).quantize(Decimal("0.0001")) if total_expense > ZERO else ZERO
-        by_category.append(
-            CategoryExpenseItem(
-                category_id=cat_id,
-                category_name=name,
-                amount=amt.quantize(MONEY_QUANT),
-                ratio=ratio,
-                tx_count=top_cat_count.get(cat_id, 0),
-            )
-        )
-
-    year, mon = map(int, target_month.split("-"))
-    days_in_month = monthrange(year, mon)[1]
-    cur_d = date(year, mon, 1)
-    next_month_d = date(year + 1, 1, 1) if mon == 12 else date(year, mon + 1, 1)
-    daily_series: list[DailyExpensePoint] = []
-    while cur_d < next_month_d:
-        daily_series.append(
-            DailyExpensePoint(
-                date=cur_d,
-                amount=daily_map.get(cur_d, ZERO).quantize(MONEY_QUANT),
-            )
-        )
-        cur_d += timedelta(days=1)
-
-    max_expense_date: date | None = None
-    max_expense_amount = ZERO
-    for d_k, d_v in daily_map.items():
-        if d_v > max_expense_amount:
-            max_expense_amount = d_v.quantize(MONEY_QUANT)
-            max_expense_date = d_k
-
-    today_local = datetime.now(UTC).astimezone(tz).date()
-    elapsed_days = (
-        today_local.day
-        if (today_local.year == year and today_local.month == mon)
-        else days_in_month
-    )
-    avg_daily_expense = (
-        (total_expense / Decimal(max(1, elapsed_days))).quantize(MONEY_QUANT)
-        if total_expense > ZERO
-        else ZERO
-    )
-    net_cashflow = (total_income - total_expense).quantize(MONEY_QUANT)
-    saving_rate_pct = (
-        ((net_cashflow / total_income) * ONE_HUNDRED).quantize(PCT_QUANT)
-        if total_income > ZERO
-        else None
-    )
-
-    # 6-month history for pure expense/income comparison
-    hist_months: list[str] = []
-    hy, hm = year, mon
-    for _ in range(6):
-        hist_months.append(f"{hy:04d}-{hm:02d}")
-        hm -= 1
-        if hm == 0:
-            hm = 12
-            hy -= 1
-    hist_months.reverse()
-    hist_start_utc, _ = _month_bounds(hist_months[0], current_user.timezone)
-    hist_rows = (
-        await db.execute(
-            select(Transaction).where(
-                Transaction.user_id == current_user.id,
-                Transaction.tx_type.in_(("expense", "income")),
-                Transaction.occurred_at >= hist_start_utc,
-                Transaction.occurred_at < end_utc,
-            )
-        )
-    ).scalars().all()
-    hist_exp: dict[str, Decimal] = {}
-    hist_inc: dict[str, Decimal] = {}
-    for tx in hist_rows:
-        if tx.source == "investment_link":
-            continue
-        ym = tx.occurred_at.astimezone(tz).strftime("%Y-%m")
-        amt = Decimal(tx.amount)
-        if tx.tx_type == "expense":
-            hist_exp[ym] = hist_exp.get(ym, ZERO) + amt
-        else:
-            hist_inc[ym] = hist_inc.get(ym, ZERO) + amt
-    monthly_history = [
-        MonthlyExpenseSummaryItem(
-            year_month=ym,
-            expense_total=hist_exp.get(ym, ZERO).quantize(MONEY_QUANT),
-            income_total=hist_inc.get(ym, ZERO).quantize(MONEY_QUANT),
-            net_cashflow=(hist_inc.get(ym, ZERO) - hist_exp.get(ym, ZERO)).quantize(MONEY_QUANT),
-        )
-        for ym in hist_months
-    ]
-
-    budgets_rows = (
-        await db.execute(
-            select(Budget).where(
-                Budget.user_id == current_user.id, Budget.year_month == target_month
-            )
-        )
-    ).scalars().all()
-    budgets_out: list[BudgetOut] = []
-    for b in budgets_rows:
-        if b.category_id is None:
-            spent = total_expense
-            cat_name = None
-        else:
-            child_ids = children_by_parent.get(b.category_id, [])
-            spent = spent_by_cat.get(b.category_id, ZERO) + sum(
-                (spent_by_cat.get(cid, ZERO) for cid in child_ids), ZERO
-            )
-            cat_name = cat_map[b.category_id].name if b.category_id in cat_map else None
-
-        limit_amt = Decimal(b.amount_limit).quantize(MONEY_QUANT)
-        spent_amt = spent.quantize(MONEY_QUANT)
-        remaining = (limit_amt - spent_amt).quantize(MONEY_QUANT)
-        ratio = (spent_amt / limit_amt).quantize(Decimal("0.0001")) if limit_amt > ZERO else ZERO
-        budgets_out.append(
-            BudgetOut(
-                id=b.id,
-                category_id=b.category_id,
-                category_name=cat_name,
-                year_month=b.year_month,
-                amount_limit=limit_amt,
-                spent_amount=spent_amt,
-                remaining_amount=remaining,
-                usage_ratio=ratio,
-                currency=b.currency,
-            )
-        )
-
-    return DashboardExpensesResponse(
-        month=target_month,
-        base_currency=base_ccy,
-        total_expense=total_expense.quantize(MONEY_QUANT),
-        total_income=total_income.quantize(MONEY_QUANT),
-        net_cashflow=net_cashflow,
-        saving_rate_pct=saving_rate_pct,
-        avg_daily_expense=avg_daily_expense,
-        max_expense_date=max_expense_date,
-        max_expense_amount=max_expense_amount,
-        tx_count=tx_count,
-        by_category=by_category,
-        daily_series=daily_series,
-        monthly_history=monthly_history,
-        budgets=budgets_out,
+    return await build_dashboard_expenses_report(
+        db,
+        current_user=current_user,
+        month=month,
+        start_date=start_date,
+        end_date=end_date,
     )
 
 
@@ -785,6 +615,7 @@ async def backfill_snapshots(
         nav_bars_upserted = bar_summary.bars_upserted
 
     tz = _user_tz(current_user.timezone)
+    today_local = datetime.now(UTC).astimezone(tz).date()
     earliest_inv_dt = await db.scalar(
         select(InvestmentTransaction.occurred_at)
         .where(InvestmentTransaction.user_id == current_user.id)
@@ -796,12 +627,13 @@ async def backfill_snapshots(
         earliest_inv_date = earliest_inv_dt.astimezone(tz).date()
         if effective_start < earliest_inv_date:
             effective_start = earliest_inv_date
+    effective_end = min(body.end_date, today_local)
 
     recalculated = 0
     cur = effective_start
-    while cur <= body.end_date:
+    while cur <= effective_end:
         ok = await recalculate_daily_snapshot(
-            db, current_user.id, cur, cascade_next_day=(cur == body.end_date)
+            db, current_user.id, cur, cascade_next_day=(cur == effective_end)
         )
         if ok:
             recalculated += 1

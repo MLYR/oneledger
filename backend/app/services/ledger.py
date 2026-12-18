@@ -68,6 +68,55 @@ async def seed_default_categories(db: AsyncSession, user_id: uuid.UUID) -> None:
             )
 
 
+async def seed_missing_default_categories(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """Idempotently backfill missing built-in 2-level categories without removing custom ones."""
+    rows = (
+        await db.execute(select(Category).where(Category.user_id == user_id))
+    ).scalars().all()
+    root_map: dict[tuple[str, str], Category] = {}
+    existing_children: set[tuple[uuid.UUID, str]] = set()
+    for row in rows:
+        if row.parent_id is None:
+            root_map[(row.flow_type, row.name)] = row
+        else:
+            existing_children.add((row.parent_id, row.name))
+
+    inserted = 0
+    for idx, (flow_type, name, icon, children) in enumerate(DEFAULT_CATEGORIES):
+        parent = root_map.get((flow_type, name))
+        if parent is None:
+            parent = Category(
+                user_id=user_id,
+                name=name,
+                flow_type=flow_type,
+                icon=icon,
+                sort_order=idx * 10,
+            )
+            db.add(parent)
+            await db.flush()
+            root_map[(flow_type, name)] = parent
+            inserted += 1
+        for child_idx, child_name in enumerate(children):
+            if (parent.id, child_name) in existing_children:
+                continue
+            db.add(
+                Category(
+                    user_id=user_id,
+                    parent_id=parent.id,
+                    name=child_name,
+                    flow_type=flow_type,
+                    icon=icon,
+                    sort_order=child_idx,
+                )
+            )
+            existing_children.add((parent.id, child_name))
+            inserted += 1
+
+    if inserted > 0:
+        await db.flush()
+    return inserted
+
+
 async def _lock_accounts(
     db: AsyncSession, user_id: uuid.UUID, account_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, Account]:
