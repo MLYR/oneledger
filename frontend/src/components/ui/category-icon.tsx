@@ -1,5 +1,20 @@
 "use client";
 
+export const CATEGORY_ICON_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: "fork-spoon", label: "餐饮" },
+  { key: "subway", label: "出行" },
+  { key: "shopping", label: "购物" },
+  { key: "home", label: "居住" },
+  { key: "game-ps", label: "娱乐" },
+  { key: "hospital", label: "医疗" },
+  { key: "book-open", label: "教育" },
+  { key: "gift", label: "人情" },
+  { key: "wallet", label: "钱包" },
+  { key: "briefcase", label: "薪酬" },
+  { key: "chart-line", label: "理财" },
+  { key: "coins", label: "其他" },
+];
+
 interface CategoryIconProps {
   icon?: string | null;
   className?: string;

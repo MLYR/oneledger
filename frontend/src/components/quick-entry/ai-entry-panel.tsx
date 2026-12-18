@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { Check, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountOut,
@@ -291,20 +292,21 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                 </div>
 
                 <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-                  <select
+                  <UiSelect
+                    ariaLabel="草稿流水类型"
                     value={draft.tx_type ?? "expense"}
                     disabled={draft._saved}
-                    onChange={(e) =>
+                    onValueChange={(val) =>
                       updateDraft(draft._key, {
-                        tx_type: e.target.value as EditableDraft["tx_type"],
+                        tx_type: val as EditableDraft["tx_type"],
                       })
                     }
-                    className="ol-input px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="expense">支出</option>
-                    <option value="income">收入</option>
-                    <option value="transfer">转账</option>
-                  </select>
+                    options={[
+                      { value: "expense", label: "支出" },
+                      { value: "income", label: "收入" },
+                      { value: "transfer", label: "转账" },
+                    ]}
+                  />
 
                   <input
                     type="text"
@@ -313,55 +315,46 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                     value={draft.amount ?? ""}
                     onChange={(e) => updateDraft(draft._key, { amount: e.target.value })}
                     placeholder="金额"
-                    className="ol-input px-2.5 py-1.5 text-sm font-semibold tabular-nums"
+                    className="ol-input h-9 px-2.5 text-sm font-semibold tabular-nums"
                   />
 
-                  <select
+                  <UiSelect
+                    ariaLabel="草稿账户"
                     value={draft.account_id ?? ""}
                     disabled={draft._saved}
-                    onChange={(e) => updateDraft(draft._key, { account_id: e.target.value || null })}
-                    className="ol-input px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="">选择账户</option>
-                    {activeAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={(val) => updateDraft(draft._key, { account_id: val || null })}
+                    options={[
+                      { value: "", label: "选择账户" },
+                      ...activeAccounts.map((a) => ({ value: a.id, label: a.name })),
+                    ]}
+                  />
 
                   {draft.tx_type === "transfer" ? (
-                    <select
+                    <UiSelect
+                      ariaLabel="草稿转入账户"
                       value={draft.to_account_id ?? ""}
                       disabled={draft._saved}
-                      onChange={(e) =>
-                        updateDraft(draft._key, { to_account_id: e.target.value || null })
+                      onValueChange={(val) =>
+                        updateDraft(draft._key, { to_account_id: val || null })
                       }
-                      className="ol-input px-2.5 py-1.5 text-sm"
-                    >
-                      <option value="">选择转入账户</option>
-                      {activeAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "选择转入账户" },
+                        ...activeAccounts.map((a) => ({ value: a.id, label: a.name })),
+                      ]}
+                    />
                   ) : (
-                    <select
+                    <UiSelect
+                      ariaLabel="草稿分类"
                       value={draft.category_id ?? ""}
                       disabled={draft._saved}
-                      onChange={(e) =>
-                        updateDraft(draft._key, { category_id: e.target.value || null })
+                      onValueChange={(val) =>
+                        updateDraft(draft._key, { category_id: val || null })
                       }
-                      className="ol-input px-2.5 py-1.5 text-sm"
-                    >
-                      <option value="">未分类</option>
-                      {scopedCats.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "未分类" },
+                        ...scopedCats.map((c) => ({ value: c.id, label: c.label })),
+                      ]}
+                    />
                   )}
                 </div>
 

@@ -25,12 +25,12 @@ interface CommandPaletteProps {
 }
 
 const NAV_COMMANDS = [
-  { id: "nav-today", label: "前往今日总览", href: "/", keywords: "today home 首页 概览", icon: LayoutDashboard },
-  { id: "nav-trends", label: "前往每日统计与趋势", href: "/trends", keywords: "trends chart 趋势 净资产 日历", icon: BarChart3 },
-  { id: "nav-investments", label: "前往投资持仓", href: "/investments", keywords: "positions stock qdii 持仓 投资", icon: Briefcase },
-  { id: "nav-accounts", label: "前往账户资产管理", href: "/accounts", keywords: "accounts wallet bank alipay wechat 账户 银行卡 支付宝 微信 券商", icon: Wallet },
-  { id: "nav-ledger", label: "前往消费账本与极速记账", href: "/ledger", keywords: "ledger expense 记账 账本 预算", icon: ReceiptText },
-  { id: "nav-settings", label: "前往系统设置", href: "/settings", keywords: "settings theme 2fa 设置 主题", icon: Settings },
+  { id: "nav-today", label: "前往总览", href: "/", keywords: "today home 首页 总览 概览", icon: LayoutDashboard },
+  { id: "nav-trends", label: "前往统计", href: "/trends", keywords: "trends chart 统计 每日统计 趋势 净资产 日历", icon: BarChart3 },
+  { id: "nav-investments", label: "前往投资", href: "/investments", keywords: "positions stock qdii 持仓 投资", icon: Briefcase },
+  { id: "nav-accounts", label: "前往账户", href: "/accounts", keywords: "accounts wallet bank alipay wechat 账户 银行卡 支付宝 微信 券商", icon: Wallet },
+  { id: "nav-ledger", label: "前往记账", href: "/ledger", keywords: "ledger expense 记账 账本 消费 预算 周期", icon: ReceiptText },
+  { id: "nav-settings", label: "前往系统设置", href: "/settings", keywords: "settings theme 2fa category 设置 主题 分类", icon: Settings },
 ];
 
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {

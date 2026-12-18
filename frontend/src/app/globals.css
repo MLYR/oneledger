@@ -28,6 +28,18 @@
   --color-warning: var(--warning);
   --color-overlay-scrim: var(--overlay-scrim);
   --color-overlay-scrim-strong: var(--overlay-scrim-strong);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
+  --color-secondary: var(--surface-subtle);
+  --color-muted: var(--surface-subtle);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--accent-ink);
+  --color-destructive: var(--danger-solid);
+  --color-destructive-foreground: var(--danger-foreground);
+  --color-input: var(--border-strong);
+  --color-ring: var(--primary);
   --radius-base: var(--radius);
 }
 
@@ -691,12 +703,7 @@
     position: absolute;
     inset: 0;
     z-index: 0;
-    background-image:
-      radial-gradient(520px circle at 92% 10%, var(--banner-glow), transparent 65%),
-      linear-gradient(to right, var(--banner-grid-color) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--banner-grid-color) 1px, transparent 1px);
-    background-size: 100% 100%, 28px 28px, 28px 28px;
-    mask-image: linear-gradient(135deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.9) 100%);
+    background: radial-gradient(520px circle at 92% 10%, var(--banner-glow), transparent 65%);
   }
 
   .ol-hero-banner > * {
@@ -719,6 +726,14 @@
   .ol-overlay-backdrop-strong {
     background-color: var(--overlay-scrim-strong);
     backdrop-filter: blur(4px);
+  }
+
+  .ol-drawer-scrim {
+    background-color: var(--overlay-scrim);
+  }
+
+  body[data-drawer-open="true"] .ol-pulse-beacon::after {
+    animation-play-state: paused;
   }
 
   .ol-metric-well {
@@ -882,6 +897,26 @@
     animation: ol-ring-spin 0.75s linear infinite;
   }
 
+  /* ui-foundry CSS Loaders (glowing-ring) bound to OneLedger tokens */
+  .uif-loader-glow {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    border: 2.5px solid color-mix(in srgb, var(--primary) 24%, transparent);
+    border-top-color: var(--primary);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 32%, transparent);
+    animation: ol-ring-spin 0.8s linear infinite;
+  }
+
+  /* Subtle Radix Popover/Dialog/Tooltip entrance */
+  .ol-radix-pop[data-state="open"] {
+    animation: ol-pop-in 0.16s var(--ease-out-expo);
+  }
+  .ol-radix-pop[data-state="closed"] {
+    animation: ol-pop-out 0.12s ease-in;
+  }
+
   /* ── Pure CSS Spotlight Card ── */
   .ol-spotlight-card {
     position: relative;
@@ -954,7 +989,10 @@
   @media (prefers-reduced-motion: reduce) {
     .ol-pulse-beacon::after,
     .ol-shimmer-line,
-    .ol-ring-arc {
+    .ol-ring-arc,
+    .uif-loader-glow,
+    .ol-radix-pop[data-state="open"],
+    .ol-radix-pop[data-state="closed"] {
       animation: none;
     }
     .ol-spotlight-card::before,
@@ -990,5 +1028,27 @@
 @keyframes ol-ring-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes ol-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ol-pop-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }

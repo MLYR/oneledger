@@ -1,7 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Check, X } from "lucide-react";
+import { ArrowLeftRight, Check } from "lucide-react";
+import { toast } from "sonner";
+import { QuickInvestmentForm } from "@/components/quick-entry/quick-investment-form";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { UiSelect, type UiSelectOption } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountOut,
@@ -18,7 +30,9 @@ interface QuickEntryDialogProps {
   onClose: () => void;
   accounts: AccountOut[];
   categories: CategoryTreeOut[];
-  onCreated: (tx: TransactionOut) => void;
+  onCreated: (tx?: TransactionOut) => void;
+  defaultMode?: "ledger" | "investment";
+  prefillCategoryId?: string | null;
 }
 
 type TxType = "expense" | "income" | "transfer";
@@ -36,8 +50,11 @@ export function QuickEntryDialog({
   accounts,
   categories,
   onCreated,
+  defaultMode = "ledger",
+  prefillCategoryId = null,
 }: QuickEntryDialogProps) {
   const activeAccounts = useMemo(() => accounts.filter((a) => !a.is_archived), [accounts]);
+  const [entryMode, setEntryMode] = useState<"ledger" | "investment">(defaultMode);
   const [txType, setTxType] = useState<TxType>("expense");
   const [amount, setAmount] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -52,30 +69,64 @@ export function QuickEntryDialog({
   const activeAccountsRef = useRef(activeAccounts);
   activeAccountsRef.current = activeAccounts;
 
-  const flatCategories = useMemo(() => {
+  const categoryOptions = useMemo<UiSelectOption[]>(() => {
     const flow = txType === "income" ? "income" : "expense";
-    const list: { id: string; label: string }[] = [];
+    const opts: UiSelectOption[] = [{ value: "", label: "未分类" }];
     for (const parent of categories) {
       if (parent.flow_type !== flow) continue;
-      list.push({ id: parent.id, label: parent.name });
+      opts.push({ value: parent.id, label: parent.name, group: parent.name });
       for (const child of parent.children ?? []) {
-        list.push({ id: child.id, label: `${parent.name} / ${child.name}` });
+        opts.push({
+          value: child.id,
+          label: `${parent.name} / ${child.name}`,
+          group: parent.name,
+        });
       }
     }
-    return list;
+    return opts;
   }, [categories, txType]);
 
-  // Load remembered account/category only when dialog transitions from closed -> open
+  const accountOptions = useMemo<UiSelectOption[]>(
+    () => activeAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })),
+    [activeAccounts],
+  );
+
+  // Sync open -> init state & remembered preferences
   useEffect(() => {
     const justOpened = open && !wasOpenRef.current;
     wasOpenRef.current = open;
     if (!justOpened) return;
 
     const currentAccounts = activeAccountsRef.current;
+    setEntryMode(defaultMode);
     setError(null);
     setAmount("");
     setNote("");
     setOccurredAt(toLocalInputValue());
+
+    if (prefillCategoryId) {
+      const match = categories.find(
+        (p) =>
+          p.id === prefillCategoryId ||
+          (p.children ?? []).some((c) => c.id === prefillCategoryId),
+      );
+      if (match?.flow_type === "income") {
+        setTxType("income");
+      } else {
+        setTxType("expense");
+      }
+      setCategoryId(prefillCategoryId);
+    } else {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LAST_PREF_KEY) || "{}") as Record<
+          string,
+          string
+        >;
+        if (saved.categoryId) setCategoryId(saved.categoryId);
+      } catch {
+        // ignore
+      }
+    }
 
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_PREF_KEY) || "{}") as Record<
@@ -87,9 +138,6 @@ export function QuickEntryDialog({
       } else if (currentAccounts[0]) {
         setAccountId(currentAccounts[0].id);
       }
-      if (saved.categoryId) {
-        setCategoryId(saved.categoryId);
-      }
     } catch {
       if (currentAccounts[0]) setAccountId(currentAccounts[0].id);
     }
@@ -98,21 +146,11 @@ export function QuickEntryDialog({
       setToAccountId(currentAccounts[1].id);
     }
 
-    const timer = window.setTimeout(() => amountRef.current?.focus(), 40);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
+    if (defaultMode === "ledger") {
+      const timer = window.setTimeout(() => amountRef.current?.focus(), 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open, defaultMode, prefillCategoryId, categories]);
 
   const sanitizeAmount = (val: string) => {
     const cleaned = val.replace(/[^\d.]/g, "");
@@ -122,7 +160,7 @@ export function QuickEntryDialog({
     return cleaned;
   };
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleLedgerSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!amount || !/^\d+(\.\d{1,2})?$/.test(amount) || /^0+(\.0+)?$/.test(amount)) {
@@ -162,8 +200,13 @@ export function QuickEntryDialog({
           JSON.stringify({ accountId, categoryId: txType !== "transfer" ? categoryId : "" }),
         );
       } catch {
-        // ignore storage quota errors
+        // ignore storage quota
       }
+      toast.success(
+        `${txType === "income" ? "收入" : txType === "transfer" ? "转账" : "支出"}已入账：${amount} ${
+          selectedAcc?.currency ?? "CNY"
+        }`,
+      );
       onCreated(tx);
       onClose();
     } catch (err) {
@@ -174,183 +217,150 @@ export function QuickEntryDialog({
   }
 
   return (
-    <div
-      className="ol-overlay-backdrop fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label="3 秒极速记账"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className="w-full max-w-md border border-border bg-surface p-5 text-foreground"
-        style={{ borderRadius: "var(--radius)", boxShadow: "var(--card-shadow)" }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold">3 秒极速记账</h2>
-            <p className="text-xs text-muted-foreground">快捷键 N / Cmd+J 呼出，Enter 直接入账</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭极速记账弹窗"
-            className="border border-border bg-background p-1.5 text-muted-foreground hover:text-foreground"
-            style={{ borderRadius: "var(--radius)" }}
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>极速记一笔</DialogTitle>
+          <DialogDescription>快捷键 ⌘J 任意页面呼出，支持日常收支记账与投资持仓录入</DialogDescription>
+        </DialogHeader>
+
+        <div className="mt-1">
+          <SegmentedControl
+            ariaLabel="切换记一笔模式"
+            value={entryMode}
+            onChange={setEntryMode}
+            options={[
+              { value: "ledger", label: "日常记账" },
+              { value: "investment", label: "投资持仓" },
+            ]}
+            className="w-full"
+          />
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-1.5">
-          {(
-            [
-              ["expense", "支出"],
-              ["income", "收入"],
-              ["transfer", "转账"],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setTxType(val)}
-              className={`border px-3 py-1.5 text-sm font-medium transition-colors ${
-                txType === val
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background text-foreground hover:border-primary"
-              }`}
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">金额</label>
-            <input
-              ref={amountRef}
-              type="text"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={amount}
-              onChange={(e) => setAmount(sanitizeAmount(e.target.value))}
-              className="tabular-nums w-full border border-border bg-background px-3 py-2.5 text-2xl font-semibold text-foreground outline-none focus:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">
-                {txType === "transfer" ? "转出账户" : "账户"}
-              </label>
-              <select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {activeAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({acc.currency})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {txType === "transfer" ? (
-              <div>
-                <label className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
-                  <ArrowLeftRight className="h-3 w-3" />
-                  转入账户
-                </label>
-                <select
-                  value={toAccountId}
-                  onChange={(e) => setToAccountId(e.target.value)}
-                  className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  style={{ borderRadius: "var(--radius)" }}
+        {entryMode === "investment" ? (
+          <QuickInvestmentForm
+            activeAccounts={activeAccounts}
+            onClose={onClose}
+            onCreated={() => onCreated()}
+          />
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ["expense", "支出"],
+                  ["income", "收入"],
+                  ["transfer", "转账"],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setTxType(val)}
+                  className={`rounded-[var(--radius-sm)] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    txType === val
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-surface-subtle text-foreground hover:border-accent-border"
+                  }`}
                 >
-                  {activeAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({acc.currency})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleLedgerSubmit} className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs text-muted-foreground">分类</label>
-                <select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                  style={{ borderRadius: "var(--radius)" }}
-                >
-                  <option value="">未分类</option>
-                  {flatCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.label}
-                    </option>
-                  ))}
-                </select>
+                <label className="mb-1 block text-xs text-muted-foreground">金额</label>
+                <input
+                  ref={amountRef}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(e) => setAmount(sanitizeAmount(e.target.value))}
+                  className="ol-input w-full px-3 py-2 text-2xl font-bold tabular-nums"
+                />
               </div>
-            )}
-          </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">备注</label>
-              <input
-                type="text"
-                placeholder="例如：瑞幸拿铁 / 地铁"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">时间</label>
-              <input
-                type="datetime-local"
-                value={occurredAt}
-                onChange={(e) => setOccurredAt(e.target.value)}
-                className="tabular-nums w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                style={{ borderRadius: "var(--radius)" }}
-              />
-            </div>
-          </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs text-muted-foreground">
+                    {txType === "transfer" ? "转出账户" : "账户"}
+                  </label>
+                  <UiSelect
+                    ariaLabel={txType === "transfer" ? "转出账户" : "消费账户"}
+                    value={accountId}
+                    onValueChange={setAccountId}
+                    options={accountOptions}
+                  />
+                </div>
 
-          {error && (
-            <p className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
-              {error}
-            </p>
-          )}
+                {txType === "transfer" ? (
+                  <div>
+                    <label className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
+                      <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                      转入账户
+                    </label>
+                    <UiSelect
+                      ariaLabel="转入账户"
+                      value={toAccountId}
+                      onValueChange={setToAccountId}
+                      options={accountOptions}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="mb-1 block text-xs text-muted-foreground">分类</label>
+                    <UiSelect
+                      ariaLabel="消费分类"
+                      value={categoryId}
+                      onValueChange={setCategoryId}
+                      options={categoryOptions}
+                    />
+                  </div>
+                )}
+              </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="border border-border bg-background px-3.5 py-2 text-sm text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || activeAccounts.length === 0}
-              className="inline-flex items-center gap-1.5 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              <Check className="h-4 w-4" />
-              {submitting ? "入账中..." : "立即入账"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs text-muted-foreground">备注</label>
+                  <input
+                    type="text"
+                    placeholder="例如：瑞幸拿铁 / 地铁"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="ol-input h-9 w-full px-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-muted-foreground">时间</label>
+                  <DateTimePicker value={occurredAt} onChange={setOccurredAt} ariaLabel="发生时间" />
+                </div>
+              </div>
+
+              {error ? (
+                <p className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
+                  {error}
+                </p>
+              ) : null}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button type="button" onClick={onClose} className="ol-tool-btn">
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || activeAccounts.length === 0}
+                  className="ol-tool-btn-primary"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{submitting ? "入账中..." : "立即入账"}</span>
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { TotpIdleLockGuard } from "@/components/auth/totp-idle-lock-guard";
 import { AppShell } from "@/components/layout/app-shell";
+import { ChartTooltipProvider } from "@/components/ui/chart-tooltip";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme";
 import "./globals.css";
 
@@ -41,8 +44,13 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
-          <AppShell>{children}</AppShell>
-          <TotpIdleLockGuard />
+          <TooltipProvider delayDuration={180}>
+            <ChartTooltipProvider>
+              <AppShell>{children}</AppShell>
+              <TotpIdleLockGuard />
+              <Toaster position="bottom-right" />
+            </ChartTooltipProvider>
+          </TooltipProvider>
         </ThemeProvider>
       </body>
     </html>

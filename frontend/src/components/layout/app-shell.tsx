@@ -37,13 +37,24 @@ import {
 import { useThemePrefs } from "@/lib/theme";
 
 export const DATA_CHANGED_EVENT = "oneledger:data-changed";
+export const OPEN_QUICK_ENTRY_EVENT = "oneledger:open-quick-entry";
+
+export interface OpenQuickEntryDetail {
+  mode?: "ledger" | "investment";
+  categoryId?: string | null;
+}
+
+export function openQuickEntryModal(detail?: OpenQuickEntryDetail): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<OpenQuickEntryDetail>(OPEN_QUICK_ENTRY_EVENT, { detail }));
+}
 
 const NAV_ITEMS = [
-  { href: "/", label: "总览", fullLabel: "今日总览", shortcut: "Alt+1", icon: LayoutDashboard },
-  { href: "/trends", label: "每日统计", fullLabel: "每日统计与趋势", shortcut: "Alt+2", icon: BarChart3 },
-  { href: "/investments", label: "投资持仓", fullLabel: "多市场投资持仓", shortcut: "Alt+3", icon: Briefcase },
-  { href: "/accounts", label: "账户资产", fullLabel: "多账户资产管理", shortcut: "Alt+4", icon: Wallet },
-  { href: "/ledger", label: "消费账本", fullLabel: "消费账本与记账", shortcut: "Alt+5", icon: ReceiptText },
+  { href: "/", label: "总览", fullLabel: "资产总览", shortcut: "Alt+1", icon: LayoutDashboard },
+  { href: "/trends", label: "统计", fullLabel: "每日统计与趋势", shortcut: "Alt+2", icon: BarChart3 },
+  { href: "/investments", label: "投资", fullLabel: "多市场投资持仓", shortcut: "Alt+3", icon: Briefcase },
+  { href: "/accounts", label: "账户", fullLabel: "多账户资产管理", shortcut: "Alt+4", icon: Wallet },
+  { href: "/ledger", label: "记账", fullLabel: "日常记账与预算", shortcut: "Alt+5", icon: ReceiptText },
 ];
 
 const SHELL_EXCLUDED_PREFIXES = ["/login", "/setup"];
@@ -54,6 +65,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { prefs, setPrefs, privacyHidden, togglePrivacy } = useThemePrefs();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [quickEntryOpen, setQuickEntryOpen] = useState(false);
+  const [quickEntryMode, setQuickEntryMode] = useState<"ledger" | "investment">("ledger");
+  const [quickPrefillCat, setQuickPrefillCat] = useState<string | null>(null);
   const [quickAccounts, setQuickAccounts] = useState<AccountOut[]>([]);
   const [quickCategories, setQuickCategories] = useState<CategoryTreeOut[]>([]);
   const [authState, setAuthState] = useState<"checking" | "authenticated" | "redirecting">(
@@ -71,17 +84,32 @@ export function AppShell({ children }: { children: ReactNode }) {
     [pathname],
   );
 
-  const openGlobalQuickEntry = useCallback(() => {
-    setQuickEntryOpen(true);
-    void Promise.all([listAccounts(), listCategories()])
-      .then(([accs, cats]) => {
-        setQuickAccounts(accs);
-        setQuickCategories(cats);
-      })
-      .catch(() => {
-        // dialog will show empty account hint if needed
-      });
-  }, []);
+  const openGlobalQuickEntry = useCallback(
+    (detail?: OpenQuickEntryDetail) => {
+      const nextMode = detail?.mode ?? (pathname.startsWith("/investments") ? "investment" : "ledger");
+      setQuickEntryMode(nextMode);
+      setQuickPrefillCat(detail?.categoryId ?? null);
+      setQuickEntryOpen(true);
+      void Promise.all([listAccounts(), listCategories()])
+        .then(([accs, cats]) => {
+          setQuickAccounts(accs);
+          setQuickCategories(cats);
+        })
+        .catch(() => {
+          // dialog will show empty account hint if needed
+        });
+    },
+    [pathname],
+  );
+
+  useEffect(() => {
+    const onOpenEvent = (e: Event) => {
+      const custom = e as CustomEvent<OpenQuickEntryDetail | undefined>;
+      openGlobalQuickEntry(custom.detail);
+    };
+    window.addEventListener(OPEN_QUICK_ENTRY_EVENT, onOpenEvent);
+    return () => window.removeEventListener(OPEN_QUICK_ENTRY_EVENT, onOpenEvent);
+  }, [openGlobalQuickEntry]);
 
   useEffect(() => {
     if (isExcluded) return;
@@ -347,9 +375,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <button
             type="button"
-            onClick={openGlobalQuickEntry}
-            aria-label="3 秒极速记一笔"
-            title="任意页面直接呼出 3 秒记账弹窗 (⌘J)"
+            onClick={() => openGlobalQuickEntry()}
+            aria-label="极速记一笔（记账或录持仓）"
+            title="任意页面直接呼出记一笔（记账 / 录持仓）(⌘J)"
             className="ol-tool-btn-primary hidden sm:inline-flex"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -364,8 +392,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Mobile Thumb-Zone Floating Quick Entry Button (< 640px) */}
       <button
         type="button"
-        onClick={openGlobalQuickEntry}
-        aria-label="3 秒极速记一笔"
+        onClick={() => openGlobalQuickEntry()}
+        aria-label="极速记一笔（记账或录持仓）"
         className="fixed right-4 bottom-5 z-30 inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95 sm:hidden"
         style={{ boxShadow: "var(--float-shadow)" }}
       >
@@ -379,6 +407,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         onClose={() => setQuickEntryOpen(false)}
         accounts={quickAccounts}
         categories={quickCategories}
+        defaultMode={quickEntryMode}
+        prefillCategoryId={quickPrefillCat}
         onCreated={() => {
           clearApiCache();
           window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT));

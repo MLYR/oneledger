@@ -1,5 +1,9 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { prefersReducedMotion } from "@/lib/motion";
+
 interface MiniSparklineProps {
   values: string[];
   className?: string;
@@ -7,7 +11,50 @@ interface MiniSparklineProps {
 }
 
 export function MiniSparkline({ values, className = "", label = "近14日走势" }: MiniSparklineProps) {
+  const pathRef = useRef<SVGPathElement | null>(null);
+  const dotRef = useRef<SVGCircleElement | null>(null);
+
   const nums = values.map((v) => Number(v)).filter((n) => Number.isFinite(n));
+  const sig = nums.join(",");
+
+  useEffect(() => {
+    const pathEl = pathRef.current;
+    const dotEl = dotRef.current;
+    if (!pathEl || prefersReducedMotion() || nums.length < 2) return;
+    let total = 0;
+    try {
+      total = pathEl.getTotalLength();
+    } catch {
+      total = 0;
+    }
+    if (total <= 0) return;
+
+    gsap.killTweensOf(pathEl);
+    gsap.set(pathEl, { strokeDasharray: total, strokeDashoffset: total });
+    const t = gsap.to(pathEl, {
+      strokeDashoffset: 0,
+      duration: 0.6,
+      ease: "power2.out",
+      onComplete: () => {
+        gsap.set(pathEl, { clearProps: "strokeDasharray,strokeDashoffset" });
+      },
+    });
+    let dt: gsap.core.Tween | null = null;
+    if (dotEl) {
+      gsap.killTweensOf(dotEl);
+      dt = gsap.fromTo(
+        dotEl,
+        { opacity: 0, scale: 0, transformOrigin: "center center" },
+        { opacity: 1, scale: 1, duration: 0.25, delay: 0.42, ease: "power2.out", clearProps: "transform,opacity" },
+      );
+    }
+    return () => {
+      t.kill();
+      dt?.kill();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+
   if (nums.length < 2) {
     return <span className="text-[11px] text-muted-foreground">--</span>;
   }
@@ -48,6 +95,7 @@ export function MiniSparkline({ values, className = "", label = "近14日走势"
       aria-label={label}
     >
       <path
+        ref={pathRef}
         d={path}
         fill="none"
         stroke={strokeColor}
@@ -55,7 +103,7 @@ export function MiniSparkline({ values, className = "", label = "近14日走势"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx={lastCoord.x} cy={lastCoord.y} r="2.2" fill={strokeColor} />
+      <circle ref={dotRef} cx={lastCoord.x} cy={lastCoord.y} r="2.2" fill={strokeColor} />
     </svg>
   );
 }

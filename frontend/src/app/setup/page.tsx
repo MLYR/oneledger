@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { UiSelect } from "@/components/ui/ui-select";
 import { setupAdmin } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 
@@ -85,33 +86,35 @@ export default function SetupPage() {
           </label>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5 text-sm">
-              <span className="text-xs font-medium text-secondary-foreground">主币种</span>
-              <select
+            <div className="space-y-1.5 text-sm">
+              <span className="block text-xs font-medium text-secondary-foreground">主币种</span>
+              <UiSelect
+                ariaLabel="主币种"
                 value={baseCurrency}
-                onChange={(e) => setBaseCurrency(e.target.value)}
-                className="ol-input w-full px-3 py-2 text-sm"
-              >
-                <option value="CNY">CNY (人民币)</option>
-                <option value="USD">USD (美元)</option>
-                <option value="HKD">HKD (港币)</option>
-                <option value="JPY">JPY (日元)</option>
-              </select>
-            </label>
+                onValueChange={setBaseCurrency}
+                options={[
+                  { value: "CNY", label: "CNY (人民币)" },
+                  { value: "USD", label: "USD (美元)" },
+                  { value: "HKD", label: "HKD (港币)" },
+                  { value: "JPY", label: "JPY (日元)" },
+                ]}
+              />
+            </div>
 
-            <label className="block space-y-1.5 text-sm">
-              <span className="text-xs font-medium text-secondary-foreground">主时区</span>
-              <select
+            <div className="space-y-1.5 text-sm">
+              <span className="block text-xs font-medium text-secondary-foreground">主时区</span>
+              <UiSelect
+                ariaLabel="主时区"
                 value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="ol-input w-full px-3 py-2 text-sm"
-              >
-                <option value="Asia/Shanghai">Asia/Shanghai (UTC+8)</option>
-                <option value="Asia/Tokyo">Asia/Tokyo (UTC+9)</option>
-                <option value="America/New_York">America/New_York</option>
-                <option value="UTC">UTC</option>
-              </select>
-            </label>
+                onValueChange={setTimezone}
+                options={[
+                  { value: "Asia/Shanghai", label: "Asia/Shanghai (UTC+8)" },
+                  { value: "Asia/Tokyo", label: "Asia/Tokyo (UTC+9)" },
+                  { value: "America/New_York", label: "America/New_York" },
+                  { value: "UTC", label: "UTC" },
+                ]}
+              />
+            </div>
           </div>
 
           <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
