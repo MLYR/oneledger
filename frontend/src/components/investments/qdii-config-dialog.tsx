@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Save, SlidersHorizontal, X } from "lucide-react";
 import { formatSigned } from "@/components/investments/positions-table";
 import { QdiiTop10Table } from "@/components/investments/qdii-top10-table";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type QdiiPresetItem,
@@ -300,21 +301,16 @@ export function QdiiConfigDialog({ open, assetId, assetLabel, onClose, onSaved }
                 />
               </div>
               <div>
-                <label htmlFor="qdii-proxy-market" className="block text-xs font-medium text-muted-foreground">
+                <label className="block text-xs font-medium text-muted-foreground">
                   映射市场
                 </label>
-                <select
-                  id="qdii-proxy-market"
+                <UiSelect
+                  ariaLabel="映射市场"
                   value={proxyMarket}
-                  onChange={(e) => setProxyMarket(e.target.value as ProxyMarket)}
-                  className="ol-input mt-1 w-full px-3 py-2 text-sm"
-                >
-                  {MARKET_OPTIONS.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(val) => setProxyMarket(val as ProxyMarket)}
+                  className="mt-1"
+                  options={MARKET_OPTIONS}
+                />
               </div>
             </div>
 

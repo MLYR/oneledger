@@ -4,16 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
-  Briefcase,
-  CreditCard,
-  Landmark,
   Plus,
   RefreshCw,
-  Wallet,
 } from "lucide-react";
 import { AccountDetailDrawer } from "@/components/accounts/account-detail-drawer";
 import { AccountFormDialog } from "@/components/accounts/account-form-dialog";
 import { AccountGroupSection } from "@/components/accounts/account-group-section";
+import { AccountsKpiStrip } from "@/components/accounts/accounts-kpi-strip";
 import { AccountTransferDialog } from "@/components/accounts/account-transfer-dialog";
 import {
   InvestmentTxDrawer,
@@ -153,7 +150,7 @@ export default function AccountsPage() {
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
-        title="多账户与投资资金管理"
+        title="账户"
         description="统一管理日常资金户、证券/交易所投资账户与信用卡负债，点击任意卡片查看持仓与流水明细"
         actions={
           <>
@@ -218,59 +215,12 @@ export default function AccountsPage() {
       />
 
       {/* Top 4 KPI Summary Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="ol-surface-card p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="ol-icon-badge h-8 w-8" aria-hidden="true">
-              <Landmark className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-medium text-muted-foreground">净资产 ({baseCcy})</span>
-          </div>
-          <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {formatMaskedMoney(summary?.net_worth_base ?? "0.00", privacyHidden)}
-          </div>
-        </div>
-
-        <div className="ol-surface-card p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="ol-icon-badge ol-icon-badge-ok h-8 w-8" aria-hidden="true">
-              <Wallet className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-medium text-muted-foreground">总可用资金 ({baseCcy})</span>
-          </div>
-          <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {formatMaskedMoney(summary?.total_cash_base ?? "0.00", privacyHidden)}
-          </div>
-        </div>
-
-        <div className="ol-surface-card p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="ol-icon-badge ol-icon-badge-teal h-8 w-8" aria-hidden="true">
-              <Briefcase className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-medium text-muted-foreground">投资持仓市值 ({baseCcy})</span>
-          </div>
-          <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-            {formatMaskedMoney(summary?.total_invest_base ?? "0.00", privacyHidden)}
-          </div>
-        </div>
-
-        <div className="ol-surface-card p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="ol-icon-badge ol-icon-badge-warn h-8 w-8" aria-hidden="true">
-              <CreditCard className="h-4 w-4" />
-            </div>
-            <span className="text-xs font-medium text-muted-foreground">信用卡与负债 ({baseCcy})</span>
-          </div>
-          <div
-            className={`mt-2.5 text-2xl font-bold tracking-[-0.02em] tabular-nums ${
-              hasLiability ? "text-danger" : "text-foreground"
-            }`}
-          >
-            {formatMaskedMoney(summary?.total_liability_base ?? "0.00", privacyHidden)}
-          </div>
-        </div>
-      </section>
+      <AccountsKpiStrip
+        summary={summary}
+        baseCcy={baseCcy}
+        hasLiability={hasLiability}
+        privacyHidden={privacyHidden}
+      />
 
       <div className="flex items-center justify-end">
         <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">

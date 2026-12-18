@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountCreate,
@@ -222,23 +223,17 @@ export function AccountFormDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="acc-ccy" className="block text-xs font-medium text-muted-foreground">
+              <label className="block text-xs font-medium text-muted-foreground">
                 币种
               </label>
-              <select
-                id="acc-ccy"
+              <UiSelect
+                ariaLabel="账户币种"
                 value={currency}
                 disabled={isEdit}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground disabled:opacity-60 focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {CURRENCY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setCurrency}
+                className="mt-1"
+                options={CURRENCY_OPTIONS.map((c) => ({ value: c, label: c }))}
+              />
             </div>
 
             <div>

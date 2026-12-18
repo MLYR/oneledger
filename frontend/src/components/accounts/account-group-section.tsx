@@ -1,11 +1,14 @@
 "use client";
 
+import { useRef } from "react";
 import { Archive, Briefcase, CreditCard, Wallet } from "lucide-react";
 import { ACCOUNT_TYPE_OPTIONS } from "@/components/accounts/account-form-dialog";
 import { formatSigned, pnlClass, trimTrailingZeros } from "@/components/investments/positions-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RollingNumber } from "@/components/ui/rolling-number";
 import type { AccountSummaryItem } from "@/lib/api/ledger";
 import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
+import { useGsapStagger } from "@/lib/motion";
 
 const TYPE_LABEL_MAP = Object.fromEntries(
   ACCOUNT_TYPE_OPTIONS.map((o) => [o.value, o.label]),
@@ -32,7 +35,14 @@ export function AccountGroupSection({
   onSelect,
   onArchive,
 }: AccountGroupSectionProps) {
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const EmptyIcon = kind === "investment" ? Briefcase : kind === "liability" ? CreditCard : Wallet;
+
+  useGsapStagger(gridRef, "[data-acc-card]", [list.length, kind], {
+    y: 12,
+    duration: 0.4,
+    stagger: 0.045,
+  });
 
   return (
     <section className="space-y-2.5">
@@ -52,7 +62,7 @@ export function AccountGroupSection({
           compact
         />
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div ref={gridRef} className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {list.map((acc) => {
             const hasPositions = acc.position_count > 0 || kind === "investment";
             const isDebt = kind === "liability" && Number(acc.current_balance) < 0;
@@ -61,6 +71,7 @@ export function AccountGroupSection({
             return (
               <div
                 key={acc.id}
+                data-acc-card
                 role="button"
                 tabIndex={0}
                 onClick={() => onSelect(acc)}
@@ -136,7 +147,11 @@ export function AccountGroupSection({
                         账户总资产 ({baseCcy})
                       </div>
                       <div className="mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.02em] text-foreground tabular-nums">
-                        {formatMaskedMoney(acc.total_asset_base, privacyHidden)}
+                        <RollingNumber
+                          value={acc.total_asset_base}
+                          hidden={privacyHidden}
+                          animateOnMount
+                        />
                       </div>
                     </div>
                     <div className="ol-metric-well grid grid-cols-2 gap-2.5 px-3.5 py-2.5 text-xs">
@@ -177,9 +192,11 @@ export function AccountGroupSection({
                           isDebt || acc.is_negative_cash ? "text-danger" : "text-foreground"
                         }`}
                       >
-                        {isDebt
-                          ? formatMaskedMoney(acc.current_balance.replace("-", ""), privacyHidden)
-                          : formatMaskedMoney(acc.current_balance, privacyHidden)}{" "}
+                        <RollingNumber
+                          value={isDebt ? acc.current_balance.replace("-", "") : acc.current_balance}
+                          hidden={privacyHidden}
+                          animateOnMount
+                        />{" "}
                         <span className="text-xs font-medium text-muted-foreground">
                           {acc.currency}
                         </span>

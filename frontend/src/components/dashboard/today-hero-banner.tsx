@@ -53,7 +53,7 @@ export function TodayHeroBanner({
                 type="button"
                 disabled={refreshing}
                 onClick={onRefresh}
-                aria-label="刷新今日总览"
+                aria-label="刷新总览数据"
                 className="ol-tool-btn lg:hidden"
               >
                 <RefreshCw
@@ -69,7 +69,7 @@ export function TodayHeroBanner({
             </h1>
 
             <div className="mt-1.5 text-[34px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[40px]">
-              <RollingNumber value={data.net_worth} hidden={privacyHidden} />
+              <RollingNumber value={data.net_worth} hidden={privacyHidden} animateOnMount />
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -89,9 +89,16 @@ export function TodayHeroBanner({
                     className={`text-[17px] font-bold tabular-nums ${pnlClass(data.yesterday_settled_pnl)}`}
                   >
                     {data.yesterday_settled_pnl !== null &&
-                    data.yesterday_settled_pnl !== undefined
-                      ? formatSignedMaskedMoney(data.yesterday_settled_pnl, privacyHidden)
-                      : "--"}
+                    data.yesterday_settled_pnl !== undefined ? (
+                      <RollingNumber
+                        value={data.yesterday_settled_pnl}
+                        hidden={privacyHidden}
+                        animateOnMount
+                        signed
+                      />
+                    ) : (
+                      "--"
+                    )}
                   </span>
                   <span className="text-[10.5px] text-muted-foreground tabular-nums">
                     股 {formatSignedMaskedMoney(data.yesterday_stock_pnl ?? "0.00", privacyHidden)} ·
@@ -113,9 +120,16 @@ export function TodayHeroBanner({
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
                   <span className={`text-[17px] font-bold tabular-nums ${pnlClass(data.today_live_pnl)}`}>
-                    {data.today_live_pnl !== null && data.today_live_pnl !== undefined
-                      ? formatSignedMaskedMoney(data.today_live_pnl, privacyHidden)
-                      : "--"}
+                    {data.today_live_pnl !== null && data.today_live_pnl !== undefined ? (
+                      <RollingNumber
+                        value={data.today_live_pnl}
+                        hidden={privacyHidden}
+                        animateOnMount
+                        signed
+                      />
+                    ) : (
+                      "--"
+                    )}
                   </span>
                   <span className="text-[10.5px] text-muted-foreground">
                     {pendingCount > 0
@@ -133,7 +147,7 @@ export function TodayHeroBanner({
             <div>
               <div className="text-[11px] text-muted-foreground">总资产 ({ccy})</div>
               <div className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">
-                {formatMaskedMoney(data.total_assets, privacyHidden)}
+                <RollingNumber value={data.total_assets} hidden={privacyHidden} animateOnMount />
               </div>
             </div>
             <div>
@@ -143,7 +157,7 @@ export function TodayHeroBanner({
                   isZeroAmount(data.liability_total) ? "text-foreground" : "text-danger"
                 }`}
               >
-                {formatMaskedMoney(data.liability_total, privacyHidden)}
+                <RollingNumber value={data.liability_total} hidden={privacyHidden} animateOnMount />
               </div>
             </div>
           </div>
@@ -155,7 +169,7 @@ export function TodayHeroBanner({
               type="button"
               disabled={refreshing}
               onClick={onRefresh}
-              aria-label="刷新今日总览"
+              aria-label="刷新总览数据"
               className="ol-tool-btn"
             >
               <RefreshCw
@@ -186,7 +200,7 @@ export function TodayHeroBanner({
               </div>
               <div className="mt-2.5 flex items-baseline justify-between gap-3">
                 <span className="text-[20px] font-bold tracking-[-0.02em] text-foreground tabular-nums">
-                  {formatMaskedMoney(data.invest_total, privacyHidden)}
+                  <RollingNumber value={data.invest_total} hidden={privacyHidden} animateOnMount />
                 </span>
                 <span className="text-[11.5px] text-muted-foreground tabular-nums">
                   可用资金 {formatMaskedMoney(data.cash_total, privacyHidden)}
@@ -208,7 +222,7 @@ export function TodayHeroBanner({
               </div>
               <div className="mt-2.5 flex items-baseline justify-between gap-3">
                 <span className="text-[20px] font-bold tracking-[-0.02em] text-foreground tabular-nums">
-                  {formatMaskedMoney(data.today_expense, privacyHidden)}
+                  <RollingNumber value={data.today_expense} hidden={privacyHidden} animateOnMount />
                 </span>
                 <span className="text-[11.5px] text-muted-foreground tabular-nums">
                   今日收入 {formatMaskedMoney(data.today_income, privacyHidden)}

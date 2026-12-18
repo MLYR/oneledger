@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRightLeft, Check, X } from "lucide-react";
 import { trimTrailingZeros } from "@/components/investments/positions-table";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type PositionItemOut,
@@ -149,27 +150,24 @@ export function PositionMoveDialog({
           </div>
 
           <div>
-            <label htmlFor="move-target-acc" className="block text-xs font-medium text-muted-foreground">
+            <label className="block text-xs font-medium text-muted-foreground">
               目标账户
             </label>
             {candidateAccounts.length === 0 ? (
               <p className="mt-1.5 text-xs font-medium text-danger">
-                暂无其他可用账户，请先在「账户资产」页面新建目标账户（如同花顺）。
+                暂无其他可用账户，请先在「账户」页面新建目标账户（如同花顺）。
               </p>
             ) : (
-              <select
-                id="move-target-acc"
+              <UiSelect
+                ariaLabel="目标账户"
                 value={targetAccountId}
-                onChange={(e) => setTargetAccountId(e.target.value)}
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {candidateAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({acc.currency})
-                  </option>
-                ))}
-              </select>
+                onValueChange={setTargetAccountId}
+                className="mt-1"
+                options={candidateAccounts.map((acc) => ({
+                  value: acc.id,
+                  label: `${acc.name} (${acc.currency})`,
+                }))}
+              />
             )}
           </div>
 

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
+import { animatePanelReveal, useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 import type { InvestmentConfirmState } from "@/components/investments/investment-delete-dialog";
 import { InvestmentHistoryTable } from "@/components/investments/investment-history-table";
@@ -83,6 +84,18 @@ export default function InvestmentsPage() {
   const [qdiiAsset, setQdiiAsset] = useState<{ id: string; label: string } | null>(null);
   const [confirmState, setConfirmState] = useState<InvestmentConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const tablePanelRef = useRef<HTMLDivElement | null>(null);
+
+  useGsapStagger(mainRef, "[data-inv-section]", [!loading], {
+    y: 14,
+    duration: 0.44,
+    stagger: 0.055,
+  });
+
+  useEffect(() => {
+    animatePanelReveal(tablePanelRef.current);
+  }, [activeTab, groupBy]);
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
@@ -237,9 +250,9 @@ export default function InvestmentsPage() {
   const fundEstimateExcluded = !includeFundEstimate && adjustedView.hasEstimatedFunds;
 
   return (
-    <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
+    <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
-        title="多市场投资持仓"
+        title="投资"
         description="严格区分昨日已结算与今日盘中/T+1待公布；点击任意持仓穿透查看回本涨幅、成本走势与单标的月历"
         actions={
           <>
@@ -333,20 +346,16 @@ export default function InvestmentsPage() {
         <div className="ol-surface-card p-10 text-center text-sm text-muted-foreground">
           正在加载投资持仓与实时行情...
         </div>
-      ) : activeTab === "positions" ? (
+      ) : (
+        <div ref={tablePanelRef} data-inv-section>
+          {activeTab === "positions" ? (
         <PositionsTable
-          items={filteredItems}
-          groupBy={groupBy}
-          sortKey={sortKey}
-          sortDesc={sortDesc}
+          items={filteredItems} groupBy={groupBy} sortKey={sortKey} sortDesc={sortDesc}
           totalPortfolioMv={summary?.total_market_value}
           isFiltered={Boolean(query.trim()) || marketFilter !== "all" || pnlFilter !== "all"}
-          includeFundEstimate={includeFundEstimate}
-          hasEstimatedFunds={adjustedView.hasEstimatedFunds}
-          excludedEstimatePnlById={adjustedView.excludedEstimatePnlById}
-          privacyHidden={privacyHidden}
-          onSortChange={handleSortChange}
-          onToggleFundEstimate={() => setIncludeFundEstimate((prev) => !prev)}
+          includeFundEstimate={includeFundEstimate} hasEstimatedFunds={adjustedView.hasEstimatedFunds}
+          excludedEstimatePnlById={adjustedView.excludedEstimatePnlById} privacyHidden={privacyHidden}
+          onSortChange={handleSortChange} onToggleFundEstimate={() => setIncludeFundEstimate((p) => !p)}
           onSelectPosition={(item) => setSelectedPositionId(item.position_id)}
           onQuickTrade={handleQuickTrade}
           onConfigureQdii={(item) => setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })}
@@ -354,41 +363,33 @@ export default function InvestmentsPage() {
           onInspectHistory={handleInspectHistory}
           onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
         />
-      ) : (
-        <InvestmentHistoryTable
-          txList={txList}
-          historyFilter={historyFilter}
-          privacyHidden={privacyHidden}
-          onClearFilter={() => setHistoryFilter(null)}
-          onEditTx={openEditTxDrawer}
-          onDeleteTx={(tx) => setConfirmState({ kind: "tx", tx })}
-        />
+          ) : (
+            <InvestmentHistoryTable
+              txList={txList}
+              historyFilter={historyFilter}
+              privacyHidden={privacyHidden}
+              onClearFilter={() => setHistoryFilter(null)}
+              onEditTx={openEditTxDrawer}
+              onDeleteTx={(tx) => setConfirmState({ kind: "tx", tx })}
+            />
+          )}
+        </div>
       )}
 
       <InvestmentsModals
-        selectedPositionId={selectedPositionId}
-        onCloseDetail={() => setSelectedPositionId(null)}
-        drawerOpen={drawerOpen}
-        accounts={accounts}
-        drawerPrefill={drawerPrefill}
-        editingTx={editingTx}
+        selectedPositionId={selectedPositionId} onCloseDetail={() => setSelectedPositionId(null)}
+        drawerOpen={drawerOpen} accounts={accounts} drawerPrefill={drawerPrefill} editingTx={editingTx}
         onCloseTxDrawer={() => { setDrawerOpen(false); setEditingTx(null); }}
-        movingPosition={movingPosition}
-        existingPositions={positionsRes?.items ?? []}
+        movingPosition={movingPosition} existingPositions={positionsRes?.items ?? []}
         onCloseMove={() => setMovingPosition(null)}
-        qdiiAsset={qdiiAsset}
-        onCloseQdii={() => setQdiiAsset(null)}
-        confirmState={confirmState}
-        confirmBusy={confirmBusy}
-        onConfirmAction={() => void executeConfirmedAction()}
-        onCancelConfirm={() => setConfirmState(null)}
+        qdiiAsset={qdiiAsset} onCloseQdii={() => setQdiiAsset(null)}
+        confirmState={confirmState} confirmBusy={confirmBusy}
+        onConfirmAction={() => void executeConfirmedAction()} onCancelConfirm={() => setConfirmState(null)}
         onQuickTrade={handleQuickTrade}
         onConfigureQdii={(item) => setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })}
         onMoveAccount={(item) => setMovingPosition(item)}
-        onEditTx={openEditTxDrawer}
-        onDeleteTx={(tx) => setConfirmState({ kind: "tx", tx })}
-        onReload={(force) => void loadAll(force)}
-        onNotice={setNotice}
+        onEditTx={openEditTxDrawer} onDeleteTx={(tx) => setConfirmState({ kind: "tx", tx })}
+        onReload={(force) => void loadAll(force)} onNotice={setNotice}
       />
     </main>
   );

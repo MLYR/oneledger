@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowRightLeft, Plus, SlidersHorizontal, X } from "lucide-react";
 import { PositionPriceChart } from "@/components/investments/position-price-chart";
 import { PositionTxList } from "@/components/investments/position-tx-list";
@@ -82,35 +83,48 @@ export function PositionDetailDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [positionId, suspended, onClose]);
 
+  useEffect(() => {
+    if (!positionId || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.dataset.drawerOpen = "true";
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      delete document.body.dataset.drawerOpen;
+    };
+  }, [positionId]);
+
+  const priceSeries = useMemo(() => detail?.price_series ?? [], [detail]);
+  const dailyPnlSeries = useMemo(() => detail?.daily_pnl_series ?? [], [detail]);
+  const transactions = useMemo(() => detail?.transactions ?? [], [detail]);
   const calendarEntries = useMemo(
     () =>
-      (detail?.daily_pnl_series ?? []).map((d) => ({
+      dailyPnlSeries.map((d) => ({
         date: d.date,
         value: d.daily_pnl,
         pct: d.change_pct ?? null,
         status: d.settlement_status,
       })),
-    [detail],
+    [dailyPnlSeries],
   );
 
-  if (!positionId) return null;
+  if (!positionId || typeof document === "undefined") return null;
 
   const pos = detail?.position;
   const m = detail?.metrics;
   const isForeign = pos ? pos.currency !== pos.base_currency : false;
 
-  return (
+  return createPortal(
     <div
-      className="ol-overlay-backdrop fixed inset-0 z-40 flex justify-end"
+      className="fixed inset-0 z-40 flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pos-detail-title"
-      onClick={onClose}
     >
+      <div aria-hidden="true" className="ol-drawer-scrim fixed inset-0" onClick={onClose} />
       <div
-        className="flex h-full w-full max-w-2xl flex-col border-l border-border-strong bg-surface text-foreground"
+        className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border-strong bg-surface text-foreground"
         style={{ boxShadow: "var(--float-shadow)" }}
-        onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
@@ -152,7 +166,7 @@ export function PositionDetailDrawer({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
           <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
 
           {loading || !pos || !m ? (
@@ -276,16 +290,22 @@ export function PositionDetailDrawer({
                       className={`mt-0.5 text-xs font-semibold tabular-nums ${
                         pos.live_status === "pending_nav"
                           ? "text-warning"
-                          : pnlClass(pos.live_pnl_base)
+                          : pos.live_status === "closed" &&
+                              (pos.live_pnl_base === null || pos.live_pnl_base === undefined)
+                            ? "text-muted-foreground"
+                            : pnlClass(pos.live_pnl_base)
                       }`}
                     >
                       {pos.live_status === "pending_nav"
                         ? "T+1 待公布"
-                        : pos.live_pnl_base !== null && pos.live_pnl_base !== undefined
-                          ? `${formatSignedMaskedMoney(pos.live_pnl_base, privacyHidden)}${
-                              pos.live_change_pct ? ` (${formatSigned(pos.live_change_pct)}%)` : ""
-                            }`
-                          : "--"}
+                        : pos.live_status === "closed" &&
+                            (pos.live_pnl_base === null || pos.live_pnl_base === undefined)
+                          ? "待开盘"
+                          : pos.live_pnl_base !== null && pos.live_pnl_base !== undefined
+                            ? `${formatSignedMaskedMoney(pos.live_pnl_base, privacyHidden)}${
+                                pos.live_change_pct ? ` (${formatSigned(pos.live_change_pct)}%)` : ""
+                              }`
+                            : "--"}
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
@@ -326,8 +346,8 @@ export function PositionDetailDrawer({
               {/* Price vs Cost Line & Daily PnL Bars */}
               <div className="ol-surface-card p-4">
                 <PositionPriceChart
-                  priceSeries={detail.price_series ?? []}
-                  dailyPnlSeries={detail.daily_pnl_series ?? []}
+                  priceSeries={priceSeries}
+                  dailyPnlSeries={dailyPnlSeries}
                   avgCost={pos.avg_cost}
                   currency={pos.currency}
                   privacyHidden={privacyHidden}
@@ -362,7 +382,7 @@ export function PositionDetailDrawer({
 
               {/* Position Transactions */}
               <PositionTxList
-                transactions={detail.transactions ?? []}
+                transactions={transactions}
                 privacyHidden={privacyHidden}
                 onEditTx={onEditTx}
                 onDeleteTx={onDeleteTx}
@@ -371,6 +391,7 @@ export function PositionDetailDrawer({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type InvestmentEventType,
@@ -427,28 +429,22 @@ export function InvestmentTxDrawer({
               {/* 标的明细 */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="inv-asset-class" className="block text-xs font-medium text-muted-foreground">
+                  <label className="block text-xs font-medium text-muted-foreground">
                     市场类别
                   </label>
-                  <select
-                    id="inv-asset-class"
+                  <UiSelect
+                    ariaLabel="市场类别"
                     value={assetClass}
-                    onChange={(e) => {
-                      const next = e.target.value as AssetClass;
+                    onValueChange={(val) => {
+                      const next = val as AssetClass;
                       setAssetId(null);
                       setAssetClass(next);
                       const found = ASSET_CLASS_OPTIONS.find((o) => o.value === next);
                       if (found) setCurrency(found.defaultCcy);
                     }}
-                    className="mt-1 w-full border border-border bg-background px-2.5 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                    style={{ borderRadius: "var(--radius)" }}
-                  >
-                    {ASSET_CLASS_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                    className="mt-1"
+                    options={ASSET_CLASS_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                  />
                 </div>
                 <div>
                   <label htmlFor="inv-symbol" className="block text-xs font-medium text-muted-foreground">
@@ -503,26 +499,22 @@ export function InvestmentTxDrawer({
 
           {/* 所属账户 */}
           <div>
-            <label htmlFor="inv-account" className="block text-xs font-medium text-muted-foreground">
+            <label className="block text-xs font-medium text-muted-foreground">
               持仓账户
             </label>
-            <select
-              id="inv-account"
+            <UiSelect
+              ariaLabel="持仓账户"
               value={accountId}
-              onChange={(e) => {
-                const nextId = e.target.value;
+              onValueChange={(nextId) => {
                 setAccountId(nextId);
                 setCashAccountId(nextId);
               }}
-              className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              {activeAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.currency})
-                </option>
-              ))}
-            </select>
+              className="mt-1"
+              options={activeAccounts.map((acc) => ({
+                value: acc.id,
+                label: `${acc.name} (${acc.currency})`,
+              }))}
+            />
           </div>
 
           {/* 数量与价格 */}
@@ -660,18 +652,16 @@ export function InvestmentTxDrawer({
                 </label>
                 {linkCash ? (
                   <>
-                    <select
+                    <UiSelect
+                      ariaLabel="联动资金账户"
+                      size="sm"
                       value={cashAccountId}
-                      onChange={(e) => setCashAccountId(e.target.value)}
-                      className="w-full border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                      style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
-                    >
-                      {activeAccounts.map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.name}（余额 {acc.current_balance} {acc.currency}）
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={setCashAccountId}
+                      options={activeAccounts.map((acc) => ({
+                        value: acc.id,
+                        label: `${acc.name}（余额 ${acc.current_balance} ${acc.currency}）`,
+                      }))}
+                    />
                     {isCrossCcy && nativeTotal > 0 ? (
                       <p className="text-[11px] text-muted-foreground tabular-nums">
                         跨币种联动：按汇率自动折算为 {selectedCashAcc?.currency}
@@ -693,16 +683,14 @@ export function InvestmentTxDrawer({
 
           <div className="grid grid-cols-1 gap-3">
             <div>
-              <label htmlFor="inv-occurred" className="block text-xs font-medium text-muted-foreground">
+              <label className="block text-xs font-medium text-muted-foreground">
                 发生时间
               </label>
-              <input
-                id="inv-occurred"
-                type="datetime-local"
+              <DateTimePicker
                 value={occurredAt}
-                onChange={(e) => setOccurredAt(e.target.value)}
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
+                onChange={setOccurredAt}
+                ariaLabel="发生时间"
+                className="mt-1"
               />
             </div>
             <div>

@@ -22,6 +22,7 @@ export interface PositionsAggregate {
   yesterdayChangePct: string | null;
   liveCount: number;
   pendingCount: number;
+  closedCount: number;
   livePnlBase: string | null;
   liveChangePct: string | null;
   unrealizedPnlBase: string;
@@ -53,6 +54,7 @@ export function computePositionsAggregate(
 
   let liveCount = 0;
   let pendingCount = 0;
+  let closedCount = 0;
   let livePnlSum = 0n;
   let liveDenom = 0n;
 
@@ -69,11 +71,13 @@ export function computePositionsAggregate(
 
     const liveMissing =
       r.live_status === "pending_nav" ||
+      r.live_status === "closed" ||
       r.live_pnl_base === null ||
       r.live_pnl_base === undefined;
     const lPnl = liveMissing ? null : parseDecimalScaled(r.live_pnl_base);
     if (lPnl === null) {
-      pendingCount += 1;
+      if (r.live_status === "closed") closedCount += 1;
+      else pendingCount += 1;
     } else {
       liveCount += 1;
       livePnlSum += lPnl;
@@ -108,6 +112,7 @@ export function computePositionsAggregate(
     yesterdayChangePct: hasYesterday && yDenom > 0n ? divRatioPct(yPnlSum, yDenom) : null,
     liveCount,
     pendingCount,
+    closedCount,
     livePnlBase: liveCount > 0 ? formatScaledDecimal(livePnlSum, 2) : null,
     liveChangePct: liveCount > 0 && liveDenom > 0n ? divRatioPct(livePnlSum, liveDenom) : null,
     unrealizedPnlBase: formatScaledDecimal(unrealizedSum, 2),
@@ -156,7 +161,9 @@ export function PositionGroupFooterRow({
         </td>
 
         <td className="px-2.5 py-2.5 text-right">
-          {agg.liveCount === 0 && agg.pendingCount > 0 ? (
+          {agg.liveCount === 0 && agg.closedCount > 0 && agg.pendingCount === 0 ? (
+            <span className="ol-badge">待开盘</span>
+          ) : agg.liveCount === 0 && agg.pendingCount > 0 ? (
             <span className={`ol-badge ${fundEstimateExcluded ? "" : "ol-badge-warn"}`}>
               {fundEstimateExcluded ? "未计估值" : "T+1 待公布"}
             </span>

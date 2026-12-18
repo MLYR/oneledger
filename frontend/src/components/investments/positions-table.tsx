@@ -217,9 +217,21 @@ export function PositionsTable({
                 {group.rows.map((row, rowIdx) => {
                   const openUpwards = group.rows.length >= 2 && rowIdx >= group.rows.length - 1;
                   const isPendingNav = row.live_status === "pending_nav";
+                  const isClosedWait =
+                    row.live_status === "closed" &&
+                    (row.live_pnl_base === null || row.live_pnl_base === undefined);
+                  const isFundClass = row.asset_class === "CN_QDII" || row.asset_class === "CN_FUND";
                   const excludedEstPnl = excludedEstimatePnlById?.[row.position_id];
                   const dateLabel = row.price_date
-                    ? `${String(row.price_date).slice(5)}${row.live_status === "live" ? " 盘中" : row.is_estimated ? " 估" : " 净值"}`
+                    ? `${String(row.price_date).slice(5)}${
+                        isFundClass
+                          ? row.is_estimated
+                            ? " 估"
+                            : " 净值"
+                          : row.live_status === "live"
+                            ? " 盘中"
+                            : " 收盘"
+                      }`
                     : null;
 
                   return (
@@ -296,6 +308,8 @@ export function PositionsTable({
                           </div>
                         ) : isPendingNav ? (
                           <span className="ol-badge ol-badge-warn">T+1 待公布</span>
+                        ) : isClosedWait ? (
+                          <span className="ol-badge">待开盘</span>
                         ) : (
                           <>
                             <div className={`font-semibold tabular-nums ${pnlClass(row.live_pnl_base)}`}>

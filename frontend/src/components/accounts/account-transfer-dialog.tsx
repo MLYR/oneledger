@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, Check, X } from "lucide-react";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountSummaryItem,
@@ -154,40 +155,34 @@ export function AccountTransferDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="tr-from" className="block text-xs font-medium text-muted-foreground">
+              <label className="block text-xs font-medium text-muted-foreground">
                 转出账户
               </label>
-              <select
-                id="tr-from"
+              <UiSelect
+                ariaLabel="转出账户"
                 value={fromId}
-                onChange={(e) => setFromId(e.target.value)}
-                className="mt-1 w-full border border-border bg-background px-2.5 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {activeAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.current_balance} {a.currency})
-                  </option>
-                ))}
-              </select>
+                onValueChange={setFromId}
+                className="mt-1"
+                options={activeAccounts.map((a) => ({
+                  value: a.id,
+                  label: `${a.name} (${a.current_balance} ${a.currency})`,
+                }))}
+              />
             </div>
             <div>
-              <label htmlFor="tr-to" className="block text-xs font-medium text-muted-foreground">
+              <label className="block text-xs font-medium text-muted-foreground">
                 转入账户
               </label>
-              <select
-                id="tr-to"
+              <UiSelect
+                ariaLabel="转入账户"
                 value={toId}
-                onChange={(e) => setToId(e.target.value)}
-                className="mt-1 w-full border border-border bg-background px-2.5 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
-              >
-                {activeAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.current_balance} {a.currency})
-                  </option>
-                ))}
-              </select>
+                onValueChange={setToId}
+                className="mt-1"
+                options={activeAccounts.map((a) => ({
+                  value: a.id,
+                  label: `${a.name} (${a.current_balance} ${a.currency})`,
+                }))}
+              />
             </div>
           </div>
 

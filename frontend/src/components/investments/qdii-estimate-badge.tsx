@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { Info } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface QdiiEstimateBadgeProps {
   isEstimated: boolean;
@@ -42,26 +43,6 @@ export function QdiiEstimateBadge({
   onConfigureClick,
 }: QdiiEstimateBadgeProps) {
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLSpanElement | null>(null);
-  const tooltipId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", handleOutside);
-    window.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      window.removeEventListener("keydown", handleKey);
-    };
-  }, [open]);
 
   if (!isEstimated) return null;
 
@@ -70,74 +51,64 @@ export function QdiiEstimateBadge({
     : "盘中实时估值";
 
   return (
-    <span
-      ref={containerRef}
-      className="relative inline-flex items-center align-middle"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
-      <button
-        type="button"
-        aria-label="查看 QDII 盘中估值来源说明"
-        aria-describedby={open ? tooltipId : undefined}
-        aria-expanded={open}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((prev) => !prev);
-        }}
-        className="inline-flex min-h-[24px] items-center gap-0.5 rounded-[var(--radius-sm)] border border-accent-border bg-accent-soft px-2 py-0.5 text-[11px] font-semibold leading-none text-accent-ink transition-opacity hover:opacity-90"
-      >
-        <span>估</span>
-        <Info className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
-      </button>
-
-      {open ? (
-        <div
-          id={tooltipId}
-          role="tooltip"
-          className="ol-dialog-panel absolute bottom-full left-1/2 z-40 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 p-3 text-left text-xs text-foreground"
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="查看 QDII 盘中估值来源说明"
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
+          className="inline-flex min-h-[24px] items-center gap-0.5 rounded-[var(--radius-sm)] border border-accent-border bg-accent-soft px-2 py-0.5 text-[11px] font-semibold leading-none text-accent-ink transition-opacity hover:opacity-90"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-foreground">{tierLabel}</span>
-            {stale ? (
-              <span className="ol-badge">缓存降级</span>
-            ) : null}
-          </div>
-
-          {valuationDetail ? (
-            <p className="mt-1.5 leading-relaxed text-muted-foreground">{valuationDetail}</p>
-          ) : null}
-
-          <dl className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-muted-foreground">
-            {navDate ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt>基准官方净值日</dt>
-                <dd className="font-medium text-foreground tabular-nums">{navDate}</dd>
-              </div>
-            ) : null}
-            {asOf ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt>估值更新时间</dt>
-                <dd className="tabular-nums">{formatTime(asOf)}</dd>
-              </div>
-            ) : null}
-          </dl>
-
-          {onConfigureClick ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpen(false);
-                onConfigureClick();
-              }}
-              className="mt-2.5 w-full rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-1.5 text-center text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              微调映射标的与仓位系数
-            </button>
-          ) : null}
+          <span>估</span>
+          <Info className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="center"
+        side="top"
+        onClick={(e) => e.stopPropagation()}
+        className="w-64 max-w-[calc(100vw-2rem)] p-3 text-left text-xs text-foreground"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold text-foreground">{tierLabel}</span>
+          {stale ? <span className="ol-badge">缓存降级</span> : null}
         </div>
-      ) : null}
-    </span>
+
+        {valuationDetail ? (
+          <p className="mt-1.5 leading-relaxed text-muted-foreground">{valuationDetail}</p>
+        ) : null}
+
+        <dl className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-muted-foreground">
+          {navDate ? (
+            <div className="flex items-center justify-between gap-2">
+              <dt>基准官方净值日</dt>
+              <dd className="font-medium text-foreground tabular-nums">{navDate}</dd>
+            </div>
+          ) : null}
+          {asOf ? (
+            <div className="flex items-center justify-between gap-2">
+              <dt>估值更新时间</dt>
+              <dd className="tabular-nums">{formatTime(asOf)}</dd>
+            </div>
+          ) : null}
+        </dl>
+
+        {onConfigureClick ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onConfigureClick();
+            }}
+            className="mt-2.5 w-full rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-1.5 text-center text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+          >
+            微调映射标的与仓位系数
+          </button>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   );
 }

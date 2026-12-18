@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { trimTrailingZeros } from "@/components/investments/positions-table";
+import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { PositionDailyPnlPoint, PositionPricePoint } from "@/lib/api/investments";
 import { formatGroupedDecimal, formatSignedMaskedMoney } from "@/lib/format";
+import { animateSvgBars, animateSvgLineDraw } from "@/lib/motion";
 
 interface PositionPriceChartProps {
   priceSeries: PositionPricePoint[];
@@ -24,7 +26,22 @@ export function PositionPriceChart({
   privacyHidden,
 }: PositionPriceChartProps) {
   const [tab, setTab] = useState<"price" | "pnl">("price");
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const pricePathRef = useRef<SVGPathElement | null>(null);
+  const priceAreaRef = useRef<SVGPathElement | null>(null);
+  const pnlSvgRef = useRef<SVGSVGElement | null>(null);
+  const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
   const costNum = Number(avgCost);
+
+  useEffect(() => {
+    setHoverIdx(null);
+    hideTooltip();
+    if (tab === "price" && priceSeries.length >= 2) {
+      animateSvgLineDraw(pricePathRef.current, priceAreaRef.current, 0.72);
+    } else if (tab === "pnl" && dailyPnlSeries.length > 0) {
+      animateSvgBars(pnlSvgRef.current, "[data-pos-pnl-bar]", "y");
+    }
+  }, [tab, priceSeries, dailyPnlSeries, hideTooltip]);
 
   const renderPriceChart = () => {
     if (priceSeries.length < 2) {
@@ -32,7 +49,7 @@ export function PositionPriceChart({
         <EmptyState
           icon={BarChart3}
           title="暂无足够历史价格曲线"
-          description="可点击右上角或每日统计页「回补行情」拉取历史日线。"
+          description="可点击右上角或统计页「回补行情」拉取历史日线。"
           compact
         />
       );
@@ -78,6 +95,58 @@ export function PositionPriceChart({
           ? "var(--pnl-down)"
           : "var(--primary)";
 
+    const hovered = hoverIdx !== null ? coords[hoverIdx] : null;
+
+    function handlePriceHover(clientX: number, clientY: number, svgEl: SVGSVGElement) {
+      const rect = svgEl.getBoundingClientRect();
+      if (!rect.width) return;
+      const svgX = ((clientX - rect.left) / rect.width) * width;
+      const ratio = Math.min(1, Math.max(0, (svgX - padLeft) / plotW));
+      const idx = Math.round(ratio * (coords.length - 1));
+      const item = coords[idx];
+      if (!item) return;
+      setHoverIdx(idx);
+      const diffPct =
+        showCostLine && costNum > 0
+          ? (((Number(item.pt.close_price) - costNum) / costNum) * 100).toFixed(2)
+          : null;
+      showTooltip(
+        {
+          title: item.pt.trade_date,
+          subtitle: `收盘走势 (${currency})`,
+          rows: [
+            {
+              label: "收盘净值/股价",
+              value: `${formatGroupedDecimal(trimTrailingZeros(item.pt.close_price, 4))} ${currency}`,
+              color: strokeCol,
+              emphasis: true,
+            },
+            ...(showCostLine
+              ? [
+                  {
+                    label: "持仓均价",
+                    value: `${formatGroupedDecimal(trimTrailingZeros(avgCost, 4))} ${currency}`,
+                    color: "var(--warning)",
+                  },
+                ]
+              : []),
+            ...(diffPct !== null
+              ? [
+                  {
+                    label: "相对成本",
+                    value: `${Number(diffPct) > 0 ? `+${diffPct}` : diffPct}%`,
+                    color: Number(diffPct) >= 0 ? "var(--pnl-up)" : "var(--pnl-down)",
+                  },
+                ]
+              : []),
+          ],
+        },
+        clientX,
+        clientY,
+      );
+      moveTooltip(clientX, clientY);
+    }
+
     return (
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
@@ -87,10 +156,20 @@ export function PositionPriceChart({
           </span>
         </div>
 
-        <svg viewBox={`0 0 ${width} ${height}`} className="h-48 w-full" role="img" aria-label="价格与成本线走势">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="h-48 w-full cursor-crosshair"
+          role="img"
+          aria-label="价格与成本线走势"
+          onMouseMove={(e) => handlePriceHover(e.clientX, e.clientY, e.currentTarget)}
+          onMouseLeave={() => {
+            setHoverIdx(null);
+            hideTooltip();
+          }}
+        >
           <defs>
             <linearGradient id="ol-pos-price-area" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeCol} stopOpacity="0.20" />
+              <stop offset="0%" stopColor={strokeCol} stopOpacity="0.22" />
               <stop offset="100%" stopColor={strokeCol} stopOpacity="0.01" />
             </linearGradient>
           </defs>
@@ -122,8 +201,8 @@ export function PositionPriceChart({
             );
           })}
 
-          <path d={areaPath} fill="url(#ol-pos-price-area)" />
-          <path d={linePath} fill="none" stroke={strokeCol} strokeWidth="2.1" />
+          <path ref={priceAreaRef} d={areaPath} fill="url(#ol-pos-price-area)" />
+          <path ref={pricePathRef} d={linePath} fill="none" stroke={strokeCol} strokeWidth="2.1" />
 
           {costY !== null ? (
             <g>
@@ -147,6 +226,28 @@ export function PositionPriceChart({
               >
                 成本 {trimTrailingZeros(avgCost, 2)}
               </text>
+            </g>
+          ) : null}
+
+          {hovered ? (
+            <g className="pointer-events-none">
+              <line
+                x1={hovered.x}
+                y1={padTop}
+                x2={hovered.x}
+                y2={padTop + plotH}
+                stroke="var(--border-strong)"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
+              <circle
+                cx={hovered.x}
+                cy={hovered.y}
+                r={4.5}
+                fill={strokeCol}
+                stroke="var(--surface)"
+                strokeWidth="2"
+              />
             </g>
           ) : null}
 
@@ -213,7 +314,17 @@ export function PositionPriceChart({
           </strong>
           ）
         </div>
-        <svg viewBox={`0 0 ${width} ${height}`} className="h-48 w-full" role="img" aria-label="单日盈亏分布">
+        <svg
+          ref={pnlSvgRef}
+          viewBox={`0 0 ${width} ${height}`}
+          className="h-48 w-full"
+          role="img"
+          aria-label="单日盈亏分布"
+          onMouseLeave={() => {
+            setHoverIdx(null);
+            hideTooltip();
+          }}
+        >
           <line
             x1={padLeft}
             y1={zeroY}
@@ -261,18 +372,49 @@ export function PositionPriceChart({
                 : padLeft + (idx / (dailyPnlSeries.length - 1)) * (plotW - barW);
             const y = val >= 0 ? zeroY - h : zeroY;
             const fill = val >= 0 ? "var(--pnl-up)" : "var(--pnl-down)";
+            const isHovered = hoverIdx === idx;
             return (
               <rect
                 key={pt.date}
+                data-pos-pnl-bar
                 x={x}
                 y={y}
                 width={barW}
                 height={Math.max(2, h)}
                 rx="2"
                 fill={fill}
-              >
-                <title>{`${pt.date}: ${formatSignedMaskedMoney(pt.daily_pnl, privacyHidden)}`}</title>
-              </rect>
+                opacity={hoverIdx === null || isHovered ? 1 : 0.45}
+                style={{ transformOrigin: `${x + barW / 2}px ${zeroY}px` }}
+                className="cursor-pointer transition-opacity"
+                onMouseEnter={(e) => {
+                  setHoverIdx(idx);
+                  showTooltip(
+                    {
+                      title: pt.date,
+                      subtitle: "单标的每日盈亏",
+                      rows: [
+                        {
+                          label: "当日盈亏",
+                          value: formatSignedMaskedMoney(pt.daily_pnl, privacyHidden),
+                          color: fill,
+                          emphasis: true,
+                        },
+                        {
+                          label: "累计盈亏",
+                          value: formatSignedMaskedMoney(pt.cumulative_pnl, privacyHidden),
+                        },
+                      ],
+                    },
+                    e.clientX,
+                    e.clientY,
+                  );
+                }}
+                onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
+                onMouseLeave={() => {
+                  setHoverIdx(null);
+                  hideTooltip();
+                }}
+              />
             );
           })}
 

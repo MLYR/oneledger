@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownUp, Search, X } from "lucide-react";
+import { UiSelect } from "@/components/ui/ui-select";
 import type { PositionItemOut } from "@/lib/api/investments";
 import {
   compareDecimalStrings,
@@ -202,18 +203,14 @@ export function PositionsFilterBar({
         </div>
 
         <div className="inline-flex items-center gap-1">
-          <select
+          <UiSelect
+            ariaLabel="排序维度"
+            size="sm"
             value={sortKey}
-            onChange={(e) => onSortChange(e.target.value as PositionSortKey)}
-            aria-label="排序维度"
-            className="ol-input h-8 px-2.5 text-xs"
-          >
-            {SORT_OPTS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+            onValueChange={(v) => onSortChange(v as PositionSortKey)}
+            options={SORT_OPTS}
+            className="min-w-[112px]"
+          />
           {sortKey !== "default" ? (
             <button
               type="button"

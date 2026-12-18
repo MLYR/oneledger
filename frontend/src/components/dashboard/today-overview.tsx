@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ReceiptText, TrendingUp } from "lucide-react";
 import { AllocationDonut } from "@/components/dashboard/allocation-donut";
+import { OverviewAccountsCard } from "@/components/dashboard/overview-accounts-card";
+import { OverviewPulseStrip } from "@/components/dashboard/overview-pulse-strip";
+import { OverviewTrendCard } from "@/components/dashboard/overview-trend-card";
 import { TodayHeroBanner } from "@/components/dashboard/today-hero-banner";
 import { formatSigned, pnlClass, trimTrailingZeros } from "@/components/investments/positions-table";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
+import { CategoryIcon } from "@/components/ui/category-icon";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { getCached, setCached } from "@/lib/api/cache";
@@ -18,6 +22,7 @@ import {
   formatMaskedMoney,
   formatSignedMaskedMoney,
 } from "@/lib/format";
+import { useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
 const TODAY_CACHE_KEY = "dashboard:today";
@@ -32,6 +37,7 @@ export function TodayOverview() {
   );
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true);
@@ -42,7 +48,7 @@ export function TodayOverview() {
       setCached(TODAY_CACHE_KEY, res);
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) return;
-      setError(err instanceof ApiError ? err.message : "加载今日总览失败");
+      setError(err instanceof ApiError ? err.message : "加载资产总览失败");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -59,14 +65,21 @@ export function TodayOverview() {
     return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
   }, [load]);
 
+  useGsapStagger(stageRef, "[data-ov-section]", [Boolean(data)], {
+    y: 16,
+    duration: 0.46,
+    stagger: 0.055,
+  });
+
   const ccy = data?.base_currency ?? "CNY";
+  const recentTxs = data?.recent_transactions ?? [];
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
 
       {loading ? (
-        <section className="ol-hero-banner p-5 sm:p-6" aria-label="正在加载今日总览">
+        <section className="ol-hero-banner p-5 sm:p-6" aria-label="正在加载总览">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
               <div className="ol-shimmer-line h-5 w-44 rounded-[var(--radius-sm)]" />
@@ -81,17 +94,38 @@ export function TodayOverview() {
           </div>
         </section>
       ) : data ? (
-        <>
-          <TodayHeroBanner
-            data={data}
-            ccy={ccy}
-            privacyHidden={privacyHidden}
-            refreshing={refreshing}
-            onRefresh={() => void load(true)}
-          />
+        <div ref={stageRef} className="space-y-5">
+          <div data-ov-section>
+            <TodayHeroBanner
+              data={data}
+              ccy={ccy}
+              privacyHidden={privacyHidden}
+              refreshing={refreshing}
+              onRefresh={() => void load(true)}
+            />
+          </div>
 
-          <section className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-            <div className="ol-surface-card p-5 lg:col-span-2">
+          <div data-ov-section>
+            <OverviewPulseStrip
+              data={data}
+              baseCurrency={ccy}
+              privacyHidden={privacyHidden}
+              refreshing={refreshing}
+              onRefresh={() => void load(true)}
+            />
+          </div>
+
+          {/* Golden 7 : 5 Asymmetric Chart + Allocation Row */}
+          <section data-ov-section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <OverviewTrendCard
+                points={data.recent_points ?? []}
+                baseCurrency={ccy}
+                privacyHidden={privacyHidden}
+              />
+            </div>
+
+            <div className="ol-surface-card flex flex-col justify-between p-5 lg:col-span-5">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-[15.5px] font-bold text-foreground">全资产大类占比</h2>
@@ -113,8 +147,11 @@ export function TodayOverview() {
                 privacyHidden={privacyHidden}
               />
             </div>
+          </section>
 
-            <div className="ol-surface-card p-5 lg:col-span-3">
+          {/* Balanced 6 : 6 Holdings + Accounts Snapshot Row */}
+          <section data-ov-section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="ol-surface-card p-5 lg:col-span-6">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-[15.5px] font-bold text-foreground">持仓异动 Top 5</h2>
@@ -149,8 +186,10 @@ export function TodayOverview() {
                 <div className="mt-3 divide-y divide-border">
                   {data.top_movers.map((m) => {
                     const isPending = m.live_status === "pending_nav";
-                    const displayPnl = isPending ? m.yesterday_pnl_base : m.today_pnl_base;
-                    const displayPct = isPending ? m.yesterday_change_pct : m.change_pct;
+                    const isClosed = m.live_status === "closed";
+                    const isNotLive = isPending || isClosed;
+                    const displayPnl = isNotLive ? m.yesterday_pnl_base : m.today_pnl_base;
+                    const displayPct = isNotLive ? m.yesterday_change_pct : m.change_pct;
                     return (
                       <div
                         key={`${m.asset_id}-${m.symbol}`}
@@ -168,6 +207,10 @@ export function TodayOverview() {
                             {isPending ? (
                               <span className="ol-badge ol-badge-warn">
                                 {m.price_date ? `${String(m.price_date).slice(5)} 净值` : "待公布"}
+                              </span>
+                            ) : isClosed ? (
+                              <span className="ol-badge">
+                                {m.price_date ? `${String(m.price_date).slice(5)} 收盘` : "待开盘"}
                               </span>
                             ) : (
                               <span className="ol-badge">盘中</span>
@@ -196,60 +239,85 @@ export function TodayOverview() {
                 </div>
               )}
             </div>
+
+            <div className="lg:col-span-6">
+              <OverviewAccountsCard
+                accounts={data.account_snapshots ?? []}
+                cashTotal={data.cash_total}
+                investTotal={data.invest_total}
+                liabilityTotal={data.liability_total}
+                baseCurrency={ccy}
+                privacyHidden={privacyHidden}
+              />
+            </div>
           </section>
 
-          <section className="ol-surface-card p-5">
+          {/* Recent 10 Expense Transactions Feed */}
+          <section data-ov-section className="ol-surface-card p-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-[15.5px] font-bold text-foreground">今日消费流水</h2>
-                <p className="text-[12px] text-muted-foreground">已自动过滤投资联动扣款</p>
+                <h2 className="text-[15.5px] font-bold text-foreground">近期收支流水动态</h2>
+                <p className="text-[12px] text-muted-foreground">
+                  最近 10 笔日常记账（已自动过滤投资联动流水）
+                </p>
               </div>
               <Link
                 href="/ledger"
                 className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent-ink hover:underline"
               >
-                <span>前往消费账本</span>
+                <span>前往记账</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-            {!data.today_expenses || data.today_expenses.length === 0 ? (
+            {recentTxs.length === 0 ? (
               <div className="mt-4">
                 <EmptyState
                   icon={ReceiptText}
-                  title="今日暂无消费支出记录"
+                  title="近期暂无收支流水"
                   description="点击顶栏「记一笔」或按快捷键 ⌘J，3 秒完成日常消费录入。"
                   compact
                 />
               </div>
             ) : (
               <div className="mt-3 divide-y divide-border">
-                {data.today_expenses.map((tx) => (
-                  <div key={tx.id} className="flex items-center justify-between gap-3 py-3 text-xs">
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] font-medium text-foreground">
-                        {tx.category_name ?? "未分类"}
-                        {tx.note ? (
-                          <span className="ml-2 font-normal text-muted-foreground">{tx.note}</span>
-                        ) : null}
+                {recentTxs.map((tx) => {
+                  const isInc = tx.tx_type === "income";
+                  const isTransfer = tx.tx_type === "transfer";
+                  return (
+                    <div key={tx.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[var(--radius-sm)] border border-border bg-surface-subtle text-accent-ink">
+                          <CategoryIcon icon={tx.category_icon} className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-medium text-foreground">
+                            {tx.category_name ?? (isTransfer ? "账户转账" : "未分类")}
+                            {tx.note ? (
+                              <span className="ml-2 font-normal text-muted-foreground">
+                                {tx.note}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                            {tx.account_name} · {tx.occurred_at.slice(5, 16).replace("T", " ")}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-[11.5px] text-muted-foreground tabular-nums">
-                        {tx.account_name} ·{" "}
-                        {new Date(tx.occurred_at).toLocaleTimeString("zh-CN", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
+                      <div
+                        className={`shrink-0 text-[13px] font-semibold tabular-nums ${
+                          isInc ? "text-success" : "text-foreground"
+                        }`}
+                      >
+                        {isInc ? "+" : isTransfer ? "" : "-"}
+                        {formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
                       </div>
                     </div>
-                    <div className="shrink-0 text-[13.5px] font-semibold text-foreground tabular-nums">
-                      -{formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
-        </>
+        </div>
       ) : null}
     </main>
   );
