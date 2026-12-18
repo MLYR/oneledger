@@ -14,7 +14,15 @@ export type PeriodSummaryItem = components["schemas"]["PeriodSummaryItem"];
 export type HoldingCumulativeAttributionItem =
   components["schemas"]["HoldingCumulativeAttributionItem"];
 export type CategoryExpenseItem = components["schemas"]["CategoryExpenseItem"];
+export type SubCategoryExpenseItem = components["schemas"]["SubCategoryExpenseItem"];
+export type AccountExpenseItem = components["schemas"]["AccountExpenseItem"];
+export type ExpenseHabitInsights = components["schemas"]["ExpenseHabitInsights"];
+export type DailyExpensePoint = components["schemas"]["DailyExpensePoint"];
 export type MonthlyExpenseSummaryItem = components["schemas"]["MonthlyExpenseSummaryItem"];
+export type MonthPulseSummary = components["schemas"]["MonthPulseSummary"];
+export type AccountSnapshotItem = components["schemas"]["AccountSnapshotItem"];
+export type RecentTxItem = components["schemas"]["RecentTxItem"];
+export type UpcomingRecurringItem = components["schemas"]["UpcomingRecurringItem"];
 export type BudgetOut = components["schemas"]["BudgetOut"];
 export type BudgetUpsert = components["schemas"]["BudgetUpsert"];
 export type SnapshotBackfillRequest = components["schemas"]["SnapshotBackfillRequest"];
@@ -33,9 +41,21 @@ export function fetchInvestmentStats(range: TrendRange = "all"): Promise<Dashboa
   return authedFetch<DashboardTrendsResponse>(`/dashboard/investment-stats?range=${range}`);
 }
 
-export function fetchDashboardExpenses(month?: string): Promise<DashboardExpensesResponse> {
-  const qs = month ? `?month=${encodeURIComponent(month)}` : "";
-  return authedFetch<DashboardExpensesResponse>(`/dashboard/expenses${qs}`);
+export function fetchDashboardExpenses(
+  opts?: string | { month?: string; start_date?: string; end_date?: string },
+): Promise<DashboardExpensesResponse> {
+  const sp = new URLSearchParams();
+  if (typeof opts === "string") {
+    if (opts) sp.set("month", opts);
+  } else if (opts) {
+    if (opts.month) sp.set("month", opts.month);
+    if (opts.start_date) sp.set("start_date", opts.start_date);
+    if (opts.end_date) sp.set("end_date", opts.end_date);
+  }
+  const qs = sp.toString();
+  return authedFetch<DashboardExpensesResponse>(
+    qs ? `/dashboard/expenses?${qs}` : "/dashboard/expenses",
+  );
 }
 
 export function backfillSnapshots(

@@ -314,6 +314,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/seed-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Seed Default Categories Endpoint */
+        post: operations["seedDefaultCategories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}": {
         parameters: {
             query?: never;
@@ -870,6 +887,24 @@ export interface components {
              */
             sort_order: number;
         };
+        /** AccountExpenseItem */
+        AccountExpenseItem: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Name */
+            account_name: string;
+            /** Account Type */
+            account_type: string;
+            /** Amount */
+            amount: string;
+            /** Ratio */
+            ratio: string;
+            /** Tx Count */
+            tx_count: number;
+        };
         /** AccountOut */
         AccountOut: {
             /**
@@ -916,6 +951,26 @@ export interface components {
             is_balanced: boolean;
             /** Fixed */
             fixed: boolean;
+        };
+        /** AccountSnapshotItem */
+        AccountSnapshotItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Account Type */
+            account_type: string;
+            /** Currency */
+            currency: string;
+            /** Cash Balance Base */
+            cash_balance_base: string;
+            /** Invest Value Base */
+            invest_value_base: string;
+            /** Total Value Base */
+            total_value_base: string;
         };
         /** AccountSummaryItem */
         AccountSummaryItem: {
@@ -1288,12 +1343,16 @@ export interface components {
             category_id?: string | null;
             /** Category Name */
             category_name: string;
+            /** Icon */
+            icon?: string | null;
             /** Amount */
             amount: string;
             /** Ratio */
             ratio: string;
             /** Tx Count */
             tx_count: number;
+            /** Children */
+            children?: components["schemas"]["SubCategoryExpenseItem"][];
         };
         /** CategoryOut */
         CategoryOut: {
@@ -1312,6 +1371,11 @@ export interface components {
             icon: string | null;
             /** Sort Order */
             sort_order: number;
+            /**
+             * Tx Count
+             * @default 0
+             */
+            tx_count: number;
         };
         /** CategoryTreeOut */
         CategoryTreeOut: {
@@ -1330,6 +1394,11 @@ export interface components {
             icon: string | null;
             /** Sort Order */
             sort_order: number;
+            /**
+             * Tx Count
+             * @default 0
+             */
+            tx_count: number;
             /** Children */
             children?: components["schemas"]["CategoryOut"][];
         };
@@ -1485,6 +1554,21 @@ export interface components {
             date: string;
             /** Amount */
             amount: string;
+            /**
+             * Income Amount
+             * @default 0.00
+             */
+            income_amount: string;
+            /**
+             * Net Amount
+             * @default 0.00
+             */
+            net_amount: string;
+            /**
+             * Tx Count
+             * @default 0
+             */
+            tx_count: number;
         };
         /** DailyHoldingPnlItem */
         DailyHoldingPnlItem: {
@@ -1510,6 +1594,15 @@ export interface components {
         DashboardExpensesResponse: {
             /** Month */
             month: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Span Days
+             * @default 0
+             */
+            span_days: number;
             /** Base Currency */
             base_currency: string;
             /** Total Expense */
@@ -1537,14 +1630,43 @@ export interface components {
              * @default 0
              */
             tx_count: number;
+            /**
+             * Prev Period Expense
+             * @default 0.00
+             */
+            prev_period_expense: string;
+            /**
+             * Prev Period Income
+             * @default 0.00
+             */
+            prev_period_income: string;
+            /**
+             * Prev Period Net Cashflow
+             * @default 0.00
+             */
+            prev_period_net_cashflow: string;
+            /** Expense Change Pct */
+            expense_change_pct?: string | null;
+            /** Income Change Pct */
+            income_change_pct?: string | null;
             /** By Category */
             by_category?: components["schemas"]["CategoryExpenseItem"][];
+            /** By Account */
+            by_account?: components["schemas"]["AccountExpenseItem"][];
             /** Daily Series */
             daily_series?: components["schemas"]["DailyExpensePoint"][];
             /** Monthly History */
             monthly_history?: components["schemas"]["MonthlyExpenseSummaryItem"][];
             /** Budgets */
             budgets?: components["schemas"]["BudgetOut"][];
+            /** Top Expenses */
+            top_expenses?: components["schemas"]["RecentTxItem"][];
+            habits?: components["schemas"]["ExpenseHabitInsights"];
+            /**
+             * Remaining Days In Month
+             * @default 0
+             */
+            remaining_days_in_month: number;
         };
         /** DashboardTodayResponse */
         DashboardTodayResponse: {
@@ -1603,6 +1725,18 @@ export interface components {
             top_movers?: components["schemas"]["TopMoverItem"][];
             /** Today Expenses */
             today_expenses?: components["schemas"]["TodayExpenseItem"][];
+            month_pulse?: components["schemas"]["MonthPulseSummary"] | null;
+            /** Account Snapshots */
+            account_snapshots?: components["schemas"]["AccountSnapshotItem"][];
+            /** Recent Transactions */
+            recent_transactions?: components["schemas"]["RecentTxItem"][];
+            /** Upcoming Recurring */
+            upcoming_recurring?: components["schemas"]["UpcomingRecurringItem"][];
+            /**
+             * Over Budget Count
+             * @default 0
+             */
+            over_budget_count: number;
         };
         /** DashboardTrendsResponse */
         DashboardTrendsResponse: {
@@ -1632,6 +1766,51 @@ export interface components {
             yearly_summaries?: components["schemas"]["PeriodSummaryItem"][];
             /** Holding Attribution */
             holding_attribution?: components["schemas"]["HoldingCumulativeAttributionItem"][];
+        };
+        /** ExpenseHabitInsights */
+        ExpenseHabitInsights: {
+            /**
+             * Weekday Avg Expense
+             * @default 0.00
+             */
+            weekday_avg_expense: string;
+            /**
+             * Weekend Avg Expense
+             * @default 0.00
+             */
+            weekend_avg_expense: string;
+            /**
+             * Weekday Days
+             * @default 0
+             */
+            weekday_days: number;
+            /**
+             * Weekend Days
+             * @default 0
+             */
+            weekend_days: number;
+            /**
+             * Zero Expense Days
+             * @default 0
+             */
+            zero_expense_days: number;
+            /**
+             * Active Expense Days
+             * @default 0
+             */
+            active_expense_days: number;
+            /**
+             * Avg Per Tx
+             * @default 0.00
+             */
+            avg_per_tx: string;
+            /** Top Frequency Category */
+            top_frequency_category?: string | null;
+            /**
+             * Top Frequency Count
+             * @default 0
+             */
+            top_frequency_count: number;
         };
         /** FxRateOut */
         FxRateOut: {
@@ -1968,6 +2147,42 @@ export interface components {
              * @default true
              */
             has_full_net_worth: boolean;
+        };
+        /** MonthPulseSummary */
+        MonthPulseSummary: {
+            /** Month */
+            month: string;
+            /**
+             * Month Invest Pnl
+             * @default 0.00
+             */
+            month_invest_pnl: string;
+            /**
+             * Month Expense
+             * @default 0.00
+             */
+            month_expense: string;
+            /**
+             * Month Income
+             * @default 0.00
+             */
+            month_income: string;
+            /**
+             * Month Net Cashflow
+             * @default 0.00
+             */
+            month_net_cashflow: string;
+            /** Month Saving Rate Pct */
+            month_saving_rate_pct?: string | null;
+            /** Month Budget Limit */
+            month_budget_limit?: string | null;
+            /**
+             * Month Budget Used
+             * @default 0.00
+             */
+            month_budget_used: string;
+            /** Month Budget Ratio */
+            month_budget_ratio?: string | null;
         };
         /** MonthlyCompareItem */
         MonthlyCompareItem: {
@@ -2580,6 +2795,40 @@ export interface components {
             /** Nav Date */
             nav_date?: string | null;
         };
+        /** RecentTxItem */
+        RecentTxItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Tx Type */
+            tx_type: string;
+            /** Account Name */
+            account_name: string;
+            /** Category Name */
+            category_name?: string | null;
+            /** Category Icon */
+            category_icon?: string | null;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Amount Base */
+            amount_base: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Source
+             * @default manual
+             */
+            source: string;
+        };
         /** RecurringRuleCreate */
         RecurringRuleCreate: {
             /** Name */
@@ -2800,6 +3049,19 @@ export interface components {
             nav_bars_upserted: number;
             /** Snapshots Recalculated */
             snapshots_recalculated: number;
+        };
+        /** SubCategoryExpenseItem */
+        SubCategoryExpenseItem: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name: string;
+            /** Amount */
+            amount: string;
+            /** Ratio */
+            ratio: string;
+            /** Tx Count */
+            tx_count: number;
         };
         /** TodayExpenseItem */
         TodayExpenseItem: {
@@ -3079,6 +3341,27 @@ export interface components {
              * @enum {string}
              */
             pnl_color_scheme: "cn" | "global";
+        };
+        /** UpcomingRecurringItem */
+        UpcomingRecurringItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tx Type */
+            tx_type: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Next Run At
+             * Format: date-time
+             */
+            next_run_at: string;
         };
         /** UserBrief */
         UserBrief: {
@@ -3772,6 +4055,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seedDefaultCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryTreeOut"][];
                 };
             };
         };
@@ -4917,6 +5220,8 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
             };
             header?: never;
             path?: never;

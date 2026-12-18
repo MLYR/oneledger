@@ -46,8 +46,9 @@
 | `GET` | `/accounts/summary` | 获取多账户资产聚合视图（含各账户可用资金、关联投资持仓市值、账户总资产与今日盈亏） |
 | `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息、归档或余额校准 |
 | `POST` | `/accounts/{id}/reconcile` | 校验并可选自动修复账户流水对账余额 |
-| `GET` / `POST` | `/categories` | 获取两级收支分类树 / 新增分类 |
-| `PATCH` / `DELETE` | `/categories/{id}` | 修改或删除分类 |
+| `GET` / `POST` | `/categories` | 获取两级收支分类树（无分类用户自动初始化默认 46 个两级分类，含各分类 `tx_count` 笔数统计） / 新增分类 |
+| `POST` | `/categories/seed-defaults` | 幂等补全内置两级默认分类（已存在的用户自定义分类保持不动） |
+| `PATCH` / `DELETE` | `/categories/{id}` | 修改或安全删除分类（级联删除子分类并将引用该分类的历史流水及周期规则自动置为未分类） |
 | `GET` / `PUT` | `/budgets?month=YYYY-MM` | 获取或设置月度总预算与分类预算（含已用进度计算） |
 | `GET` / `POST` | `/recurring-rules` | 获取或创建周期性账单规则 |
 | `PATCH` / `DELETE` | `/recurring-rules/{id}` | 启停、编辑或删除周期账单 |
@@ -95,10 +96,10 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
-| `GET` | `/dashboard/today` | **今日总览**：全资产汇总（总净资产、总资产、总负债、昨日已结算盈亏与今日实时/待公布盈亏、今日消费、资产大类占比） |
+| `GET` | `/dashboard/today` | **今日总览**：全资产汇总（总净资产、总资产、总负债、昨日已结算盈亏与今日实时/待公布盈亏、近 30 日走势 `recent_points`、本月全局财务脉搏 `month_pulse`、核心账户资金与负债快照 `account_snapshots`、近期收支动态 `recent_transactions`、即将到期周期账单与预算预警、资产大类占比） |
 | `GET` | `/dashboard/trends?range=30d` | **每日统计（投资向）**：支持交易日交割、A 股/QDII 归因分项、逐品种盈亏明细、累计投资收益/净值指数/总净资产曲线与自然月收益日历 |
 | `GET` | `/dashboard/investment-stats?range=30d` | **每日统计 · 投资统计专口**：完整返回交易日交割点、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行（`7d` / `30d` / `90d` / `ytd` / `all`） |
-| `GET` | `/dashboard/expenses?month=YYYY-MM` | **每日统计 · 收支统计专口**：纯消费记账月度统计（总支出、总收入、净储蓄与储蓄率、日均与峰值消费、分类占比、每日消费热力序列、近 6 月收支趋势及月度预算执行进度） |
+| `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |

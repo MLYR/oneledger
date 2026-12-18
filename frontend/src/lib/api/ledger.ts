@@ -9,9 +9,17 @@ export type AccountSummaryItem = components["schemas"]["AccountSummaryItem"];
 export type AccountsSummaryResponse = components["schemas"]["AccountsSummaryResponse"];
 export type CategoryOut = components["schemas"]["CategoryOut"];
 export type CategoryTreeOut = components["schemas"]["CategoryTreeOut"];
+export type CategoryCreate = components["schemas"]["CategoryCreate"];
+export type CategoryUpdate = components["schemas"]["CategoryUpdate"];
 export type TransactionCreate = components["schemas"]["TransactionCreate"];
+export type TransactionUpdate = components["schemas"]["TransactionUpdate"];
 export type TransactionOut = components["schemas"]["TransactionOut"];
 export type TransactionPageOut = components["schemas"]["TransactionPageOut"];
+export type RecurringRuleCreate = components["schemas"]["RecurringRuleCreate"];
+export type RecurringRuleUpdate = components["schemas"]["RecurringRuleUpdate"];
+export type RecurringRuleOut = components["schemas"]["RecurringRuleOut"];
+export type BudgetOut = components["schemas"]["BudgetOut"];
+export type BudgetUpsert = components["schemas"]["BudgetUpsert"];
 export type CsvImportPreviewItem = components["schemas"]["CsvImportPreviewItem"];
 export type CsvImportPreviewResponse = components["schemas"]["CsvImportPreviewResponse"];
 export type CsvImportConfirmItem = components["schemas"]["CsvImportConfirmItem"];
@@ -77,10 +85,40 @@ export function listCategories(flowType?: "expense" | "income"): Promise<Categor
   return authedFetch<CategoryTreeOut[]>(`/categories${q}`);
 }
 
+export function createCategory(payload: CategoryCreate): Promise<CategoryOut> {
+  return authedFetch<CategoryOut>("/categories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCategory(
+  categoryId: string,
+  payload: CategoryUpdate,
+): Promise<CategoryOut> {
+  return authedFetch<CategoryOut>(`/categories/${categoryId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCategory(categoryId: string): Promise<void> {
+  return authedFetch<void>(`/categories/${categoryId}`, { method: "DELETE" });
+}
+
+export function seedDefaultCategories(): Promise<CategoryTreeOut[]> {
+  return authedFetch<CategoryTreeOut[]>("/categories/seed-defaults", {
+    method: "POST",
+  });
+}
+
 export function listTransactions(params?: {
   page?: number;
   page_size?: number;
   account_id?: string;
+  category_id?: string;
+  tx_type?: string;
+  tag?: string;
   start?: string;
   end?: string;
   q?: string;
@@ -89,6 +127,9 @@ export function listTransactions(params?: {
   if (params?.page) sp.set("page", String(params.page));
   if (params?.page_size) sp.set("page_size", String(params.page_size));
   if (params?.account_id) sp.set("account_id", params.account_id);
+  if (params?.category_id) sp.set("category_id", params.category_id);
+  if (params?.tx_type) sp.set("tx_type", params.tx_type);
+  if (params?.tag) sp.set("tag", params.tag);
   if (params?.start) sp.set("start", params.start);
   if (params?.end) sp.set("end", params.end);
   if (params?.q) sp.set("q", params.q);
@@ -107,8 +148,54 @@ export function createTransaction(
   });
 }
 
+export function updateTransaction(
+  txId: string,
+  payload: TransactionUpdate,
+): Promise<TransactionOut> {
+  return authedFetch<TransactionOut>(`/transactions/${txId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function deleteTransaction(txId: string): Promise<void> {
   return authedFetch<void>(`/transactions/${txId}`, { method: "DELETE" });
+}
+
+export function listBudgets(month: string): Promise<BudgetOut[]> {
+  return authedFetch<BudgetOut[]>(`/budgets?month=${encodeURIComponent(month)}`);
+}
+
+export function upsertBudget(payload: BudgetUpsert): Promise<BudgetOut> {
+  return authedFetch<BudgetOut>("/budgets", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listRecurringRules(): Promise<RecurringRuleOut[]> {
+  return authedFetch<RecurringRuleOut[]>("/recurring-rules");
+}
+
+export function createRecurringRule(payload: RecurringRuleCreate): Promise<RecurringRuleOut> {
+  return authedFetch<RecurringRuleOut>("/recurring-rules", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateRecurringRule(
+  ruleId: string,
+  payload: RecurringRuleUpdate,
+): Promise<RecurringRuleOut> {
+  return authedFetch<RecurringRuleOut>(`/recurring-rules/${ruleId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteRecurringRule(ruleId: string): Promise<void> {
+  return authedFetch<void>(`/recurring-rules/${ruleId}`, { method: "DELETE" });
 }
 
 export function previewCsvImport(file: File): Promise<CsvImportPreviewResponse> {

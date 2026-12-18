@@ -973,6 +973,36 @@
         }
       }
     },
+    "/api/v1/categories/seed-defaults": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Seed Default Categories Endpoint",
+        "operationId": "seedDefaultCategories",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryTreeOut"
+                  },
+                  "type": "array",
+                  "title": "Response Seeddefaultcategories"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/categories/{category_id}": {
       "patch": {
         "tags": [
@@ -3059,6 +3089,40 @@
               ],
               "title": "Month"
             }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
           }
         ],
         "responses": {
@@ -3257,6 +3321,45 @@
         ],
         "title": "AccountCreate"
       },
+      "AccountExpenseItem": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "account_type": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "ratio": {
+            "type": "string",
+            "title": "Ratio"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "account_name",
+          "account_type",
+          "amount",
+          "ratio",
+          "tx_count"
+        ],
+        "title": "AccountExpenseItem"
+      },
       "AccountOut": {
         "properties": {
           "id": {
@@ -3362,6 +3465,50 @@
           "fixed"
         ],
         "title": "AccountReconcileResponse"
+      },
+      "AccountSnapshotItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "account_type": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "cash_balance_base": {
+            "type": "string",
+            "title": "Cash Balance Base"
+          },
+          "invest_value_base": {
+            "type": "string",
+            "title": "Invest Value Base"
+          },
+          "total_value_base": {
+            "type": "string",
+            "title": "Total Value Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "account_type",
+          "currency",
+          "cash_balance_base",
+          "invest_value_base",
+          "total_value_base"
+        ],
+        "title": "AccountSnapshotItem"
       },
       "AccountSummaryItem": {
         "properties": {
@@ -4374,6 +4521,17 @@
             "type": "string",
             "title": "Category Name"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "amount": {
             "type": "string",
             "title": "Amount"
@@ -4385,6 +4543,13 @@
           "tx_count": {
             "type": "integer",
             "title": "Tx Count"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/SubCategoryExpenseItem"
+            },
+            "type": "array",
+            "title": "Children"
           }
         },
         "type": "object",
@@ -4437,6 +4602,11 @@
           "sort_order": {
             "type": "integer",
             "title": "Sort Order"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count",
+            "default": 0
           }
         },
         "type": "object",
@@ -4491,6 +4661,11 @@
           "sort_order": {
             "type": "integer",
             "title": "Sort Order"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count",
+            "default": 0
           },
           "children": {
             "items": {
@@ -4911,6 +5086,21 @@
           "amount": {
             "type": "string",
             "title": "Amount"
+          },
+          "income_amount": {
+            "type": "string",
+            "title": "Income Amount",
+            "default": "0.00"
+          },
+          "net_amount": {
+            "type": "string",
+            "title": "Net Amount",
+            "default": "0.00"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count",
+            "default": 0
           }
         },
         "type": "object",
@@ -5000,6 +5190,35 @@
             "type": "string",
             "title": "Month"
           },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "span_days": {
+            "type": "integer",
+            "title": "Span Days",
+            "default": 0
+          },
           "base_currency": {
             "type": "string",
             "title": "Base Currency"
@@ -5054,12 +5273,56 @@
             "title": "Tx Count",
             "default": 0
           },
+          "prev_period_expense": {
+            "type": "string",
+            "title": "Prev Period Expense",
+            "default": "0.00"
+          },
+          "prev_period_income": {
+            "type": "string",
+            "title": "Prev Period Income",
+            "default": "0.00"
+          },
+          "prev_period_net_cashflow": {
+            "type": "string",
+            "title": "Prev Period Net Cashflow",
+            "default": "0.00"
+          },
+          "expense_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Change Pct"
+          },
+          "income_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Change Pct"
+          },
           "by_category": {
             "items": {
               "$ref": "#/components/schemas/CategoryExpenseItem"
             },
             "type": "array",
             "title": "By Category"
+          },
+          "by_account": {
+            "items": {
+              "$ref": "#/components/schemas/AccountExpenseItem"
+            },
+            "type": "array",
+            "title": "By Account"
           },
           "daily_series": {
             "items": {
@@ -5081,6 +5344,21 @@
             },
             "type": "array",
             "title": "Budgets"
+          },
+          "top_expenses": {
+            "items": {
+              "$ref": "#/components/schemas/RecentTxItem"
+            },
+            "type": "array",
+            "title": "Top Expenses"
+          },
+          "habits": {
+            "$ref": "#/components/schemas/ExpenseHabitInsights"
+          },
+          "remaining_days_in_month": {
+            "type": "integer",
+            "title": "Remaining Days In Month",
+            "default": 0
           }
         },
         "type": "object",
@@ -5251,6 +5529,42 @@
             },
             "type": "array",
             "title": "Today Expenses"
+          },
+          "month_pulse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthPulseSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account_snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSnapshotItem"
+            },
+            "type": "array",
+            "title": "Account Snapshots"
+          },
+          "recent_transactions": {
+            "items": {
+              "$ref": "#/components/schemas/RecentTxItem"
+            },
+            "type": "array",
+            "title": "Recent Transactions"
+          },
+          "upcoming_recurring": {
+            "items": {
+              "$ref": "#/components/schemas/UpcomingRecurringItem"
+            },
+            "type": "array",
+            "title": "Upcoming Recurring"
+          },
+          "over_budget_count": {
+            "type": "integer",
+            "title": "Over Budget Count",
+            "default": 0
           }
         },
         "type": "object",
@@ -5359,6 +5673,63 @@
           "total_expense_in_range"
         ],
         "title": "DashboardTrendsResponse"
+      },
+      "ExpenseHabitInsights": {
+        "properties": {
+          "weekday_avg_expense": {
+            "type": "string",
+            "title": "Weekday Avg Expense",
+            "default": "0.00"
+          },
+          "weekend_avg_expense": {
+            "type": "string",
+            "title": "Weekend Avg Expense",
+            "default": "0.00"
+          },
+          "weekday_days": {
+            "type": "integer",
+            "title": "Weekday Days",
+            "default": 0
+          },
+          "weekend_days": {
+            "type": "integer",
+            "title": "Weekend Days",
+            "default": 0
+          },
+          "zero_expense_days": {
+            "type": "integer",
+            "title": "Zero Expense Days",
+            "default": 0
+          },
+          "active_expense_days": {
+            "type": "integer",
+            "title": "Active Expense Days",
+            "default": 0
+          },
+          "avg_per_tx": {
+            "type": "string",
+            "title": "Avg Per Tx",
+            "default": "0.00"
+          },
+          "top_frequency_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Frequency Category"
+          },
+          "top_frequency_count": {
+            "type": "integer",
+            "title": "Top Frequency Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ExpenseHabitInsights"
       },
       "FxRateOut": {
         "properties": {
@@ -6218,6 +6589,77 @@
           "net_worth"
         ],
         "title": "MiniTrendPoint"
+      },
+      "MonthPulseSummary": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "month_invest_pnl": {
+            "type": "string",
+            "title": "Month Invest Pnl",
+            "default": "0.00"
+          },
+          "month_expense": {
+            "type": "string",
+            "title": "Month Expense",
+            "default": "0.00"
+          },
+          "month_income": {
+            "type": "string",
+            "title": "Month Income",
+            "default": "0.00"
+          },
+          "month_net_cashflow": {
+            "type": "string",
+            "title": "Month Net Cashflow",
+            "default": "0.00"
+          },
+          "month_saving_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Saving Rate Pct"
+          },
+          "month_budget_limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Budget Limit"
+          },
+          "month_budget_used": {
+            "type": "string",
+            "title": "Month Budget Used",
+            "default": "0.00"
+          },
+          "month_budget_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Budget Ratio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month"
+        ],
+        "title": "MonthPulseSummary"
       },
       "MonthlyCompareItem": {
         "properties": {
@@ -7873,6 +8315,89 @@
         ],
         "title": "QuoteItemOut"
       },
+      "RecentTxItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tx_type": {
+            "type": "string",
+            "title": "Tx Type"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "category_icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Icon"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount_base": {
+            "type": "string",
+            "title": "Amount Base"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "manual"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tx_type",
+          "account_name",
+          "amount",
+          "currency",
+          "amount_base",
+          "occurred_at"
+        ],
+        "title": "RecentTxItem"
+      },
       "RecurringRuleCreate": {
         "properties": {
           "name": {
@@ -8542,6 +9067,46 @@
           "snapshots_recalculated"
         ],
         "title": "SnapshotBackfillResponse"
+      },
+      "SubCategoryExpenseItem": {
+        "properties": {
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "type": "string",
+            "title": "Category Name"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "ratio": {
+            "type": "string",
+            "title": "Ratio"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_name",
+          "amount",
+          "ratio",
+          "tx_count"
+        ],
+        "title": "SubCategoryExpenseItem"
       },
       "TodayExpenseItem": {
         "properties": {
@@ -9349,6 +9914,46 @@
         },
         "type": "object",
         "title": "UiPreferences"
+      },
+      "UpcomingRecurringItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tx_type": {
+            "type": "string",
+            "title": "Tx Type"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "next_run_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Run At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tx_type",
+          "amount",
+          "currency",
+          "next_run_at"
+        ],
+        "title": "UpcomingRecurringItem"
       },
       "UserBrief": {
         "properties": {
