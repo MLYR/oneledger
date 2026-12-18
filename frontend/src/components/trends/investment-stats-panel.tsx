@@ -1,20 +1,29 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, TrendingUp } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, History, RefreshCw, TrendingUp } from "lucide-react";
 import { pnlClass } from "@/components/investments/positions-table";
 import { DailyLedgerTable } from "@/components/trends/daily-ledger-table";
 import { DaySettlementCard } from "@/components/trends/day-settlement-card";
+import { InvestmentKpiStrip } from "@/components/trends/investment-kpi-strip";
 import { InvestmentPeriodCharts } from "@/components/trends/investment-period-charts";
 import { MonthlyPnlCalendar } from "@/components/trends/monthly-pnl-calendar";
+import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { UiSelect } from "@/components/ui/ui-select";
 import type { DashboardTrendsResponse, TrendRange } from "@/lib/api/dashboard";
+import type { PositionsSummaryOut } from "@/lib/api/investments";
 import { formatSignedMaskedMoney } from "@/lib/format";
+import { animatePanelReveal, animateProgressBars } from "@/lib/motion";
 
 interface InvestmentStatsPanelProps {
   data: DashboardTrendsResponse | null;
+  positionsSummary: PositionsSummaryOut | null;
   loading: boolean;
+  backfilling: boolean;
+  onBackfill30d: () => void;
+  onRefresh: () => void;
   range: TrendRange;
   onRangeChange: (r: TrendRange) => void;
   selectedDate: string | null;
@@ -34,7 +43,11 @@ const RANGES: Array<{ value: TrendRange; label: string }> = [
 
 export function InvestmentStatsPanel({
   data,
+  positionsSummary,
   loading,
+  backfilling,
+  onBackfill30d,
+  onRefresh,
   range,
   onRangeChange,
   selectedDate,
@@ -44,6 +57,8 @@ export function InvestmentStatsPanel({
   privacyHidden,
 }: InvestmentStatsPanelProps) {
   const [subTab, setSubTab] = useState<"charts" | "calendar" | "ledger" | "attribution">("charts");
+  const workbenchRef = useRef<HTMLDivElement | null>(null);
+  const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const points = useMemo(() => data?.points ?? [], [data]);
   const selectedIdx = useMemo(
@@ -51,6 +66,14 @@ export function InvestmentStatsPanel({
     [points, selectedDate],
   );
   const selectedPoint = selectedIdx >= 0 ? points[selectedIdx] : (points[points.length - 1] ?? null);
+  const latestPoint = points[points.length - 1] ?? null;
+
+  useEffect(() => {
+    animatePanelReveal(workbenchRef.current);
+    if (subTab === "attribution") {
+      animateProgressBars(workbenchRef.current, "[data-progress-fill]");
+    }
+  }, [subTab]);
 
   const calendarEntries = useMemo(
     () =>
@@ -61,6 +84,19 @@ export function InvestmentStatsPanel({
         status: p.settlement_status,
       })),
     [points],
+  );
+
+  const dateOptions = useMemo(
+    () =>
+      [...points].reverse().map((p) => ({
+        value: p.date,
+        label: `${p.date} (${
+          p.settlement_status === "pending_qdii"
+            ? "待公布"
+            : formatSignedMaskedMoney(p.daily_pnl, privacyHidden)
+        })`,
+      })),
+    [points, privacyHidden],
   );
 
   const maxAttrAbs = useMemo(
@@ -77,14 +113,16 @@ export function InvestmentStatsPanel({
 
   if (loading && !data) {
     return (
-      <div className="ol-surface-card p-8 text-center text-sm text-muted-foreground">
-        正在加载投资统计与每日交割数据...
+      <div className="ol-surface-card flex items-center justify-center gap-3 p-10 text-sm text-muted-foreground">
+        <span className="uif-loader-glow" aria-hidden="true" />
+        <span>正在加载投资统计与每日交割数据...</span>
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
+      {/* Toolbar: Range + Date Nav + Sync/Refresh Actions */}
       <div className="ol-surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <SegmentedControl
           ariaLabel="选择投资统计时间区间"
@@ -104,18 +142,15 @@ export function InvestmentStatsPanel({
             <span>上一日</span>
           </button>
 
-          <select
+          <UiSelect
+            ariaLabel="选择交割日期"
+            size="sm"
             value={selectedPoint?.date ?? ""}
-            onChange={(e) => onSelectDate(e.target.value)}
-            aria-label="选择交割日期"
-            className="ol-input h-8 px-2.5 font-mono text-xs tabular-nums"
-          >
-            {[...points].reverse().map((p) => (
-              <option key={p.date} value={p.date}>
-                {p.date} ({p.settlement_status === "pending_qdii" ? "待公布" : p.daily_pnl})
-              </option>
-            ))}
-          </select>
+            onValueChange={onSelectDate}
+            options={dateOptions}
+            className="min-w-[178px]"
+            triggerClassName="font-mono tabular-nums"
+          />
 
           <button
             type="button"
@@ -140,12 +175,51 @@ export function InvestmentStatsPanel({
               最近已结算 ({String(settledDate).slice(5)})
             </button>
           ) : null}
+
+          <span className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+          <button
+            type="button"
+            disabled={backfilling}
+            onClick={onBackfill30d}
+            className="ol-tool-btn h-8"
+          >
+            <History
+              className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{backfilling ? "同步回补中..." : "同步行情并重算"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            aria-label="刷新投资统计"
+            className="ol-tool-btn h-8 w-8 px-0"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
         </div>
       </div>
 
+      {/* 4-Column Portfolio KPI Strip */}
+      <InvestmentKpiStrip
+        baseCurrency={ccy}
+        latestPoint={latestPoint}
+        analytics={data?.analytics}
+        positionsSummary={positionsSummary}
+        privacyHidden={privacyHidden}
+      />
+
+      {/* 1.25fr : 1fr Day Settlement Spotlight + Waterfall */}
       {selectedPoint ? (
         <DaySettlementCard
           selectedPoint={selectedPoint}
+          recentPoints={points}
+          onSelectDate={onSelectDate}
           baseCurrency={ccy}
           symbolToPositionId={symbolToPositionId}
           onOpenPositionDetail={onOpenPositionDetail}
@@ -153,6 +227,7 @@ export function InvestmentStatsPanel({
         />
       ) : null}
 
+      {/* Bottom 4-Tab Analytics Workbench */}
       <section className="ol-surface-card min-w-0 space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <SegmentedControl
@@ -175,86 +250,114 @@ export function InvestmentStatsPanel({
           </span>
         </div>
 
-        {subTab === "charts" && data ? (
-          <InvestmentPeriodCharts
-            points={points}
-            analytics={data.analytics}
-            weeklySummaries={data.weekly_summaries ?? []}
-            monthlySummaries={data.monthly_summaries ?? []}
-            yearlySummaries={data.yearly_summaries ?? []}
-            selectedDate={selectedPoint?.date ?? null}
-            onSelectDate={onSelectDate}
-            baseCurrency={ccy}
-            privacyHidden={privacyHidden}
-          />
-        ) : subTab === "calendar" ? (
-          <MonthlyPnlCalendar
-            entries={calendarEntries}
-            mode="investment"
-            selectedDate={selectedPoint?.date ?? null}
-            onSelectDate={onSelectDate}
-            privacyHidden={privacyHidden}
-          />
-        ) : subTab === "ledger" ? (
-          <DailyLedgerTable
-            points={points}
-            selectedDate={selectedPoint?.date ?? null}
-            onSelectDate={onSelectDate}
-            privacyHidden={privacyHidden}
-          />
-        ) : (
-          <div className="space-y-2.5">
-            {(data?.holding_attribution ?? []).length === 0 ? (
-              <EmptyState icon={TrendingUp} title="当前区间暂无品种累计归因" compact />
-            ) : (
-              (data?.holding_attribution ?? []).map((h) => {
-                const posId = h.position_id ?? symbolToPositionId[h.symbol.toUpperCase()];
-                const num = Number(h.cumulative_pnl);
-                const pct = Math.min(100, (Math.abs(num) / maxAttrAbs) * 100);
-                return (
-                  <button
-                    key={h.symbol}
-                    type="button"
-                    disabled={!posId}
-                    onClick={() => posId && onOpenPositionDetail(posId)}
-                    className={`ol-metric-well flex w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left text-xs ${
-                      posId ? "cursor-pointer hover:border-accent-border" : "cursor-default"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">{h.name}</span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {h.symbol}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {h.win_days ?? 0} 盈 / {h.loss_days ?? 0} 亏
-                        </span>
+        <div ref={workbenchRef}>
+          {subTab === "charts" && data ? (
+            <InvestmentPeriodCharts
+              points={points}
+              analytics={data.analytics}
+              weeklySummaries={data.weekly_summaries ?? []}
+              monthlySummaries={data.monthly_summaries ?? []}
+              yearlySummaries={data.yearly_summaries ?? []}
+              selectedDate={selectedPoint?.date ?? null}
+              onSelectDate={onSelectDate}
+              baseCurrency={ccy}
+              privacyHidden={privacyHidden}
+            />
+          ) : subTab === "calendar" ? (
+            <MonthlyPnlCalendar
+              entries={calendarEntries}
+              mode="investment"
+              selectedDate={selectedPoint?.date ?? null}
+              onSelectDate={onSelectDate}
+              privacyHidden={privacyHidden}
+            />
+          ) : subTab === "ledger" ? (
+            <DailyLedgerTable
+              points={points}
+              selectedDate={selectedPoint?.date ?? null}
+              onSelectDate={onSelectDate}
+              privacyHidden={privacyHidden}
+            />
+          ) : (
+            <div className="space-y-2.5" onMouseLeave={hideTooltip}>
+              {(data?.holding_attribution ?? []).length === 0 ? (
+                <EmptyState icon={TrendingUp} title="当前区间暂无品种累计归因" compact />
+              ) : (
+                (data?.holding_attribution ?? []).map((h) => {
+                  const posId = h.position_id ?? symbolToPositionId[h.symbol.toUpperCase()];
+                  const num = Number(h.cumulative_pnl);
+                  const pct = Math.min(100, (Math.abs(num) / maxAttrAbs) * 100);
+                  const col = num >= 0 ? "var(--pnl-up)" : "var(--pnl-down)";
+                  return (
+                    <button
+                      key={h.symbol}
+                      type="button"
+                      disabled={!posId}
+                      onClick={() => posId && onOpenPositionDetail(posId)}
+                      onMouseEnter={(e) =>
+                        showTooltip(
+                          {
+                            title: h.name,
+                            subtitle: `${h.symbol} · ${h.win_days ?? 0}盈 / ${h.loss_days ?? 0}亏`,
+                            rows: [
+                              {
+                                label: "区间累计",
+                                value: formatSignedMaskedMoney(h.cumulative_pnl, privacyHidden),
+                                color: col,
+                                emphasis: true,
+                              },
+                              {
+                                label: "最近一日",
+                                value: formatSignedMaskedMoney(h.latest_pnl ?? "0.00", privacyHidden),
+                              },
+                            ],
+                            footer: posId ? "点击查看持仓详情" : undefined,
+                          },
+                          e.clientX,
+                          e.clientY,
+                        )
+                      }
+                      onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
+                      className={`ol-metric-well flex w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left text-xs ${
+                        posId ? "cursor-pointer hover:border-accent-border" : "cursor-default"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">{h.name}</span>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {h.symbol}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground tabular-nums">
+                            {h.win_days ?? 0} 盈 / {h.loss_days ?? 0} 亏
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                          <div
+                            data-progress-fill
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.max(3, pct)}%`,
+                              backgroundColor: col,
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${Math.max(3, pct)}%`,
-                            backgroundColor: num >= 0 ? "var(--pnl-up)" : "var(--pnl-down)",
-                          }}
-                        />
+                      <div className="shrink-0 text-right tabular-nums">
+                        <div className={`text-sm font-bold ${pnlClass(h.cumulative_pnl)}`}>
+                          {formatSignedMaskedMoney(h.cumulative_pnl, privacyHidden)}
+                        </div>
+                        <div className={`text-[10.5px] ${pnlClass(h.latest_pnl)}`}>
+                          最近 {formatSignedMaskedMoney(h.latest_pnl ?? "0.00", privacyHidden)}
+                        </div>
                       </div>
-                    </div>
-                    <div className="shrink-0 text-right tabular-nums">
-                      <div className={`text-sm font-bold ${pnlClass(h.cumulative_pnl)}`}>
-                        {formatSignedMaskedMoney(h.cumulative_pnl, privacyHidden)}
-                      </div>
-                      <div className={`text-[10.5px] ${pnlClass(h.latest_pnl)}`}>
-                        最近 {formatSignedMaskedMoney(h.latest_pnl ?? "0.00", privacyHidden)}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

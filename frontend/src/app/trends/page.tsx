@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { History, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { PositionDetailDrawer } from "@/components/investments/position-detail-drawer";
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ExpenseStatsPanel } from "@/components/trends/expense-stats-panel";
@@ -17,7 +17,8 @@ import {
   backfillSnapshots,
   fetchInvestmentStats,
 } from "@/lib/api/dashboard";
-import { fetchPositions } from "@/lib/api/investments";
+import { type PositionsSummaryOut, fetchPositions } from "@/lib/api/investments";
+import { animatePanelReveal } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
 function isoDateDaysAgo(days: number): string {
@@ -33,6 +34,7 @@ export default function TrendsPage() {
   const [data, setData] = useState<DashboardTrendsResponse | null>(() =>
     getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
   );
+  const [positionsSummary, setPositionsSummary] = useState<PositionsSummaryOut | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(() => {
     const cached = getCached<DashboardTrendsResponse>("dashboard:investment-stats:all");
     if (cached?.latest_settled_date) return cached.latest_settled_date;
@@ -45,8 +47,8 @@ export default function TrendsPage() {
     () => !getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
   );
   const [backfilling, setBackfilling] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const loadInvestmentStats = useCallback(async (r: TrendRange) => {
     const key = `dashboard:investment-stats:${r}`;
@@ -68,6 +70,7 @@ export default function TrendsPage() {
         fetchPositions({ includeClosed: false }),
       ]);
       setData(res);
+      setPositionsSummary(posRes.summary);
       setCached(key, res);
       const pts = res.points ?? [];
       setSelectedDate(res.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null));
@@ -79,10 +82,10 @@ export default function TrendsPage() {
     } catch (err: unknown) {
       setError(
         err instanceof ApiError && err.status === 401
-          ? "请先登录后查看每日统计。"
+          ? "请先登录后查看统计。"
           : err instanceof ApiError
             ? err.message
-            : "加载每日投资统计失败",
+            : "加载投资统计失败",
       );
     } finally {
       setLoading(false);
@@ -99,9 +102,12 @@ export default function TrendsPage() {
     return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
   }, [loadInvestmentStats, range]);
 
+  useEffect(() => {
+    animatePanelReveal(panelRef.current);
+  }, [section]);
+
   async function handleBackfill30d() {
     setBackfilling(true);
-    setNotice(null);
     setError(null);
     try {
       const res = await backfillSnapshots({
@@ -109,12 +115,14 @@ export default function TrendsPage() {
         end_date: isoDateDaysAgo(0),
         fetch_official_nav: true,
       });
-      setNotice(
+      toast.success(
         `已重算 ${res.snapshots_recalculated} 天历史快照（同步多市场行情 ${res.nav_bars_upserted} 条）`,
       );
       await loadInvestmentStats(range);
     } catch (err: unknown) {
-      setError(err instanceof ApiError ? err.message : "回补历史行情与快照失败");
+      const msg = err instanceof ApiError ? err.message : "回补历史行情与快照失败";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBackfilling(false);
     }
@@ -122,13 +130,19 @@ export default function TrendsPage() {
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
-      <PageBanner
-        title="每日统计"
-        description="投资统计与日常收支统计彻底分离：查看投资日历/周期/台账与品种归因，或下钻纯消费支出"
-        actions={
-          <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <PageBanner
+            title="统计"
+            description="投资收益与日常收支严格分离：左侧复盘股票/基金交割，或切换收支看区间走势与消费结构"
+          />
+        </div>
+
+        {/* Sticky top-right module switch: stays anchored regardless of tab sub-actions */}
+        <div className="sticky top-[68px] z-20 shrink-0 self-start">
+          <div className="rounded-[var(--radius)] bg-background/85 p-1 backdrop-blur-md">
             <SegmentedControl
-              ariaLabel="切换每日统计模块"
+              ariaLabel="切换统计模块"
               value={section}
               onChange={setSection}
               options={[
@@ -136,60 +150,33 @@ export default function TrendsPage() {
                 { value: "expense", label: "收支统计" },
               ]}
             />
-            {section === "investment" ? (
-              <>
-                <button
-                  type="button"
-                  disabled={backfilling}
-                  onClick={() => void handleBackfill30d()}
-                  className="ol-tool-btn"
-                >
-                  <History
-                    className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                  <span>{backfilling ? "同步回补中..." : "同步行情并重算"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void loadInvestmentStats(range)}
-                  aria-label="刷新投资统计"
-                  className="ol-tool-btn w-[34px] px-0"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </>
-            ) : null}
-          </>
-        }
-      />
+          </div>
+        </div>
+      </div>
 
       <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
-      <NoticeBanner
-        message={notice}
-        variant="success"
-        autoHideMs={4500}
-        onDismiss={() => setNotice(null)}
-      />
 
-      {section === "investment" ? (
-        <InvestmentStatsPanel
-          data={data}
-          loading={loading}
-          range={range}
-          onRangeChange={setRange}
-          selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
-          onOpenPositionDetail={(pid) => setDetailPositionId(pid)}
-          symbolToPositionId={symbolToPosId}
-          privacyHidden={privacyHidden}
-        />
-      ) : (
-        <ExpenseStatsPanel privacyHidden={privacyHidden} />
-      )}
+      <div ref={panelRef}>
+        {section === "investment" ? (
+          <InvestmentStatsPanel
+            data={data}
+            positionsSummary={positionsSummary}
+            loading={loading}
+            backfilling={backfilling}
+            onBackfill30d={() => void handleBackfill30d()}
+            onRefresh={() => void loadInvestmentStats(range)}
+            range={range}
+            onRangeChange={setRange}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onOpenPositionDetail={(pid) => setDetailPositionId(pid)}
+            symbolToPositionId={symbolToPosId}
+            privacyHidden={privacyHidden}
+          />
+        ) : (
+          <ExpenseStatsPanel privacyHidden={privacyHidden} />
+        )}
+      </div>
 
       <PositionDetailDrawer
         positionId={detailPositionId}

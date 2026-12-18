@@ -1,9 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { pnlClass } from "@/components/investments/positions-table";
-import { formatCompactPnl, formatMaskedMoney, formatSignedMaskedMoney, isZeroAmount } from "@/lib/format";
+import { type ChartTooltipPayload, useChartTooltip } from "@/components/ui/chart-tooltip";
+import {
+  formatCompactPnl,
+  formatMaskedMoney,
+  formatSignedMaskedMoney,
+  isZeroAmount,
+} from "@/lib/format";
+import { useGsapStagger } from "@/lib/motion";
 
 export interface CalendarDayEntry {
   date: string; // YYYY-MM-DD
@@ -31,7 +38,6 @@ function buildMonthGrid(yearMonth: string): Array<string | null> {
   if (!Number.isFinite(yr) || !Number.isFinite(mo)) return [];
   const firstDate = new Date(Date.UTC(yr, mo - 1, 1));
   const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-  // Monday=0 .. Sunday=6
   const startOffset = (firstDate.getUTCDay() + 6) % 7;
   const cells: Array<string | null> = Array.from({ length: startOffset }, () => null);
   for (let d = 1; d <= daysInMonth; d++) {
@@ -67,6 +73,8 @@ export function MonthlyPnlCalendar({
   initialMonth,
   hideMonthSwitcher = false,
 }: MonthlyPnlCalendarProps) {
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const { showTooltip, moveTooltip, hideTooltip, isTooltipVisible } = useChartTooltip();
   const entryMap = useMemo(() => new Map(entries.map((e) => [e.date, e])), [entries]);
 
   const monthsAvailable = useMemo(() => {
@@ -89,6 +97,13 @@ export function MonthlyPnlCalendar({
     () => entries.filter((e) => e.date.startsWith(`${activeMonth}-`)),
     [entries, activeMonth],
   );
+
+  useGsapStagger(gridRef, "[data-cal-cell]", [activeMonth], {
+    y: 8,
+    scale: 0.96,
+    duration: 0.34,
+    stagger: 0.012,
+  });
 
   const maxAbs = useMemo(() => {
     const vals = monthEntries.map((e) => Math.abs(Number(e.value))).filter(Number.isFinite);
@@ -125,6 +140,41 @@ export function MonthlyPnlCalendar({
   }, [monthEntries, mode]);
 
   const [yrDisp, moDisp] = activeMonth.split("-");
+
+  function buildCellTooltip(dateStr: string, entry: CalendarDayEntry): ChartTooltipPayload {
+    const isPending = entry.status === "pending_qdii";
+    const isNonTrading = entry.status === "non_trading";
+    const numVal = Number(entry.value);
+    const subtitle =
+      mode === "expense"
+        ? "单日消费支出"
+        : isPending
+          ? "QDII 待公布"
+          : isNonTrading
+            ? "休市日"
+            : entry.status === "intraday"
+              ? "盘中估算"
+              : "已结算交易日";
+    return {
+      title: dateStr,
+      subtitle,
+      rows: [
+        {
+          label: mode === "expense" ? "支出金额" : "当日盈亏",
+          value:
+            mode === "expense"
+              ? formatMaskedMoney(entry.value, privacyHidden)
+              : formatSignedMaskedMoney(entry.value, privacyHidden),
+          color: mode === "expense" ? "var(--primary)" : numVal >= 0 ? "var(--pnl-up)" : "var(--pnl-down)",
+          emphasis: true,
+        },
+        ...(entry.pct
+          ? [{ label: "日收益率", value: `${Number(entry.pct) > 0 ? `+${entry.pct}` : entry.pct}%` }]
+          : []),
+      ],
+      footer: "点击下钻查看当日明细",
+    };
+  }
 
   return (
     <div className="space-y-3">
@@ -201,7 +251,7 @@ export function MonthlyPnlCalendar({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5">
+          <div ref={gridRef} className="grid grid-cols-7 gap-1.5" onMouseLeave={hideTooltip}>
             {cells.map((dateStr, idx) => {
               if (!dateStr) {
                 return (
@@ -240,18 +290,22 @@ export function MonthlyPnlCalendar({
               return (
                 <button
                   key={dateStr}
+                  data-cal-cell
                   type="button"
                   disabled={!entry}
                   onClick={() => entry && onSelectDate(dateStr)}
-                  title={
-                    entry
-                      ? `${dateStr} · ${
-                          mode === "expense"
-                            ? `支出 ${formatMaskedMoney(entry.value, privacyHidden)}`
-                            : `盈亏 ${formatSignedMaskedMoney(entry.value, privacyHidden)}`
-                        }`
-                      : `${dateStr} 无数据`
+                  onMouseEnter={(e) =>
+                    entry && showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY)
                   }
+                  onMouseMove={(e) => {
+                    if (!entry) return;
+                    if (!isTooltipVisible()) {
+                      showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY);
+                    } else {
+                      moveTooltip(e.clientX, e.clientY);
+                    }
+                  }}
+                  onMouseLeave={hideTooltip}
                   className={`flex min-h-[68px] flex-col justify-between rounded-[var(--radius-sm)] border p-2 text-left transition-colors ${
                     isSelected
                       ? "border-primary ring-2 ring-primary/40"

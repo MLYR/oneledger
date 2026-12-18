@@ -1,19 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { pnlClass } from "@/components/investments/positions-table";
 import {
-  type CurveMetric,
-  InvestmentSvgBars,
-  InvestmentSvgCurve,
-} from "@/components/trends/investment-svg-charts";
+  InvestmentDailyBarChart,
+  InvestmentGroupedPeriodBarChart,
+} from "@/components/trends/investment-bar-chart";
+import {
+  InvestmentPeriodKpiStrip,
+  InvestmentPeriodSummaryTable,
+  type PeriodSortCol,
+} from "@/components/trends/investment-period-summary";
+import { type CurveMetric, InvestmentSvgCurve } from "@/components/trends/investment-svg-charts";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type {
   InvestmentPeriodAnalytics,
   PeriodSummaryItem,
   TrendPointOut,
 } from "@/lib/api/dashboard";
-import { formatGroupedDecimal, formatSignedMaskedMoney } from "@/lib/format";
+import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
 
 type PeriodGranularity = "day" | "week" | "month" | "year";
 
@@ -41,46 +45,86 @@ export function InvestmentPeriodCharts({
   privacyHidden,
 }: InvestmentPeriodChartsProps) {
   const [period, setPeriod] = useState<PeriodGranularity>("day");
-  const [metric, setMetric] = useState<CurveMetric>("cumulative_pnl");
+  const [metric, setMetric] = useState<CurveMetric>("money");
+  const [includePending, setIncludePending] = useState(true);
+  const [sortCol, setSortCol] = useState<PeriodSortCol>("period");
+  const [sortDesc, setSortDesc] = useState(true);
 
-  const curvePoints = useMemo(() => {
-    if (metric === "net_worth") return points.filter((p) => p.has_full_net_worth);
-    return points;
-  }, [points, metric]);
-
-  const barItems = useMemo(() => {
-    if (period === "day") {
-      return points.map((p) => ({
-        key: p.date,
-        label: p.date.slice(5),
-        pnl: Number(p.daily_pnl),
-        rawPnl: p.daily_pnl,
-        clickable: true,
-      }));
+  const sourcePoints = useMemo(() => {
+    const filtered = includePending
+      ? points
+      : points.filter((p) => p.settlement_status === "settled");
+    if (metric === "net_worth") {
+      return filtered.filter((p) => p.has_full_net_worth);
     }
-    const list =
+    return filtered;
+  }, [points, includePending, metric]);
+
+  const activeSummaries = useMemo(
+    () =>
       period === "week"
         ? weeklySummaries
         : period === "month"
           ? monthlySummaries
-          : yearlySummaries;
-    return [...list].reverse().map((s) => ({
-      key: s.period,
-      label: s.period,
-      pnl: Number(s.total_pnl),
-      rawPnl: s.total_pnl,
-      clickable: false,
-    }));
-  }, [period, points, weeklySummaries, monthlySummaries, yearlySummaries]);
+          : period === "year"
+            ? yearlySummaries
+            : [],
+    [period, weeklySummaries, monthlySummaries, yearlySummaries],
+  );
 
-  const activeSummaries =
-    period === "week"
-      ? weeklySummaries
-      : period === "month"
-        ? monthlySummaries
-        : period === "year"
-          ? yearlySummaries
-          : [];
+  const sortedSummaries = useMemo(() => {
+    return [...activeSummaries].sort((a, b) => {
+      let cmp = 0;
+      if (sortCol === "period") cmp = a.period.localeCompare(b.period);
+      else if (sortCol === "trading_days") cmp = a.trading_days - b.trading_days;
+      else if (sortCol === "win_rate") {
+        cmp = Number(a.win_rate_pct ?? 0) - Number(b.win_rate_pct ?? 0);
+      } else {
+        cmp = Number(a[sortCol]) - Number(b[sortCol]);
+      }
+      return sortDesc ? -cmp : cmp;
+    });
+  }, [activeSummaries, sortCol, sortDesc]);
+
+  const dayStats = useMemo(() => {
+    let tot = 0n;
+    let gains = 0;
+    let activeDays = 0;
+    let best: TrendPointOut | null = null;
+    let worst: TrendPointOut | null = null;
+    for (const p of sourcePoints) {
+      if (p.settlement_status === "non_trading") continue;
+      const val = parseDecimalScaled(p.daily_pnl) ?? 0n;
+      tot += val;
+      activeDays += 1;
+      if (val > 0n) gains += 1;
+      if (!best || val > (parseDecimalScaled(best.daily_pnl) ?? 0n)) best = p;
+      if (!worst || val < (parseDecimalScaled(worst.daily_pnl) ?? 0n)) worst = p;
+    }
+    const avg = activeDays > 0 ? tot / BigInt(activeDays) : 0n;
+    const winPct = activeDays > 0 ? ((gains / activeDays) * 100).toFixed(1) : "0.0";
+    return {
+      totStr: formatScaledDecimal(tot, 2),
+      avgStr: formatScaledDecimal(avg, 2),
+      gains,
+      losses: Math.max(0, activeDays - gains),
+      activeDays,
+      winPct,
+      best,
+      worst,
+    };
+  }, [sourcePoints]);
+
+  function toggleSort(col: PeriodSortCol) {
+    if (sortCol === col) setSortDesc((v) => !v);
+    else {
+      setSortCol(col);
+      setSortDesc(true);
+    }
+  }
+
+  const dimName =
+    period === "day" ? "按日" : period === "week" ? "按周" : period === "month" ? "按月" : "按年";
 
   return (
     <div className="space-y-4">
@@ -96,140 +140,162 @@ export function InvestmentPeriodCharts({
             { value: "year", label: "按年" },
           ]}
         />
-        <SegmentedControl
-          ariaLabel="切换曲线口径"
-          value={metric}
-          onChange={setMetric}
-          options={[
-            { value: "cumulative_pnl", label: "累计收益 (元)" },
-            { value: "net_value_index", label: "净值指数" },
-            { value: "net_worth", label: "总净资产 (12-16起)" },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            ariaLabel="切换曲线口径"
+            value={metric}
+            onChange={setMetric}
+            options={[
+              { value: "money", label: "金额 (元)" },
+              { value: "rate", label: "收益率 (%)" },
+              { value: "net_worth", label: "总净资产" },
+            ]}
+          />
+          <button
+            type="button"
+            onClick={() => setIncludePending((v) => !v)}
+            className={`rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              includePending
+                ? "border-accent-border bg-accent-soft font-semibold text-accent-ink"
+                : "border-border bg-surface-subtle text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {includePending ? "含盘中/待公布" : "仅已完整结算"}
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="ol-metric-well p-4">
-          <div className="mb-2 text-xs font-bold text-foreground">
-            {metric === "cumulative_pnl"
-              ? `累计投资收益曲线 (${baseCurrency})`
-              : metric === "net_value_index"
-                ? "组合净值指数走势 (基准 1,000.00)"
-                : `全账户总净资产曲线 (${baseCurrency})`}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.15fr_1fr]">
+        <div className="ol-metric-well flex min-w-0 flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-foreground">
+              {metric === "money"
+                ? `累计收益走势曲线 (${baseCurrency})`
+                : metric === "rate"
+                  ? "组合累计收益率曲线 (%)"
+                  : `全账户总净资产曲线 (${baseCurrency})`}
+            </h3>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+              {metric === "money" ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-[3px] w-3.5 rounded-full bg-pnl-up" />
+                    总累计
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-[3px] w-3.5 rounded-full"
+                      style={{ backgroundColor: "var(--chart-1)" }}
+                    />
+                    A股累计
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-[3px] w-3.5 rounded-full"
+                      style={{ backgroundColor: "var(--chart-3)" }}
+                    />
+                    QDII累计
+                  </span>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-[3px] w-3.5 rounded-full bg-primary" />
+                  {metric === "rate" ? "本组合累计收益" : "总净资产"}
+                </span>
+              )}
+            </div>
           </div>
+
           <InvestmentSvgCurve
-            curvePoints={curvePoints}
+            curvePoints={sourcePoints}
             metric={metric}
             selectedDate={selectedDate}
             onSelectDate={onSelectDate}
             privacyHidden={privacyHidden}
           />
         </div>
-        <div className="ol-metric-well p-4">
-          <div className="mb-2 text-xs font-bold text-foreground">
-            {period === "day"
-              ? "每日盈亏分布柱状图"
-              : period === "week"
-                ? "每周投资盈亏柱状图"
-                : period === "month"
-                  ? "每月投资盈亏柱状图"
-                  : "每年投资盈亏柱状图"}
+
+        <div className="ol-metric-well flex min-w-0 flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-foreground">
+              {period === "day"
+                ? metric === "rate"
+                  ? "单日收益率分布 (%)"
+                  : "单日净盈亏分布 (点击切换交割日)"
+                : `${dimName}收益汇总对比 (${baseCurrency})`}
+            </h3>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+              {period === "day" ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-pnl-up" />
+                    当日盈利
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-pnl-down" />
+                    当日亏损
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-[3px] bg-foreground" />
+                    总盈亏
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                      style={{ backgroundColor: "var(--chart-1)" }}
+                    />
+                    A股
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                      style={{ backgroundColor: "var(--chart-3)" }}
+                    />
+                    QDII
+                  </span>
+                </>
+              )}
+            </div>
           </div>
-          <InvestmentSvgBars
-            barItems={barItems}
-            selectedDate={selectedDate}
-            onSelectDate={onSelectDate}
-            privacyHidden={privacyHidden}
-          />
+
+          {period === "day" ? (
+            <InvestmentDailyBarChart
+              points={sourcePoints}
+              isRate={metric === "rate"}
+              selectedDate={selectedDate}
+              onSelectDate={onSelectDate}
+              privacyHidden={privacyHidden}
+            />
+          ) : (
+            <InvestmentGroupedPeriodBarChart
+              summaries={activeSummaries}
+              privacyHidden={privacyHidden}
+            />
+          )}
         </div>
       </div>
 
-      {/* Period Analytics Strip */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="ol-metric-well px-3.5 py-2.5">
-          <div className="text-[11px] text-muted-foreground">区间累计盈亏 / 净值</div>
-          <div
-            className={`mt-0.5 text-sm font-bold tabular-nums ${pnlClass(analytics?.cumulative_pnl)}`}
-          >
-            {formatSignedMaskedMoney(analytics?.cumulative_pnl ?? "0.00", privacyHidden)}{" "}
-            <span className="text-[11px] font-medium text-muted-foreground">
-              (指数 {formatGroupedDecimal(analytics?.net_value_index ?? "1000.00")})
-            </span>
-          </div>
-        </div>
-        <div className="ol-metric-well px-3.5 py-2.5">
-          <div className="text-[11px] text-muted-foreground">胜率 (盈 / 亏交易日)</div>
-          <div className="mt-0.5 text-sm font-bold text-foreground tabular-nums">
-            {analytics?.win_rate_pct ? `${analytics.win_rate_pct}%` : "--"}{" "}
-            <span className="text-[11px] font-normal text-muted-foreground">
-              ({analytics?.win_days ?? 0}盈 / {analytics?.loss_days ?? 0}亏)
-            </span>
-          </div>
-        </div>
-        <div className="ol-metric-well px-3.5 py-2.5">
-          <div className="text-[11px] text-muted-foreground">最大回撤 / 盈亏比</div>
-          <div className="mt-0.5 text-sm font-bold text-foreground tabular-nums">
-            -{analytics?.max_drawdown_pct ?? "0.00"}% ·{" "}
-            {analytics?.profit_loss_ratio ? `${analytics.profit_loss_ratio}x` : "--"}
-          </div>
-        </div>
-        <div className="ol-metric-well px-3.5 py-2.5">
-          <div className="text-[11px] text-muted-foreground">最佳 / 最差单日</div>
-          <div className="mt-0.5 text-xs font-semibold tabular-nums">
-            <span className="text-pnl-up">
-              {analytics?.best_day_pnl
-                ? formatSignedMaskedMoney(analytics.best_day_pnl, privacyHidden)
-                : "--"}
-            </span>
-            <span className="mx-1 text-muted-foreground">/</span>
-            <span className="text-pnl-down">
-              {analytics?.worst_day_pnl
-                ? formatSignedMaskedMoney(analytics.worst_day_pnl, privacyHidden)
-                : "--"}
-            </span>
-          </div>
-        </div>
-      </div>
+      <InvestmentPeriodKpiStrip
+        period={period}
+        dimName={dimName}
+        dayStats={dayStats}
+        analytics={analytics}
+        latestBucket={activeSummaries[0] ?? null}
+        baseCurrency={baseCurrency}
+        privacyHidden={privacyHidden}
+      />
 
-      {activeSummaries.length > 0 ? (
-        <div className="overflow-x-auto rounded-[var(--radius)] border border-border">
-          <table className="w-full min-w-[540px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-border bg-surface-subtle text-[11px] font-semibold text-muted-foreground">
-                <th className="px-3.5 py-2">周期</th>
-                <th className="px-3 py-2 text-right">交易日</th>
-                <th className="px-3 py-2 text-right">胜率</th>
-                <th className="px-3 py-2 text-right">A股/股票盈亏</th>
-                <th className="px-3 py-2 text-right">QDII/基金盈亏</th>
-                <th className="px-3.5 py-2 text-right">周期合计盈亏</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {activeSummaries.map((s) => (
-                <tr key={s.period} className="hover:bg-surface-subtle/40">
-                  <td className="px-3.5 py-2 font-mono font-semibold text-foreground">{s.period}</td>
-                  <td className="px-3 py-2 text-right text-muted-foreground tabular-nums">
-                    {s.trading_days} 天
-                  </td>
-                  <td className="px-3 py-2 text-right text-foreground tabular-nums">
-                    {s.win_rate_pct ? `${s.win_rate_pct}%` : "--"}
-                  </td>
-                  <td className={`px-3 py-2 text-right tabular-nums ${pnlClass(s.stock_pnl)}`}>
-                    {formatSignedMaskedMoney(s.stock_pnl, privacyHidden)}
-                  </td>
-                  <td className={`px-3 py-2 text-right tabular-nums ${pnlClass(s.fund_pnl)}`}>
-                    {formatSignedMaskedMoney(s.fund_pnl, privacyHidden)}
-                  </td>
-                  <td
-                    className={`px-3.5 py-2 text-right font-bold tabular-nums ${pnlClass(s.total_pnl)}`}
-                  >
-                    {formatSignedMaskedMoney(s.total_pnl, privacyHidden)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {period !== "day" ? (
+        <InvestmentPeriodSummaryTable
+          dimName={dimName}
+          summaries={sortedSummaries}
+          sortCol={sortCol}
+          onToggleSort={toggleSort}
+          privacyHidden={privacyHidden}
+        />
       ) : null}
     </div>
   );

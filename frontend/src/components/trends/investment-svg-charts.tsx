@@ -1,11 +1,21 @@
 "use client";
 
+import { useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
 import { BarChart3 } from "lucide-react";
+import {
+  type CurveMetric,
+  buildCurvePlotPoints,
+  buildCurveTooltipPayload,
+  niceStep,
+} from "@/components/trends/investment-curve-helpers";
+import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { TrendPointOut } from "@/lib/api/dashboard";
-import { formatGroupedDecimal, formatSignedMaskedMoney } from "@/lib/format";
+import { formatGroupedDecimal } from "@/lib/format";
+import { prefersReducedMotion } from "@/lib/motion";
 
-export type CurveMetric = "cumulative_pnl" | "net_value_index" | "net_worth";
+export type { CurveMetric };
 
 export function InvestmentSvgCurve({
   curvePoints,
@@ -20,6 +30,49 @@ export function InvestmentSvgCurve({
   onSelectDate: (d: string) => void;
   privacyHidden: boolean;
 }) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
+
+  const pts = useMemo(
+    () => buildCurvePlotPoints(curvePoints, metric),
+    [curvePoints, metric],
+  );
+
+  useEffect(() => {
+    setHoverIdx(null);
+    const svg = svgRef.current;
+    if (!svg || pts.length < 2 || prefersReducedMotion()) return;
+    const ctx = gsap.context(() => {
+      const lines = svg.querySelectorAll<SVGPathElement>("[data-curve-line]");
+      lines.forEach((path) => {
+        let len = 0;
+        try {
+          len = path.getTotalLength();
+        } catch {
+          len = 0;
+        }
+        if (len <= 0) return;
+        const dashRestore = path.getAttribute("data-dash") ?? "";
+        gsap.set(path, { strokeDasharray: len, strokeDashoffset: len });
+        gsap.to(path, {
+          strokeDashoffset: 0,
+          duration: 0.55,
+          ease: "power2.out",
+          onComplete: () => {
+            path.style.strokeDashoffset = "";
+            path.style.strokeDasharray = dashRestore;
+          },
+        });
+      });
+      const area = svg.querySelector("[data-curve-area]");
+      if (area) {
+        gsap.fromTo(area, { opacity: 0 }, { opacity: 1, duration: 0.55, ease: "power2.out" });
+      }
+    }, svg);
+    return () => ctx.revert();
+  }, [pts, metric]);
+
   if (curvePoints.length === 0) {
     return (
       <EmptyState
@@ -35,261 +88,237 @@ export function InvestmentSvgCurve({
     );
   }
 
-  const width = 560;
-  const height = 220;
-  const padLeft = 64;
-  const padRight = 18;
-  const padTop = 18;
-  const padBottom = 28;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
+  const W = 640;
+  const H = 250;
+  const padL = 62;
+  const padR = 22;
+  const padT = 22;
+  const padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
 
-  const values = curvePoints.map((p) =>
-    Number(
-      metric === "cumulative_pnl"
-        ? (p.cumulative_pnl ?? "0")
-        : metric === "net_value_index"
-          ? (p.net_value_index ?? "1000")
-          : p.net_worth,
-    ),
-  );
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values);
-  const span = maxVal - minVal || 1;
+  const seriesVals: number[] = [];
+  for (const p of pts) {
+    seriesVals.push(p.total);
+    if (metric === "money") {
+      seriesVals.push(p.stock, p.fund);
+    }
+  }
 
-  const coords = curvePoints.map((p, idx) => {
-    const x =
-      curvePoints.length === 1
-        ? padLeft + plotW / 2
-        : padLeft + (idx / (curvePoints.length - 1)) * plotW;
-    const y = padTop + plotH - ((values[idx] - minVal) / span) * plotH;
-    return { x, y, pt: p, val: values[idx] };
-  });
+  let minVal = metric === "net_worth" ? Math.min(...seriesVals) : Math.min(0, ...seriesVals);
+  let maxVal = metric === "net_worth" ? Math.max(...seriesVals) : Math.max(0, ...seriesVals);
+  const rawSpan = Math.max(maxVal - minVal, metric === "rate" ? 2 : 300);
+  minVal -= rawSpan * 0.14;
+  maxVal += rawSpan * 0.14;
 
-  const linePath = coords
-    .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-    .join(" ");
-  const baseY = (padTop + plotH).toFixed(1);
-  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${baseY} L ${coords[0].x.toFixed(1)} ${baseY} Z`;
-  const sel = coords.find((c) => c.pt.date === selectedDate);
+  const stepTick = niceStep(maxVal - minVal, 4);
+  minVal = Math.floor(minVal / stepTick) * stepTick;
+  maxVal = Math.ceil(maxVal / stepTick) * stepTick;
+
+  const yTicks: number[] = [];
+  for (let v = minVal; v <= maxVal + stepTick * 0.001; v += stepTick) {
+    yTicks.push(Math.abs(v) < stepTick * 0.01 ? 0 : v);
+  }
+
+  const yOf = (v: number) => padT + ((maxVal - v) / (maxVal - minVal || 1)) * plotH;
+  const xOf = (i: number) => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2);
+  const zeroAnchor = metric === "net_worth" ? padT + plotH : yOf(0);
+
+  const buildPath = (pick: (p: (typeof pts)[number]) => number) =>
+    pts.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yOf(pick(p)).toFixed(1)}`).join(" ");
+
+  const mainLine = buildPath((p) => p.total);
+  const areaPath = `${mainLine} L${xOf(pts.length - 1).toFixed(1)},${zeroAnchor.toFixed(1)} L${xOf(0).toFixed(1)},${zeroAnchor.toFixed(1)} Z`;
+
+  const maxTicks = 6;
+  const stepLabel = Math.max(1, Math.ceil((pts.length - 1) / (maxTicks - 1)));
+  const selIdx = pts.findIndex((p) => p.date && p.date === selectedDate);
+  const hovered = hoverIdx !== null ? pts[hoverIdx] : null;
+  const mainColor =
+    metric === "net_worth"
+      ? "var(--primary)"
+      : pts[pts.length - 1].total >= 0
+        ? "var(--pnl-up)"
+        : "var(--pnl-down)";
+
+  const findClosest = (clientX: number) => {
+    const svgEl = svgRef.current;
+    if (!svgEl) return { idx: 0, pt: pts[0] };
+    const rect = svgEl.getBoundingClientRect();
+    const svgX = ((clientX - rect.left) / (rect.width || 1)) * W;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    pts.forEach((_p, i) => {
+      const dist = Math.abs(xOf(i) - svgX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    });
+    return { idx: bestIdx, pt: pts[bestIdx] };
+  };
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label="投资曲线">
+    <svg
+      ref={svgRef}
+      viewBox={`0 0 ${W} ${H}`}
+      className="h-[240px] w-full overflow-visible"
+      role="img"
+      aria-label="累计收益走势曲线图"
+    >
       <defs>
-        <linearGradient id="ol-inv-curve-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.24" />
-          <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.02" />
+        <linearGradient id="ol-curve-area-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={mainColor} stopOpacity="0.20" />
+          <stop offset="100%" stopColor={mainColor} stopOpacity="0.01" />
         </linearGradient>
       </defs>
 
-      {[maxVal, (maxVal + minVal) / 2, minVal].map((tick, idx) => {
-        const ty = padTop + (idx * plotH) / 2;
+      {yTicks.map((cleanVal) => {
+        const y = yOf(cleanVal);
+        const isZero = cleanVal === 0 && metric !== "net_worth";
+        const lbl =
+          privacyHidden && metric !== "rate"
+            ? "****"
+            : metric === "rate"
+              ? `${cleanVal > 0 ? "+" : ""}${cleanVal.toFixed(1)}%`
+              : `${cleanVal > 0 ? "+" : ""}${formatGroupedDecimal(Math.round(cleanVal).toString())}`;
         return (
-          <g key={idx}>
+          <g key={cleanVal}>
             <line
-              x1={padLeft}
-              y1={ty}
-              x2={width - padRight}
-              y2={ty}
-              stroke="var(--border)"
-              strokeWidth="1"
-              strokeDasharray="3 3"
+              x1={padL}
+              y1={y}
+              x2={W - padR}
+              y2={y}
+              stroke={isZero ? "var(--border-strong)" : "var(--border)"}
+              strokeWidth={isZero ? 1.2 : 1}
+              strokeDasharray={isZero ? undefined : "3 3"}
             />
             <text
-              x={padLeft - 8}
-              y={ty + 4}
+              x={padL - 8}
+              y={y + 4}
               textAnchor="end"
               fill="var(--muted-foreground)"
-              fontSize="10.5"
-              className="tabular-nums"
+              fontSize="11"
+              className="font-mono tabular-nums"
             >
-              {privacyHidden && metric !== "net_value_index"
-                ? "****"
-                : formatGroupedDecimal(Math.round(tick).toString())}
+              {lbl}
             </text>
           </g>
         );
       })}
 
-      {sel ? (
-        <line
-          x1={sel.x}
-          y1={padTop}
-          x2={sel.x}
-          y2={padTop + plotH}
-          stroke="var(--accent-border)"
-          strokeWidth="1.2"
-          strokeDasharray="3 3"
+      <path data-curve-area d={areaPath} fill="url(#ol-curve-area-grad)" />
+
+      {metric === "money" ? (
+        <>
+          <path
+            data-curve-line
+            data-dash="5 4"
+            d={buildPath((p) => p.stock)}
+            fill="none"
+            stroke="var(--chart-1)"
+            strokeWidth="1.75"
+            strokeDasharray="5 4"
+          />
+          <path
+            data-curve-line
+            data-dash="3 3"
+            d={buildPath((p) => p.fund)}
+            fill="none"
+            stroke="var(--chart-3)"
+            strokeWidth="1.75"
+            strokeDasharray="3 3"
+          />
+        </>
+      ) : null}
+
+      <path
+        data-curve-line
+        data-dash=""
+        d={mainLine}
+        fill="none"
+        stroke={mainColor}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      {pts.map((p, i) => {
+        if (i !== 0 && i !== pts.length - 1 && i % stepLabel !== 0) return null;
+        if (i > 0 && i < pts.length - 1 && pts.length - 1 - i < stepLabel * 0.55) return null;
+        return (
+          <text
+            key={`${p.label}-${i}`}
+            x={xOf(i)}
+            y={H - 8}
+            textAnchor="middle"
+            fill="var(--muted-foreground)"
+            fontSize="11"
+            className="font-mono tabular-nums"
+          >
+            {p.label}
+          </text>
+        );
+      })}
+
+      {selIdx >= 0 ? (
+        <circle
+          cx={xOf(selIdx)}
+          cy={yOf(pts[selIdx].total)}
+          r={4.5}
+          fill="var(--primary)"
+          stroke="var(--surface)"
+          strokeWidth={2}
         />
       ) : null}
 
-      <path d={areaPath} fill="url(#ol-inv-curve-fill)" />
-      <path d={linePath} fill="none" stroke="var(--primary)" strokeWidth="2.1" />
+      {hoverIdx !== null && hovered ? (
+        <g className="pointer-events-none">
+          <line
+            x1={xOf(hoverIdx)}
+            y1={padT}
+            x2={xOf(hoverIdx)}
+            y2={H - padB}
+            stroke="var(--primary)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+          <circle
+            cx={xOf(hoverIdx)}
+            cy={yOf(hovered.total)}
+            r={5}
+            fill={mainColor}
+            stroke="var(--surface)"
+            strokeWidth="2"
+          />
+        </g>
+      ) : null}
 
-      {coords.map(({ x, y, pt, val }) => {
-        const isSel = selectedDate === pt.date;
-        return (
-          <g key={pt.date} className="cursor-pointer" onClick={() => onSelectDate(pt.date)}>
-            <circle cx={x} cy={y} r={10} fill="transparent" />
-            <circle
-              cx={x}
-              cy={y}
-              r={isSel ? 5 : 2.8}
-              fill={pt.settlement_status === "pending_qdii" ? "var(--surface)" : "var(--primary)"}
-              stroke="var(--primary)"
-              strokeWidth={isSel ? 2.4 : 1.5}
-            >
-              <title>
-                {`${pt.date}: ${
-                  privacyHidden && metric !== "net_value_index"
-                    ? "****"
-                    : formatGroupedDecimal(val.toFixed(2))
-                }`}
-              </title>
-            </circle>
-          </g>
-        );
-      })}
-
-      <text
-        x={padLeft}
-        y={height - 6}
-        textAnchor="start"
-        fill="var(--muted-foreground)"
-        fontSize="10.5"
-        className="tabular-nums"
-      >
-        {curvePoints[0].date}
-      </text>
-      <text
-        x={width - padRight}
-        y={height - 6}
-        textAnchor="end"
-        fill="var(--muted-foreground)"
-        fontSize="10.5"
-        className="tabular-nums"
-      >
-        {curvePoints[curvePoints.length - 1].date}
-      </text>
-    </svg>
-  );
-}
-
-export interface PeriodBarItem {
-  key: string;
-  label: string;
-  pnl: number;
-  rawPnl: string;
-  clickable: boolean;
-}
-
-export function InvestmentSvgBars({
-  barItems,
-  selectedDate,
-  onSelectDate,
-  privacyHidden,
-}: {
-  barItems: PeriodBarItem[];
-  selectedDate: string | null;
-  onSelectDate: (d: string) => void;
-  privacyHidden: boolean;
-}) {
-  if (barItems.length === 0) {
-    return <EmptyState icon={BarChart3} title="暂无盈亏柱状数据" compact />;
-  }
-  const width = 540;
-  const height = 220;
-  const padLeft = 58;
-  const padRight = 18;
-  const padTop = 18;
-  const padBottom = 28;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-  const zeroY = padTop + plotH / 2;
-  const maxAbs = Math.max(...barItems.map((b) => Math.abs(b.pnl)), 1);
-  const barW = Math.max(5, Math.min(26, plotW / barItems.length - 4));
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label="周期盈亏柱状图">
-      <line
-        x1={padLeft}
-        y1={zeroY}
-        x2={width - padRight}
-        y2={zeroY}
-        stroke="var(--border-strong)"
-        strokeWidth="1"
+      <rect
+        x={padL}
+        y={padT}
+        width={plotW}
+        height={plotH}
+        fill="transparent"
+        className="cursor-crosshair"
+        onMouseMove={(e) => {
+          const { idx, pt } = findClosest(e.clientX);
+          setHoverIdx(idx);
+          showTooltip(buildCurveTooltipPayload(pt, metric, privacyHidden), e.clientX, e.clientY);
+          moveTooltip(e.clientX, e.clientY);
+        }}
+        onMouseLeave={() => {
+          setHoverIdx(null);
+          hideTooltip();
+        }}
+        onClick={(e) => {
+          const { pt } = findClosest(e.clientX);
+          if (pt.date) {
+            hideTooltip();
+            onSelectDate(pt.date);
+          }
+        }}
       />
-      <text
-        x={padLeft - 8}
-        y={padTop + 6}
-        textAnchor="end"
-        fill="var(--muted-foreground)"
-        fontSize="10"
-        className="tabular-nums"
-      >
-        {privacyHidden ? "****" : `+${formatGroupedDecimal(Math.round(maxAbs).toString())}`}
-      </text>
-      <text x={padLeft - 8} y={zeroY + 4} textAnchor="end" fill="var(--muted-foreground)" fontSize="10">
-        0
-      </text>
-      <text
-        x={padLeft - 8}
-        y={padTop + plotH}
-        textAnchor="end"
-        fill="var(--muted-foreground)"
-        fontSize="10"
-        className="tabular-nums"
-      >
-        {privacyHidden ? "****" : `-${formatGroupedDecimal(Math.round(maxAbs).toString())}`}
-      </text>
-
-      {barItems.map((b, idx) => {
-        const h = (Math.abs(b.pnl) / maxAbs) * (plotH / 2 - 4);
-        const x =
-          barItems.length === 1
-            ? padLeft + plotW / 2 - barW / 2
-            : padLeft + (idx / (barItems.length - 1)) * (plotW - barW);
-        const y = b.pnl >= 0 ? zeroY - h : zeroY;
-        const isSel = b.clickable && selectedDate === b.key;
-        return (
-          <rect
-            key={b.key}
-            x={x}
-            y={y}
-            width={barW}
-            height={Math.max(2, h)}
-            rx="2"
-            fill={b.pnl >= 0 ? "var(--pnl-up)" : "var(--pnl-down)"}
-            stroke={isSel ? "var(--foreground)" : "none"}
-            strokeWidth={isSel ? 1.5 : 0}
-            className={b.clickable ? "cursor-pointer" : undefined}
-            onClick={() => b.clickable && onSelectDate(b.key)}
-          >
-            <title>{`${b.key}: ${formatSignedMaskedMoney(b.rawPnl, privacyHidden)}`}</title>
-          </rect>
-        );
-      })}
-
-      <text
-        x={padLeft}
-        y={height - 6}
-        textAnchor="start"
-        fill="var(--muted-foreground)"
-        fontSize="10.5"
-        className="tabular-nums"
-      >
-        {barItems[0].label}
-      </text>
-      <text
-        x={width - padRight}
-        y={height - 6}
-        textAnchor="end"
-        fill="var(--muted-foreground)"
-        fontSize="10.5"
-        className="tabular-nums"
-      >
-        {barItems[barItems.length - 1].label}
-      </text>
     </svg>
   );
 }
