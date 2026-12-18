@@ -1,6 +1,7 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import {
   formatSigned,
   pnlClass,
@@ -38,6 +39,9 @@ export function QdiiTop10Table({
 }: QdiiTop10TableProps) {
   const totalCount = holdings.length;
   const isBusy = refreshingQuotes || refreshingTop10;
+  const isFullHoldings = totalCount > 10;
+  const [expanded, setExpanded] = useState(false);
+  const visibleHoldings = isFullHoldings && !expanded ? holdings.slice(0, 10) : holdings;
 
   return (
     <div
@@ -46,7 +50,9 @@ export function QdiiTop10Table({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-semibold text-foreground">季报前十大重仓股（Tier 2）</span>
+          <span className="font-semibold text-foreground">
+            {isFullHoldings ? `全量持仓穿透（共 ${totalCount} 支）` : "季报重仓股（Tier 2）"}
+          </span>
           {reportQuarter ? (
             <span className="ol-badge tabular-nums">{reportQuarter}</span>
           ) : null}
@@ -86,7 +92,7 @@ export function QdiiTop10Table({
               className={`h-3 w-3 ${refreshingTop10 ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{refreshingTop10 ? "抓取中..." : "刷新季报重仓"}</span>
+            <span>{refreshingTop10 ? "抓取中..." : "刷新持仓明细"}</span>
           </button>
         </div>
       </div>
@@ -95,7 +101,9 @@ export function QdiiTop10Table({
         <>
           <div className="ol-metric-well mt-2.5 grid grid-cols-3 gap-2 px-3 py-2 text-[11px]">
             <div>
-              <div className="text-muted-foreground">前十合计占比</div>
+              <div className="text-muted-foreground">
+                {isFullHoldings ? "持仓合计占比" : "前十合计占比"}
+              </div>
               <div className="mt-0.5 font-semibold text-foreground tabular-nums">
                 {weightSum ? `${weightSum}%` : "--"}
               </div>
@@ -131,7 +139,7 @@ export function QdiiTop10Table({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {holdings.map((h) => (
+                {visibleHoldings.map((h) => (
                   <tr key={`${h.market}:${h.symbol}`} className="align-middle">
                     <td className="px-2.5 py-1.5">
                       <div className="flex items-center gap-1.5">
@@ -199,7 +207,7 @@ export function QdiiTop10Table({
 
           {/* Mobile vertical compact cards (<640px) */}
           <div className="mt-2.5 space-y-2 sm:hidden">
-            {holdings.map((h) => (
+            {visibleHoldings.map((h) => (
               <div
                 key={`${h.market}:${h.symbol}`}
                 className="border border-border bg-surface px-3 py-2 text-[11px]"
@@ -251,10 +259,31 @@ export function QdiiTop10Table({
               </div>
             ))}
           </div>
+
+          {isFullHoldings ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="mt-2.5 flex w-full items-center justify-center gap-1 border border-border bg-surface-subtle/40 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+              style={{ borderRadius: "var(--radius-sm)" }}
+            >
+              {expanded ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>收起（仅显示前 10 支）</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>展开全部 {totalCount} 支持仓</span>
+                </>
+              )}
+            </button>
+          ) : null}
         </>
       ) : (
         <p className="mt-2 text-[11px] text-muted-foreground">
-          暂无已缓存的季报重仓数据。系统每周日自动抓取，也可点击右上角「刷新季报重仓」立即刷新。
+          暂无已缓存的持仓数据。系统每周日自动抓取，也可点击右上角「刷新持仓明细」立即刷新。
         </p>
       )}
     </div>

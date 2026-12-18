@@ -678,7 +678,8 @@ class QdiiValuationService:
                 est_price, change_amt, change_pct = tier2_res
                 qtr_tag = f"{report_quarter}, " if report_quarter else ""
                 covered = f"{len(weighted_returns)}/{len(parsed_holdings)}"
-                detail = f"季报前十大重仓穿透 ({qtr_tag}覆盖 {covered})"
+                mode_label = "全量持仓穿透" if len(parsed_holdings) > 10 else "季报重仓穿透"
+                detail = f"{mode_label} ({qtr_tag}覆盖 {covered} 支)"
                 return QuoteData(
                     asset_class="CN_QDII",
                     symbol=code,

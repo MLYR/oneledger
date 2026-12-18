@@ -246,6 +246,8 @@ _YAHOO_SEARCH_HOSTS = (
     "https://query1.finance.yahoo.com",
     "https://query2.finance.yahoo.com",
 )
+FULL_HOLDINGS_TOPLINE = "500"
+MAX_FOREIGN_YAHOO_RESOLVE = 12
 
 
 async def _yahoo_search_quotes(
@@ -366,19 +368,34 @@ def infer_default_fx_pair(asset_name: str, entries: list[TopHoldingEntry]) -> st
     return "USDCNY"
 
 
-def parse_eastmoney_jjcc_rows(raw_js: str) -> tuple[str | None, list[_ParsedHoldingRow]]:
-    """Parse EastMoney FundArchivesDatas.aspx?type=jjcc response preserving market metadata."""
+def _extract_jjcc_content_html(raw_js: str) -> str:
     content_match = re.search(r'content\s*:\s*"(.*?)"\s*,\s*arryear', raw_js, flags=re.DOTALL)
     html = content_match.group(1) if content_match else raw_js
-    html = html.replace('\\"', '"').replace("\\/", "/")
+    return html.replace('\\"', '"').replace("\\/", "/")
 
-    date_match = re.search(r"(\d{4}-\d{2}-\d{2})", html)
-    report_quarter = date_str_to_quarter(date_match.group(1)) if date_match else None
 
+def parse_eastmoney_jjcc_years(raw_js: str) -> list[int]:
+    """Extract available report years from EastMoney apidata arryear:[2026,2025,...]."""
+    match = re.search(r"arryear\s*:\s*\[([^\]]*)\]", raw_js)
+    if not match:
+        return []
+    years: list[int] = []
+    for token in re.findall(r"\d{4}", match.group(1)):
+        year = int(token)
+        if year not in years:
+            years.append(year)
+    return years
+
+
+def _parse_single_jjcc_table(
+    table_html: str,
+    *,
+    max_rows: int | None = None,
+) -> list[_ParsedHoldingRow]:
     parser = _FirstTableParser()
-    parser.feed(html)
+    parser.feed(table_html)
     if len(parser.rows) < 2:
-        return report_quarter, []
+        return []
 
     headers = parser.rows[0]
     code_idx = 1
@@ -436,10 +453,123 @@ def parse_eastmoney_jjcc_rows(raw_js: str) -> tuple[str | None, list[_ParsedHold
                 is_foreign_span=bool(has_texch and eastmoney_mkt is None),
             )
         )
-        if len(parsed_rows) >= 10:
+        if max_rows is not None and len(parsed_rows) >= max_rows:
             break
 
-    return report_quarter, parsed_rows
+    return parsed_rows
+
+
+def parse_eastmoney_jjcc_all_tables(
+    raw_js: str,
+    *,
+    max_rows_per_table: int | None = None,
+) -> list[tuple[str | None, list[_ParsedHoldingRow]]]:
+    """Parse every quarterly/semi-annual/annual holding table in EastMoney jjcc response."""
+    html = _extract_jjcc_content_html(raw_js)
+    results: list[tuple[str | None, list[_ParsedHoldingRow]]] = []
+    prev_end = 0
+    for match in re.finditer(r"<table\b[^>]*>.*?</table>", html, flags=re.IGNORECASE | re.DOTALL):
+        prefix = html[prev_end : match.start()]
+        prev_end = match.end()
+        dates = re.findall(r"(\d{4}-\d{2}-\d{2})", prefix)
+        report_quarter = date_str_to_quarter(dates[-1]) if dates else None
+        rows = _parse_single_jjcc_table(match.group(0), max_rows=max_rows_per_table)
+        results.append((report_quarter, rows))
+    return results
+
+
+def parse_eastmoney_jjcc_rows(raw_js: str) -> tuple[str | None, list[_ParsedHoldingRow]]:
+    """Parse EastMoney FundArchivesDatas.aspx?type=jjcc first table preserving market metadata."""
+    tables = parse_eastmoney_jjcc_all_tables(raw_js)
+    if not tables:
+        html = _extract_jjcc_content_html(raw_js)
+        date_match = re.search(r"(\d{4}-\d{2}-\d{2})", html)
+        report_quarter = date_str_to_quarter(date_match.group(1)) if date_match else None
+        return report_quarter, []
+    return tables[0]
+
+
+def _holding_identity_keys(row: _ParsedHoldingRow) -> set[str]:
+    keys: set[str] = set()
+    if row.eastmoney_mkt and row.eastmoney_code:
+        keys.add(f"em:{row.eastmoney_mkt}.{row.eastmoney_code.strip().upper()}")
+    raw = row.raw_code.strip().upper()
+    if raw:
+        keys.add(f"raw:{raw}")
+        normalized = _map_eastmoney_mkt_symbol(row.eastmoney_mkt, row.eastmoney_code, row.raw_code)
+        if normalized is not None:
+            keys.add(f"norm:{normalized[1]}:{normalized[0]}")
+    name = row.stock_name.strip().upper()
+    if name:
+        keys.add(f"name:{name}")
+    return keys
+
+
+def merge_quarterly_and_full_holdings(
+    latest_quarter: str | None,
+    latest_rows: list[_ParsedHoldingRow],
+    full_quarter: str | None,
+    full_rows: list[_ParsedHoldingRow],
+) -> tuple[str | None, list[_ParsedHoldingRow]]:
+    """Combine latest quarterly top-10 with tail holdings from latest semi-annual/annual report.
+
+    - If the latest report is semi-annual (Q2) or annual (Q4), return its full table directly.
+    - If the latest report is Q1/Q3 (only top-10 disclosed), keep all latest top-10 weights intact
+      and supplement with rank 11+ tail holdings from the preceding Q2/Q4 full report (deduplicated)
+      so liquidated former top-10 holdings are not re-introduced with stale heavy weights.
+    """
+    if not full_rows:
+        return latest_quarter, latest_rows
+    if not latest_rows:
+        return full_quarter, full_rows
+    if full_quarter and full_quarter == latest_quarter:
+        return full_quarter, full_rows
+    if len(full_rows) <= len(latest_rows):
+        return latest_quarter, latest_rows
+
+    seen_keys: set[str] = set()
+    merged: list[_ParsedHoldingRow] = []
+    for row in latest_rows:
+        merged.append(row)
+        seen_keys.update(_holding_identity_keys(row))
+
+    tail_start = min(len(latest_rows), 10)
+    for row in full_rows[tail_start:]:
+        row_keys = _holding_identity_keys(row)
+        if row_keys & seen_keys:
+            continue
+        merged.append(row)
+        seen_keys.update(row_keys)
+
+    merged.sort(key=lambda r: r.weight, reverse=True)
+    return latest_quarter or full_quarter, merged
+
+
+def _candidate_full_report_periods(
+    latest_quarter: str | None, available_years: list[int]
+) -> list[tuple[int, int]]:
+    """Return ordered (year, month) candidates for the most recent Q2 (6) or Q4 (12) full report."""
+    candidates: list[tuple[int, int]] = []
+    if latest_quarter:
+        match = re.match(r"^(\d{4})Q([1-4])$", latest_quarter.strip())
+        if match:
+            year = int(match.group(1))
+            qtr = int(match.group(2))
+            if qtr == 4:
+                candidates = [(year, 12), (year, 6)]
+            elif qtr in (2, 3):
+                candidates = [(year, 6), (year - 1, 12)]
+            else:  # Q1
+                candidates = [(year - 1, 12), (year - 1, 6)]
+    if not candidates and available_years:
+        top_year = max(available_years)
+        candidates = [(top_year, 12), (top_year, 6), (top_year - 1, 12)]
+    if available_years:
+        year_set = set(available_years)
+        filtered = [c for c in candidates if c[0] in year_set]
+        if filtered:
+            return filtered
+    return candidates
 
 
 def parse_eastmoney_jjcc_html(raw_js: str) -> tuple[str | None, list[TopHoldingEntry]]:
@@ -462,75 +592,120 @@ def parse_eastmoney_jjcc_html(raw_js: str) -> tuple[str | None, list[TopHoldingE
 
 
 async def fetch_qdii_top10_holdings(fund_code: str) -> tuple[str | None, list[TopHoldingEntry]]:
-    """Fetch latest quarterly top-10 stock holdings for a CN fund / QDII from EastMoney F10."""
+    """Fetch full stock holdings for a CN fund / QDII from EastMoney F10.
+
+    EastMoney F10 only expands semi-annual (month=6) and annual (month=12) tables beyond 10 rows
+    when `year` and `month` are explicitly specified with a large `topline`. When the latest report
+    is Q1/Q3 (only top-10 disclosed), we merge the latest top-10 with rank 11+ tail holdings from
+    the most recent Q2/Q4 full report.
+    """
     code = fund_code.strip().upper().split(".")[0]
     url = "https://fundf10.eastmoney.com/FundArchivesDatas.aspx"
-    params = {
-        "type": "jjcc",
-        "code": code,
-        "topline": "10",
-        "year": "",
-        "month": "",
-    }
+    headers = {"Referer": f"https://fundf10.eastmoney.com/ccmx_{code}.html"}
+
     async with build_http_client(use_proxy=False) as client:
         resp = await client.get(
             url,
-            params=params,
-            headers={"Referer": f"https://fundf10.eastmoney.com/ccmx_{code}.html"},
+            params={
+                "type": "jjcc",
+                "code": code,
+                "topline": "10",
+                "year": "",
+                "month": "",
+            },
+            headers=headers,
         )
         resp.raise_for_status()
-        report_quarter, parsed_rows = parse_eastmoney_jjcc_rows(resp.text)
+        latest_raw = resp.text
+        report_quarter, parsed_rows = parse_eastmoney_jjcc_rows(latest_raw)
+        available_years = parse_eastmoney_jjcc_years(latest_raw)
+
+        if parsed_rows:
+            for cand_year, cand_month in _candidate_full_report_periods(
+                report_quarter, available_years
+            ):
+                target_qtr = f"{cand_year}Q{2 if cand_month == 6 else 4}"
+                try:
+                    full_resp = await client.get(
+                        url,
+                        params={
+                            "type": "jjcc",
+                            "code": code,
+                            "topline": FULL_HOLDINGS_TOPLINE,
+                            "year": str(cand_year),
+                            "month": str(cand_month),
+                        },
+                        headers=headers,
+                    )
+                    if full_resp.status_code != 200:
+                        continue
+                    tables = parse_eastmoney_jjcc_all_tables(full_resp.text)
+                except Exception as exc:
+                    logger.debug(
+                        "Failed fetching full holdings %s (%s): %s", code, target_qtr, exc
+                    )
+                    continue
+
+                matched_full: list[_ParsedHoldingRow] = []
+                for tbl_qtr, tbl_rows in tables:
+                    if tbl_qtr == target_qtr and len(tbl_rows) > len(parsed_rows):
+                        matched_full = tbl_rows
+                        break
+                if matched_full:
+                    report_quarter, parsed_rows = merge_quarterly_and_full_holdings(
+                        report_quarter, parsed_rows, target_qtr, matched_full
+                    )
+                    break
 
     if not parsed_rows:
         return report_quarter, []
 
     holdings: list[TopHoldingEntry] = []
-    need_global_resolve = any(r.is_foreign_span for r in parsed_rows)
-    if need_global_resolve:
+    seen_symbol_keys: set[tuple[str, str]] = set()
+    foreign_indices = [
+        idx for idx, item in enumerate(parsed_rows) if item.is_foreign_span
+    ][:MAX_FOREIGN_YAHOO_RESOLVE]
+    foreign_index_set = set(foreign_indices)
+
+    resolved_foreign: dict[int, str] = {}
+    if foreign_indices:
         async with build_http_client(use_proxy=True, timeout_sec=8.0) as search_client:
-            for item in parsed_rows:
-                if item.is_foreign_span:
-                    yahoo_sym = await resolve_global_yahoo_symbol(
-                        item.raw_code, item.stock_name, client=search_client
-                    )
-                    if yahoo_sym:
-                        holdings.append(
-                            TopHoldingEntry(
-                                symbol=yahoo_sym,
-                                market="US_STOCK",
-                                weight=item.weight,
-                                name=item.stock_name,
-                            )
-                        )
-                else:
-                    normalized = _map_eastmoney_mkt_symbol(
-                        item.eastmoney_mkt, item.eastmoney_code, item.raw_code
-                    )
-                    if normalized is not None:
-                        sym, market = normalized
-                        holdings.append(
-                            TopHoldingEntry(
-                                symbol=sym,
-                                market=market,
-                                weight=item.weight,
-                                name=item.stock_name,
-                            )
-                        )
-    else:
-        for item in parsed_rows:
+            for idx in foreign_indices:
+                item = parsed_rows[idx]
+                yahoo_sym = await resolve_global_yahoo_symbol(
+                    item.raw_code, item.stock_name, client=search_client
+                )
+                if yahoo_sym:
+                    resolved_foreign[idx] = yahoo_sym
+
+    for idx, item in enumerate(parsed_rows):
+        if item.is_foreign_span:
+            if idx not in foreign_index_set:
+                continue
+            yahoo_sym = resolved_foreign.get(idx)
+            if not yahoo_sym:
+                continue
+            sym, market = yahoo_sym, "US_STOCK"
+        else:
             normalized = _map_eastmoney_mkt_symbol(
                 item.eastmoney_mkt, item.eastmoney_code, item.raw_code
             )
-            if normalized is not None:
-                sym, market = normalized
-                holdings.append(
-                    TopHoldingEntry(
-                        symbol=sym,
-                        market=market,
-                        weight=item.weight,
-                        name=item.stock_name,
-                    )
-                )
+            if normalized is None:
+                continue
+            sym, market = normalized
+
+        key = (market, sym)
+        if key in seen_symbol_keys:
+            continue
+        seen_symbol_keys.add(key)
+        holdings.append(
+            TopHoldingEntry(
+                symbol=sym,
+                market=market,
+                weight=item.weight,
+                name=item.stock_name,
+            )
+        )
 
     return report_quarter, holdings
 

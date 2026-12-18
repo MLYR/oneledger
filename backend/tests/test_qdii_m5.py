@@ -15,9 +15,12 @@ from app.services.market.cn_fund import EastMoneyFundNavProvider
 from app.services.market.fx import FxRateData, FxService
 from app.services.market.qdii_holdings import (
     date_str_to_quarter,
+    merge_quarterly_and_full_holdings,
     normalize_holding_symbol_and_market,
+    parse_eastmoney_jjcc_all_tables,
     parse_eastmoney_jjcc_html,
     parse_eastmoney_jjcc_rows,
+    parse_eastmoney_jjcc_years,
 )
 from app.services.market.qdii_presets import resolve_qdii_preset
 from app.services.market.qdii_valuation import (
@@ -640,3 +643,66 @@ async def test_serialize_config_with_quotes_computes_prices_and_contributions(
     assert miss["weight_pct"] == "5.00"
     assert miss["latest_price"] is None
     assert miss["contribution_pct"] is None
+
+
+def test_parse_all_tables_and_merge_quarterly_with_full_holdings() -> None:
+    def _make_table(date_str: str, items: list[tuple[str, str, str, str]]) -> str:
+        body = "".join(
+            f"<tr><td>{idx}</td>"
+            f"<td><a href='//quote.eastmoney.com/unify/r/{mkt}.{code}'>{code}</a></td>"
+            f"<td>{name}</td><td>{pct}</td></tr>"
+            for idx, (mkt, code, name, pct) in enumerate(items, start=1)
+        )
+        return (
+            f"<div><h4>截止至：{date_str}</h4>"
+            "<table><thead><tr><th>序号</th><th>股票代码</th><th>股票名称</th><th>占净值比例</th></tr></thead>"
+            f"<tbody>{body}</tbody></table></div>"
+        )
+
+    q3_items = [
+        ("105", f"SYM{i}", f"Stock{i}", f"{9.0 - i * 0.5:.2f}%")
+        for i in range(1, 11)
+    ]
+    # Q2 full report: top-10 includes a liquidated stock SOLD1 (8.00%), plus rank 11..14 tail stocks
+    # including SYM10 (which moved up into Q3 top-10 and must be deduplicated)
+    q2_items = [
+        ("105", "SOLD1", "SoldFormerTop", "8.00%"),
+        *[("105", f"SYM{i}", f"Stock{i}", f"{7.0 - i * 0.4:.2f}%") for i in range(1, 10)],
+        ("105", "SYM10", "Stock10", "2.10%"),  # rank 11 in Q2, promoted into Q3 top-10
+        ("105", "TAIL1", "TailOne", "1.72%"),
+        ("116", "00700", "腾讯控股", "1.13%"),
+        ("0", "300308", "中际旭创", "0.50%"),
+    ]
+    raw_js = (
+        f'var apidata={{ content:"{_make_table("2026-09-30", q3_items)}'
+        f'{_make_table("2026-06-30", q2_items)}",arryear:[2026,2025] }};'
+    )
+
+    assert parse_eastmoney_jjcc_years(raw_js) == [2026, 2025]
+    tables = parse_eastmoney_jjcc_all_tables(raw_js)
+    assert len(tables) == 2
+    assert tables[0][0] == "2026Q3"
+    assert len(tables[0][1]) == 10
+    assert tables[1][0] == "2026Q2"
+    assert len(tables[1][1]) == 14  # no 10-row cap
+
+    merged_qtr, merged_rows = merge_quarterly_and_full_holdings(
+        tables[0][0], tables[0][1], tables[1][0], tables[1][1]
+    )
+    assert merged_qtr == "2026Q3"
+    merged_codes = [r.raw_code for r in merged_rows]
+    # 10 from Q3 + 3 non-duplicate tail rows from Q2 (TAIL1, 00700, 300308) = 13
+    assert len(merged_rows) == 13
+    assert "SOLD1" not in merged_codes  # liquidated former top-10 is not ghost-reintroduced
+    assert merged_codes.count("SYM10") == 1
+    assert {"TAIL1", "00700", "300308"}.issubset(set(merged_codes))
+    # Latest Q3 weight for SYM10 (4.00%) wins over Q2 weight (2.10%)
+    sym10_row = next(r for r in merged_rows if r.raw_code == "SYM10")
+    assert sym10_row.weight == Decimal("0.0400")
+
+    # When latest report itself is Q2, full Q2 table is returned directly
+    same_qtr, same_rows = merge_quarterly_and_full_holdings(
+        "2026Q2", tables[1][1][:10], "2026Q2", tables[1][1]
+    )
+    assert same_qtr == "2026Q2"
+    assert len(same_rows) == 14

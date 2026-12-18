@@ -385,53 +385,58 @@ class TencentUsProvider(BaseQuoteProvider):
         if not us_syms:
             return {}
         sym_map = {sym: sym for sym in us_syms}
-        codes = ",".join(f"us{sym}" for sym in us_syms)
-        url = f"https://qt.gtimg.cn/q={codes}"
-        async with build_http_client(use_proxy=False) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            text = resp.content.decode("gbk", errors="ignore")
-
         out: dict[str, QuoteData] = {}
         now = datetime.now(UTC)
-        for match in re.finditer(r'v_us([A-Za-z0-9_-]+)="([^"]*)"', text):
-            raw_code, body = match.group(1).upper(), match.group(2)
-            sym = sym_map.get(raw_code)
-            if not sym or not body:
-                continue
-            parts = body.split("~")
-            if len(parts) <= 4:
-                continue
-            price = _to_decimal(parts[3])
-            prev_close = _to_decimal(parts[4])
-            if price is None or price <= Decimal("0"):
-                continue
-            name = parts[1].strip() or sym
-            t_date = _safe_parse_date(parts[30]) if len(parts) > 30 else None
-            change_amt = _to_decimal(parts[31]) if len(parts) > 31 else None
-            change_pct = _to_decimal(parts[32]) if len(parts) > 32 else None
-            if change_amt is None and prev_close and prev_close > Decimal("0"):
-                change_amt = price - prev_close
-            if (
-                change_pct is None
-                and change_amt is not None
-                and prev_close
-                and prev_close > Decimal("0")
-            ):
-                change_pct = ((change_amt / prev_close) * Decimal("100")).quantize(Decimal("0.01"))
-            out[sym] = QuoteData(
-                asset_class="US_STOCK",
-                symbol=sym,
-                name=name,
-                currency="USD",
-                price=price,
-                prev_close=prev_close,
-                change_amount=change_amt,
-                change_pct=change_pct,
-                source=self.name,
-                as_of=now,
-                trade_date=t_date,
-            )
+        chunk_size = 50
+        async with build_http_client(use_proxy=False) as client:
+            for offset in range(0, len(us_syms), chunk_size):
+                batch = us_syms[offset : offset + chunk_size]
+                codes = ",".join(f"us{sym}" for sym in batch)
+                url = f"https://qt.gtimg.cn/q={codes}"
+                resp = await client.get(url)
+                resp.raise_for_status()
+                text = resp.content.decode("gbk", errors="ignore")
+
+                for match in re.finditer(r'v_us([A-Za-z0-9_-]+)="([^"]*)"', text):
+                    raw_code, body = match.group(1).upper(), match.group(2)
+                    sym = sym_map.get(raw_code)
+                    if not sym or not body:
+                        continue
+                    parts = body.split("~")
+                    if len(parts) <= 4:
+                        continue
+                    price = _to_decimal(parts[3])
+                    prev_close = _to_decimal(parts[4])
+                    if price is None or price <= Decimal("0"):
+                        continue
+                    name = parts[1].strip() or sym
+                    t_date = _safe_parse_date(parts[30]) if len(parts) > 30 else None
+                    change_amt = _to_decimal(parts[31]) if len(parts) > 31 else None
+                    change_pct = _to_decimal(parts[32]) if len(parts) > 32 else None
+                    if change_amt is None and prev_close and prev_close > Decimal("0"):
+                        change_amt = price - prev_close
+                    if (
+                        change_pct is None
+                        and change_amt is not None
+                        and prev_close
+                        and prev_close > Decimal("0")
+                    ):
+                        change_pct = ((change_amt / prev_close) * Decimal("100")).quantize(
+                            Decimal("0.01")
+                        )
+                    out[sym] = QuoteData(
+                        asset_class="US_STOCK",
+                        symbol=sym,
+                        name=name,
+                        currency="USD",
+                        price=price,
+                        prev_close=prev_close,
+                        change_amount=change_amt,
+                        change_pct=change_pct,
+                        source=self.name,
+                        as_of=now,
+                        trade_date=t_date,
+                    )
         return out
 
 

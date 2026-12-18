@@ -28,7 +28,7 @@ type ProxyMarket = NonNullable<QdiiValuationConfigOut["proxy_market"]>;
 const MODE_OPTIONS: { value: QdiiMode; label: string; desc: string }[] = [
   { value: "auto", label: "自动三级估值", desc: "优先指数映射，缺失时降级季报重仓或官方净值" },
   { value: "proxy_index", label: "指数 / ETF 映射", desc: "按指定海外标的涨跌幅 × 仓位系数 + 汇率变动" },
-  { value: "top10_holdings", label: "季报前十大重仓", desc: "按季报重仓股权重实时穿透加权计算" },
+  { value: "top10_holdings", label: "持仓穿透估值", desc: "按定期报告全量/重仓股权重实时穿透加权计算" },
 ];
 
 const MARKET_OPTIONS: { value: ProxyMarket; label: string }[] = [
@@ -116,8 +116,8 @@ export function QdiiConfigDialog({ open, assetId, assetLabel, onClose, onSaved }
       const count = updated.top10_holdings?.length ?? 0;
       setNotice(
         count > 0
-          ? `已拉取最新季报前十大重仓（共 ${count} 只${updated.report_quarter ? `，${updated.report_quarter}` : ""}）`
-          : "未查询到公开季报重仓股，可继续使用指数/ETF 映射模式",
+          ? `已拉取最新持仓明细（共 ${count} 支${updated.report_quarter ? `，${updated.report_quarter}` : ""}）`
+          : "未查询到公开定期报告持仓，可继续使用指数/ETF 映射模式",
       );
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : "拉取季报重仓股失败");
