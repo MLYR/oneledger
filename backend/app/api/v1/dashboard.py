@@ -320,6 +320,11 @@ async def get_dashboard_today(
         recent_transactions=recent_transactions,
         upcoming_recurring=upcoming_recurring,
         over_budget_count=over_budget_count,
+        quote_cache_status=pos_res.quote_cache_status,
+        stale_quote_count=pos_res.stale_quote_count,
+        quotes_updated_at=pos_res.quotes_updated_at,
+        market_refresh_mode=pos_res.market_refresh_mode,
+        refresh_timed_out=pos_res.refresh_timed_out,
     )
 
 

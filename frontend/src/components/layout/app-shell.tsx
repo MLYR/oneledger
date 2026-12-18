@@ -22,13 +22,22 @@ import { BrandMark } from "@/components/brand/brand-mark";
 import { MarketHealthPill } from "@/components/layout/market-health-pill";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
 import { CommandPalette } from "@/components/ui/command-palette";
+import { NoticeBanner } from "@/components/ui/notice-banner";
 import {
   AUTH_UNAUTHORIZED_EVENT,
+  BACKEND_OFFLINE_EVENT,
+  BACKEND_ONLINE_EVENT,
   getAccessToken,
   getAuthStatus,
   refreshSession,
 } from "@/lib/api/auth";
-import { clearApiCache } from "@/lib/api/cache";
+import {
+  clearApiCache,
+  hasPersistedSnapshots,
+  hydrateMemoryCacheFromStorage,
+} from "@/lib/api/cache";
+import { isNetworkError } from "@/lib/api/client";
+import { triggerGlobalRefresh } from "@/lib/market-status";
 import {
   type AccountOut,
   type CategoryTreeOut,
@@ -73,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [authState, setAuthState] = useState<"checking" | "authenticated" | "redirecting">(
     "checking",
   );
+  const [backendOffline, setBackendOffline] = useState(false);
 
   const navRef = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<HTMLDivElement | null>(null);
@@ -136,6 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
 
     const verifyAuth = async () => {
+      hydrateMemoryCacheFromStorage();
       if (getAccessToken()) {
         if (!cancelled) setAuthState("authenticated");
         return;
@@ -145,11 +156,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         const res = await refreshSession();
         if (cancelled) return;
         if (res.access_token) {
+          hydrateMemoryCacheFromStorage();
+          setBackendOffline(false);
           setAuthState("authenticated");
           return;
         }
-      } catch {
-        // unauthenticated
+      } catch (err: unknown) {
+        if (cancelled) return;
+        if (isNetworkError(err) && hasPersistedSnapshots()) {
+          setBackendOffline(true);
+          setAuthState("authenticated");
+          return;
+        }
       }
       await redirectToLoginOrSetup();
     };
@@ -157,12 +175,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     void verifyAuth();
 
     const onUnauthorized = () => {
+      setBackendOffline(false);
       void redirectToLoginOrSetup();
     };
+    const onOffline = () => setBackendOffline(true);
+    const onOnline = () => setBackendOffline(false);
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+    window.addEventListener(BACKEND_OFFLINE_EVENT, onOffline);
+    window.addEventListener(BACKEND_ONLINE_EVENT, onOnline);
     return () => {
       cancelled = true;
       window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+      window.removeEventListener(BACKEND_OFFLINE_EVENT, onOffline);
+      window.removeEventListener(BACKEND_ONLINE_EVENT, onOnline);
     };
   }, [isExcluded, pathname, router]);
 
@@ -379,8 +404,35 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Full-Width Centered Workspace Stage */}
-      <div className="flex-1 pb-6">{children}</div>
+      <div className="flex-1 pb-6">
+        {backendOffline ? (
+          <div className="mx-auto max-w-[1220px] px-4 pt-4 sm:px-6">
+            <NoticeBanner
+              variant="warning"
+              message="本地后端服务暂不可达，当前展示浏览器本地缓存快照（只读）。"
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    void refreshSession()
+                      .then(() => {
+                        setBackendOffline(false);
+                        triggerGlobalRefresh();
+                      })
+                      .catch(() => {
+                        setBackendOffline(true);
+                      });
+                  }}
+                  className="ol-tool-btn h-7 px-2.5 text-[11px]"
+                >
+                  重试连接
+                </button>
+              }
+            />
+          </div>
+        ) : null}
+        {children}
+      </div>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
 

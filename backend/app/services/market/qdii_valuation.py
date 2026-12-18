@@ -130,6 +130,37 @@ class QdiiValuationService:
         self._nav_locks: dict[str, asyncio.Lock] = {}
         self._top10_bootstrap_cooldown: dict[uuid.UUID, float] = {}
 
+    def get_cached_quote(self, symbol: str) -> tuple[QuoteData | None, bool]:
+        """Return (quote, is_fresh) from memory cache without network calls."""
+        code = symbol.strip().upper()
+        cached = self._quote_cache.get(code)
+        if cached is None:
+            return None, False
+        return cached.quote, time.monotonic() < cached.expires_at
+
+    def seed_quote_cache(
+        self,
+        quotes: list[QuoteData],
+        *,
+        config_sigs: dict[str, str] | None = None,
+        ttl_sec: int = QDII_QUOTE_TTL_SEC,
+        mark_expired: bool = False,
+    ) -> None:
+        now = time.monotonic()
+        exp = now - 1.0 if mark_expired else now + ttl_sec
+        for q in quotes:
+            if q.asset_class != "CN_QDII":
+                continue
+            code = q.symbol.strip().upper()
+            existing = self._quote_cache.get(code)
+            if existing is None or q.as_of >= existing.quote.as_of:
+                sig = (config_sigs or {}).get(code, existing.config_sig if existing else "default")
+                self._quote_cache[code] = _QdiiQuoteCacheEntry(
+                    quote=q,
+                    config_sig=sig,
+                    expires_at=exp,
+                )
+
     def invalidate(self, symbol: str | None = None) -> None:
         """Invalidate cached QDII live quotes and official NAVs."""
         if symbol is None:
@@ -341,6 +372,7 @@ class QdiiValuationService:
         assets: list[Asset],
         *,
         force_refresh: bool = False,
+        skip_bootstrap: bool = False,
     ) -> dict[uuid.UUID, QuoteData]:
         """Batch-prefetch DB configs/NAVs/FX rates, then evaluate all QDII assets concurrently."""
         if not assets:
@@ -354,7 +386,35 @@ class QdiiValuationService:
         ).scalars().all()
         cfg_map = {c.asset_id: c for c in cfg_rows}
 
-        await self._bootstrap_missing_top10(db, assets, cfg_map, force_refresh=force_refresh)
+        if not skip_bootstrap:
+            await self._bootstrap_missing_top10(db, assets, cfg_map, force_refresh=force_refresh)
+
+        # Pre-seed aggregator cache with persisted constituent quotes for offline/429 fallback
+        from app.services.market.quote_cache import load_persisted_quotes
+
+        constituent_keys: list[tuple[str, str]] = []
+        for asset in assets:
+            cfg = cfg_map.get(asset.id)
+            if cfg is not None and cfg.proxy_symbol:
+                p_mkt = (cfg.proxy_market or "US_STOCK").strip().upper()
+                constituent_keys.append(
+                    ("US_STOCK" if p_mkt == "INDEX" else p_mkt, cfg.proxy_symbol.strip().upper())
+                )
+            if cfg is not None and cfg.top10_holdings:
+                for item in cfg.top10_holdings:
+                    h_sym = str(item.get("symbol") or "").strip().upper()
+                    h_mkt = str(item.get("market") or "US_STOCK").strip().upper()
+                    if h_sym:
+                        constituent_keys.append(
+                            ("US_STOCK" if h_mkt == "INDEX" else h_mkt, h_sym)
+                        )
+        if constituent_keys:
+            try:
+                persisted = await load_persisted_quotes(db, constituent_keys)
+                if persisted:
+                    self._aggregator.seed_cache(list(persisted.values()), mark_expired=True)
+            except Exception as exc:
+                logger.debug("Skipped loading persisted QDII constituent quotes: %s", exc)
 
         nav_rows = (
             await db.execute(
@@ -638,13 +698,51 @@ class QdiiValuationService:
             fetched_by_key: dict[tuple[str, str], QuoteData] = {}
             for mkt, syms in by_market.items():
                 target_cls = "US_STOCK" if mkt == "INDEX" else mkt
+                # Pass 1: fast batch providers only (EastMoney/Tencent/Sina) — 1~3 HTTP calls
                 quotes = await self._aggregator.get_live_quotes(
-                    target_cls, syms, force_refresh=force_refresh
+                    target_cls,
+                    syms,
+                    force_refresh=force_refresh,
+                    allow_slow_providers=False,
                 )
                 for q_sym, q_data in quotes.items():
                     fetched_by_key[(mkt, q_sym)] = q_data
 
             total_parsed_weight = sum((wt for _sym, _mkt, wt in parsed_holdings), Decimal("0"))
+            fast_covered_weight = Decimal("0")
+            missing_high_weight: dict[str, list[tuple[Decimal, str]]] = {}
+            for h_sym, h_mkt, h_wt in parsed_holdings:
+                q_data = fetched_by_key.get((h_mkt, h_sym))
+                if (
+                    q_data is not None
+                    and (q_data.trade_date is None or q_data.trade_date > nav_date)
+                    and _quote_change_ratio(q_data) is not None
+                ):
+                    fast_covered_weight += h_wt
+                else:
+                    missing_high_weight.setdefault(h_mkt, []).append((h_wt, h_sym))
+
+            # Pass 2: only gap-fill top-8 highest-weight missing holdings via slow/Yahoo fallback
+            # when fast batch coverage is below 60% (and Yahoo trips instantly on first 429)
+            if (
+                missing_high_weight
+                and total_parsed_weight > Decimal("0")
+                and fast_covered_weight < total_parsed_weight * Decimal("0.60")
+            ):
+                for mkt, weighted_missing in missing_high_weight.items():
+                    weighted_missing.sort(key=lambda pair: pair[0], reverse=True)
+                    top_missing = [sym for _w, sym in weighted_missing[:8]]
+                    target_cls = "US_STOCK" if mkt == "INDEX" else mkt
+                    slow_quotes = await self._aggregator.get_live_quotes(
+                        target_cls,
+                        top_missing,
+                        force_refresh=force_refresh,
+                        allow_slow_providers=True,
+                        max_slow_symbols=8,
+                    )
+                    for q_sym, q_data in slow_quotes.items():
+                        fetched_by_key.setdefault((mkt, q_sym), q_data)
+
             weighted_returns: list[tuple[Decimal, Decimal]] = []
             any_stale = False
             latest_as_of = now_dt

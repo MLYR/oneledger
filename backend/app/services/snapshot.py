@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
@@ -21,6 +22,8 @@ from app.services.analytics import (
 from app.services.ledger import compute_balance_deltas
 from app.services.market.base import QuoteData
 from app.services.market.fx import FxService
+from app.services.market.quote_scheduler import get_user_refresh_mode
+from app.services.market.quote_sync import read_portfolio_quotes_swr
 from app.services.market.registry import (
     get_fx_service,
     get_qdii_valuation_service,
@@ -109,9 +112,16 @@ async def get_fx_rate_as_of(
         return Decimal(rate)
 
     svc = fx_service or get_fx_service()
-    live = await svc.get_rate(base, quote)
-    if live is not None and live.rate > ZERO:
-        return live.rate
+    if hasattr(svc, "get_cached_rate"):
+        cached_fx = svc.get_cached_rate(base, quote)
+        if cached_fx is not None and cached_fx.rate > ZERO:
+            return cached_fx.rate
+    try:
+        live = await asyncio.wait_for(svc.get_rate(base, quote), timeout=2.0)
+        if live is not None and live.rate > ZERO:
+            return live.rate
+    except Exception:
+        pass
     return FX_ONE
 
 
@@ -560,27 +570,23 @@ async def capture_net_worth_snapshot(
         )
     ).all()
 
-    aggregator = get_quote_aggregator()
-    qdii_service = get_qdii_valuation_service()
-    grouped: dict[str, list[Asset]] = {}
     seen_assets: dict[uuid.UUID, Asset] = {}
     for _pos, asset in pos_rows:
         if asset.id not in seen_assets:
             seen_assets[asset.id] = asset
-            grouped.setdefault(asset.asset_class, []).append(asset)
 
-    quotes_by_asset: dict[uuid.UUID, QuoteData] = {}
-    qdii_assets = grouped.pop("CN_QDII", [])
-    if qdii_assets:
-        qdii_quotes = await qdii_service.estimate_qdii_quotes_batch(db, qdii_assets)
-        quotes_by_asset.update(qdii_quotes)
-
-    for cls, assets in grouped.items():
-        fetched = await aggregator.get_live_quotes(cls, [a.symbol for a in assets])
-        for asset in assets:
-            q = fetched.get(asset.symbol.upper())
-            if q is not None:
-                quotes_by_asset[asset.id] = q
+    quote_bundle = await read_portfolio_quotes_swr(
+        db,
+        assets=list(seen_assets.values()),
+        base_ccy=base_ccy,
+        user_refresh_mode=get_user_refresh_mode(user),
+        now_utc=now_utc,
+        trigger_background=False,
+        aggregator=get_quote_aggregator(),
+        fx_service=get_fx_service(),
+        qdii_service=get_qdii_valuation_service(),
+    )
+    quotes_by_asset = quote_bundle.quotes_by_asset_id
 
     start_utc, end_utc = user_day_bounds_utc(snap_date, user.timezone)
     inv_rows = (

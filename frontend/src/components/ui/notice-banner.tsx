@@ -5,7 +5,7 @@ import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 
 interface NoticeBannerProps {
   message: string | null;
-  variant?: "success" | "info" | "error";
+  variant?: "success" | "info" | "warning" | "error";
   autoHideMs?: number;
   onDismiss?: () => void;
   action?: React.ReactNode;
@@ -28,6 +28,7 @@ export function NoticeBanner({
 
   const isError = variant === "error";
   const isSuccess = variant === "success";
+  const isWarning = variant === "warning";
 
   const boxStyle = isError
     ? {
@@ -41,11 +42,17 @@ export function NoticeBanner({
           borderColor: "var(--success-border)",
           color: "var(--success)",
         }
-      : {
-          backgroundColor: "var(--accent-soft)",
-          borderColor: "var(--accent-border)",
-          color: "var(--accent-ink)",
-        };
+      : isWarning
+        ? {
+            backgroundColor: "var(--surface-subtle)",
+            borderColor: "var(--warning)",
+            color: "var(--warning)",
+          }
+        : {
+            backgroundColor: "var(--accent-soft)",
+            borderColor: "var(--accent-border)",
+            color: "var(--accent-ink)",
+          };
 
   return (
     <div

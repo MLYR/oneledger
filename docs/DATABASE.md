@@ -22,7 +22,7 @@ CREATE TABLE users (
     base_currency   VARCHAR(10) NOT NULL DEFAULT 'CNY', -- 默认主币种
     timezone        VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
     ai_config_enc   JSONB,                              -- {base_url, api_key_enc, text_model, vision_model}
-    ui_preferences  JSONB NOT NULL DEFAULT '{"theme":"linear","color_mode":"dark","pnl_color_scheme":"cn"}'::jsonb, -- 主题/明暗/涨跌色偏好
+    ui_preferences  JSONB NOT NULL DEFAULT '{"theme":"linear","color_mode":"dark","pnl_color_scheme":"cn","market_refresh_mode":"auto"}'::jsonb, -- 主题/明暗/涨跌色/行情刷新模式偏好
     shortcut_token_hash TEXT,                           -- 快捷记账 Webhook 专用 Token SHA-256
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -200,6 +200,28 @@ CREATE INDEX idx_inv_tx_user_asset_time ON investment_transactions(user_id, asse
 ## 4. 行情、汇率与时序快照域
 
 ```sql
+CREATE TABLE market_quote_cache (
+    asset_class      VARCHAR(24) NOT NULL,              -- CN_STOCK | HK_STOCK | US_STOCK | CN_FUND | CN_QDII | CRYPTO
+    symbol           VARCHAR(64) NOT NULL,              -- 标准化代码（含活跃持仓与 QDII 成分股）
+    name             VARCHAR(128) NOT NULL DEFAULT '',
+    currency         VARCHAR(10) NOT NULL DEFAULT 'CNY',
+    price            NUMERIC(24, 10) NOT NULL,
+    prev_close       NUMERIC(24, 10),
+    change_amount    NUMERIC(24, 10),
+    change_pct       NUMERIC(10, 4),
+    is_estimated     BOOLEAN NOT NULL DEFAULT FALSE,
+    source           VARCHAR(64) NOT NULL DEFAULT '',
+    market_status    VARCHAR(16) NOT NULL DEFAULT 'unknown',
+    valuation_tier   VARCHAR(32),
+    valuation_detail VARCHAR(255),
+    nav_date         DATE,
+    trade_date       DATE,
+    as_of            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (asset_class, symbol)
+);
+CREATE INDEX idx_quote_cache_updated_at ON market_quote_cache(updated_at DESC);
+
 CREATE TABLE asset_prices_daily (
     asset_id        UUID NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
     trade_date      DATE NOT NULL,                      -- 价格所属实际交易日

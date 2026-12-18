@@ -1059,6 +1059,30 @@ export interface components {
             total_today_pnl_base: string;
             /** Items */
             items?: components["schemas"]["AccountSummaryItem"][];
+            /**
+             * Quote Cache Status
+             * @default live
+             * @enum {string}
+             */
+            quote_cache_status: "live" | "stale" | "offline" | "manual_only";
+            /**
+             * Stale Quote Count
+             * @default 0
+             */
+            stale_quote_count: number;
+            /** Quotes Updated At */
+            quotes_updated_at?: string | null;
+            /**
+             * Market Refresh Mode
+             * @default auto
+             * @enum {string}
+             */
+            market_refresh_mode: "auto" | "manual_only";
+            /**
+             * Refresh Timed Out
+             * @default false
+             */
+            refresh_timed_out: boolean;
         };
         /** AiConfigPublic */
         AiConfigPublic: {
@@ -1748,6 +1772,30 @@ export interface components {
              * @default 0
              */
             over_budget_count: number;
+            /**
+             * Quote Cache Status
+             * @default live
+             * @enum {string}
+             */
+            quote_cache_status: "live" | "stale" | "offline" | "manual_only";
+            /**
+             * Stale Quote Count
+             * @default 0
+             */
+            stale_quote_count: number;
+            /** Quotes Updated At */
+            quotes_updated_at?: string | null;
+            /**
+             * Market Refresh Mode
+             * @default auto
+             * @enum {string}
+             */
+            market_refresh_mode: "auto" | "manual_only";
+            /**
+             * Refresh Timed Out
+             * @default false
+             */
+            refresh_timed_out: boolean;
         };
         /** DashboardTrendsResponse */
         DashboardTrendsResponse: {
@@ -2532,6 +2580,30 @@ export interface components {
              * Format: date-time
              */
             fetched_at: string;
+            /**
+             * Quote Cache Status
+             * @default live
+             * @enum {string}
+             */
+            quote_cache_status: "live" | "stale" | "offline" | "manual_only";
+            /**
+             * Stale Quote Count
+             * @default 0
+             */
+            stale_quote_count: number;
+            /** Quotes Updated At */
+            quotes_updated_at?: string | null;
+            /**
+             * Market Refresh Mode
+             * @default auto
+             * @enum {string}
+             */
+            market_refresh_mode: "auto" | "manual_only";
+            /**
+             * Refresh Timed Out
+             * @default false
+             */
+            refresh_timed_out: boolean;
         };
         /** PositionsSummaryOut */
         PositionsSummaryOut: {
@@ -3363,6 +3435,12 @@ export interface components {
              * @enum {string}
              */
             pnl_color_scheme: "cn" | "global";
+            /**
+             * Market Refresh Mode
+             * @default auto
+             * @enum {string}
+             */
+            market_refresh_mode: "auto" | "manual_only";
         };
         /** UpcomingRecurringItem */
         UpcomingRecurringItem: {

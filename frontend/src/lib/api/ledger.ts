@@ -204,6 +204,7 @@ export function previewCsvImport(file: File): Promise<CsvImportPreviewResponse> 
   return authedFetch<CsvImportPreviewResponse>("/transactions/import/preview", {
     method: "POST",
     body: form,
+    timeoutMs: 45_000,
   });
 }
 
@@ -213,6 +214,7 @@ export function confirmCsvImport(
   return authedFetch<CsvImportConfirmResponse>("/transactions/import/confirm", {
     method: "POST",
     body: JSON.stringify(payload),
+    timeoutMs: 45_000,
   });
 }
 
@@ -220,6 +222,7 @@ export function aiParseText(payload: AiParseTextRequest): Promise<AiParseRespons
   return authedFetch<AiParseResponse>("/ai/parse-text", {
     method: "POST",
     body: JSON.stringify(payload),
+    timeoutMs: 45_000,
   });
 }
 
@@ -232,5 +235,6 @@ export function aiParseImage(file: File, hint?: string): Promise<AiParseResponse
   return authedFetch<AiParseResponse>("/ai/parse-image", {
     method: "POST",
     body: form,
+    timeoutMs: 45_000,
   });
 }

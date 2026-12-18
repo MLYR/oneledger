@@ -14,8 +14,9 @@ import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { toast } from "sonner";
 import { getCached, setCached } from "@/lib/api/cache";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isNetworkError } from "@/lib/api/client";
 import { type DashboardTodayResponse, fetchDashboardToday } from "@/lib/api/dashboard";
 import {
   formatGroupedDecimal,
@@ -23,7 +24,11 @@ import {
   formatMaskedMoney,
   formatSignedMaskedMoney,
 } from "@/lib/format";
-import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
+import {
+  GLOBAL_REFRESH_EVENT,
+  reportMarketHealth,
+  reportMarketHealthFromMeta,
+} from "@/lib/market-status";
 import { useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
@@ -43,20 +48,36 @@ export function TodayOverview() {
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async (forceRefresh = false) => {
+    const cached = getCached<DashboardTodayResponse>(TODAY_CACHE_KEY);
+    if (cached && !forceRefresh) {
+      setData(cached);
+      setLoading(false);
+    }
     if (forceRefresh) setRefreshing(true);
     setError(null);
     try {
       const res = await fetchDashboardToday(forceRefresh);
-      const now = new Date();
+      const quoteTime = res.quotes_updated_at ? new Date(res.quotes_updated_at) : new Date();
       setData(res);
-      setUpdatedAt(now);
+      setUpdatedAt(quoteTime);
       setCached(TODAY_CACHE_KEY, res);
-      reportMarketHealth({ status: "live", updatedAt: now });
+      reportMarketHealthFromMeta(res);
+      if (forceRefresh && res.refresh_timed_out) {
+        toast.warning("部分行情源超时，已保留本地缓存");
+      }
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) return;
-      const msg = err instanceof ApiError ? err.message : "加载资产总览失败";
+      if (isNetworkError(err)) {
+        reportMarketHealth({ status: "offline", message: err.message });
+        if (forceRefresh) toast.warning("网络暂不可达，当前展示本地缓存");
+        if (cached) return;
+      }
+      const msg =
+        err instanceof ApiError || isNetworkError(err) ? err.message : "加载资产总览失败";
       setError(msg);
-      reportMarketHealth({ status: "error", message: msg });
+      if (!isNetworkError(err)) {
+        reportMarketHealth({ status: "error", message: msg });
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);

@@ -1,0 +1,374 @@
+"""Offline-first SWR quote reader and strict-budget foreground refresh."""
+
+import asyncio
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.db.models.investment import Asset, QdiiValuationConfig
+from app.schemas.investments import QuoteCacheStatus
+from app.schemas.settings import MarketRefreshMode
+from app.services.market.base import QuoteAggregator, QuoteData
+from app.services.market.fx import FxRateData, FxService
+from app.services.market.qdii_valuation import QdiiValuationService
+from app.services.market.quote_cache import (
+    is_quote_stale_for_display,
+    load_latest_fx_rates,
+    load_persisted_quotes,
+    upsert_fx_rates_persisted,
+    upsert_persisted_quotes,
+)
+from app.services.market.quote_scheduler import (
+    schedule_background_sync,
+    should_refresh_asset,
+)
+from app.services.market.registry import (
+    get_fx_service,
+    get_qdii_valuation_service,
+    get_quote_aggregator,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class PortfolioQuoteBundle:
+    quotes_by_asset_id: dict[uuid.UUID, QuoteData]
+    fx_cache: dict[str, Decimal]
+    quote_cache_status: QuoteCacheStatus
+    stale_quote_count: int
+    quotes_updated_at: datetime | None
+    market_refresh_mode: MarketRefreshMode
+    refresh_timed_out: bool = False
+
+
+def _compute_cache_meta(
+    *,
+    assets: list[Asset],
+    quotes_by_asset_id: dict[uuid.UUID, QuoteData],
+    now_utc: datetime,
+    user_refresh_mode: MarketRefreshMode,
+    network_offline: bool,
+    refresh_timed_out: bool,
+) -> tuple[QuoteCacheStatus, int, datetime | None]:
+    stale_count = 0
+    latest_as_of: datetime | None = None
+    for asset in assets:
+        q = quotes_by_asset_id.get(asset.id)
+        if q is None:
+            stale_count += 1
+            continue
+        if is_quote_stale_for_display(q, now_utc):
+            q.stale = True
+            stale_count += 1
+        if latest_as_of is None or q.as_of > latest_as_of:
+            latest_as_of = q.as_of
+
+    if user_refresh_mode == "manual_only":
+        return "manual_only", stale_count, latest_as_of
+    if network_offline or (assets and len(quotes_by_asset_id) == 0):
+        return "offline", stale_count, latest_as_of
+    if refresh_timed_out or stale_count > 0:
+        return "stale", stale_count, latest_as_of
+    return "live", 0, latest_as_of
+
+
+async def load_persisted_for_assets(
+    db: AsyncSession,
+    assets: list[Asset],
+    aggregator: QuoteAggregator,
+    qdii_service: QdiiValuationService,
+) -> dict[uuid.UUID, QuoteData]:
+    quotes_by_asset_id: dict[uuid.UUID, QuoteData] = {}
+    missing_keys: list[tuple[str, str]] = []
+    asset_by_key: dict[tuple[str, str], Asset] = {}
+
+    for asset in assets:
+        cls = asset.asset_class.upper()
+        sym = asset.symbol.strip().upper()
+        asset_by_key[(cls, sym)] = asset
+        if cls == "CN_QDII":
+            q, _fresh = qdii_service.get_cached_quote(sym)
+            if q is not None:
+                quotes_by_asset_id[asset.id] = q
+            else:
+                missing_keys.append((cls, sym))
+        else:
+            hits, _ = aggregator.get_cached_quotes(cls, [sym])
+            if sym in hits:
+                quotes_by_asset_id[asset.id] = hits[sym]
+            else:
+                missing_keys.append((cls, sym))
+
+    if missing_keys:
+        try:
+            persisted = await load_persisted_quotes(db, missing_keys)
+        except Exception as exc:
+            logger.debug("Persisted quote cache lookup skipped: %s", exc)
+            persisted = {}
+        non_qdii_seed: list[QuoteData] = []
+        qdii_seed: list[QuoteData] = []
+        for key, q in persisted.items():
+            asset = asset_by_key.get(key)
+            if asset is not None:
+                quotes_by_asset_id[asset.id] = q
+            if q.asset_class == "CN_QDII":
+                qdii_seed.append(q)
+            else:
+                non_qdii_seed.append(q)
+        if non_qdii_seed:
+            aggregator.seed_cache(non_qdii_seed, mark_expired=True)
+        if qdii_seed:
+            qdii_service.seed_quote_cache(qdii_seed, mark_expired=True)
+
+    return quotes_by_asset_id
+
+
+async def _load_fx_cached(
+    db: AsyncSession,
+    foreign_ccys: list[str],
+    base_ccy: str,
+    fx_service: FxService,
+) -> dict[str, Decimal]:
+    fx_cache: dict[str, Decimal] = {base_ccy: Decimal("1.00000000")}
+    missing: list[str] = []
+    for ccy in foreign_ccys:
+        if ccy == base_ccy:
+            continue
+        cached = fx_service.get_cached_rate(ccy, base_ccy)
+        if cached is not None and cached.rate > Decimal("0"):
+            fx_cache[ccy] = cached.rate
+        else:
+            missing.append(ccy)
+    if missing:
+        try:
+            db_rates = await load_latest_fx_rates(db, base_ccy)
+            for ccy in missing:
+                rate_data = db_rates.get(ccy)
+                if rate_data is not None and rate_data.rate > Decimal("0"):
+                    fx_cache[ccy] = rate_data.rate
+                    fx_service.seed_rate(rate_data, mark_expired=True)
+        except Exception as exc:
+            logger.debug("Persisted FX lookup skipped: %s", exc)
+    return fx_cache
+
+
+async def read_portfolio_quotes_swr(
+    db: AsyncSession,
+    *,
+    assets: list[Asset],
+    base_ccy: str,
+    user_refresh_mode: MarketRefreshMode,
+    now_utc: datetime | None = None,
+    trigger_background: bool = True,
+    aggregator: QuoteAggregator | None = None,
+    fx_service: FxService | None = None,
+    qdii_service: QdiiValuationService | None = None,
+) -> PortfolioQuoteBundle:
+    """Strictly non-blocking SWR read from memory + PostgreSQL cache (0 external HTTP calls)."""
+    now = now_utc or datetime.now(UTC)
+    agg = aggregator or get_quote_aggregator()
+    fx_svc = fx_service or get_fx_service()
+    qdii_svc = qdii_service or get_qdii_valuation_service()
+
+    quotes_by_asset_id = await load_persisted_for_assets(db, assets, agg, qdii_svc)
+    foreign_ccys = sorted({a.currency.upper() for a in assets if a.currency.upper() != base_ccy})
+    fx_cache = await _load_fx_cached(db, foreign_ccys, base_ccy, fx_svc)
+
+    if (
+        trigger_background
+        and assets
+        and user_refresh_mode != "manual_only"
+        and not agg.network_breaker.is_open()
+    ):
+        qdii_ids = [a.id for a in assets if a.asset_class == "CN_QDII"]
+        cfg_map: dict[uuid.UUID, QdiiValuationConfig] = {}
+        if qdii_ids:
+            try:
+                cfg_rows = (
+                    await db.execute(
+                        select(QdiiValuationConfig).where(
+                            QdiiValuationConfig.asset_id.in_(qdii_ids)
+                        )
+                    )
+                ).scalars().all()
+                cfg_map = {c.asset_id: c for c in cfg_rows}
+            except Exception:
+                cfg_map = {}
+
+        if any(
+            should_refresh_asset(a, cfg_map.get(a.id), quotes_by_asset_id.get(a.id), now)
+            for a in assets
+        ):
+            schedule_background_sync()
+
+    status_str, stale_cnt, latest_as_of = _compute_cache_meta(
+        assets=assets,
+        quotes_by_asset_id=quotes_by_asset_id,
+        now_utc=now,
+        user_refresh_mode=user_refresh_mode,
+        network_offline=agg.network_breaker.is_open(),
+        refresh_timed_out=False,
+    )
+    return PortfolioQuoteBundle(
+        quotes_by_asset_id=quotes_by_asset_id,
+        fx_cache=fx_cache,
+        quote_cache_status=status_str,
+        stale_quote_count=stale_cnt,
+        quotes_updated_at=latest_as_of,
+        market_refresh_mode=user_refresh_mode,
+        refresh_timed_out=False,
+    )
+
+
+async def refresh_portfolio_quotes_budgeted(
+    db: AsyncSession,
+    *,
+    assets: list[Asset],
+    base_ccy: str,
+    user_refresh_mode: MarketRefreshMode,
+    budget_sec: float | None = None,
+    force_refresh: bool = True,
+    skip_bootstrap: bool = True,
+    aggregator: QuoteAggregator | None = None,
+    fx_service: FxService | None = None,
+    qdii_service: QdiiValuationService | None = None,
+) -> PortfolioQuoteBundle:
+    """Foreground/background quote refresh bounded by strict total wall-clock budget."""
+    agg = aggregator or get_quote_aggregator()
+    fx_svc = fx_service or get_fx_service()
+    qdii_svc = qdii_service or get_qdii_valuation_service()
+    budget = (
+        budget_sec
+        if budget_sec is not None
+        else get_settings().market_force_refresh_budget_sec
+    )
+
+    if force_refresh:
+        agg.network_breaker.reset()
+
+    quotes_by_asset_id = await load_persisted_for_assets(db, assets, agg, qdii_svc)
+    foreign_ccys = sorted({a.currency.upper() for a in assets if a.currency.upper() != base_ccy})
+    fx_cache = await _load_fx_cached(db, foreign_ccys, base_ccy, fx_svc)
+
+    if not assets:
+        return PortfolioQuoteBundle(
+            quotes_by_asset_id={},
+            fx_cache=fx_cache,
+            quote_cache_status="manual_only" if user_refresh_mode == "manual_only" else "live",
+            stale_quote_count=0,
+            quotes_updated_at=None,
+            market_refresh_mode=user_refresh_mode,
+            refresh_timed_out=False,
+        )
+
+    grouped: dict[str, list[Asset]] = {}
+    for asset in assets:
+        grouped.setdefault(asset.asset_class.upper(), []).append(asset)
+    qdii_assets = grouped.pop("CN_QDII", [])
+
+    fresh_quotes_to_persist: list[QuoteData] = []
+    fresh_fx_to_persist: list[FxRateData] = []
+
+    async def _run_qdii() -> dict[uuid.UUID, QuoteData]:
+        return await qdii_svc.estimate_qdii_quotes_batch(
+            db, qdii_assets, force_refresh=force_refresh, skip_bootstrap=skip_bootstrap
+        )
+
+    async def _run_class(
+        cls: str, cls_assets: list[Asset]
+    ) -> tuple[str, list[Asset], dict[str, QuoteData]]:
+        fetched = await agg.get_live_quotes(
+            cls, [a.symbol for a in cls_assets], force_refresh=force_refresh
+        )
+        return cls, cls_assets, fetched
+
+    async def _run_fx(ccy: str) -> tuple[str, FxRateData | None]:
+        return ccy, await fx_svc.get_rate(ccy, base_ccy, force_refresh=force_refresh)
+
+    tasks: dict[asyncio.Task[Any], str] = {}
+    if qdii_assets:
+        tasks[asyncio.create_task(_run_qdii())] = "qdii"
+    for cls, cls_assets in grouped.items():
+        tasks[asyncio.create_task(_run_class(cls, cls_assets))] = f"class:{cls}"
+    for ccy in foreign_ccys:
+        if ccy != base_ccy:
+            tasks[asyncio.create_task(_run_fx(ccy))] = f"fx:{ccy}"
+
+    done, pending = await asyncio.wait(tasks.keys(), timeout=budget)
+    timed_out = len(pending) > 0
+    for t in pending:
+        t.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+    for t in done:
+        kind = tasks[t]
+        try:
+            res = t.result()
+        except Exception as exc:
+            logger.warning("Budgeted quote refresh task %s failed: %s", kind, exc)
+            continue
+        if kind == "qdii" and isinstance(res, dict):
+            for aid, q in res.items():
+                quotes_by_asset_id[aid] = q
+                if not q.stale:
+                    fresh_quotes_to_persist.append(q)
+        elif kind.startswith("class:"):
+            _cls, cls_assets, fetched = res
+            for asset in cls_assets:
+                q = fetched.get(asset.symbol.upper())
+                if q is not None:
+                    quotes_by_asset_id[asset.id] = q
+                    if not q.stale:
+                        fresh_quotes_to_persist.append(q)
+        elif kind.startswith("fx:"):
+            ccy, fx_data = res
+            if fx_data is not None and fx_data.rate > Decimal("0"):
+                fx_cache[ccy] = fx_data.rate
+                if not fx_data.stale:
+                    fresh_fx_to_persist.append(fx_data)
+
+    now_done = datetime.now(UTC)
+    for entry in agg._cache.values():
+        if not entry.quote.stale and (now_done - entry.quote.as_of).total_seconds() <= 120:
+            fresh_quotes_to_persist.append(entry.quote)
+
+    try:
+        if fresh_quotes_to_persist:
+            await upsert_persisted_quotes(db, fresh_quotes_to_persist, commit=False)
+        if fresh_fx_to_persist:
+            await upsert_fx_rates_persisted(db, fresh_fx_to_persist, commit=False)
+        if fresh_quotes_to_persist or fresh_fx_to_persist:
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Failed to persist refreshed quotes/FX to PostgreSQL: %s", exc)
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+    status_str, stale_cnt, latest_as_of = _compute_cache_meta(
+        assets=assets,
+        quotes_by_asset_id=quotes_by_asset_id,
+        now_utc=now_done,
+        user_refresh_mode=user_refresh_mode,
+        network_offline=agg.network_breaker.is_open(),
+        refresh_timed_out=timed_out,
+    )
+    return PortfolioQuoteBundle(
+        quotes_by_asset_id=quotes_by_asset_id,
+        fx_cache=fx_cache,
+        quote_cache_status=status_str,
+        stale_quote_count=stale_cnt,
+        quotes_updated_at=latest_as_of,
+        market_refresh_mode=user_refresh_mode,
+        refresh_timed_out=timed_out,
+    )

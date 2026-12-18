@@ -64,6 +64,7 @@ export function backfillSnapshots(
   return authedFetch<SnapshotBackfillResponse>("/admin/snapshots/backfill", {
     method: "POST",
     body: JSON.stringify(payload),
+    timeoutMs: 30_000,
   });
 }
 

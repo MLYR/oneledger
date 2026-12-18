@@ -2,13 +2,21 @@
 
 import { useEffect, useState } from "react";
 
-export type MarketHealthStatus = "idle" | "live" | "stale" | "error";
+export type MarketHealthStatus = "idle" | "live" | "stale" | "offline" | "manual_only" | "error";
 
 export interface MarketHealthSnapshot {
   status: MarketHealthStatus;
   updatedAt: Date | null;
   staleCount: number;
   message?: string;
+}
+
+export interface QuoteCacheMetaInput {
+  quote_cache_status?: string | null;
+  stale_quote_count?: number | null;
+  quotes_updated_at?: string | null;
+  market_refresh_mode?: string | null;
+  refresh_timed_out?: boolean | null;
 }
 
 const MARKET_HEALTH_EVENT = "oneledger:market-health";
@@ -24,11 +32,11 @@ export function reportMarketHealth(next: {
   status: MarketHealthStatus;
   staleCount?: number;
   message?: string;
-  updatedAt?: Date;
+  updatedAt?: Date | null;
 }): void {
   latestSnapshot = {
     status: next.status,
-    updatedAt: next.updatedAt ?? new Date(),
+    updatedAt: next.updatedAt === undefined ? latestSnapshot.updatedAt : next.updatedAt,
     staleCount: next.staleCount ?? 0,
     message: next.message,
   };
@@ -37,6 +45,38 @@ export function reportMarketHealth(next: {
       new CustomEvent<MarketHealthSnapshot>(MARKET_HEALTH_EVENT, { detail: latestSnapshot }),
     );
   }
+}
+
+export function reportMarketHealthFromMeta(meta: QuoteCacheMetaInput): void {
+  const rawStatus = meta.quote_cache_status;
+  const staleCnt = meta.stale_quote_count ?? 0;
+  const parsedDate = meta.quotes_updated_at ? new Date(meta.quotes_updated_at) : null;
+  const updatedAt = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+
+  let status: MarketHealthStatus = "live";
+  let message: string | undefined;
+
+  if (rawStatus === "manual_only" || meta.market_refresh_mode === "manual_only") {
+    status = "manual_only";
+    message = "仅手动刷新（离线模式），当前使用本地缓存";
+  } else if (rawStatus === "offline") {
+    status = "offline";
+    message = "行情源暂不可达，当前展示本地缓存";
+  } else if (meta.refresh_timed_out || rawStatus === "stale" || staleCnt > 0) {
+    status = "stale";
+    message = meta.refresh_timed_out
+      ? "部分行情刷新超时，已保留本地缓存"
+      : staleCnt > 0
+        ? `${staleCnt} 只标的使用本地缓存行情`
+        : "部分行情使用本地缓存";
+  }
+
+  reportMarketHealth({
+    status,
+    staleCount: staleCnt,
+    updatedAt,
+    message,
+  });
 }
 
 export function triggerGlobalRefresh(): void {

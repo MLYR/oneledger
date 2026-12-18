@@ -130,6 +130,9 @@ def build_http_client(
 
 class BaseQuoteProvider(ABC):
     name: str = "base"
+    supports_batch: bool = False
+    batch_size: int = 80
+    is_slow_fallback: bool = False
 
     @abstractmethod
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
@@ -140,6 +143,26 @@ class BaseQuoteProvider(ABC):
 
     async def search_assets(self, query: str) -> list[AssetSearchResult]:
         return []
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+        return True
+    return "429" in str(exc)
+
+
+def _is_connectivity_error(exc: Exception) -> bool:
+    return isinstance(
+        exc,
+        (
+            httpx.TimeoutException,
+            httpx.ConnectError,
+            httpx.ProxyError,
+            httpx.NetworkError,
+            OSError,
+            TimeoutError,
+        ),
+    )
 
 
 class CircuitBreaker:
@@ -173,6 +196,55 @@ class CircuitBreaker:
         if count >= self.failure_threshold:
             self._open_until[provider_name] = now + self.recovery_sec
 
+    def trip_immediately(
+        self,
+        provider_name: str,
+        *,
+        recovery_sec: float | None = None,
+        now_monotonic: float | None = None,
+    ) -> None:
+        now = time.monotonic() if now_monotonic is None else now_monotonic
+        self._failures[provider_name] = self.failure_threshold
+        self._open_until[provider_name] = now + (
+            self.recovery_sec if recovery_sec is None else recovery_sec
+        )
+
+
+class GlobalNetworkBreaker:
+    """Exponential backoff breaker when external internet is unreachable (30s -> 2m -> 5m)."""
+
+    STAGES_SEC: tuple[float, ...] = (30.0, 120.0, 300.0)
+
+    def __init__(self, failure_threshold: int = 2) -> None:
+        self.failure_threshold = failure_threshold
+        self._consecutive_failures = 0
+        self._stage = 0
+        self._open_until = 0.0
+
+    def is_open(self, now_monotonic: float | None = None) -> bool:
+        now = time.monotonic() if now_monotonic is None else now_monotonic
+        return self._open_until > 0.0 and now < self._open_until
+
+    def backoff_remaining_sec(self, now_monotonic: float | None = None) -> float:
+        now = time.monotonic() if now_monotonic is None else now_monotonic
+        return max(0.0, self._open_until - now)
+
+    def record_success(self) -> None:
+        self._consecutive_failures = 0
+        self._stage = 0
+        self._open_until = 0.0
+
+    def record_failure(self, now_monotonic: float | None = None) -> None:
+        now = time.monotonic() if now_monotonic is None else now_monotonic
+        self._consecutive_failures += 1
+        if self._consecutive_failures >= self.failure_threshold:
+            delay = self.STAGES_SEC[min(self._stage, len(self.STAGES_SEC) - 1)]
+            self._open_until = now + delay
+            self._stage = min(self._stage + 1, len(self.STAGES_SEC) - 1)
+
+    def reset(self) -> None:
+        self.record_success()
+
 
 @dataclass(slots=True)
 class _CacheEntry:
@@ -180,27 +252,55 @@ class _CacheEntry:
     expires_at: float
 
 
+def _as_stale_copy(quote: QuoteData, market_status: str) -> QuoteData:
+    return QuoteData(
+        asset_class=quote.asset_class,
+        symbol=quote.symbol,
+        name=quote.name,
+        currency=quote.currency,
+        price=quote.price,
+        prev_close=quote.prev_close,
+        change_amount=quote.change_amount,
+        change_pct=quote.change_pct,
+        is_estimated=quote.is_estimated,
+        stale=True,
+        source=quote.source,
+        market_status=market_status,
+        as_of=quote.as_of,
+        valuation_tier=quote.valuation_tier,
+        valuation_detail=quote.valuation_detail,
+        nav_date=quote.nav_date,
+        trade_date=quote.trade_date,
+    )
+
+
 class QuoteAggregator:
-    """In-process TTL cache + per-key asyncio.Lock singleflight + provider failover."""
+    """In-process TTL cache + true batch fetching + singleflight + circuit breakers."""
 
     def __init__(
         self,
         providers_by_class: dict[str, list[BaseQuoteProvider]] | None = None,
         breaker: CircuitBreaker | None = None,
+        network_breaker: GlobalNetworkBreaker | None = None,
     ) -> None:
         self._providers: dict[str, list[BaseQuoteProvider]] = providers_by_class or {}
         self._breaker = breaker or CircuitBreaker()
+        self._network_breaker = network_breaker or GlobalNetworkBreaker()
         self._cache: dict[tuple[str, str], _CacheEntry] = {}
-        self._locks: dict[tuple[str, str], asyncio.Lock] = {}
+        self._class_locks: dict[str, asyncio.Lock] = {}
+
+    @property
+    def network_breaker(self) -> GlobalNetworkBreaker:
+        return self._network_breaker
 
     def register(self, asset_class: str, providers: list[BaseQuoteProvider]) -> None:
         self._providers[asset_class] = providers
 
-    def _get_lock(self, key: tuple[str, str]) -> asyncio.Lock:
-        lock = self._locks.get(key)
+    def _get_class_lock(self, asset_class: str) -> asyncio.Lock:
+        lock = self._class_locks.get(asset_class)
         if lock is None:
             lock = asyncio.Lock()
-            self._locks[key] = lock
+            self._class_locks[asset_class] = lock
         return lock
 
     def _ttl_for(self, asset_class: str) -> int:
@@ -209,86 +309,225 @@ class QuoteAggregator:
             return CLOSED_MARKET_TTL_SEC
         return DEFAULT_OPEN_TTL_SEC.get(asset_class, 60)
 
+    def seed_cache(
+        self,
+        quotes: Sequence[QuoteData],
+        *,
+        ttl_sec: int | None = None,
+        mark_expired: bool = False,
+    ) -> None:
+        now = time.monotonic()
+        for q in quotes:
+            key = (q.asset_class, q.symbol.strip().upper())
+            if mark_expired:
+                exp = now - 1.0
+            else:
+                ttl = self._ttl_for(q.asset_class) if ttl_sec is None else ttl_sec
+                exp = now + ttl
+            existing = self._cache.get(key)
+            if existing is None or q.as_of >= existing.quote.as_of:
+                self._cache[key] = _CacheEntry(quote=q, expires_at=exp)
+
+    def get_cached_quotes(
+        self, asset_class: str, symbols: Sequence[str]
+    ) -> tuple[dict[str, QuoteData], list[str]]:
+        """Read memory cache without network I/O; returns (all_hits, expired_or_missing)."""
+        normalized = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
+        now = time.monotonic()
+        m_status = market_status_for(asset_class)
+        hits: dict[str, QuoteData] = {}
+        stale_or_missing: list[str] = []
+        for sym in normalized:
+            entry = self._cache.get((asset_class, sym))
+            if entry is None:
+                stale_or_missing.append(sym)
+            elif now < entry.expires_at:
+                hits[sym] = entry.quote
+            else:
+                hits[sym] = _as_stale_copy(entry.quote, m_status)
+                stale_or_missing.append(sym)
+        return hits, stale_or_missing
+
     async def get_live_quotes(
-        self, asset_class: str, symbols: Sequence[str], *, force_refresh: bool = False
+        self,
+        asset_class: str,
+        symbols: Sequence[str],
+        *,
+        force_refresh: bool = False,
+        cache_only: bool = False,
+        allow_slow_providers: bool = True,
+        max_slow_symbols: int | None = None,
     ) -> dict[str, QuoteData]:
         normalized = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
         if not normalized:
             return {}
 
-        results = await asyncio.gather(
-            *(
-                self._get_single_quote(asset_class, sym, force_refresh=force_refresh)
-                for sym in normalized
-            )
-        )
-        return {sym: q for sym, q in zip(normalized, results, strict=True) if q is not None}
+        m_status = market_status_for(asset_class)
+        if cache_only:
+            hits, _ = self.get_cached_quotes(asset_class, normalized)
+            return hits
 
-    async def _get_single_quote(
-        self, asset_class: str, symbol: str, *, force_refresh: bool = False
-    ) -> QuoteData | None:
-        key = (asset_class, symbol)
         now = time.monotonic()
-        cached = self._cache.get(key)
-        if not force_refresh and cached is not None and now < cached.expires_at:
-            return cached.quote
+        if not force_refresh:
+            fast_out: dict[str, QuoteData] = {}
+            missing_fast: list[str] = []
+            for sym in normalized:
+                cached = self._cache.get((asset_class, sym))
+                if cached is not None and now < cached.expires_at:
+                    fast_out[sym] = cached.quote
+                else:
+                    missing_fast.append(sym)
+            if not missing_fast:
+                return fast_out
+            if self._network_breaker.is_open(now):
+                for sym in missing_fast:
+                    cached = self._cache.get((asset_class, sym))
+                    if cached is not None:
+                        fast_out[sym] = _as_stale_copy(cached.quote, m_status)
+                return fast_out
 
-        lock = self._get_lock(key)
+        lock = self._get_class_lock(asset_class)
         async with lock:
             now = time.monotonic()
-            cached = self._cache.get(key)
-            if not force_refresh and cached is not None and now < cached.expires_at:
-                return cached.quote
+            out: dict[str, QuoteData] = {}
+            to_fetch: list[str] = []
+            for sym in normalized:
+                cached = self._cache.get((asset_class, sym))
+                if not force_refresh and cached is not None and now < cached.expires_at:
+                    out[sym] = cached.quote
+                else:
+                    to_fetch.append(sym)
 
+            if not to_fetch:
+                return out
+
+            if not force_refresh and self._network_breaker.is_open(now):
+                for sym in to_fetch:
+                    cached = self._cache.get((asset_class, sym))
+                    if cached is not None:
+                        out[sym] = _as_stale_copy(cached.quote, m_status)
+                return out
+
+            remaining = list(to_fetch)
             providers = self._providers.get(asset_class, [])
-            m_status = market_status_for(asset_class)
+            fetched_any = False
+            saw_connectivity_error = False
+
             for provider in providers:
+                if not remaining:
+                    break
                 if self._breaker.is_open(provider.name):
                     continue
+                if provider.is_slow_fallback and not allow_slow_providers:
+                    continue
+
+                targets = (
+                    remaining[:max_slow_symbols]
+                    if (provider.is_slow_fallback and max_slow_symbols is not None)
+                    else list(remaining)
+                )
+                if not targets:
+                    continue
+
+                fetched_from_provider, provider_conn_err = await self._fetch_from_provider(
+                    provider, asset_class, targets, m_status
+                )
+                saw_connectivity_error = saw_connectivity_error or provider_conn_err
+                if fetched_from_provider:
+                    fetched_any = True
+                    out.update(fetched_from_provider)
+                    remaining = [s for s in remaining if s not in fetched_from_provider]
+
+            if fetched_any:
+                self._network_breaker.record_success()
+            elif saw_connectivity_error:
+                self._network_breaker.record_failure()
+
+            for sym in remaining:
+                cached = self._cache.get((asset_class, sym))
+                if cached is not None:
+                    out[sym] = _as_stale_copy(cached.quote, m_status)
+
+            return out
+
+    async def _fetch_from_provider(
+        self,
+        provider: BaseQuoteProvider,
+        asset_class: str,
+        symbols: list[str],
+        market_status: str,
+    ) -> tuple[dict[str, QuoteData], bool]:
+        """Fetch quotes from one provider using batch chunks or guarded single-symbol calls."""
+        got: dict[str, QuoteData] = {}
+        saw_conn_err = False
+        ttl = self._ttl_for(asset_class)
+
+        if provider.supports_batch:
+            chunk_size = max(1, provider.batch_size)
+            for offset in range(0, len(symbols), chunk_size):
+                if self._breaker.is_open(provider.name):
+                    break
+                batch = symbols[offset : offset + chunk_size]
                 try:
-                    fetched = await provider.fetch_live_quotes([symbol])
-                    quote = fetched.get(symbol)
-                    if quote is not None:
-                        quote.stale = False
-                        quote.market_status = m_status
-                        self._breaker.record_success(provider.name)
-                        self._cache[key] = _CacheEntry(
-                            quote=quote,
-                            expires_at=time.monotonic() + self._ttl_for(asset_class),
-                        )
-                        return quote
+                    fetched = await provider.fetch_live_quotes(batch)
                 except Exception as exc:
                     logger.warning(
-                        "Quote provider %s failed for %s:%s: %s",
+                        "Batch quote provider %s failed for %s (%d syms): %s",
                         provider.name,
                         asset_class,
-                        symbol,
+                        len(batch),
                         exc,
                     )
-                    self._breaker.record_failure(provider.name)
+                    if _is_rate_limit_error(exc):
+                        self._breaker.trip_immediately(provider.name)
+                    else:
+                        self._breaker.record_failure(provider.name)
+                    if _is_connectivity_error(exc):
+                        saw_conn_err = True
+                    break
+                if fetched:
+                    self._breaker.record_success(provider.name)
+                    exp = time.monotonic() + ttl
+                    for raw_sym, quote in fetched.items():
+                        sym = raw_sym.strip().upper()
+                        quote.stale = False
+                        quote.market_status = market_status
+                        self._cache[(asset_class, sym)] = _CacheEntry(quote=quote, expires_at=exp)
+                        got[sym] = quote
+            return got, saw_conn_err
 
-            if cached is not None:
-                stale_quote = QuoteData(
-                    asset_class=cached.quote.asset_class,
-                    symbol=cached.quote.symbol,
-                    name=cached.quote.name,
-                    currency=cached.quote.currency,
-                    price=cached.quote.price,
-                    prev_close=cached.quote.prev_close,
-                    change_amount=cached.quote.change_amount,
-                    change_pct=cached.quote.change_pct,
-                    is_estimated=cached.quote.is_estimated,
-                    stale=True,
-                    source=cached.quote.source,
-                    market_status=m_status,
-                    as_of=cached.quote.as_of,
-                    valuation_tier=cached.quote.valuation_tier,
-                    valuation_detail=cached.quote.valuation_detail,
-                    nav_date=cached.quote.nav_date,
-                    trade_date=cached.quote.trade_date,
+        for sym in symbols:
+            if self._breaker.is_open(provider.name):
+                break
+            try:
+                fetched = await provider.fetch_live_quotes([sym])
+            except Exception as exc:
+                logger.warning(
+                    "Quote provider %s failed for %s:%s: %s",
+                    provider.name,
+                    asset_class,
+                    sym,
+                    exc,
                 )
-                return stale_quote
-            return None
+                if _is_rate_limit_error(exc):
+                    self._breaker.trip_immediately(provider.name)
+                    break
+                self._breaker.record_failure(provider.name)
+                if _is_connectivity_error(exc):
+                    saw_conn_err = True
+                continue
+            quote = fetched.get(sym)
+            if quote is not None:
+                quote.stale = False
+                quote.market_status = market_status
+                self._breaker.record_success(provider.name)
+                self._cache[(asset_class, sym)] = _CacheEntry(
+                    quote=quote,
+                    expires_at=time.monotonic() + ttl,
+                )
+                got[sym] = quote
+
+        return got, saw_conn_err
 
     async def fetch_daily_history(
         self, asset_class: str, symbol: str, days: int = 30

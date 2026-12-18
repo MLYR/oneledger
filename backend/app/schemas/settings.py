@@ -2,11 +2,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+MarketRefreshMode = Literal["auto", "manual_only"]
+
 
 class UiPreferences(BaseModel):
     theme: Literal["linear", "stripe", "warm"] = "linear"
     color_mode: Literal["system", "light", "dark"] = "dark"
     pnl_color_scheme: Literal["cn", "global"] = "cn"
+    market_refresh_mode: MarketRefreshMode = "auto"
 
 
 class AiConfigPublic(BaseModel):

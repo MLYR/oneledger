@@ -10,22 +10,40 @@ import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { getCached, setCached } from "@/lib/api/cache";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isNetworkError } from "@/lib/api/client";
 import {
   type DashboardTrendsResponse,
   type TrendRange,
   backfillSnapshots,
   fetchInvestmentStats,
 } from "@/lib/api/dashboard";
-import { type PositionsSummaryOut, fetchPositions } from "@/lib/api/investments";
-import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
+import {
+  type PositionsResponse,
+  type PositionsSummaryOut,
+  fetchPositions,
+} from "@/lib/api/investments";
+import {
+  GLOBAL_REFRESH_EVENT,
+  reportMarketHealth,
+  reportMarketHealthFromMeta,
+} from "@/lib/market-status";
 import { animatePanelReveal } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
+
+const POSITIONS_META_CACHE_KEY = "dashboard:positions-meta:active";
 
 function isoDateDaysAgo(days: number): string {
   const dt = new Date();
   dt.setDate(dt.getDate() - days);
   return dt.toISOString().slice(0, 10);
+}
+
+function buildSymMap(posRes: PositionsResponse | null): Record<string, string> {
+  const symMap: Record<string, string> = {};
+  for (const p of posRes?.items ?? []) {
+    symMap[p.symbol.toUpperCase()] = p.position_id;
+  }
+  return symMap;
 }
 
 export default function TrendsPage() {
@@ -35,14 +53,18 @@ export default function TrendsPage() {
   const [data, setData] = useState<DashboardTrendsResponse | null>(() =>
     getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
   );
-  const [positionsSummary, setPositionsSummary] = useState<PositionsSummaryOut | null>(null);
+  const [positionsSummary, setPositionsSummary] = useState<PositionsSummaryOut | null>(
+    () => getCached<PositionsResponse>(POSITIONS_META_CACHE_KEY)?.summary ?? null,
+  );
   const [selectedDate, setSelectedDate] = useState<string | null>(() => {
     const cached = getCached<DashboardTrendsResponse>("dashboard:investment-stats:all");
     if (cached?.latest_settled_date) return cached.latest_settled_date;
     const pts = cached?.points ?? [];
     return pts.length > 0 ? pts[pts.length - 1].date : null;
   });
-  const [symbolToPosId, setSymbolToPosId] = useState<Record<string, string>>({});
+  const [symbolToPosId, setSymbolToPosId] = useState<Record<string, string>>(() =>
+    buildSymMap(getCached<PositionsResponse>(POSITIONS_META_CACHE_KEY)),
+  );
   const [detailPositionId, setDetailPositionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(
     () => !getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
@@ -51,63 +73,84 @@ export default function TrendsPage() {
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
-  const loadInvestmentStats = useCallback(async (r: TrendRange) => {
-    const key = `dashboard:investment-stats:${r}`;
-    const cached = getCached<DashboardTrendsResponse>(key);
-    if (cached) {
-      setData(cached);
-      const pts = cached.points ?? [];
-      setSelectedDate(
-        cached.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null),
-      );
-      setLoading(false);
-    } else {
-      setLoading(true);
+  const loadPositionsMeta = useCallback(async (forceRefresh = false) => {
+    const cachedPos = getCached<PositionsResponse>(POSITIONS_META_CACHE_KEY);
+    if (cachedPos && !forceRefresh) {
+      setPositionsSummary(cachedPos.summary);
+      setSymbolToPosId(buildSymMap(cachedPos));
     }
-    setError(null);
     try {
-      const [res, posRes] = await Promise.all([
-        fetchInvestmentStats(r),
-        fetchPositions({ includeClosed: false }),
-      ]);
-      setData(res);
+      const posRes = await fetchPositions({ includeClosed: false, forceRefresh });
       setPositionsSummary(posRes.summary);
-      setCached(key, res);
-      const pts = res.points ?? [];
-      setSelectedDate(res.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null));
-      const symMap: Record<string, string> = {};
-      for (const p of posRes.items ?? []) {
-        symMap[p.symbol.toUpperCase()] = p.position_id;
+      setSymbolToPosId(buildSymMap(posRes));
+      setCached(POSITIONS_META_CACHE_KEY, posRes);
+      reportMarketHealthFromMeta(posRes);
+      if (forceRefresh && posRes.refresh_timed_out) {
+        toast.warning("部分行情源超时，已保留本地缓存");
       }
-      setSymbolToPosId(symMap);
-      const staleCnt = (posRes.items ?? []).filter((p) => p.stale).length;
-      reportMarketHealth({
-        status: staleCnt > 0 ? "stale" : "live",
-        staleCount: staleCnt,
-      });
     } catch (err: unknown) {
-      const msg =
-        err instanceof ApiError && err.status === 401
-          ? "请先登录后查看统计。"
-          : err instanceof ApiError
-            ? err.message
-            : "加载投资统计失败";
-      setError(msg);
-      if (!(err instanceof ApiError && err.status === 401)) {
-        reportMarketHealth({ status: "error", message: msg });
+      if (err instanceof ApiError && err.status === 401) return;
+      if (isNetworkError(err)) {
+        reportMarketHealth({ status: "offline", message: err.message });
+        if (forceRefresh) toast.warning("网络不可达，当前展示本地缓存");
       }
-    } finally {
-      setLoading(false);
     }
   }, []);
 
+  const loadInvestmentStats = useCallback(
+    async (r: TrendRange, forceRefreshPositions = false) => {
+      const key = `dashboard:investment-stats:${r}`;
+      const cached = getCached<DashboardTrendsResponse>(key);
+      if (cached) {
+        setData(cached);
+        const pts = cached.points ?? [];
+        setSelectedDate(
+          cached.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null),
+        );
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+
+      // Decoupled: fetch pure-DB investment stats without waiting on live position quotes
+      void loadPositionsMeta(forceRefreshPositions);
+
+      try {
+        const res = await fetchInvestmentStats(r);
+        setData(res);
+        setCached(key, res);
+        const pts = res.points ?? [];
+        setSelectedDate(
+          res.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null),
+        );
+      } catch (err: unknown) {
+        if (isNetworkError(err) && cached) {
+          return;
+        }
+        const msg =
+          err instanceof ApiError && err.status === 401
+            ? "请先登录后查看统计。"
+            : err instanceof ApiError
+              ? err.message
+              : isNetworkError(err)
+                ? err.message
+                : "加载投资统计失败";
+        setError(msg);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadPositionsMeta],
+  );
+
   useEffect(() => {
-    void loadInvestmentStats(range);
+    void loadInvestmentStats(range, false);
   }, [loadInvestmentStats, range]);
 
   useEffect(() => {
-    const onDataChanged = () => void loadInvestmentStats(range);
-    const onGlobalRefresh = () => void loadInvestmentStats(range);
+    const onDataChanged = () => void loadInvestmentStats(range, false);
+    const onGlobalRefresh = () => void loadInvestmentStats(range, true);
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
     window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
     return () => {
@@ -129,12 +172,19 @@ export default function TrendsPage() {
         end_date: isoDateDaysAgo(0),
         fetch_official_nav: true,
       });
-      toast.success(
-        `已重算 ${res.snapshots_recalculated} 天历史快照（同步多市场行情 ${res.nav_bars_upserted} 条）`,
-      );
-      await loadInvestmentStats(range);
+      if (res.nav_bars_upserted === 0) {
+        toast.info(
+          `未能拉取新净值（可能网络受限或已最新），已按本地净值重算 ${res.snapshots_recalculated} 天快照`,
+        );
+      } else {
+        toast.success(
+          `已重算 ${res.snapshots_recalculated} 天历史快照（同步多市场行情 ${res.nav_bars_upserted} 条）`,
+        );
+      }
+      await loadInvestmentStats(range, false);
     } catch (err: unknown) {
-      const msg = err instanceof ApiError ? err.message : "回补历史行情与快照失败";
+      const msg =
+        err instanceof ApiError || isNetworkError(err) ? err.message : "回补历史行情与快照失败";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -152,7 +202,6 @@ export default function TrendsPage() {
           />
         </div>
 
-        {/* Sticky top-right module switch: stays anchored regardless of tab sub-actions */}
         <div className="sticky top-[68px] z-20 shrink-0 self-start">
           <div className="rounded-[var(--radius)] bg-background/85 p-1 backdrop-blur-md">
             <SegmentedControl
@@ -178,7 +227,7 @@ export default function TrendsPage() {
             loading={loading}
             backfilling={backfilling}
             onBackfill30d={() => void handleBackfill30d()}
-            onRefresh={() => void loadInvestmentStats(range)}
+            onRefresh={() => void loadInvestmentStats(range, true)}
             range={range}
             onRangeChange={setRange}
             selectedDate={selectedDate}

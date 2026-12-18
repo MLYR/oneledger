@@ -20,8 +20,9 @@ import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
+import { toast } from "sonner";
 import { getCached, setCached } from "@/lib/api/cache";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isNetworkError } from "@/lib/api/client";
 import {
   type AccountOut,
   type AccountSummaryItem,
@@ -30,7 +31,11 @@ import {
   fetchAccountsSummary,
 } from "@/lib/api/ledger";
 import { formatLocalClockTime, formatMaskedMoney, isZeroAmount } from "@/lib/format";
-import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
+import {
+  GLOBAL_REFRESH_EVENT,
+  reportMarketHealth,
+  reportMarketHealthFromMeta,
+} from "@/lib/market-status";
 import { useThemePrefs } from "@/lib/theme";
 
 export default function AccountsPage() {
@@ -70,14 +75,23 @@ export default function AccountsPage() {
       setError(null);
       try {
         const sumData = await fetchAccountsSummary({ includeArchived, forceRefresh });
-        const now = new Date();
+        const quoteTime = sumData.quotes_updated_at
+          ? new Date(sumData.quotes_updated_at)
+          : new Date();
         setSummary(sumData);
-        setUpdatedAt(now);
+        setUpdatedAt(quoteTime);
         setCached(cacheKey, sumData);
-        reportMarketHealth({ status: "live", updatedAt: now });
+        reportMarketHealthFromMeta(sumData);
+        if (forceRefresh && sumData.refresh_timed_out) {
+          toast.warning("部分行情源超时，已保留本地缓存");
+        }
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 401) {
           setError("请先登录后管理资金与投资账户。");
+        } else if (isNetworkError(err)) {
+          reportMarketHealth({ status: "offline", message: err.message });
+          if (forceRefresh) toast.warning("网络暂不可达，当前展示本地缓存");
+          if (!cached) setError(err.message);
         } else {
           const msg = err instanceof ApiError ? err.message : "加载账户资产失败";
           setError(msg);

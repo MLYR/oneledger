@@ -22,8 +22,9 @@ import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { toast } from "sonner";
 import { getCached, setCached } from "@/lib/api/cache";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isNetworkError } from "@/lib/api/client";
 import {
   type InvestmentTxOut,
   type PositionItemOut,
@@ -35,7 +36,11 @@ import {
 } from "@/lib/api/investments";
 import { type AccountOut, listAccounts } from "@/lib/api/ledger";
 import { formatLocalClockTime } from "@/lib/format";
-import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
+import {
+  GLOBAL_REFRESH_EVENT,
+  reportMarketHealth,
+  reportMarketHealthFromMeta,
+} from "@/lib/market-status";
 import { applyFundEstimateMode } from "@/lib/positions-valuation";
 
 const AUTO_REFRESH_MS = 60_000;
@@ -47,7 +52,8 @@ interface InvestmentsCachePayload {
 }
 
 export default function InvestmentsPage() {
-  const { privacyHidden } = useThemePrefs();
+  const { prefs, privacyHidden } = useThemePrefs();
+  const isManualOnly = prefs.market_refresh_mode === "manual_only";
   const [includeClosed, setIncludeClosed] = useState(false);
   const cacheKey = `investments:${includeClosed ? "all" : "active"}`;
   const initialCache = getCached<InvestmentsCachePayload>("investments:active");
@@ -104,19 +110,20 @@ export default function InvestmentsPage() {
           listAccounts(),
         ]);
         const nextTxs = txData.items ?? [];
-        const now = new Date();
-        setPositionsRes(posData); setTxList(nextTxs); setAccounts(accData); setUpdatedAt(now);
+        const quoteTime = posData.quotes_updated_at ? new Date(posData.quotes_updated_at) : new Date();
+        setPositionsRes(posData); setTxList(nextTxs); setAccounts(accData); setUpdatedAt(quoteTime);
         setCached<InvestmentsCachePayload>(cacheKey, { positionsRes: posData, txList: nextTxs, accounts: accData });
-        const staleCnt = (posData.items ?? []).filter((p) => p.stale).length;
-        reportMarketHealth({
-          status: staleCnt > 0 ? "stale" : "live",
-          staleCount: staleCnt,
-          updatedAt: now,
-          message: staleCnt > 0 ? `${staleCnt} 只标的使用缓存行情` : undefined,
-        });
+        reportMarketHealthFromMeta(posData);
+        if (forceRefresh && posData.refresh_timed_out) {
+          toast.warning("部分行情源超时，已保留本地缓存");
+        }
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 401) setError("请先登录后查看投资持仓。");
-        else {
+        else if (isNetworkError(err)) {
+          reportMarketHealth({ status: "offline", message: err.message });
+          if (forceRefresh) toast.warning("网络暂不可达，当前展示本地缓存");
+          if (!cached) setError(err.message);
+        } else {
           const msg = err instanceof ApiError ? err.message : "加载投资持仓失败";
           setError(msg);
           reportMarketHealth({ status: "error", message: msg });
@@ -128,9 +135,7 @@ export default function InvestmentsPage() {
     [includeClosed, cacheKey],
   );
 
-  useEffect(() => {
-    void loadAll(false);
-  }, [loadAll]);
+  useEffect(() => { void loadAll(false); }, [loadAll]);
 
   useEffect(() => {
     const onDataChanged = () => void loadAll(false);
@@ -144,11 +149,12 @@ export default function InvestmentsPage() {
   }, [loadAll]);
 
   useEffect(() => {
+    if (isManualOnly) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadAll(false);
     }, AUTO_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [loadAll]);
+  }, [loadAll, isManualOnly]);
 
   const adjustedView = useMemo(
     () => applyFundEstimateMode(positionsRes, includeFundEstimate),

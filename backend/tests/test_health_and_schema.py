@@ -8,7 +8,7 @@ from app.db.models import *  # noqa: F401, F403
 from app.main import app
 
 
-def test_orm_metadata_contains_all_14_core_tables() -> None:
+def test_orm_metadata_contains_all_15_core_tables() -> None:
     expected = {
         "users",
         "refresh_tokens",
@@ -21,6 +21,7 @@ def test_orm_metadata_contains_all_14_core_tables() -> None:
         "qdii_valuation_config",
         "positions",
         "investment_transactions",
+        "market_quote_cache",
         "asset_prices_daily",
         "fx_rates_daily",
         "net_worth_snapshots",

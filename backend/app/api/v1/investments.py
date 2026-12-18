@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.investment import Asset, InvestmentTransaction, Position, QdiiValuationConfig
+from app.db.models.investment import Asset, InvestmentTransaction, Position
 from app.db.models.ledger import Account
 from app.db.models.market import AssetPriceDaily, NetWorthSnapshot
 from app.db.models.user import User
@@ -30,6 +30,7 @@ from app.schemas.investments import (
     PositionMoveAccountResponse,
     PositionsResponse,
     PositionsSummaryOut,
+    QuoteCacheStatus,
 )
 from app.services.analytics import (
     ONE_HUNDRED,
@@ -39,8 +40,16 @@ from app.services.analytics import (
     resolve_equity_live_state,
 )
 from app.services.market.base import QuoteData
-from app.services.market.qdii_holdings import refresh_qdii_top10_for_asset
 from app.services.market.qdii_presets import resolve_qdii_preset
+from app.services.market.quote_cache import is_quote_from_current_day, load_latest_fx_rates
+from app.services.market.quote_scheduler import (
+    get_user_refresh_mode,
+    schedule_qdii_top10_bootstrap,
+)
+from app.services.market.quote_sync import (
+    read_portfolio_quotes_swr,
+    refresh_portfolio_quotes_budgeted,
+)
 from app.services.market.registry import (
     get_fx_service,
     get_qdii_valuation_service,
@@ -102,16 +111,34 @@ def _serialize_inv_tx(
 
 
 async def _resolve_fx_rate_to_base(
-    currency: str, base_currency: str, explicit_fx: Decimal | None
+    db: AsyncSession, currency: str, base_currency: str, explicit_fx: Decimal | None
 ) -> Decimal:
+    """Offline-safe FX lookup for writes: explicit -> memory cache -> DB -> 2s network -> 1.0."""
     if explicit_fx is not None and explicit_fx > ZERO:
         return explicit_fx
     ccy = currency.strip().upper()
     base = base_currency.strip().upper()
     if ccy == base:
         return Decimal("1.00000000")
-    fx = await get_fx_service().get_rate(ccy, base)
-    return fx.rate if (fx is not None and fx.rate > ZERO) else Decimal("1.00000000")
+    fx_svc = get_fx_service()
+    if hasattr(fx_svc, "get_cached_rate"):
+        cached = fx_svc.get_cached_rate(ccy, base)
+        if cached is not None and cached.rate > ZERO:
+            return cached.rate
+    try:
+        db_rates = await load_latest_fx_rates(db, base)
+        db_fx = db_rates.get(ccy)
+        if db_fx is not None and db_fx.rate > ZERO:
+            return db_fx.rate
+    except Exception:
+        pass
+    try:
+        fx = await asyncio.wait_for(fx_svc.get_rate(ccy, base), timeout=2.0)
+        if fx is not None and fx.rate > ZERO:
+            return fx.rate
+    except Exception as exc:
+        logger.warning("Offline/timeout FX lookup for %s/%s during write: %s", ccy, base, exc)
+    return Decimal("1.00000000")
 
 
 @router.get(
@@ -195,7 +222,7 @@ async def create_investment_transaction(
 
     tx_ccy = (inferred_ccy or current_user.base_currency).upper()
     base_ccy = current_user.base_currency.upper()
-    fx_rate = await _resolve_fx_rate_to_base(tx_ccy, base_ccy, body.fx_rate_used)
+    fx_rate = await _resolve_fx_rate_to_base(db, tx_ccy, base_ccy, body.fx_rate_used)
 
     fx_tx_to_cash: Decimal | None = None
     if body.link_cash_account:
@@ -206,7 +233,7 @@ async def create_investment_transaction(
         if cash_acc is not None:
             cash_ccy = cash_acc.currency.upper()
             if tx_ccy != cash_ccy and cash_ccy != base_ccy:
-                fx_tx_to_cash = await _resolve_fx_rate_to_base(tx_ccy, cash_ccy, None)
+                fx_tx_to_cash = await _resolve_fx_rate_to_base(db, tx_ccy, cash_ccy, None)
 
     inv_tx, asset, account = await create_investment_tx_atomic(
         db,
@@ -220,20 +247,7 @@ async def create_investment_transaction(
     if asset.asset_class == "CN_QDII":
         get_qdii_valuation_service().invalidate(asset.symbol)
         if resolve_qdii_preset(asset.symbol, asset.name) is None:
-            try:
-                existing_cfg = await db.scalar(
-                    select(QdiiValuationConfig.asset_id).where(
-                        QdiiValuationConfig.asset_id == asset.id
-                    )
-                )
-                if existing_cfg is None:
-                    await refresh_qdii_top10_for_asset(db, asset)
-            except Exception as exc:
-                logger.warning(
-                    "Auto-refresh QDII top10 on tx create failed for %s: %s",
-                    asset.symbol,
-                    exc,
-                )
+            schedule_qdii_top10_bootstrap(asset.id)
     return _serialize_inv_tx(inv_tx, asset, account)
 
 
@@ -345,55 +359,97 @@ async def list_positions(
     aggregator = get_quote_aggregator()
     fx_service = get_fx_service()
     qdii_service = get_qdii_valuation_service()
+    user_refresh_mode = get_user_refresh_mode(current_user)
 
     quotes_by_asset_id: dict[uuid.UUID, QuoteData] = {}
-    grouped: dict[str, list[Asset]] = {}
     seen_assets: dict[uuid.UUID, Asset] = {}
     for _pos, asset, _acc in rows:
         if asset.id not in seen_assets:
             seen_assets[asset.id] = asset
-            grouped.setdefault(asset.asset_class, []).append(asset)
 
-    qdii_assets = grouped.pop("CN_QDII", [])
-    if qdii_assets:
-        qdii_quotes = await qdii_service.estimate_qdii_quotes_batch(
-            db, qdii_assets, force_refresh=force_refresh
-        )
-        quotes_by_asset_id.update(qdii_quotes)
-
-    non_qdii_items = list(grouped.items())
-    foreign_ccys = sorted(
-        {
-            asset.currency.upper()
-            for asset in seen_assets.values()
-            if asset.currency.upper() != base_ccy
-        }
+    quote_cache_status: QuoteCacheStatus = (
+        "manual_only" if user_refresh_mode == "manual_only" else "live"
     )
-
-    class_tasks = [
-        aggregator.get_live_quotes(cls, [a.symbol for a in assets], force_refresh=force_refresh)
-        for cls, assets in non_qdii_items
-    ]
-    fx_tasks = [
-        fx_service.get_rate(ccy, base_ccy, force_refresh=force_refresh)
-        for ccy in foreign_ccys
-    ]
-
-    combined_results = await asyncio.gather(*class_tasks, *fx_tasks)
-    class_results = combined_results[: len(class_tasks)]
-    fx_results = combined_results[len(class_tasks) :]
-
-    for (_cls, assets), fetched in zip(non_qdii_items, class_results, strict=True):
-        if isinstance(fetched, dict):
-            for asset in assets:
-                q = fetched.get(asset.symbol.upper())
-                if q is not None:
-                    quotes_by_asset_id[asset.id] = q
-
+    stale_quote_count = 0
+    quotes_updated_at: datetime | None = None
+    refresh_timed_out = False
     fx_cache: dict[str, Decimal] = {base_ccy: Decimal("1.00000000")}
-    for ccy, fx_data in zip(foreign_ccys, fx_results, strict=True):
-        if fx_data is not None and fx_data.rate > ZERO:
-            fx_cache[ccy] = fx_data.rate
+
+    if hasattr(aggregator, "get_cached_quotes") and hasattr(fx_service, "get_cached_rate"):
+        assets_list = list(seen_assets.values())
+        if force_refresh:
+            bundle = await refresh_portfolio_quotes_budgeted(
+                db,
+                assets=assets_list,
+                base_ccy=base_ccy,
+                user_refresh_mode=user_refresh_mode,
+                force_refresh=True,
+                skip_bootstrap=True,
+                aggregator=aggregator,
+                fx_service=fx_service,
+                qdii_service=qdii_service,
+            )
+        else:
+            bundle = await read_portfolio_quotes_swr(
+                db,
+                assets=assets_list,
+                base_ccy=base_ccy,
+                user_refresh_mode=user_refresh_mode,
+                now_utc=now_utc,
+                trigger_background=True,
+                aggregator=aggregator,
+                fx_service=fx_service,
+                qdii_service=qdii_service,
+            )
+        quotes_by_asset_id = bundle.quotes_by_asset_id
+        fx_cache = bundle.fx_cache
+        quote_cache_status = bundle.quote_cache_status
+        stale_quote_count = bundle.stale_quote_count
+        quotes_updated_at = bundle.quotes_updated_at
+        refresh_timed_out = bundle.refresh_timed_out
+    else:
+        grouped: dict[str, list[Asset]] = {}
+        for asset in seen_assets.values():
+            grouped.setdefault(asset.asset_class, []).append(asset)
+        qdii_assets = grouped.pop("CN_QDII", [])
+        if qdii_assets:
+            qdii_quotes = await qdii_service.estimate_qdii_quotes_batch(
+                db, qdii_assets, force_refresh=force_refresh
+            )
+            quotes_by_asset_id.update(qdii_quotes)
+
+        non_qdii_items = list(grouped.items())
+        foreign_ccys = sorted(
+            {
+                asset.currency.upper()
+                for asset in seen_assets.values()
+                if asset.currency.upper() != base_ccy
+            }
+        )
+        class_tasks = [
+            aggregator.get_live_quotes(cls, [a.symbol for a in assets], force_refresh=force_refresh)
+            for cls, assets in non_qdii_items
+        ]
+        fx_tasks = [
+            fx_service.get_rate(ccy, base_ccy, force_refresh=force_refresh)
+            for ccy in foreign_ccys
+        ]
+        combined_results = await asyncio.gather(*class_tasks, *fx_tasks)
+        class_results = combined_results[: len(class_tasks)]
+        fx_results = combined_results[len(class_tasks) :]
+
+        for (_cls, assets), fetched in zip(non_qdii_items, class_results, strict=True):
+            if isinstance(fetched, dict):
+                for asset in assets:
+                    q = fetched.get(asset.symbol.upper())
+                    if q is not None:
+                        quotes_by_asset_id[asset.id] = q
+        for ccy, fx_data in zip(foreign_ccys, fx_results, strict=True):
+            if fx_data is not None and fx_data.rate > ZERO:
+                fx_cache[ccy] = fx_data.rate
+        quotes_updated_at = max(
+            (q.as_of for q in quotes_by_asset_id.values()), default=None
+        )
 
     # Fetch recent official daily bars (for sparklines & fallback dates) + latest settled snapshot
     asset_ids_list = list(seen_assets.keys())
@@ -528,18 +584,19 @@ async def list_positions(
         price_date: date | None = None
 
         if pos.quantity > ZERO:
+            same_day_quote = quote is not None and is_quote_from_current_day(quote, today_local, tz)
             if asset.asset_class == "CN_QDII":
                 nav_d = quote.nav_date if quote and quote.nav_date else (
                     latest_bar[0] if latest_bar else None
                 )
-                price_date = today_local if is_est else nav_d
-                if is_est:
+                price_date = today_local if (is_est and same_day_quote) else nav_d
+                if is_est and same_day_quote:
                     live_status = "estimated"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
                     total_live_pnl += pnl.today_pnl_base
                     today_live_count += 1
-                elif nav_d is not None and next_cn_weekday(nav_d) >= today_local:
+                elif not is_est and nav_d is not None and next_cn_weekday(nav_d) >= today_local:
                     live_status = "live"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
@@ -552,14 +609,14 @@ async def list_positions(
                 nav_d = quote.nav_date if quote and quote.nav_date else (
                     latest_bar[0] if latest_bar else None
                 )
-                price_date = today_local if is_est else nav_d
-                if is_est:
+                price_date = today_local if (is_est and same_day_quote) else nav_d
+                if is_est and same_day_quote:
                     live_status = "estimated"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
                     total_live_pnl += pnl.today_pnl_base
                     today_live_count += 1
-                elif nav_d == today_local:
+                elif not is_est and nav_d == today_local:
                     live_status = "live"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
@@ -576,6 +633,9 @@ async def list_positions(
                     now_utc=now_utc,
                     user_tz=tz,
                 )
+                if has_today_pnl and quote is not None and quote.stale and not same_day_quote:
+                    has_today_pnl = False
+                    eq_status = "closed"
                 live_status = eq_status  # type: ignore[assignment]
                 price_date = eq_date or today_local
                 if has_today_pnl and quote is not None:
@@ -751,6 +811,11 @@ async def list_positions(
         ),
         items=items,
         fetched_at=datetime.now(UTC),
+        quote_cache_status=quote_cache_status,
+        stale_quote_count=stale_quote_count,
+        quotes_updated_at=quotes_updated_at,
+        market_refresh_mode=user_refresh_mode,
+        refresh_timed_out=refresh_timed_out,
     )
 
 

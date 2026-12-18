@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
+from app.schemas.settings import MarketRefreshMode
+
 DecimalStr = Annotated[Decimal, PlainSerializer(lambda v: format(v, "f"), return_type=str)]
 
 AccountType = Literal[
@@ -95,6 +97,11 @@ class AccountsSummaryResponse(BaseModel):
     net_worth_base: DecimalStr
     total_today_pnl_base: DecimalStr
     items: list[AccountSummaryItem] = Field(default_factory=list)
+    quote_cache_status: Literal["live", "stale", "offline", "manual_only"] = "live"
+    stale_quote_count: int = 0
+    quotes_updated_at: datetime | None = None
+    market_refresh_mode: MarketRefreshMode = "auto"
+    refresh_timed_out: bool = False
 
 
 class CategoryCreate(BaseModel):

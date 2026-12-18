@@ -52,6 +52,8 @@ def cn_symbol_to_sina_code(symbol: str) -> str:
 
 class EastMoneyCnProvider(BaseQuoteProvider):
     name = "eastmoney_cn"
+    supports_batch = True
+    batch_size = 80
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         secid_map = {cn_symbol_to_eastmoney_secid(s): s.strip().upper() for s in symbols}
@@ -198,6 +200,8 @@ class EastMoneyCnProvider(BaseQuoteProvider):
 
 class SinaCnProvider(BaseQuoteProvider):
     name = "sina_cn"
+    supports_batch = True
+    batch_size = 80
 
     async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
         sina_code = cn_symbol_to_sina_code(symbol)

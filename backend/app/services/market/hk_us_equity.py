@@ -140,6 +140,8 @@ def to_yahoo_symbol(symbol: str, asset_class: str) -> str:
 class YahooEquityProvider(BaseQuoteProvider):
     """Yahoo Finance v8 chart provider for HK/US equities with optional US extended hours."""
 
+    is_slow_fallback = True
+
     def __init__(self, asset_class: str) -> None:
         self.asset_class = asset_class
         self.name = f"yahoo_{asset_class.lower()}"
@@ -268,6 +270,8 @@ class YahooEquityProvider(BaseQuoteProvider):
 
 class EastMoneyHkProvider(BaseQuoteProvider):
     name = "eastmoney_hk"
+    supports_batch = True
+    batch_size = 80
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         secid_map = {f"116.{normalize_hk_code(s)}": s.strip().upper() for s in symbols}
@@ -319,6 +323,8 @@ class EastMoneyHkProvider(BaseQuoteProvider):
 
 class SinaHkProvider(BaseQuoteProvider):
     name = "sina_hk"
+    supports_batch = True
+    batch_size = 80
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         sina_map = {f"rt_hk{normalize_hk_code(s)}": s.strip().upper() for s in symbols}
@@ -375,6 +381,8 @@ class TencentUsProvider(BaseQuoteProvider):
     """Tencent Finance US equity quote provider (pure US tickers without market suffixes)."""
 
     name = "tencent_us"
+    supports_batch = True
+    batch_size = 50
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         us_syms = [
@@ -442,6 +450,7 @@ class TencentUsProvider(BaseQuoteProvider):
 
 class StooqUsProvider(BaseQuoteProvider):
     name = "stooq_us"
+    is_slow_fallback = True
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         out: dict[str, QuoteData] = {}

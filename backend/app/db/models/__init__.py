@@ -14,6 +14,7 @@ from app.db.models.ledger import (
 from app.db.models.market import (
     AssetPriceDaily,
     FxRateDaily,
+    MarketQuoteCache,
     NetWorthSnapshot,
 )
 from app.db.models.user import RefreshToken, User
@@ -26,6 +27,7 @@ __all__ = [
     "Category",
     "FxRateDaily",
     "InvestmentTransaction",
+    "MarketQuoteCache",
     "NetWorthSnapshot",
     "Position",
     "QdiiValuationConfig",

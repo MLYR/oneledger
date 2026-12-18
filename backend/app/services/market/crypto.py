@@ -184,6 +184,8 @@ class OkxSpotProvider(BaseQuoteProvider):
 
 class CoinGeckoProvider(BaseQuoteProvider):
     name = "coingecko"
+    supports_batch = True
+    batch_size = 50
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         id_to_syms: dict[str, list[str]] = {}

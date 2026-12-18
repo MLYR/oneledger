@@ -6,6 +6,7 @@ const RAW_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
+const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 
 /**
  * Align loopback hostname (localhost vs 127.0.0.1) with the current browser URL
@@ -42,11 +43,26 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkError extends Error {
+  public readonly isNetworkError = true;
+  constructor(
+    message: string,
+    public readonly isTimeout: boolean = false,
+  ) {
+    super(message);
+    this.name = "NetworkError";
+  }
+}
+
+export function isNetworkError(err: unknown): err is NetworkError {
+  return err instanceof NetworkError || Boolean((err as { isNetworkError?: boolean })?.isNetworkError);
+}
+
 export async function apiFetch<T>(
   path: string,
-  init: RequestInit & { idempotencyKey?: string } = {},
+  init: RequestInit & { idempotencyKey?: string; timeoutMs?: number } = {},
 ): Promise<T> {
-  const { idempotencyKey, headers, ...rest } = init;
+  const { idempotencyKey, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, headers, signal, ...rest } = init;
   const mergedHeaders = new Headers(headers);
   if (!mergedHeaders.has("Content-Type") && !(rest.body instanceof FormData)) {
     mergedHeaders.set("Content-Type", "application/json");
@@ -55,11 +71,41 @@ export async function apiFetch<T>(
     mergedHeaders.set("Idempotency-Key", idempotencyKey);
   }
 
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
-    credentials: "include",
-    headers: mergedHeaders,
-    ...rest,
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer =
+    timeoutMs > 0
+      ? globalThis.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}${path}`, {
+      credentials: "include",
+      headers: mergedHeaders,
+      signal: controller.signal,
+      ...rest,
+    });
+  } catch (err: unknown) {
+    if (timedOut) {
+      throw new NetworkError("请求超时，已保留本地缓存", true);
+    }
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new NetworkError("请求已取消或超时", true);
+    }
+    throw new NetworkError("无法连接后端服务，当前处于离线/断联状态", false);
+  } finally {
+    if (timer !== null) globalThis.clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onExternalAbort);
+  }
 
   if (!res.ok) {
     let code = `HTTP_${res.status}`;
@@ -85,5 +131,5 @@ export async function apiFetch<T>(
 }
 
 export function fetchHealth(): Promise<HealthResponse> {
-  return apiFetch<HealthResponse>("/health");
+  return apiFetch<HealthResponse>("/health", { timeoutMs: 4_000 });
 }

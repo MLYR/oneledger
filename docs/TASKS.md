@@ -30,7 +30,8 @@
 | **M11** | 持仓账户迁移、误录撤销删除与投资流水编辑 | M6, M10 | `4 / 4` | 100% | 已完成 |
 | **M12** | 投资归因修复、持仓全景穿透与每日统计双模块拆分 | M5, M6, M7 | `6 / 6` | 100% | 已完成 |
 | **M13** | 全局组件与 GSAP 动效升级、统计/总览/记账深度重构与分类管理 | M8, M12 | `6 / 6` | 100% | 已完成 |
-| **合计** | **一期总计（14 个模块）** | — | **`82 / 82`** | **100%** | **已完成** |
+| **M14** | 离线可用与弱网免阻塞缓存架构（PG 持久化 + 批量引擎 + SWR 解耦 + 前端兜底） | M4, M5, M7, M13 | `5 / 5` | 100% | 已完成 |
+| **合计** | **一期总计（15 个模块）** | — | **`87 / 87`** | **100%** | **已完成** |
 
 ---
 
@@ -186,6 +187,16 @@
 
 ---
 
+## M14：离线可用与弱网免阻塞缓存架构（PG 持久化 + 批量引擎 + SWR 解耦 + 前端兜底）
+
+- [x] **M14-1** 同步 SSOT 文档、新增 PostgreSQL `market_quote_cache` 持久化表与可回滚 Alembic 迁移、扩展 `ui_preferences.market_refresh_mode` 与响应缓存状态元信息并同步 OpenAPI 契约 *(2026-12-18 完成，`0002_market_quote_cache.py` + `docs/openapi.json` + `schema.d.ts`)*
+- [x] **M14-2** 重构 `QuoteAggregator` 真批量拉取（50–100 支/批）、单源 2.5s 超时、Yahoo 429 立即熔断与高权重缺口补拉及全局外网指数退避熔断器 *(2026-12-18 完成)*
+- [x] **M14-3** 改造读路径彻底 SWR 秒开、5 秒手动刷新超时预算、跨日缓存不误算今日盘中盈亏、休市零请求后台调度与离线写入防阻塞修复 *(2026-12-18 完成，`quote_cache.py`/`quote_sync.py`/`quote_scheduler.py`)*
+- [x] **M14-4** 解除 `/trends` 与 `fetchPositions` 耦合、升级前端 `localStorage` 7 天双层缓存 + 8 秒请求超时 + 后端失联保留只读态（不误踢登录）+ 顶栏/设置「仅手动刷新（离线模式）」交互 *(2026-12-18 完成)*
+- [x] **M14-5** 补齐离线/熔断/批量/休市零请求单测并通过全量后端/前端门禁与 Docker 实机验收 *(2026-12-18 完成，后端 `ruff` 0 报错、`pytest` 75 passed、前端 `tsc`/`eslint`/`next build` 全通过，Docker `api`/`web` 重建后 `market_quote_cache` 落库 398 条、6 路由 HTTP 200)*
+
+---
+
 ## 二期预留（暂不排期）
 
 - [-] **P2-1** 确定手机端技术栈（React Native / Flutter / 原生）并初始化移动端工程（直接复用一期 OpenAPI 契约）
@@ -250,3 +261,4 @@
 | 2026-12-17 | `UI-4` | 完成首页与收支统计 `/impeccable` 布局优化及全站 GSAP 开屏动效补齐：`RollingNumber` 首帧零闪烁+`MiniSparkline` 描边动画全站接入 `/`、`/investments`、`/accounts`、`/ledger`、`/settings`；`/` 合并脉搏预警卡并改为 `7:5` 走势/占比 + `6:6` 异动/账户；收支统计改为 `7:5` 走势/分类占比（消除日均字样重叠与左右留白）、自动下钻最近活跃消费日并重排 `6:6`/`5:7`；`impeccable detect` 0 问题、`tsc`/`eslint`/`next build` 全通过、Docker `web` 重建且 6 路由实测 HTTP `200` |
 | 2026-12-18 | `BUG-9` | 修复盘前股票列表将昨日盈亏错记为今日实时收益的问题：`cn_equity.py` / `hk_us_equity.py` 新增 `parse_eastmoney_trade_date` 并在 `f2='-'` 回退 `f18` 时忽略 `f124` 盘前心跳日期，`analytics.py` 新增 `resolve_equity_live_state` 在开盘前/周末/休市无成交时统一判为 `closed`（不计入 `live_pnl_base` 与 `today_live_count`），`investments.py` 与 `snapshot.py` 接入该判定，前端持仓表/小计/抽屉/总览/摘要页展示 `<last_date> 收盘` 与 `待开盘`；`ruff` 0 报错、`pytest` 69 passed、前端全门禁通过、`api`/`web` 容器重建并于 `09:10:57 CST` 实测 `600666`/`600777` 返回 `closed`/`2026-12-17`/`None` |
 | 2026-12-18 | `BUG-10` | 修复持仓详情收益日历悬浮偶发失效与抽屉打开后整页间歇闪烁：`chart-tooltip.tsx` 用 `visibleRef`/`hasAnimatedInRef`/`useLayoutEffect` 消除滑过相邻格时同步 `hideTooltip`+`showTooltip` 竞态并增加 `isTooltipVisible()`，`monthly-pnl-calendar.tsx` 补齐 `onMouseMove` 失活自恢复，`globals.css`+`position-detail-drawer.tsx` 改用 `createPortal` + 纯色 `.ol-drawer-scrim`（去全屏 `backdrop-filter`）、暂停后台 `.ol-pulse-beacon::after` 脉动并 `useMemo` 稳定图表数据；`tsc`/`eslint`/`next build`（12 路由）通过、Docker `web` 重建，`ego-browser` 实测连滑 6 格、点击/滚轮后悬浮恢复及抽屉开关零控制台报错 |
+| 2026-12-18 | `M14-1 ~ M14-5` | 落地离线可用与弱网免阻塞缓存架构：新增 PostgreSQL `market_quote_cache` 持久化表与 `0002_market_quote_cache` 迁移、重构 `QuoteAggregator` 真批量拉取（50–100 支/批）+ 单源 2.5s 超时 + Yahoo 429 瞬时熔断 + 全局外网指数退避熔断、改造读路径 SWR 秒开 + 5s 手动刷新超时预算 + 休市零外网请求调度、解除 `/trends` 与 `fetchPositions` 耦合、前端升级 7 天 `localStorage` 双层只读缓存 + 8s 超时 + 后端失联保留只读态及顶栏/设置「仅手动刷新（离线模式）」开关；后端 `ruff` 0 报错、`pytest` 75 passed，前端 `tsc`/`eslint`/`next build` 全通过，Docker `api`/`web` 重建后 `market_quote_cache` 落库 398 条、6 路由 HTTP 200 |

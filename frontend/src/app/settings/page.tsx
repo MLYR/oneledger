@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useGsapStagger } from "@/lib/motion";
 import { Check, LogOut } from "lucide-react";
 import { CategoryManagerSection } from "@/components/settings/category-manager-section";
+import { MarketRefreshModeControl } from "@/components/settings/market-refresh-section";
 import { SecuritySection } from "@/components/settings/security-section";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
@@ -262,6 +263,11 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
+
+        <MarketRefreshModeControl
+          mode={prefs.market_refresh_mode}
+          onChange={(mode) => void handleThemeChange({ ...prefs, market_refresh_mode: mode })}
+        />
       </section>
 
       <form

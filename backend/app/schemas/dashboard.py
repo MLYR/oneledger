@@ -5,8 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.investments import QuoteCacheStatus
 from app.schemas.ledger import BudgetOut, DecimalStr
 from app.schemas.market import AssetClass
+from app.schemas.settings import MarketRefreshMode
 
 TrendRange = Literal["7d", "30d", "90d", "ytd", "all"]
 SettlementStatus = Literal["settled", "pending_qdii", "intraday", "non_trading"]
@@ -133,6 +135,11 @@ class DashboardTodayResponse(BaseModel):
     recent_transactions: list[RecentTxItem] = Field(default_factory=list)
     upcoming_recurring: list[UpcomingRecurringItem] = Field(default_factory=list)
     over_budget_count: int = 0
+    quote_cache_status: QuoteCacheStatus = "live"
+    stale_quote_count: int = 0
+    quotes_updated_at: datetime | None = None
+    market_refresh_mode: MarketRefreshMode = "auto"
+    refresh_timed_out: bool = False
 
 
 class DailyHoldingPnlItem(BaseModel):

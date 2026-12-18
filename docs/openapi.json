@@ -3733,6 +3733,48 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "quote_cache_status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "stale",
+              "offline",
+              "manual_only"
+            ],
+            "title": "Quote Cache Status",
+            "default": "live"
+          },
+          "stale_quote_count": {
+            "type": "integer",
+            "title": "Stale Quote Count",
+            "default": 0
+          },
+          "quotes_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotes Updated At"
+          },
+          "market_refresh_mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "manual_only"
+            ],
+            "title": "Market Refresh Mode",
+            "default": "auto"
+          },
+          "refresh_timed_out": {
+            "type": "boolean",
+            "title": "Refresh Timed Out",
+            "default": false
           }
         },
         "type": "object",
@@ -5603,6 +5645,48 @@
             "type": "integer",
             "title": "Over Budget Count",
             "default": 0
+          },
+          "quote_cache_status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "stale",
+              "offline",
+              "manual_only"
+            ],
+            "title": "Quote Cache Status",
+            "default": "live"
+          },
+          "stale_quote_count": {
+            "type": "integer",
+            "title": "Stale Quote Count",
+            "default": 0
+          },
+          "quotes_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotes Updated At"
+          },
+          "market_refresh_mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "manual_only"
+            ],
+            "title": "Market Refresh Mode",
+            "default": "auto"
+          },
+          "refresh_timed_out": {
+            "type": "boolean",
+            "title": "Refresh Timed Out",
+            "default": false
           }
         },
         "type": "object",
@@ -7564,6 +7648,48 @@
             "type": "string",
             "format": "date-time",
             "title": "Fetched At"
+          },
+          "quote_cache_status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "stale",
+              "offline",
+              "manual_only"
+            ],
+            "title": "Quote Cache Status",
+            "default": "live"
+          },
+          "stale_quote_count": {
+            "type": "integer",
+            "title": "Stale Quote Count",
+            "default": 0
+          },
+          "quotes_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotes Updated At"
+          },
+          "market_refresh_mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "manual_only"
+            ],
+            "title": "Market Refresh Mode",
+            "default": "auto"
+          },
+          "refresh_timed_out": {
+            "type": "boolean",
+            "title": "Refresh Timed Out",
+            "default": false
           }
         },
         "type": "object",
@@ -9982,6 +10108,15 @@
             ],
             "title": "Pnl Color Scheme",
             "default": "cn"
+          },
+          "market_refresh_mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "manual_only"
+            ],
+            "title": "Market Refresh Mode",
+            "default": "auto"
           }
         },
         "type": "object",

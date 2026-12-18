@@ -22,6 +22,37 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
+class MarketQuoteCache(Base):
+    __tablename__ = "market_quote_cache"
+    __table_args__ = (Index("idx_quote_cache_updated_at", text("updated_at DESC")),)
+
+    asset_class: Mapped[str] = mapped_column(String(24), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False, server_default=text("''"))
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'CNY'"))
+    price: Mapped[Decimal] = mapped_column(Numeric(24, 10), nullable=False)
+    prev_close: Mapped[Decimal | None] = mapped_column(Numeric(24, 10), nullable=True)
+    change_amount: Mapped[Decimal | None] = mapped_column(Numeric(24, 10), nullable=True)
+    change_pct: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    is_estimated: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("FALSE")
+    )
+    source: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("''"))
+    market_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'unknown'")
+    )
+    valuation_tier: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    valuation_detail: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    nav_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    trade_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    as_of: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
 class AssetPriceDaily(Base):
     __tablename__ = "asset_prices_daily"
     __table_args__ = (

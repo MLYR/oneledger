@@ -25,6 +25,8 @@ from app.services.market.qdii_valuation import (
     _quote_change_ratio,
     backfill_official_fund_navs,
 )
+from app.services.market.quote_cache import load_persisted_quotes, upsert_persisted_quotes
+from app.services.market.quote_scheduler import schedule_background_sync
 from app.services.market.registry import get_qdii_valuation_service, get_quote_aggregator
 
 logger = logging.getLogger(__name__)
@@ -53,6 +55,7 @@ async def serialize_config_with_quotes(
     asset: Asset,
     cfg: QdiiValuationConfig | None,
     *,
+    db: AsyncSession | None = None,
     force_refresh: bool = False,
 ) -> QdiiValuationConfigOut:
     presets = _preset_items()
@@ -95,12 +98,30 @@ async def serialize_config_with_quotes(
     quotes_by_key: dict[tuple[str, str], QuoteData] = {}
     if by_market:
         aggregator = get_quote_aggregator()
+        if db is not None:
+            persist_keys = [
+                ("US_STOCK" if mkt == "INDEX" else mkt, sym)
+                for mkt, syms in by_market.items()
+                for sym in syms
+            ]
+            try:
+                persisted = await load_persisted_quotes(db, persist_keys)
+                if persisted:
+                    aggregator.seed_cache(list(persisted.values()), mark_expired=True)
+            except Exception:
+                pass
+
+        cache_only_mode = db is not None and not force_refresh
 
         async def _safe_fetch_market(mkt: str, syms: list[str]) -> tuple[str, dict[str, QuoteData]]:
             target_cls = "US_STOCK" if mkt == "INDEX" else mkt
             try:
                 fetched = await aggregator.get_live_quotes(
-                    target_cls, syms, force_refresh=force_refresh
+                    target_cls,
+                    syms,
+                    force_refresh=force_refresh,
+                    cache_only=cache_only_mode,
+                    allow_slow_providers=False,
                 )
                 return mkt, fetched
             except Exception as exc:
@@ -112,12 +133,42 @@ async def serialize_config_with_quotes(
                 )
                 return mkt, {}
 
-        fetched_batches = await asyncio.gather(
-            *(_safe_fetch_market(mkt, syms) for mkt, syms in by_market.items())
-        )
-        for mkt, fetched in fetched_batches:
-            for q_sym, q_data in fetched.items():
-                quotes_by_key[(mkt, q_sym.strip().upper())] = q_data
+        if force_refresh and db is not None:
+            tasks = [
+                asyncio.create_task(_safe_fetch_market(mkt, syms))
+                for mkt, syms in by_market.items()
+            ]
+            done, pending = await asyncio.wait(tasks, timeout=5.0)
+            for t in pending:
+                t.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            fresh_to_save: list[QuoteData] = []
+            for t in done:
+                mkt, fetched = t.result()
+                for q_sym, q_data in fetched.items():
+                    quotes_by_key[(mkt, q_sym.strip().upper())] = q_data
+                    if not q_data.stale:
+                        fresh_to_save.append(q_data)
+            for mkt, syms in by_market.items():
+                target_cls = "US_STOCK" if mkt == "INDEX" else mkt
+                cached_hits, _ = aggregator.get_cached_quotes(target_cls, syms)
+                for q_sym, q_data in cached_hits.items():
+                    quotes_by_key.setdefault((mkt, q_sym), q_data)
+            if fresh_to_save:
+                try:
+                    await upsert_persisted_quotes(db, fresh_to_save, commit=True)
+                except Exception:
+                    pass
+        else:
+            fetched_batches = await asyncio.gather(
+                *(_safe_fetch_market(mkt, syms) for mkt, syms in by_market.items())
+            )
+            for mkt, fetched in fetched_batches:
+                for q_sym, q_data in fetched.items():
+                    quotes_by_key[(mkt, q_sym.strip().upper())] = q_data
+            if cache_only_mode and len(quotes_by_key) < len(parsed_rows):
+                schedule_background_sync()
 
     total_weight = ZERO
     covered_weight = ZERO
@@ -241,7 +292,7 @@ async def get_qdii_valuation_config(
             select(QdiiValuationConfig).where(QdiiValuationConfig.asset_id == asset.id)
         )
     ).scalar_one_or_none()
-    return await serialize_config_with_quotes(asset, cfg, force_refresh=force_refresh)
+    return await serialize_config_with_quotes(asset, cfg, db=db, force_refresh=force_refresh)
 
 
 @router.put(
@@ -304,7 +355,7 @@ async def update_qdii_valuation_config(
     await db.commit()
     await db.refresh(cfg)
     get_qdii_valuation_service().invalidate(asset.symbol)
-    return await serialize_config_with_quotes(asset, cfg)
+    return await serialize_config_with_quotes(asset, cfg, db=db)
 
 
 @router.post(
@@ -325,7 +376,7 @@ async def refresh_qdii_top10_endpoint(
             select(QdiiValuationConfig).where(QdiiValuationConfig.asset_id == asset.id)
         )
     ).scalar_one_or_none()
-    return await serialize_config_with_quotes(asset, cfg)
+    return await serialize_config_with_quotes(asset, cfg, db=db, force_refresh=True)
 
 
 @router.post(

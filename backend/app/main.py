@@ -8,6 +8,10 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.jobs.scheduler import start_scheduler, stop_scheduler
+from app.services.market.quote_scheduler import (
+    cancel_background_tasks,
+    schedule_background_sync,
+)
 
 settings = get_settings()
 
@@ -15,9 +19,11 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     start_scheduler()
+    schedule_background_sync(startup=True)
     try:
         yield
     finally:
+        cancel_background_tasks()
         stop_scheduler()
 
 

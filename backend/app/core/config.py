@@ -26,7 +26,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
 
     market_proxy_url: str | None = None
-    market_request_timeout_sec: float = 4.0
+    market_request_timeout_sec: float = 2.5
+    market_force_refresh_budget_sec: float = 5.0
     us_extended_hours_enabled: bool = True
 
     backup_dir: str = "/backups"

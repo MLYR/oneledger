@@ -11,6 +11,10 @@ from app.services.market.history_backfill import (
     trigger_snapshot_recalc_for_bars,
 )
 from app.services.market.qdii_holdings import refresh_all_qdii_top10_holdings
+from app.services.market.quote_scheduler import (
+    is_global_manual_only,
+    run_background_market_sync,
+)
 from app.services.market.registry import get_fx_service
 from app.services.recurring import run_due_recurring_rules
 from app.services.snapshot import (
@@ -32,9 +36,18 @@ async def _run_recurring_job() -> None:
         logger.exception("Error while executing recurring billing rules")
 
 
+async def _run_background_quote_sync_job() -> None:
+    try:
+        await run_background_market_sync(startup=False)
+    except Exception:
+        logger.exception("Error while running background market quote sync")
+
+
 async def _run_daily_fx_freeze_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
+            if await is_global_manual_only(db):
+                return
             saved = await freeze_daily_fx_rates(db, get_fx_service())
             logger.info("Frozen %d daily FX rates into fx_rates_daily", saved)
     except Exception:
@@ -44,6 +57,8 @@ async def _run_daily_fx_freeze_job() -> None:
 async def _run_official_nav_backfill_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
+            if await is_global_manual_only(db):
+                return
             summary = await backfill_all_active_asset_bars(db, days=7)
             snapshots = await trigger_snapshot_recalc_for_bars(
                 db, affected_dates=summary.affected_dates
@@ -64,6 +79,8 @@ async def _run_official_nav_backfill_job() -> None:
 async def _run_weekly_qdii_top10_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
+            if await is_global_manual_only(db):
+                return
             updated = await refresh_all_qdii_top10_holdings(db)
             logger.info("Weekly QDII top-10 holdings refresh updated %d assets", updated)
     except Exception:
@@ -115,6 +132,16 @@ def start_scheduler() -> None:
             max_instances=1,
             coalesce=True,
         )
+    if not scheduler.get_job("background_market_quote_sync"):
+        scheduler.add_job(
+            _run_background_quote_sync_job,
+            trigger="interval",
+            minutes=2,
+            id="background_market_quote_sync",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
     if not scheduler.get_job("daily_fx_freeze"):
         scheduler.add_job(
             _run_daily_fx_freeze_job,
@@ -124,17 +151,19 @@ def start_scheduler() -> None:
             max_instances=1,
             coalesce=True,
         )
-    for hour, minute, job_suffix in (
-        (9, 30, "0930"),
-        (15, 30, "1530"),
-        (21, 0, "2100"),
-        (23, 30, "2330"),
+    for hour, minute, job_suffix, days_expr in (
+        (9, 30, "0930", "mon-sat"),
+        (15, 30, "1530", "mon-fri"),
+        (21, 0, "2100", "mon-fri"),
+        (23, 30, "2330", "mon-fri"),
     ):
         job_id = f"official_nav_backfill_{job_suffix}"
         if not scheduler.get_job(job_id):
             scheduler.add_job(
                 _run_official_nav_backfill_job,
-                trigger=CronTrigger(hour=hour, minute=minute, timezone="Asia/Shanghai"),
+                trigger=CronTrigger(
+                    day_of_week=days_expr, hour=hour, minute=minute, timezone="Asia/Shanghai"
+                ),
                 id=job_id,
                 replace_existing=True,
                 max_instances=1,

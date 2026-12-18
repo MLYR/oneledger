@@ -15,6 +15,7 @@ const DEFAULT_PREFS: UiPreferences = {
   theme: "stripe",
   color_mode: "light",
   pnl_color_scheme: "cn",
+  market_refresh_mode: "auto",
 };
 
 let prefsVersion = 0;
@@ -81,6 +82,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           theme: parsed.theme ?? "stripe",
           color_mode: parsed.color_mode ?? "light",
           pnl_color_scheme: parsed.pnl_color_scheme ?? "cn",
+          market_refresh_mode: parsed.market_refresh_mode ?? "auto",
         };
         setPrefsState(merged);
         applyToDom(merged);
@@ -128,10 +130,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (expectedVersion !== undefined && expectedVersion !== prefsVersion) {
       return;
     }
-    setPrefsState(serverPrefs);
-    applyToDom(serverPrefs);
+    const normalized: UiPreferences = {
+      theme: serverPrefs.theme ?? "stripe",
+      color_mode: serverPrefs.color_mode ?? "light",
+      pnl_color_scheme: serverPrefs.pnl_color_scheme ?? "cn",
+      market_refresh_mode: serverPrefs.market_refresh_mode ?? "auto",
+    };
+    setPrefsState(normalized);
+    applyToDom(normalized);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(serverPrefs));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
     } catch {
       // ignore storage errors
     }

@@ -66,8 +66,48 @@ class FxService:
             self._locks[key] = lock
         return lock
 
+    def seed_rate(
+        self, rate_data: FxRateData, *, ttl_sec: int = FX_TTL_SEC, mark_expired: bool = False
+    ) -> None:
+        key = (rate_data.base_currency.strip().upper(), rate_data.quote_currency.strip().upper())
+        exp = time.monotonic() - 1.0 if mark_expired else time.monotonic() + ttl_sec
+        existing = self._cache.get(key)
+        if existing is None or rate_data.as_of >= existing.data.as_of:
+            self._cache[key] = _FxCacheEntry(data=rate_data, expires_at=exp)
+
+    def get_cached_rate(self, base_currency: str, quote_currency: str) -> FxRateData | None:
+        base = base_currency.strip().upper()
+        quote = quote_currency.strip().upper()
+        if base == quote:
+            return FxRateData(
+                base_currency=base,
+                quote_currency=quote,
+                rate=Decimal("1.00000000"),
+                source="identity",
+                stale=False,
+                as_of=datetime.now(UTC),
+            )
+        cached = self._cache.get((base, quote))
+        if cached is None:
+            return None
+        if time.monotonic() < cached.expires_at:
+            return cached.data
+        return FxRateData(
+            base_currency=cached.data.base_currency,
+            quote_currency=cached.data.quote_currency,
+            rate=cached.data.rate,
+            source=cached.data.source,
+            stale=True,
+            as_of=cached.data.as_of,
+        )
+
     async def get_rate(
-        self, base_currency: str, quote_currency: str, *, force_refresh: bool = False
+        self,
+        base_currency: str,
+        quote_currency: str,
+        *,
+        force_refresh: bool = False,
+        cache_only: bool = False,
     ) -> FxRateData | None:
         base = base_currency.strip().upper()
         quote = quote_currency.strip().upper()
@@ -81,6 +121,9 @@ class FxService:
                 stale=False,
                 as_of=now_dt,
             )
+
+        if cache_only:
+            return self.get_cached_rate(base, quote)
 
         key = (base, quote)
         now_mono = time.monotonic()

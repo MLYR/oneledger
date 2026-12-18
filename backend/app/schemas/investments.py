@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.ledger import DecimalStr
 from app.schemas.market import AssetClass
+from app.schemas.settings import MarketRefreshMode
 
 InvestmentEventType = Literal[
     "INITIAL",
@@ -20,6 +21,7 @@ InvestmentEventType = Literal[
 ]
 
 LiveQuoteStatus = Literal["live", "estimated", "pending_nav", "closed"]
+QuoteCacheStatus = Literal["live", "stale", "offline", "manual_only"]
 
 
 class InvestmentTxCreate(BaseModel):
@@ -195,6 +197,11 @@ class PositionsResponse(BaseModel):
     summary: PositionsSummaryOut
     items: list[PositionItemOut] = Field(default_factory=list)
     fetched_at: datetime
+    quote_cache_status: QuoteCacheStatus = "live"
+    stale_quote_count: int = 0
+    quotes_updated_at: datetime | None = None
+    market_refresh_mode: MarketRefreshMode = "auto"
+    refresh_timed_out: bool = False
 
 
 class PositionPricePoint(BaseModel):
