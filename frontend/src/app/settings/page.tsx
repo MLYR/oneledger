@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useGsapStagger } from "@/lib/motion";
 import { Check, LogOut } from "lucide-react";
+import { CategoryManagerSection } from "@/components/settings/category-manager-section";
 import { SecuritySection } from "@/components/settings/security-section";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
+import { UiSelect } from "@/components/ui/ui-select";
 import {
   type SettingsResponse,
   type UiPreferences,
@@ -40,6 +43,13 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useGsapStagger(mainRef, "[data-settings-card]", [!loading], {
+    y: 14,
+    duration: 0.42,
+    stagger: 0.055,
+  });
 
   const loadSettings = useCallback(async () => {
     setError(null);
@@ -120,7 +130,7 @@ export default function SettingsPage() {
   const previewDark = prefs.color_mode === "dark";
 
   return (
-    <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
+    <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="系统设置"
         description={`当前账号：${data?.email ?? "--"} · 管理三主题外观、涨跌色、AI 记账接口与 2FA 安全策略`}
@@ -136,7 +146,7 @@ export default function SettingsPage() {
         }
       />
 
-      <section className="ol-surface-card p-5 sm:p-6">
+      <section data-settings-card className="ol-surface-card p-5 sm:p-6">
         <h2 className="text-[15.5px] font-bold text-foreground">外观与三主题切换</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {THEMES.map((item) => {
@@ -241,37 +251,39 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <form onSubmit={handleSaveGeneralAndAi} className="ol-surface-card space-y-4 p-5 sm:p-6">
+      <form data-settings-card onSubmit={handleSaveGeneralAndAi} className="ol-surface-card space-y-4 p-5 sm:p-6">
         <h2 className="text-[15.5px] font-bold text-foreground">账本基准与 AI 记账配置</h2>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1 text-sm">
-            <span className="text-xs font-medium text-muted-foreground">默认主币种</span>
-            <select
+          <div className="space-y-1 text-sm">
+            <span className="block text-xs font-medium text-muted-foreground">默认主币种</span>
+            <UiSelect
+              ariaLabel="默认主币种"
               value={baseCurrency}
-              onChange={(e) => setBaseCurrency(e.target.value)}
-              className="ol-input w-full px-3 py-2 text-sm"
-            >
-              <option value="CNY">CNY</option>
-              <option value="USD">USD</option>
-              <option value="HKD">HKD</option>
-              <option value="JPY">JPY</option>
-            </select>
-          </label>
+              onValueChange={setBaseCurrency}
+              options={[
+                { value: "CNY", label: "CNY" },
+                { value: "USD", label: "USD" },
+                { value: "HKD", label: "HKD" },
+                { value: "JPY", label: "JPY" },
+              ]}
+            />
+          </div>
 
-          <label className="block space-y-1 text-sm">
-            <span className="text-xs font-medium text-muted-foreground">日切主时区</span>
-            <select
+          <div className="space-y-1 text-sm">
+            <span className="block text-xs font-medium text-muted-foreground">日切主时区</span>
+            <UiSelect
+              ariaLabel="日切主时区"
               value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="ol-input w-full px-3 py-2 text-sm"
-            >
-              <option value="Asia/Shanghai">Asia/Shanghai (UTC+8)</option>
-              <option value="Asia/Tokyo">Asia/Tokyo (UTC+9)</option>
-              <option value="America/New_York">America/New_York</option>
-              <option value="UTC">UTC</option>
-            </select>
-          </label>
+              onValueChange={setTimezone}
+              options={[
+                { value: "Asia/Shanghai", label: "Asia/Shanghai (UTC+8)" },
+                { value: "Asia/Tokyo", label: "Asia/Tokyo (UTC+9)" },
+                { value: "America/New_York", label: "America/New_York" },
+                { value: "UTC", label: "UTC" },
+              ]}
+            />
+          </div>
         </div>
 
         <label className="block space-y-1 text-sm">
@@ -344,17 +356,23 @@ export default function SettingsPage() {
       </form>
 
       {data && (
-        <SecuritySection
-          totpEnabled={data.totp_enabled}
-          totpIdleTimeoutMinutes={data.totp_idle_timeout_minutes ?? 30}
-          hasShortcutToken={data.has_shortcut_token}
-          onUpdateTotpIdleTimeout={async (minutes) => {
-            const updated = await updateSettings({ totp_idle_timeout_minutes: minutes });
-            setData(updated);
-          }}
-          onRefresh={loadSettings}
-        />
+        <div data-settings-card>
+          <SecuritySection
+            totpEnabled={data.totp_enabled}
+            totpIdleTimeoutMinutes={data.totp_idle_timeout_minutes ?? 30}
+            hasShortcutToken={data.has_shortcut_token}
+            onUpdateTotpIdleTimeout={async (minutes) => {
+              const updated = await updateSettings({ totp_idle_timeout_minutes: minutes });
+              setData(updated);
+            }}
+            onRefresh={loadSettings}
+          />
+        </div>
       )}
+
+      <div data-settings-card>
+        <CategoryManagerSection />
+      </div>
     </main>
   );
 }

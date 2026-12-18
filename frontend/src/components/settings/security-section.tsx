@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   confirmTotp,
@@ -180,11 +181,16 @@ export function SecuritySection({
               <label className="block text-xs font-medium text-muted-foreground">
                 2FA 免重复验证与空闲锁屏时长
               </label>
-              <select
-                value={totpIdleTimeoutMinutes}
+              <UiSelect
+                ariaLabel="2FA 空闲锁屏时长"
+                value={String(totpIdleTimeoutMinutes)}
                 disabled={busy}
-                onChange={async (e) => {
-                  const mins = Number(e.target.value);
+                options={IDLE_TIMEOUT_OPTIONS.map((opt) => ({
+                  value: String(opt.value),
+                  label: opt.label,
+                }))}
+                onValueChange={async (val) => {
+                  const mins = Number(val);
                   setErrorMsg(null);
                   setStatusMsg(null);
                   setBusy(true);
@@ -201,14 +207,7 @@ export function SecuritySection({
                     setBusy(false);
                   }
                 }}
-                className="ol-input w-full px-3 py-2 text-sm"
-              >
-                {IDLE_TIMEOUT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              />
               <p className="text-xs text-muted-foreground">
                 在设定时长内活跃使用或重新登录无需反复输入 2FA；超过该时长无操作后再访问页面时才需要验证。
               </p>

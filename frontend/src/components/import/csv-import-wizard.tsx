@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, Upload } from "lucide-react";
 import { NoticeBanner } from "@/components/ui/notice-banner";
+import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
   type AccountOut,
@@ -269,40 +270,36 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                     <div className="tabular-nums text-muted-foreground">
                       {new Date(item.occurred_at).toLocaleString("zh-CN")} · {item.payment_method || "默认"}
                     </div>
-                    <select
+                    <UiSelect
+                      ariaLabel="导入行账户"
+                      size="sm"
                       value={sel?.accountId ?? ""}
-                      onChange={(e) =>
+                      onValueChange={(val) =>
                         setSelections((prev) => ({
                           ...prev,
-                          [key]: { ...prev[key], accountId: e.target.value },
+                          [key]: { ...prev[key], accountId: val },
                         }))
                       }
-                      className="ol-input px-2 py-1 text-xs"
-                    >
-                      <option value="">选择账户</option>
-                      {activeAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
+                      options={[
+                        { value: "", label: "选择账户" },
+                        ...activeAccounts.map((a) => ({ value: a.id, label: a.name })),
+                      ]}
+                    />
+                    <UiSelect
+                      ariaLabel="导入行分类"
+                      size="sm"
                       value={sel?.categoryId ?? ""}
-                      onChange={(e) =>
+                      onValueChange={(val) =>
                         setSelections((prev) => ({
                           ...prev,
-                          [key]: { ...prev[key], categoryId: e.target.value },
+                          [key]: { ...prev[key], categoryId: val },
                         }))
                       }
-                      className="ol-input px-2 py-1 text-xs"
-                    >
-                      <option value="">未分类</option>
-                      {scopedCats.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "未分类" },
+                        ...scopedCats.map((c) => ({ value: c.id, label: c.label })),
+                      ]}
+                    />
                   </div>
                 </div>
               );

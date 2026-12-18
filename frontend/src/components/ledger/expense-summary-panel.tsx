@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreditCard, PieChart, PiggyBank, Wallet } from "lucide-react";
 import { CategoryIcon } from "@/components/ui/category-icon";
+import { useChartTooltip } from "@/components/ui/chart-tooltip";
+import { MonthPicker } from "@/components/ui/date-picker";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RollingNumber } from "@/components/ui/rolling-number";
 import { ApiError } from "@/lib/api/client";
 import {
   type DashboardExpensesResponse,
@@ -12,6 +15,7 @@ import {
 } from "@/lib/api/dashboard";
 import type { AccountOut } from "@/lib/api/ledger";
 import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
+import { animateProgressBars, useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
 interface ExpenseSummaryPanelProps {
@@ -32,8 +36,20 @@ export function ExpenseSummaryPanel({
   const { privacyHidden } = useThemePrefs();
   const [editingTotalBudget, setEditingTotalBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
   const [savingBudget, setSavingBudget] = useState(false);
   const [budgetError, setBudgetError] = useState<string | null>(null);
+
+  useGsapStagger(sectionRef, "[data-budget-kpi]", [Boolean(stats)], {
+    y: 12,
+    duration: 0.4,
+    stagger: 0.05,
+  });
+
+  useEffect(() => {
+    animateProgressBars(sectionRef.current, "[data-progress-fill]");
+  }, [stats]);
 
   const activeAccounts = accounts.filter((a) => !a.is_archived);
   const creditCards = activeAccounts.filter((a) => a.account_type === "credit_card");
@@ -65,7 +81,7 @@ export function ExpenseSummaryPanel({
   }
 
   return (
-    <section className="space-y-4">
+    <section ref={sectionRef} className="space-y-4" onMouseLeave={hideTooltip}>
       {/* 月度收支汇总 + 月份切换 */}
       <div className="ol-surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -76,12 +92,10 @@ export function ExpenseSummaryPanel({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <input
-              type="month"
+            <MonthPicker
               value={month}
-              onChange={(e) => onMonthChange(e.target.value)}
-              aria-label="选择统计月份"
-              className="ol-input h-[34px] px-2.5 text-xs tabular-nums"
+              onChange={onMonthChange}
+              ariaLabel="选择统计月份"
             />
             <button
               type="button"
@@ -120,26 +134,39 @@ export function ExpenseSummaryPanel({
         ) : null}
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="ol-metric-well p-3.5">
+          <div data-budget-kpi className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月支出</div>
-            <div className="mt-1 text-lg font-bold text-foreground tabular-nums">
-              {formatMaskedMoney(stats?.total_expense ?? "0.00", privacyHidden)}
+            <div className="mt-1 text-lg font-bold text-foreground">
+              <RollingNumber
+                value={stats?.total_expense ?? "0.00"}
+                hidden={privacyHidden}
+                animateOnMount
+              />
             </div>
           </div>
-          <div className="ol-metric-well p-3.5">
+          <div data-budget-kpi className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月收入</div>
             <div
-              className={`mt-1 text-lg font-bold tabular-nums ${
+              className={`mt-1 text-lg font-bold ${
                 isZeroAmount(stats?.total_income) ? "text-foreground" : "text-success"
               }`}
             >
-              {formatMaskedMoney(stats?.total_income ?? "0.00", privacyHidden)}
+              <RollingNumber
+                value={stats?.total_income ?? "0.00"}
+                hidden={privacyHidden}
+                animateOnMount
+              />
             </div>
           </div>
-          <div className="ol-metric-well p-3.5">
+          <div data-budget-kpi className="ol-metric-well p-3.5">
             <div className="text-[11px] text-muted-foreground">本月结余</div>
-            <div className="mt-1 text-lg font-bold text-foreground tabular-nums">
-              {formatMaskedMoney(stats?.net_cashflow ?? "0.00", privacyHidden)}
+            <div className="mt-1 text-lg font-bold text-foreground">
+              <RollingNumber
+                value={stats?.net_cashflow ?? "0.00"}
+                hidden={privacyHidden}
+                animateOnMount
+                signed
+              />
             </div>
           </div>
         </div>
@@ -163,7 +190,8 @@ export function ExpenseSummaryPanel({
                   </div>
                   <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
                     <div
-                      className="h-full rounded-full transition-all"
+                      data-progress-fill
+                      className="h-full rounded-full"
                       style={{
                         width: `${pct}%`,
                         backgroundColor: over ? "var(--danger)" : "var(--primary)",
@@ -195,10 +223,33 @@ export function ExpenseSummaryPanel({
               {stats.by_category.slice(0, 8).map((c) => {
                 const pct = Math.min(100, Math.max(0, Number(c.ratio) * 100));
                 return (
-                  <div key={c.category_id ?? c.category_name} className="text-xs">
+                  <div
+                    key={c.category_id ?? c.category_name}
+                    className="rounded-[var(--radius-sm)] p-1 text-xs transition-colors hover:bg-surface-subtle/50"
+                    onMouseEnter={(e) =>
+                      showTooltip(
+                        {
+                          title: c.category_name,
+                          subtitle: `${c.tx_count} 笔支出`,
+                          rows: [
+                            {
+                              label: "金额",
+                              value: formatMaskedMoney(c.amount, privacyHidden),
+                              color: "var(--primary)",
+                              emphasis: true,
+                            },
+                            { label: "占比", value: `${pct.toFixed(1)}%` },
+                          ],
+                        },
+                        e.clientX,
+                        e.clientY,
+                      )
+                    }
+                    onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                        <CategoryIcon icon={null} className="h-3.5 w-3.5 shrink-0 text-accent-ink" />
+                        <CategoryIcon icon={c.icon} className="h-3.5 w-3.5 shrink-0 text-accent-ink" />
                         <span className="truncate">{c.category_name}</span>
                         <span className="shrink-0 font-normal text-muted-foreground">
                           ({c.tx_count} 笔)
@@ -209,7 +260,7 @@ export function ExpenseSummaryPanel({
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                      <div data-progress-fill className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
                 );
