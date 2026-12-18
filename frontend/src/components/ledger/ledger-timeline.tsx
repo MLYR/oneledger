@@ -7,7 +7,7 @@ import { CategoryIcon } from "@/components/ui/category-icon";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { CategoryTreeOut, TransactionOut } from "@/lib/api/ledger";
 import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
-import { formatMaskedMoney } from "@/lib/format";
+import { formatMaskedMoney, formatTxSource } from "@/lib/format";
 import { useGsapStagger } from "@/lib/motion";
 
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -132,12 +132,7 @@ export function LedgerTimeline({
       {/* Daily-Grouped Timeline */}
       <section className="ol-surface-card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[15.5px] font-bold text-foreground">账单时间轴</h2>
-            <p className="text-[11.5px] text-muted-foreground">
-              按日分组聚合当日收支小计，点击任意流水右侧按钮可修改或删除
-            </p>
-          </div>
+          <h2 className="text-[15.5px] font-bold text-foreground">账单时间轴</h2>
           {total > pageSize ? (
             <div className="flex items-center gap-1.5 text-xs tabular-nums">
               <button
@@ -199,7 +194,7 @@ export function LedgerTimeline({
                     {grp.hasInc ? (
                       <span className="text-muted-foreground">
                         收入{" "}
-                        <strong className="text-success">
+                        <strong className="text-income">
                           {formatMaskedMoney(grp.incStr, privacyHidden)}
                         </strong>
                       </span>
@@ -215,11 +210,12 @@ export function LedgerTimeline({
                     const isInc = tx.tx_type === "income";
                     const isTransfer = tx.tx_type === "transfer";
                     const isInvLinked = tx.source === "investment_link";
+                    const sourceLabel = formatTxSource(tx.source);
 
                     return (
                       <div
                         key={tx.id}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-surface-subtle/40"
+                        className="group flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-surface-subtle/40"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radius-sm)] border border-border bg-surface-subtle text-accent-ink">
@@ -245,8 +241,8 @@ export function LedgerTimeline({
                                 hour: "2-digit",
                                 minute: "2-digit",
                                 hour12: false,
-                              })}{" "}
-                              · {tx.source}
+                              })}
+                              {sourceLabel && !isInvLinked ? ` · ${sourceLabel}` : ""}
                             </div>
                           </div>
                         </div>
@@ -255,7 +251,7 @@ export function LedgerTimeline({
                           <span
                             className={`text-sm font-bold tabular-nums ${
                               isInc
-                                ? "text-success"
+                                ? "text-income"
                                 : isTransfer
                                   ? "text-accent-ink"
                                   : "text-foreground"
@@ -264,24 +260,28 @@ export function LedgerTimeline({
                             {isInc ? "+" : isTransfer ? "" : "-"}
                             {formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
                           </span>
-                          {!isInvLinked ? (
+                          <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                            {!isInvLinked ? (
+                              <button
+                                type="button"
+                                aria-label="编辑流水"
+                                title="编辑流水"
+                                onClick={() => onEditTx(tx)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            ) : null}
                             <button
                               type="button"
-                              aria-label="编辑流水"
-                              onClick={() => onEditTx(tx)}
-                              className="rounded-[var(--radius-sm)] p-1.5 text-muted-foreground transition-colors hover:bg-surface-subtle hover:text-foreground"
+                              aria-label="删除流水"
+                              title="删除流水"
+                              onClick={() => onDeleteTx(tx)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
                             >
-                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            aria-label="删除流水"
-                            onClick={() => onDeleteTx(tx)}
-                            className="rounded-[var(--radius-sm)] p-1.5 text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
+                          </div>
                         </div>
                       </div>
                     );

@@ -72,13 +72,8 @@ export function DayHoldingWaterfall({
   return (
     <div className="ol-surface-card flex flex-col justify-between p-5">
       <div>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="text-[15.5px] font-bold text-foreground">当日持仓双向瀑布</h2>
-            <p className="text-[11.5px] text-muted-foreground">
-              中轴分隔盈亏方向，点击可穿透单标的详情
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15.5px] font-bold text-foreground">各持仓当日盈亏</h2>
           <div className="flex flex-wrap items-center gap-1.5">
             <SegmentedControl
               ariaLabel="筛选当日归因品种类别"
@@ -168,11 +163,11 @@ export function DayHoldingWaterfall({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate font-semibold text-foreground">{it.name}</span>
-                      <span className="ol-badge px-1.5 py-0 text-[10px]">
+                      <span className="ol-badge px-1.5 py-0">
                         {it.category === "fund" ? "基" : "股"}
                       </span>
                     </div>
-                    <div className="font-mono text-[10.5px] text-muted-foreground">{it.symbol}</div>
+                    <div className="font-mono text-[11px] text-muted-foreground">{it.symbol}</div>
                   </div>
 
                   {/* Center-zero bidirectional waterfall bar */}
@@ -196,7 +191,7 @@ export function DayHoldingWaterfall({
                     <div className={`font-bold ${pnlClass(it.pnl_base)}`}>
                       {formatSignedMaskedMoney(it.pnl_base, privacyHidden)}
                     </div>
-                    <div className={`text-[10.5px] ${pnlClass(it.change_pct)}`}>
+                    <div className={`text-[11px] ${pnlClass(it.change_pct)}`}>
                       {it.change_pct ? `${formatSigned(it.change_pct)}%` : "--"}
                     </div>
                   </div>

@@ -32,7 +32,9 @@ export function OverviewTrendCard({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const pathRef = useRef<SVGPathElement | null>(null);
+  const pathDownRef = useRef<SVGPathElement | null>(null);
   const areaRef = useRef<SVGPathElement | null>(null);
+  const areaDownRef = useRef<SVGPathElement | null>(null);
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const activePoints = useMemo(() => {
@@ -48,6 +50,9 @@ export function OverviewTrendCard({
       animateSvgBars(svgRef.current, "[data-ov-bar]", "y");
     } else if (activePoints.length >= 2) {
       animateSvgLineDraw(pathRef.current, areaRef.current, 0.72);
+      if (metric === "cumulative_pnl") {
+        animateSvgLineDraw(pathDownRef.current, areaDownRef.current, 0.72);
+      }
     }
   }, [metric, activePoints]);
 
@@ -113,7 +118,7 @@ export function OverviewTrendCard({
                   y={y + 4}
                   textAnchor="end"
                   fill="var(--muted-foreground)"
-                  fontSize="10.5"
+                  fontSize="11"
                   className="font-mono tabular-nums"
                 >
                   {privacyHidden && r !== 0
@@ -180,7 +185,7 @@ export function OverviewTrendCard({
                     y={H - 6}
                     textAnchor="middle"
                     fill="var(--muted-foreground)"
-                    fontSize="10.5"
+                    fontSize="11"
                     className="font-mono tabular-nums"
                   >
                     {p.date.slice(5)}
@@ -221,12 +226,10 @@ export function OverviewTrendCard({
     const zeroAnchor = metric === "cumulative_pnl" ? yOf(0) : padT + plotH;
     const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${zeroAnchor.toFixed(1)} L${coords[0].x.toFixed(1)},${zeroAnchor.toFixed(1)} Z`;
     const hovered = hoverIdx !== null ? coords[hoverIdx] : null;
-    const strokeCol =
-      metric === "cumulative_pnl"
-        ? vals[vals.length - 1] >= 0
-          ? "var(--pnl-up)"
-          : "var(--pnl-down)"
-        : "var(--primary)";
+    const isPnlSplit = metric === "cumulative_pnl";
+    const colorOfVal = (v: number) =>
+      isPnlSplit ? (v >= 0 ? "var(--pnl-up)" : "var(--pnl-down)") : "var(--primary)";
+    const strokeCol = colorOfVal(vals[vals.length - 1] ?? 0);
     const labelStep = Math.max(1, Math.ceil((coords.length - 1) / 5));
 
     const findClosest = (clientX: number) => {
@@ -262,7 +265,7 @@ export function OverviewTrendCard({
                     metric === "net_worth"
                       ? formatMaskedMoney(p.net_worth, privacyHidden)
                       : formatSignedMaskedMoney(p.cumulative_pnl, privacyHidden),
-                  color: strokeCol,
+                  color: colorOfVal(item.val),
                   emphasis: true,
                 },
                 {
@@ -283,10 +286,25 @@ export function OverviewTrendCard({
         }}
       >
         <defs>
-          <linearGradient id="ol-ov-curve" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeCol} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={strokeCol} stopOpacity="0.01" />
-          </linearGradient>
+          {isPnlSplit ? (
+            <>
+              <linearGradient id="ol-ov-up" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--pnl-up)" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="var(--pnl-up)" stopOpacity="0.02" />
+              </linearGradient>
+              <linearGradient id="ol-ov-down" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--pnl-down)" stopOpacity="0.02" />
+                <stop offset="100%" stopColor="var(--pnl-down)" stopOpacity="0.22" />
+              </linearGradient>
+              <clipPath id="ol-ov-clip-up"><rect x={0} y={0} width={W} height={Math.max(0, zeroAnchor)} /></clipPath>
+              <clipPath id="ol-ov-clip-down"><rect x={0} y={zeroAnchor} width={W} height={Math.max(0, H - zeroAnchor)} /></clipPath>
+            </>
+          ) : (
+            <linearGradient id="ol-ov-curve" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={strokeCol} stopOpacity="0.22" />
+              <stop offset="100%" stopColor={strokeCol} stopOpacity="0.01" />
+            </linearGradient>
+          )}
         </defs>
 
         {yTicks.map((cleanVal) => {
@@ -294,35 +312,27 @@ export function OverviewTrendCard({
           const isZero = cleanVal === 0 && metric === "cumulative_pnl";
           return (
             <g key={cleanVal}>
-              <line
-                x1={padL}
-                y1={ty}
-                x2={W - padR}
-                y2={ty}
-                stroke={isZero ? "var(--border-strong)" : "var(--border)"}
-                strokeWidth={isZero ? 1.2 : 1}
-                strokeDasharray={isZero ? undefined : "3 3"}
-              />
-              <text
-                x={padL - 8}
-                y={ty + 4}
-                textAnchor="end"
-                fill="var(--muted-foreground)"
-                fontSize="10.5"
-                className="font-mono tabular-nums"
-              >
-                {privacyHidden
-                  ? "****"
-                  : `${metric === "cumulative_pnl" && cleanVal > 0 ? "+" : ""}${formatGroupedDecimal(
-                      Math.round(cleanVal).toString(),
-                    )}`}
+              <line x1={padL} y1={ty} x2={W - padR} y2={ty} stroke={isZero ? "var(--border-strong)" : "var(--border)"} strokeWidth={isZero ? 1.2 : 1} strokeDasharray={isZero ? undefined : "3 3"} />
+              <text x={padL - 8} y={ty + 4} textAnchor="end" fill="var(--muted-foreground)" fontSize="11" className="font-mono tabular-nums">
+                {privacyHidden ? "****" : `${metric === "cumulative_pnl" && cleanVal > 0 ? "+" : ""}${formatGroupedDecimal(Math.round(cleanVal).toString())}`}
               </text>
             </g>
           );
         })}
 
-        <path ref={areaRef} d={areaPath} fill="url(#ol-ov-curve)" />
-        <path ref={pathRef} d={linePath} fill="none" stroke={strokeCol} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        {isPnlSplit ? (
+          <>
+            <path ref={areaRef} d={areaPath} fill="url(#ol-ov-up)" clipPath="url(#ol-ov-clip-up)" />
+            <path ref={areaDownRef} d={areaPath} fill="url(#ol-ov-down)" clipPath="url(#ol-ov-clip-down)" />
+            <path ref={pathRef} d={linePath} fill="none" stroke="var(--pnl-up)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" clipPath="url(#ol-ov-clip-up)" />
+            <path ref={pathDownRef} d={linePath} fill="none" stroke="var(--pnl-down)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" clipPath="url(#ol-ov-clip-down)" />
+          </>
+        ) : (
+          <>
+            <path ref={areaRef} d={areaPath} fill="url(#ol-ov-curve)" />
+            <path ref={pathRef} d={linePath} fill="none" stroke={strokeCol} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
 
         {coords.map((c, idx) => (
           <circle
@@ -330,7 +340,7 @@ export function OverviewTrendCard({
             cx={c.x}
             cy={c.y}
             r={hoverIdx === idx ? 4.5 : coords.length <= 25 ? 2.4 : 0}
-            fill={strokeCol}
+            fill={colorOfVal(c.val)}
             stroke="var(--surface)"
             strokeWidth={1.6}
           />
@@ -339,7 +349,7 @@ export function OverviewTrendCard({
         {hovered ? (
           <g className="pointer-events-none">
             <line x1={hovered.x} y1={padT} x2={hovered.x} y2={padT + plotH} stroke="var(--border-strong)" strokeDasharray="3 3" />
-            <circle cx={hovered.x} cy={hovered.y} r={5} fill={strokeCol} stroke="var(--surface)" strokeWidth="2" />
+            <circle cx={hovered.x} cy={hovered.y} r={5} fill={colorOfVal(hovered.val)} stroke="var(--surface)" strokeWidth="2" />
           </g>
         ) : null}
 
@@ -347,7 +357,7 @@ export function OverviewTrendCard({
         if (idx !== 0 && idx !== coords.length - 1 && idx % labelStep !== 0) return null;
         if (idx > 0 && idx < coords.length - 1 && coords.length - 1 - idx < labelStep * 0.55) return null;
         return (
-          <text key={c.pt.date} x={c.x} y={H - 6} textAnchor="middle" fill="var(--muted-foreground)" fontSize="10.5" className="font-mono tabular-nums">
+          <text key={c.pt.date} x={c.x} y={H - 6} textAnchor="middle" fill="var(--muted-foreground)" fontSize="11" className="font-mono tabular-nums">
             {c.pt.date.slice(5)}
           </text>
         );
@@ -361,11 +371,11 @@ export function OverviewTrendCard({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[15.5px] font-bold text-foreground">近 30 日核心走势</h2>
-          <p className="text-[11.5px] text-muted-foreground">
-            {metric === "net_worth" && fullNwPoints.length < 4
-              ? "总净资产自账户建档日起记录；可切「累计收益」看近 21 日曲线"
-              : "悬浮曲线查看任意交易日累计收益与净资产"}
-          </p>
+          {metric === "net_worth" && fullNwPoints.length < 4 ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              总净资产自建档日起记录，可切「累计收益」看完整曲线
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl

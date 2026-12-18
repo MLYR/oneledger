@@ -245,7 +245,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                       />
                       <span>{item.note}</span>
                       {item.is_refund && (
-                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px]">
+                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px]">
                           退款
                         </span>
                       )}
@@ -258,7 +258,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                     </label>
                     <span
                       className={`tabular-nums font-semibold ${
-                        item.tx_type === "income" ? "text-success" : "text-foreground"
+                        item.tx_type === "income" ? "text-income" : "text-foreground"
                       }`}
                     >
                       {item.tx_type === "income" ? "+" : "-"}

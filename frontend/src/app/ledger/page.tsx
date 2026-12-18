@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { FileSpreadsheet, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { DATA_CHANGED_EVENT, openQuickEntryModal } from "@/components/layout/app-shell";
 import { ExpenseSummaryPanel } from "@/components/ledger/expense-summary-panel";
@@ -26,6 +26,7 @@ import {
   listTransactions,
 } from "@/lib/api/ledger";
 import { animatePanelReveal, useGsapStagger } from "@/lib/motion";
+import { GLOBAL_REFRESH_EVENT } from "@/lib/market-status";
 import { useThemePrefs } from "@/lib/theme";
 
 const PAGE_SIZE = 30;
@@ -120,8 +121,13 @@ export default function LedgerPage() {
 
   useEffect(() => {
     const onDataChanged = () => void loadAll();
+    const onGlobalRefresh = () => void loadAll();
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+      window.removeEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    };
   }, [loadAll]);
 
   useEffect(() => {
@@ -208,7 +214,7 @@ export default function LedgerPage() {
     <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="记账"
-        description="按日分组账单时间轴、多维筛选与实时合计、AI 一句话/截图识别、CSV 去重导入、预算与周期账单"
+        description="按日流水、预算进度与周期账单；按 N 或点击右上角「记一笔」快速录入"
         actions={
           <>
             <button type="button" onClick={() => setAiDialogOpen(true)} className="ol-tool-btn">
@@ -221,16 +227,9 @@ export default function LedgerPage() {
             </button>
             <button
               type="button"
-              onClick={() => openQuickEntryModal({ mode: "ledger" })}
-              className="ol-tool-btn-primary"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>记一笔 (N)</span>
-            </button>
-            <button
-              type="button"
               onClick={() => void loadAll()}
-              aria-label="刷新记账数据"
+              aria-label="刷新账单"
+              title="刷新账单"
               className="ol-tool-btn w-[34px] px-0"
             >
               <RefreshCw

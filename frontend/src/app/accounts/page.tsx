@@ -29,7 +29,8 @@ import {
   archiveAccount,
   fetchAccountsSummary,
 } from "@/lib/api/ledger";
-import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
+import { formatLocalClockTime, formatMaskedMoney, isZeroAmount } from "@/lib/format";
+import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
 import { useThemePrefs } from "@/lib/theme";
 
 export default function AccountsPage() {
@@ -43,6 +44,7 @@ export default function AccountsPage() {
     () => !getCached<AccountsSummaryResponse>("accounts:summary:active"),
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -68,13 +70,18 @@ export default function AccountsPage() {
       setError(null);
       try {
         const sumData = await fetchAccountsSummary({ includeArchived, forceRefresh });
+        const now = new Date();
         setSummary(sumData);
+        setUpdatedAt(now);
         setCached(cacheKey, sumData);
+        reportMarketHealth({ status: "live", updatedAt: now });
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 401) {
           setError("请先登录后管理资金与投资账户。");
         } else {
-          setError(err instanceof ApiError ? err.message : "加载账户资产失败");
+          const msg = err instanceof ApiError ? err.message : "加载账户资产失败";
+          setError(msg);
+          reportMarketHealth({ status: "error", message: msg });
         }
       } finally {
         setLoading(false);
@@ -90,8 +97,13 @@ export default function AccountsPage() {
 
   useEffect(() => {
     const onDataChanged = () => void loadAll(false);
+    const onGlobalRefresh = () => void loadAll(true);
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+      window.removeEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    };
   }, [loadAll]);
 
   const items = useMemo(() => summary?.items ?? [], [summary]);
@@ -151,9 +163,14 @@ export default function AccountsPage() {
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="账户"
-        description="统一管理日常资金户、证券/交易所投资账户与信用卡负债，点击任意卡片查看持仓与流水明细"
+        description="资金户、证券/交易所投资账户与信用卡负债总览"
         actions={
           <>
+            {updatedAt ? (
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                更新于 {formatLocalClockTime(updatedAt, true)}
+              </span>
+            ) : null}
             <button
               type="button"
               disabled={items.length < 2}
@@ -183,7 +200,8 @@ export default function AccountsPage() {
               type="button"
               disabled={refreshing}
               onClick={() => void loadAll(true)}
-              aria-label="刷新账户资产"
+              aria-label="刷新行情"
+              title="刷新行情"
               className="ol-tool-btn w-[34px] px-0"
             >
               <RefreshCw

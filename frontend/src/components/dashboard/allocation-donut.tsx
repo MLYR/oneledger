@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PieChart } from "lucide-react";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
-import { formatMaskedMoney } from "@/lib/format";
+import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
 import { animateDonutSweep } from "@/lib/motion";
 
 interface AllocationSlice {
@@ -17,6 +17,7 @@ interface AllocationSlice {
 interface AllocationDonutProps {
   items: AllocationSlice[];
   totalAssets: string;
+  liabilityTotal?: string;
   baseCurrency: string;
   privacyHidden: boolean;
 }
@@ -36,6 +37,7 @@ const CHART_COLORS = [
 export function AllocationDonut({
   items,
   totalAssets,
+  liabilityTotal,
   baseCurrency,
   privacyHidden,
 }: AllocationDonutProps) {
@@ -101,8 +103,17 @@ export function AllocationDonut({
     );
   }
 
+  const topSegment = segments.reduce(
+    (best, cur) => (cur.pct > best.pct ? cur : best),
+    segments[0],
+  );
+  const activeSegment = hoveredCat
+    ? (segments.find((s) => s.category === hoveredCat) ?? topSegment)
+    : topSegment;
+  const hasLiability = !isZeroAmount(liabilityTotal);
+
   return (
-    <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+    <div className="mt-4 flex flex-1 flex-col justify-center gap-5 sm:flex-row sm:items-center">
       <div className="relative h-40 w-40 shrink-0">
         <svg
           ref={svgRef}
@@ -154,9 +165,11 @@ export function AllocationDonut({
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
-          <span className="text-[10.5px] text-muted-foreground">总资产 ({baseCurrency})</span>
-          <span className="mt-0.5 max-w-[106px] truncate text-[12px] font-bold text-foreground tabular-nums">
-            {formatMaskedMoney(totalAssets, privacyHidden)}
+          <span className="max-w-[100px] truncate text-[11px] text-muted-foreground">
+            {activeSegment ? activeSegment.label : `总资产 (${baseCurrency})`}
+          </span>
+          <span className="mt-0.5 text-[16px] font-bold text-foreground tabular-nums">
+            {activeSegment ? `${activeSegment.pct.toFixed(1)}%` : formatMaskedMoney(totalAssets, privacyHidden)}
           </span>
         </div>
       </div>
@@ -194,6 +207,22 @@ export function AllocationDonut({
             </div>
           );
         })}
+        {hasLiability && liabilityTotal ? (
+          <div className="mt-1 flex items-center justify-between gap-2 border-t border-border px-2 pt-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: "var(--warning)" }}
+                aria-hidden="true"
+              />
+              <span>待还负债</span>
+            </span>
+            <span className="font-medium text-foreground tabular-nums">
+              {!privacyHidden ? "−" : ""}
+              {formatMaskedMoney(liabilityTotal, privacyHidden)} {baseCurrency}
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );

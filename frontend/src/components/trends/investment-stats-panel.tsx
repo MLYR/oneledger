@@ -131,40 +131,44 @@ export function InvestmentStatsPanel({
           onChange={onRangeChange}
         />
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <button
-            type="button"
-            disabled={selectedIdx <= 0}
-            onClick={() => selectedIdx > 0 && onSelectDate(points[selectedIdx - 1].date)}
-            className="ol-tool-btn h-8 px-2"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>上一日</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={selectedIdx <= 0}
+              onClick={() => selectedIdx > 0 && onSelectDate(points[selectedIdx - 1].date)}
+              aria-label="上一交易日"
+              title="上一交易日"
+              className="ol-tool-btn h-8 w-8 px-0"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
 
-          <UiSelect
-            ariaLabel="选择交割日期"
-            size="sm"
-            value={selectedPoint?.date ?? ""}
-            onValueChange={onSelectDate}
-            options={dateOptions}
-            className="min-w-[178px]"
-            triggerClassName="font-mono tabular-nums"
-          />
+            <UiSelect
+              ariaLabel="选择交割日期"
+              size="sm"
+              value={selectedPoint?.date ?? ""}
+              onValueChange={onSelectDate}
+              options={dateOptions}
+              className="min-w-[178px]"
+              triggerClassName="font-mono tabular-nums"
+            />
 
-          <button
-            type="button"
-            disabled={selectedIdx < 0 || selectedIdx >= points.length - 1}
-            onClick={() =>
-              selectedIdx >= 0 &&
-              selectedIdx < points.length - 1 &&
-              onSelectDate(points[selectedIdx + 1].date)
-            }
-            className="ol-tool-btn h-8 px-2"
-          >
-            <span>下一日</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              disabled={selectedIdx < 0 || selectedIdx >= points.length - 1}
+              onClick={() =>
+                selectedIdx >= 0 &&
+                selectedIdx < points.length - 1 &&
+                onSelectDate(points[selectedIdx + 1].date)
+              }
+              aria-label="下一交易日"
+              title="下一交易日"
+              className="ol-tool-btn h-8 w-8 px-0"
+            >
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
 
           {settledDate ? (
             <button
@@ -182,19 +186,21 @@ export function InvestmentStatsPanel({
             type="button"
             disabled={backfilling}
             onClick={onBackfill30d}
+            title="拉取近 30 日官方净值并重算历史收益快照"
             className="ol-tool-btn h-8"
           >
             <History
               className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{backfilling ? "同步回补中..." : "同步行情并重算"}</span>
+            <span>{backfilling ? "重算中..." : "同步重算"}</span>
           </button>
 
           <button
             type="button"
             onClick={onRefresh}
-            aria-label="刷新投资统计"
+            aria-label="刷新行情"
+            title="刷新行情"
             className="ol-tool-btn h-8 w-8 px-0"
           >
             <RefreshCw
@@ -235,19 +241,16 @@ export function InvestmentStatsPanel({
             value={subTab}
             onChange={setSubTab}
             options={[
-              { value: "charts", label: "走势与周期统计" },
-              { value: "calendar", label: "自然月收益日历" },
+              { value: "charts", label: "走势与周期" },
+              { value: "calendar", label: "月度日历" },
               { value: "ledger", label: "每日台账", count: points.length },
               {
                 value: "attribution",
-                label: "品种累计归因",
+                label: "按品种累计",
                 count: data?.holding_attribution?.length ?? 0,
               },
             ]}
           />
-          <span className="text-xs text-muted-foreground">
-            统计严格分离投资收益，不含日常消费流水
-          </span>
         </div>
 
         <div ref={workbenchRef}>
@@ -347,7 +350,7 @@ export function InvestmentStatsPanel({
                         <div className={`text-sm font-bold ${pnlClass(h.cumulative_pnl)}`}>
                           {formatSignedMaskedMoney(h.cumulative_pnl, privacyHidden)}
                         </div>
-                        <div className={`text-[10.5px] ${pnlClass(h.latest_pnl)}`}>
+                        <div className={`text-[11px] ${pnlClass(h.latest_pnl)}`}>
                           最近 {formatSignedMaskedMoney(h.latest_pnl ?? "0.00", privacyHidden)}
                         </div>
                       </div>

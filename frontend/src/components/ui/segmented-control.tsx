@@ -95,7 +95,7 @@ export function SegmentedControl<T extends string>({
           >
             <span>{opt.label}</span>
             {opt.count !== undefined ? (
-              <span className="font-mono text-[11px] opacity-75 tabular-nums">
+              <span className="font-mono text-[11px] font-medium tabular-nums">
                 ({opt.count})
               </span>
             ) : null}

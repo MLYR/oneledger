@@ -17,6 +17,8 @@ import type {
   PeriodSummaryItem,
   TrendPointOut,
 } from "@/lib/api/dashboard";
+import { formatSignedMaskedMoney } from "@/lib/format";
+import { pnlClass } from "@/components/investments/positions-table";
 import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
 
 type PeriodGranularity = "day" | "week" | "month" | "year";
@@ -278,25 +280,61 @@ export function InvestmentPeriodCharts({
         </div>
       </div>
 
-      <InvestmentPeriodKpiStrip
-        period={period}
-        dimName={dimName}
-        dayStats={dayStats}
-        analytics={analytics}
-        latestBucket={activeSummaries[0] ?? null}
-        baseCurrency={baseCurrency}
-        privacyHidden={privacyHidden}
-      />
-
-      {period !== "day" ? (
-        <InvestmentPeriodSummaryTable
-          dimName={dimName}
-          summaries={sortedSummaries}
-          sortCol={sortCol}
-          onToggleSort={toggleSort}
-          privacyHidden={privacyHidden}
-        />
-      ) : null}
+      {period === "day" ? (
+        <div className="ol-metric-well flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs tabular-nums">
+          <div className="flex flex-wrap items-center gap-4 text-muted-foreground">
+            <span>
+              日均盈亏{" "}
+              <strong className={pnlClass(dayStats.avgStr)}>
+                {formatSignedMaskedMoney(dayStats.avgStr, privacyHidden)} {baseCurrency}
+              </strong>
+            </span>
+            <span>
+              盈亏比{" "}
+              <strong className="text-foreground">
+                {analytics?.profit_loss_ratio ? `${analytics.profit_loss_ratio}x` : "--"}
+              </strong>
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-muted-foreground">
+            <span>
+              最好单日{" "}
+              <strong className={pnlClass(dayStats.best?.daily_pnl)}>
+                {dayStats.best
+                  ? `${formatSignedMaskedMoney(dayStats.best.daily_pnl, privacyHidden)} (${dayStats.best.date.slice(5)})`
+                  : "--"}
+              </strong>
+            </span>
+            <span>
+              最差单日{" "}
+              <strong className={pnlClass(dayStats.worst?.daily_pnl)}>
+                {dayStats.worst
+                  ? `${formatSignedMaskedMoney(dayStats.worst.daily_pnl, privacyHidden)} (${dayStats.worst.date.slice(5)})`
+                  : "--"}
+              </strong>
+            </span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <InvestmentPeriodKpiStrip
+            period={period}
+            dimName={dimName}
+            dayStats={dayStats}
+            analytics={analytics}
+            latestBucket={activeSummaries[0] ?? null}
+            baseCurrency={baseCurrency}
+            privacyHidden={privacyHidden}
+          />
+          <InvestmentPeriodSummaryTable
+            dimName={dimName}
+            summaries={sortedSummaries}
+            sortCol={sortCol}
+            onToggleSort={toggleSort}
+            privacyHidden={privacyHidden}
+          />
+        </>
+      )}
     </div>
   );
 }

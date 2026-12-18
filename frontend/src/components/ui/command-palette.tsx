@@ -33,6 +33,13 @@ const NAV_COMMANDS = [
   { id: "nav-settings", label: "前往系统设置", href: "/settings", keywords: "settings theme 2fa category 设置 主题 分类", icon: Settings },
 ];
 
+const GLOSSARY_ITEMS = [
+  { term: "实际 vs 含估算", desc: "主数值只计已公布的官方净值与股票实时价；QDII 盘中估算单列，晚间官方净值公布后自动回补。" },
+  { term: "净值指数", desc: "以区间起始日 1000 为基准复权计算，剔除出入金干扰，反映真实收益率与最大回撤。" },
+  { term: "回本需涨", desc: "当前处于浮亏状态时，需要上涨多少百分比才能回到持仓成本线（亏损 20% 需涨 25%）。" },
+  { term: "T+1 待公布", desc: "QDII 与场外公募基金当日官方净值通常在交易日晚间或次日公布，公布前不与股票盘中混算。" },
+];
+
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const router = useRouter();
   const { prefs, setPrefs, privacyHidden, togglePrivacy } = useThemePrefs();
@@ -88,6 +95,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       c.label.toLowerCase().includes(qLower) ||
       c.keywords.toLowerCase().includes(qLower),
   );
+  const filteredGlossary = GLOSSARY_ITEMS.filter(
+    (g) =>
+      qLower &&
+      (g.term.toLowerCase().includes(qLower) ||
+        g.desc.toLowerCase().includes(qLower) ||
+        "口径 说明 帮助 术语 glossary help".includes(qLower)),
+  );
 
   function go(href: string) {
     onClose();
@@ -113,7 +127,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="跳转页面、切换主题/涨跌色，或搜索跨市场标的..."
+            placeholder="跳转页面、切换主题、查口径说明（输入「口径」），或搜索标的..."
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground focus:outline-none"
           />
           {searching ? <span className="ol-ring-arc text-primary" aria-label="搜索中" /> : null}
@@ -130,7 +144,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div className="max-h-80 overflow-y-auto p-2 text-xs">
           {filteredNav.length > 0 ? (
             <div className="mb-2">
-              <div className="px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+              <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
                 页面导航
               </div>
               {filteredNav.map((item) => {
@@ -151,7 +165,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           ) : null}
 
           <div className="mb-2">
-            <div className="px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+            <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
               外观与涨跌色偏好
             </div>
             <div className="grid grid-cols-2 gap-1.5 px-1">
@@ -222,9 +236,25 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             </div>
           </div>
 
+          {filteredGlossary.length > 0 ? (
+            <div className="mb-2">
+              <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
+                金融指标口径说明
+              </div>
+              <div className="space-y-1.5 px-1">
+                {filteredGlossary.map((g) => (
+                  <div key={g.term} className="ol-metric-well px-2.5 py-2">
+                    <div className="font-semibold text-foreground">{g.term}</div>
+                    <p className="mt-0.5 leading-relaxed text-muted-foreground">{g.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {assetHits.length > 0 ? (
             <div>
-              <div className="px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+              <div className="px-2 py-1 text-[11px] font-semibold text-muted-foreground">
                 跨市场标的搜索结果
               </div>
               {assetHits.map((a) => (
@@ -238,7 +268,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     <strong className="font-mono tabular-nums">{a.symbol}</strong>{" "}
                     <span className="text-muted-foreground">{a.name}</span>
                   </span>
-                  <span className="shrink-0 text-[10.5px] text-muted-foreground">
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
                     {a.asset_class} · {a.currency}
                   </span>
                 </button>

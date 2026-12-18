@@ -63,7 +63,7 @@ export function DaySettlementCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-[15.5px] font-bold text-foreground">
-                {selectedPoint.date} 收益交割聚光灯
+                当日收益 ({selectedPoint.date})
               </h2>
               <span
                 className={
@@ -122,10 +122,10 @@ export function DaySettlementCard({
           ) : null}
         </div>
 
-        {/* Bidirectional Stock vs Fund Tug-of-War */}
+        {/* Bidirectional Stock vs Fund Breakdown */}
         <div className="space-y-2 border-t border-border pt-3 text-xs">
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span className="font-semibold text-foreground">股 / 基盈亏拔河</span>
+            <span className="font-semibold text-foreground">股票 vs 基金</span>
             <span>左亏 / 右盈</span>
           </div>
           {[
@@ -187,8 +187,8 @@ export function DaySettlementCard({
         {ribbonPoints.length > 0 ? (
           <div className="space-y-1.5 border-t border-border pt-3">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span className="font-semibold text-foreground">近 {ribbonPoints.length} 交易日快切色带</span>
-              <span className="tabular-nums">点击柱条切换复盘日期</span>
+              <span className="font-semibold text-foreground">近 {ribbonPoints.length} 日每日盈亏</span>
+              <span className="tabular-nums">点击切换日期</span>
             </div>
             <div className="flex h-12 items-end gap-1 rounded-[var(--radius-sm)] bg-surface-subtle/60 px-2 py-1.5">
               {ribbonPoints.map((pt) => {

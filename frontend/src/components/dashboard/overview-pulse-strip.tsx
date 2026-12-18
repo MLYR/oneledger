@@ -7,7 +7,6 @@ import {
   BellRing,
   Briefcase,
   Plus,
-  RefreshCw,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -15,23 +14,19 @@ import { pnlClass } from "@/components/investments/positions-table";
 import { openQuickEntryModal } from "@/components/layout/app-shell";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import type { DashboardTodayResponse } from "@/lib/api/dashboard";
-import { formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
+import { formatMaskedMoney, formatSignedMaskedMoney, isZeroAmount } from "@/lib/format";
 import { animateProgressBars } from "@/lib/motion";
 
 interface OverviewPulseStripProps {
   data: DashboardTodayResponse;
   baseCurrency: string;
   privacyHidden: boolean;
-  refreshing: boolean;
-  onRefresh: () => void;
 }
 
 export function OverviewPulseStrip({
   data,
   baseCurrency,
   privacyHidden,
-  refreshing,
-  onRefresh,
 }: OverviewPulseStripProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const pulse = data.month_pulse;
@@ -99,18 +94,6 @@ export function OverviewPulseStrip({
             <Briefcase className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
             <span>录持仓</span>
           </button>
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={onRefresh}
-            className="ol-tool-btn h-8"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            <span>同步行情</span>
-          </button>
         </div>
       </div>
 
@@ -132,7 +115,11 @@ export function OverviewPulseStrip({
 
           <div className="px-5 py-4">
             <div className="text-[11px] text-muted-foreground">本月日常收入</div>
-            <div className="mt-1.5 text-xl font-bold text-success">
+            <div
+              className={`mt-1.5 text-xl font-bold ${
+                isZeroAmount(pulse.month_income) ? "text-foreground" : "text-income"
+              }`}
+            >
               <RollingNumber value={pulse.month_income} hidden={privacyHidden} animateOnMount />
             </div>
             <div className="mt-1 text-[11px] text-muted-foreground tabular-nums">

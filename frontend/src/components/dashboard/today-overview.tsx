@@ -19,9 +19,11 @@ import { ApiError } from "@/lib/api/client";
 import { type DashboardTodayResponse, fetchDashboardToday } from "@/lib/api/dashboard";
 import {
   formatGroupedDecimal,
+  formatLocalMonthDayTime,
   formatMaskedMoney,
   formatSignedMaskedMoney,
 } from "@/lib/format";
+import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
 import { useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
@@ -36,6 +38,7 @@ export function TodayOverview() {
     () => !getCached<DashboardTodayResponse>(TODAY_CACHE_KEY),
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -44,11 +47,16 @@ export function TodayOverview() {
     setError(null);
     try {
       const res = await fetchDashboardToday(forceRefresh);
+      const now = new Date();
       setData(res);
+      setUpdatedAt(now);
       setCached(TODAY_CACHE_KEY, res);
+      reportMarketHealth({ status: "live", updatedAt: now });
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) return;
-      setError(err instanceof ApiError ? err.message : "加载资产总览失败");
+      const msg = err instanceof ApiError ? err.message : "加载资产总览失败";
+      setError(msg);
+      reportMarketHealth({ status: "error", message: msg });
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -61,8 +69,13 @@ export function TodayOverview() {
 
   useEffect(() => {
     const onDataChanged = () => void load(false);
+    const onGlobalRefresh = () => void load(true);
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+      window.removeEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    };
   }, [load]);
 
   useGsapStagger(stageRef, "[data-ov-section]", [Boolean(data)], {
@@ -101,6 +114,7 @@ export function TodayOverview() {
               ccy={ccy}
               privacyHidden={privacyHidden}
               refreshing={refreshing}
+              updatedAt={updatedAt}
               onRefresh={() => void load(true)}
             />
           </div>
@@ -110,8 +124,6 @@ export function TodayOverview() {
               data={data}
               baseCurrency={ccy}
               privacyHidden={privacyHidden}
-              refreshing={refreshing}
-              onRefresh={() => void load(true)}
             />
           </div>
 
@@ -125,12 +137,9 @@ export function TodayOverview() {
               />
             </div>
 
-            <div className="ol-surface-card flex flex-col justify-between p-5 lg:col-span-5">
+            <div className="ol-surface-card flex flex-col p-5 lg:col-span-5">
               <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-[15.5px] font-bold text-foreground">全资产大类占比</h2>
-                  <p className="text-[12px] text-muted-foreground">按主币种 {ccy} 实时折算</p>
-                </div>
+                <h2 className="text-[15.5px] font-bold text-foreground">全资产大类占比</h2>
                 <Link
                   href="/accounts"
                   className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent-ink hover:underline"
@@ -143,6 +152,7 @@ export function TodayOverview() {
               <AllocationDonut
                 items={data.allocation ?? []}
                 totalAssets={data.total_assets}
+                liabilityTotal={data.liability_total}
                 baseCurrency={ccy}
                 privacyHidden={privacyHidden}
               />
@@ -153,12 +163,7 @@ export function TodayOverview() {
           <section data-ov-section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="ol-surface-card p-5 lg:col-span-6">
               <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-[15.5px] font-bold text-foreground">持仓异动 Top 5</h2>
-                  <p className="text-[12px] text-muted-foreground">
-                    区分盘中实时与昨日已结算，避免跨日混算
-                  </p>
-                </div>
+                <h2 className="text-[15.5px] font-bold text-foreground">持仓异动 Top 5</h2>
                 <Link
                   href="/investments"
                   className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent-ink hover:underline"
@@ -212,9 +217,7 @@ export function TodayOverview() {
                               <span className="ol-badge">
                                 {m.price_date ? `${String(m.price_date).slice(5)} 收盘` : "待开盘"}
                               </span>
-                            ) : (
-                              <span className="ol-badge">盘中</span>
-                            )}
+                            ) : null}
                           </div>
                           <div className="mt-0.5 font-mono text-[11.5px] text-muted-foreground tabular-nums">
                             {m.symbol} · 现价{" "}
@@ -255,12 +258,7 @@ export function TodayOverview() {
           {/* Recent 10 Expense Transactions Feed */}
           <section data-ov-section className="ol-surface-card p-5">
             <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[15.5px] font-bold text-foreground">近期收支流水动态</h2>
-                <p className="text-[12px] text-muted-foreground">
-                  最近 10 笔日常记账（已自动过滤投资联动流水）
-                </p>
-              </div>
+              <h2 className="text-[15.5px] font-bold text-foreground">近期日常收支</h2>
               <Link
                 href="/ledger"
                 className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent-ink hover:underline"
@@ -299,13 +297,13 @@ export function TodayOverview() {
                             ) : null}
                           </div>
                           <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                            {tx.account_name} · {tx.occurred_at.slice(5, 16).replace("T", " ")}
+                            {tx.account_name} · {formatLocalMonthDayTime(tx.occurred_at)}
                           </div>
                         </div>
                       </div>
                       <div
                         className={`shrink-0 text-[13px] font-semibold tabular-nums ${
-                          isInc ? "text-success" : "text-foreground"
+                          isInc ? "text-income" : "text-foreground"
                         }`}
                       >
                         {isInc ? "+" : isTransfer ? "" : "-"}

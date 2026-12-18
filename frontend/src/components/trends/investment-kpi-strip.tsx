@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { Briefcase, Gauge, ShieldAlert, TrendingUp } from "lucide-react";
+import { Briefcase, Gauge, HelpCircle, ShieldAlert, TrendingUp } from "lucide-react";
 import { formatSigned, pnlClass } from "@/components/investments/positions-table";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { InvestmentPeriodAnalytics, TrendPointOut } from "@/lib/api/dashboard";
 import type { PositionsSummaryOut } from "@/lib/api/investments";
 import { divRatioPct, formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
@@ -56,19 +57,15 @@ export function InvestmentKpiStrip({
       latestPoint?.invest_total ??
       positionsSummary?.total_market_value ??
       "0.00";
-    const cashScaled = parseDecimalScaled(latestPoint?.cash_total) ?? 0n;
     const investScaled = parseDecimalScaled(actualInvestStr) ?? 0n;
-    const safeCash = cashScaled > 0n ? cashScaled : 0n;
-    const combinedTotal = stockScaled + fundScaled + safeCash;
-    const denom = combinedTotal > 0n ? combinedTotal : investScaled > 0n ? investScaled : 1n;
+    const holdingsTotal = stockScaled + fundScaled;
+    const denom = holdingsTotal > 0n ? holdingsTotal : investScaled > 0n ? investScaled : 1n;
 
     return {
       stockStr: formatScaledDecimal(stockScaled, 2),
       fundStr: formatScaledDecimal(fundScaled, 2),
-      cashStr: formatScaledDecimal(safeCash, 2),
       stockPct: Number(divRatioPct(stockScaled, denom) ?? "0"),
       fundPct: Number(divRatioPct(fundScaled, denom) ?? "0"),
-      cashPct: Number(divRatioPct(safeCash, denom) ?? "0"),
       investTotalStr: actualInvestStr,
     };
   }, [positionsSummary, latestPoint]);
@@ -85,12 +82,11 @@ export function InvestmentKpiStrip({
 
   useEffect(() => {
     animateProgressBars(stripRef.current, "[data-progress-fill]");
-  }, [mix.stockPct, mix.fundPct, mix.cashPct]);
+  }, [mix.stockPct, mix.fundPct]);
 
   const segments = [
     { key: "stock", label: "股票/加密", amount: mix.stockStr, pct: mix.stockPct, color: "var(--chart-1)" },
     { key: "fund", label: "QDII/基金", amount: mix.fundStr, pct: mix.fundPct, color: "var(--chart-3)" },
-    { key: "cash", label: "账户现金", amount: mix.cashStr, pct: mix.cashPct, color: "var(--chart-4)" },
   ];
 
   return (
@@ -138,15 +134,15 @@ export function InvestmentKpiStrip({
                   showTooltip(
                     {
                       title: seg.label,
-                      subtitle: "股 / 基 / 现金结构",
+                      subtitle: "持仓股 / 基结构",
                       rows: [
                         {
-                          label: "资产规模",
+                          label: "持仓市值",
                           value: `${formatMaskedMoney(seg.amount, privacyHidden)} ${baseCurrency}`,
                           color: seg.color,
                           emphasis: true,
                         },
-                        { label: "结构占比", value: `${seg.pct.toFixed(1)}%` },
+                        { label: "占总持仓", value: `${seg.pct.toFixed(1)}%` },
                       ],
                     },
                     e.clientX,
@@ -159,7 +155,7 @@ export function InvestmentKpiStrip({
             ) : null,
           )}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-muted-foreground tabular-nums">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
           {segments.map((seg) => (
             <span key={seg.key} className="inline-flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: seg.color }} />
@@ -209,7 +205,7 @@ export function InvestmentKpiStrip({
 
       <SpotlightCard data-kpi-card className="p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">底仓累计浮盈亏</span>
+          <span className="text-xs font-medium text-muted-foreground">持仓浮动盈亏</span>
           <span className="ol-icon-badge ol-icon-badge-teal h-7 w-7" aria-hidden="true">
             <Gauge className="h-3.5 w-3.5" />
           </span>
@@ -239,7 +235,23 @@ export function InvestmentKpiStrip({
 
       <SpotlightCard data-kpi-card className="p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">净值指数 & 最大回撤</span>
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+            <span>净值指数 & 最大回撤</span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="净值指数口径说明"
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                >
+                  <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                以区间起始日 1000 为基准复权计算，用于剔除出入金干扰、直观衡量组合收益率与最大回撤。
+              </TooltipContent>
+            </Tooltip>
+          </span>
           <span className="ol-icon-badge ol-icon-badge-warn h-7 w-7" aria-hidden="true">
             <ShieldAlert className="h-3.5 w-3.5" />
           </span>

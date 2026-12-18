@@ -7,6 +7,7 @@ import { RollingNumber } from "@/components/ui/rolling-number";
 import { UiSelect, type UiSelectOption } from "@/components/ui/ui-select";
 import type { AccountOut, CategoryTreeOut, TransactionOut } from "@/lib/api/ledger";
 import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
+import { isZeroAmount } from "@/lib/format";
 
 export interface LedgerFilters {
   q: string;
@@ -187,7 +188,7 @@ export function LedgerFilterBar({
           </span>
           <span>
             本页收入{" "}
-            <strong className="text-success">
+            <strong className={isZeroAmount(pageTotals.incStr) ? "text-foreground" : "text-income"}>
               <RollingNumber value={pageTotals.incStr} hidden={privacyHidden} animateOnMount />
             </strong>
           </span>

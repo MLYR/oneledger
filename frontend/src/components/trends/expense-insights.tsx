@@ -12,7 +12,7 @@ import type {
   RecentTxItem,
 } from "@/lib/api/dashboard";
 import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
-import { formatMaskedMoney } from "@/lib/format";
+import { formatLocalDate, formatMaskedMoney } from "@/lib/format";
 import { animateProgressBars } from "@/lib/motion";
 
 function divScaledByInt(amountStr: string, divisor: number): string {
@@ -262,7 +262,7 @@ export function ExpenseHabitsCard({
       <div className="mt-4 grid grid-cols-3 divide-x divide-border rounded-[var(--radius)] border border-border bg-surface-subtle/40 text-center">
         <div className="px-2 py-2.5">
           <div className="text-[11px] text-muted-foreground">零消费天数</div>
-          <div className="mt-0.5 text-sm font-bold text-success tabular-nums">
+          <div className="mt-0.5 text-sm font-bold text-income tabular-nums">
             {habits?.zero_expense_days ?? 0} 天
           </div>
         </div>
@@ -297,12 +297,7 @@ export function ExpenseTopExpensesCard({
   return (
     <div className="ol-surface-card flex h-full flex-col p-5">
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-[15.5px] font-bold text-foreground">大额消费 Top 10 排行</h2>
-          <p className="text-[11.5px] text-muted-foreground">
-            自动过滤投资联动转账，定位单笔核心开销
-          </p>
-        </div>
+        <h2 className="text-[15.5px] font-bold text-foreground">大额消费 Top 10</h2>
         <span className="ol-icon-badge ol-icon-badge-warn h-7 w-7" aria-hidden="true">
           <Flame className="h-3.5 w-3.5" />
         </span>
@@ -321,7 +316,7 @@ export function ExpenseTopExpensesCard({
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
-                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10.5px] font-bold tabular-nums ${
+                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums ${
                     idx < 3
                       ? "bg-primary text-primary-foreground"
                       : "bg-surface-subtle text-muted-foreground"
@@ -336,8 +331,8 @@ export function ExpenseTopExpensesCard({
                   <div className="truncate font-semibold text-foreground">
                     {tx.note || tx.category_name || "日常支出"}
                   </div>
-                  <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground tabular-nums">
-                    {tx.category_name ?? "未分类"} · {tx.account_name} · {tx.occurred_at.slice(0, 10)}
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+                    {tx.category_name ?? "未分类"} · {tx.account_name} · {formatLocalDate(tx.occurred_at)}
                   </div>
                 </div>
               </div>
@@ -346,7 +341,7 @@ export function ExpenseTopExpensesCard({
                   -{formatMaskedMoney(tx.amount_base, privacyHidden)} {baseCurrency}
                 </div>
                 {tx.currency !== baseCurrency ? (
-                  <div className="text-[10px] text-muted-foreground tabular-nums">
+                  <div className="text-[11px] text-muted-foreground tabular-nums">
                     原币 {formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
                   </div>
                 ) : null}

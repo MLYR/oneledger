@@ -73,3 +73,68 @@ export function formatCompactPnl(value?: string | null, hidden = false): string 
   }
   return fracPart ? `${explicitSign}${groupedInt}.${fracPart.slice(0, 2)}` : `${explicitSign}${groupedInt}`;
 }
+
+/**
+ * Timezone-safe local display formatters for ISO timestamps.
+ */
+export function formatLocalDate(iso?: string | null): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatLocalMonthDayTime(iso?: string | null): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(5, 16).replace("T", " ");
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  const hh = String(dt.getHours()).padStart(2, "0");
+  const mm = String(dt.getMinutes()).padStart(2, "0");
+  return `${m}-${d} ${hh}:${mm}`;
+}
+
+export function formatLocalDateTime(iso?: string | null): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(0, 16).replace("T", " ");
+  const hh = String(dt.getHours()).padStart(2, "0");
+  const mm = String(dt.getMinutes()).padStart(2, "0");
+  return `${formatLocalDate(iso)} ${hh}:${mm}`;
+}
+
+export function formatLocalClockTime(dt?: Date | string | null, withSeconds = false): string {
+  if (!dt) return "";
+  const parsed = typeof dt === "string" ? new Date(dt) : dt;
+  if (Number.isNaN(parsed.getTime())) return "";
+  const hh = String(parsed.getHours()).padStart(2, "0");
+  const mm = String(parsed.getMinutes()).padStart(2, "0");
+  if (!withSeconds) return `${hh}:${mm}`;
+  const ss = String(parsed.getSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
+const TX_SOURCE_LABEL_MAP: Record<string, string> = {
+  manual: "",
+  ai: "AI 记账",
+  ai_text: "AI 记账",
+  ai_image: "AI 识图",
+  csv: "账单导入",
+  csv_import: "账单导入",
+  shortcut: "快捷指令",
+  recurring: "周期账单",
+  investment_link: "投资联动",
+};
+
+export function formatTxSource(source?: string | null): string | null {
+  if (!source) return null;
+  const key = source.trim().toLowerCase();
+  if (key in TX_SOURCE_LABEL_MAP) {
+    return TX_SOURCE_LABEL_MAP[key] || null;
+  }
+  return source;
+}

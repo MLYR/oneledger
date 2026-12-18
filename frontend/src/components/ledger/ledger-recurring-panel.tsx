@@ -18,7 +18,7 @@ import {
   listRecurringRules,
   updateRecurringRule,
 } from "@/lib/api/ledger";
-import { formatMaskedMoney } from "@/lib/format";
+import { formatLocalDateTime, formatMaskedMoney } from "@/lib/format";
 
 interface LedgerRecurringPanelProps {
   accounts: AccountOut[];
@@ -148,14 +148,14 @@ export function LedgerRecurringPanel({
                     {describeCron(r.cron_expr)}
                   </div>
                   <div className="text-[11px] text-muted-foreground tabular-nums">
-                    下次执行：{r.next_run_at.slice(0, 16).replace("T", " ")}
+                    下次执行：{formatLocalDateTime(r.next_run_at)}
                   </div>
                 </div>
 
                 <div className="flex shrink-0 flex-col items-end gap-2">
                   <span
                     className={`text-sm font-bold tabular-nums ${
-                      isInc ? "text-success" : "text-foreground"
+                      isInc ? "text-income" : "text-foreground"
                     }`}
                   >
                     {isInc ? "+" : "-"}

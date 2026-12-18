@@ -122,14 +122,14 @@ export function QdiiTop10Table({
             </div>
           </div>
 
-          {/* Desktop 6-column table */}
+          {/* 6-column holdings table */}
           <div
-            className="mt-2.5 hidden overflow-x-auto border border-border bg-surface sm:block"
+            className="mt-2.5 overflow-x-auto border border-border bg-surface"
             style={{ borderRadius: "var(--radius-sm)" }}
           >
             <table className="w-full border-collapse text-left text-[11.5px]">
               <thead>
-                <tr className="border-b border-border bg-surface-subtle/60 text-[10.5px] font-medium text-muted-foreground">
+                <tr className="border-b border-border bg-surface-subtle/60 text-[11px] font-medium text-muted-foreground">
                   <th className="px-2.5 py-1.5">成分股</th>
                   <th className="px-2 py-1.5 text-right">占比</th>
                   <th className="px-2 py-1.5 text-right">收盘 / 最新价</th>
@@ -147,18 +147,18 @@ export function QdiiTop10Table({
                           {h.symbol}
                         </span>
                         {h.trade_date ? (
-                          <span className="ol-badge px-1.5 py-0 text-[10px] tabular-nums">
+                          <span className="ol-badge px-1.5 py-0 text-[11px] tabular-nums">
                             {h.trade_date.slice(5)}
                           </span>
                         ) : null}
                         {h.stale ? (
-                          <span className="ol-badge ol-badge-warn px-1.5 py-0 text-[10px]">
+                          <span className="ol-badge ol-badge-warn px-1.5 py-0 text-[11px]">
                             缓存
                           </span>
                         ) : null}
                       </div>
                       {h.name ? (
-                        <div className="max-w-[165px] truncate text-[10.5px] text-muted-foreground">
+                        <div className="max-w-[165px] truncate text-[11px] text-muted-foreground">
                           {h.name}
                         </div>
                       ) : null}
@@ -173,7 +173,7 @@ export function QdiiTop10Table({
                             {formatGroupedDecimal(trimTrailingZeros(h.latest_price, 2))}
                           </span>
                           {h.currency ? (
-                            <span className="ml-1 text-[10px] text-muted-foreground">
+                            <span className="ml-1 text-[11px] text-muted-foreground">
                               {h.currency}
                             </span>
                           ) : null}
@@ -203,61 +203,6 @@ export function QdiiTop10Table({
                 ))}
               </tbody>
             </table>
-          </div>
-
-          {/* Mobile vertical compact cards (<640px) */}
-          <div className="mt-2.5 space-y-2 sm:hidden">
-            {visibleHoldings.map((h) => (
-              <div
-                key={`${h.market}:${h.symbol}`}
-                className="border border-border bg-surface px-3 py-2 text-[11px]"
-                style={{ borderRadius: "var(--radius-sm)" }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 truncate">
-                    <span className="font-semibold text-foreground tabular-nums">{h.symbol}</span>
-                    {h.name ? (
-                      <span className="ml-1.5 text-muted-foreground">{h.name}</span>
-                    ) : null}
-                  </div>
-                  <span className="shrink-0 font-medium text-primary tabular-nums">
-                    占比 {h.weight_pct ? `${h.weight_pct}%` : "--"}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center justify-between gap-2 tabular-nums">
-                  <div className="text-muted-foreground">
-                    <span>
-                      现价{" "}
-                      <strong className="text-foreground">
-                        {h.latest_price
-                          ? formatGroupedDecimal(trimTrailingZeros(h.latest_price, 2))
-                          : "--"}
-                      </strong>
-                      {h.currency ? ` ${h.currency}` : ""}
-                    </span>
-                    {h.prev_close ? (
-                      <span className="ml-2">
-                        昨收 {formatGroupedDecimal(trimTrailingZeros(h.prev_close, 2))}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="shrink-0">
-                    {h.change_pct ? (
-                      <span className={`font-semibold ${pnlClass(h.change_pct)}`}>
-                        {formatSigned(h.change_pct)}%
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">暂无报价</span>
-                    )}
-                    {h.contribution_pct ? (
-                      <span className={`ml-1.5 ${pnlClass(h.contribution_pct)}`}>
-                        ({formatSigned(h.contribution_pct)}%)
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ))}
           </div>
 
           {isFullHoldings ? (

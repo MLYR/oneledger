@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
+import { MarketHealthPill } from "@/components/layout/market-health-pill";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
 import { CommandPalette } from "@/components/ui/command-palette";
 import {
@@ -252,7 +253,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Top Compact 3-Section Pill Navigation Bar */}
       <header className="ol-hub-bar">
-        {/* Left: Brand + Live Status Pill */}
+        {/* Left: Brand + Live Status Pill (click to refresh active page) */}
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/"
@@ -265,20 +266,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
 
-          <span
-            className="hidden items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-[11.5px] font-medium text-secondary-foreground sm:inline-flex"
-            title="跨市场实时行情与缓存服务已就绪"
-          >
-            <span className="ol-pulse-beacon" aria-hidden="true" />
-            <span>行情在线</span>
-          </span>
+          <MarketHealthPill />
         </div>
 
         {/* Center: Segmented Pill Navigation with GSAP Indicator */}
         <nav
           ref={navRef}
           className="ol-pill-nav"
-          role="tablist"
           aria-label="OneLedger 主导航"
         >
           <div ref={indicatorRef} className="ol-nav-indicator" aria-hidden="true" />
@@ -289,8 +283,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                role="tab"
-                aria-selected={active}
+                aria-current={active ? "page" : undefined}
                 data-active={active ? "true" : "false"}
                 title={`${item.fullLabel} (${item.shortcut})`}
                 className="ol-pill-tab"
@@ -312,7 +305,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="ol-tool-btn"
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <kbd className="hidden font-mono text-[10.5px] text-muted-foreground lg:inline">
+            <kbd className="hidden font-mono text-[11px] text-muted-foreground lg:inline">
               ⌘K
             </kbd>
           </button>
@@ -378,7 +371,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => openGlobalQuickEntry()}
             aria-label="极速记一笔（记账或录持仓）"
             title="任意页面直接呼出记一笔（记账 / 录持仓）(⌘J)"
-            className="ol-tool-btn-primary hidden sm:inline-flex"
+            className="ol-tool-btn-primary"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>记一笔</span>
@@ -387,18 +380,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {/* Full-Width Centered Workspace Stage */}
-      <div className="flex-1 pb-20 sm:pb-6">{children}</div>
-
-      {/* Mobile Thumb-Zone Floating Quick Entry Button (< 640px) */}
-      <button
-        type="button"
-        onClick={() => openGlobalQuickEntry()}
-        aria-label="极速记一笔（记账或录持仓）"
-        className="fixed right-4 bottom-5 z-30 inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95 sm:hidden"
-        style={{ boxShadow: "var(--float-shadow)" }}
-      >
-        <Plus className="h-5 w-5" aria-hidden="true" />
-      </button>
+      <div className="flex-1 pb-6">{children}</div>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
 

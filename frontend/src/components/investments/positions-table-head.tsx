@@ -32,15 +32,15 @@ export function resolveFirstColLabel(groupBy: "market" | "account", groupKey: st
 export function PositionsTableColGroup() {
   return (
     <colgroup>
-      <col className="w-[260px]" />
-      <col className="w-[118px]" />
+      <col className="w-[248px]" />
+      <col className="w-[114px]" />
       <col className="w-[104px]" />
       <col className="w-[106px]" />
       <col className="w-[138px]" />
-      <col className="w-[112px]" />
-      <col className="w-[136px]" />
-      <col className="w-[74px]" />
-      <col className="w-[92px]" />
+      <col className="w-[110px]" />
+      <col className="w-[144px]" />
+      <col className="w-[68px]" />
+      <col className="w-[88px]" />
     </colgroup>
   );
 }
@@ -109,8 +109,8 @@ export function PositionsTableHead({
             />
           );
         })}
-        <th className="whitespace-nowrap px-2.5 py-2.5 text-center">近14日</th>
-        <th className="whitespace-nowrap px-4 py-2.5 text-right">操作</th>
+        <th className="whitespace-nowrap px-2 py-2.5 text-center">近14日</th>
+        <th className="whitespace-nowrap px-3 py-2.5 text-right">操作</th>
       </tr>
     </thead>
   );

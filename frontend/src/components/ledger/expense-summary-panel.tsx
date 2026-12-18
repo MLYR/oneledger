@@ -148,7 +148,7 @@ export function ExpenseSummaryPanel({
             <div className="text-[11px] text-muted-foreground">本月收入</div>
             <div
               className={`mt-1 text-lg font-bold ${
-                isZeroAmount(stats?.total_income) ? "text-foreground" : "text-success"
+                isZeroAmount(stats?.total_income) ? "text-foreground" : "text-income"
               }`}
             >
               <RollingNumber

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
@@ -39,6 +40,7 @@ export function SecuritySection({
   const [totpDraft, setTotpDraft] = useState<TotpSetupResponse | null>(null);
   const [totpCode, setTotpCode] = useState("");
   const [shortcutPlaintext, setShortcutPlaintext] = useState<string | null>(null);
+  const [confirmRotateOpen, setConfirmRotateOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,6 +100,7 @@ export function SecuritySection({
       const res = await rotateShortcutToken();
       setShortcutPlaintext(res.token);
       setStatusMsg(res.message);
+      setConfirmRotateOpen(false);
       await onRefresh();
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : "生成 Token 失败");
@@ -116,23 +119,8 @@ export function SecuritySection({
               兼容 Google Authenticator / Bitwarden / 1Password，密钥在服务端 AES-GCM 加密存储。
             </p>
           </div>
-          <span
-            className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
-            style={
-              totpEnabled
-                ? {
-                    backgroundColor: "var(--success-soft)",
-                    borderColor: "var(--success-border)",
-                    color: "var(--success)",
-                  }
-                : {
-                    backgroundColor: "var(--surface-subtle)",
-                    borderColor: "var(--border)",
-                    color: "var(--muted-foreground)",
-                  }
-            }
-          >
-            {totpEnabled ? "已启用" : "未启用"}
+          <span className={totpEnabled ? "ol-badge ol-badge-ok" : "ol-badge ol-badge-warn"}>
+            {totpEnabled ? "已启用" : "未启用 · 建议开启"}
           </span>
         </div>
 
@@ -254,8 +242,16 @@ export function SecuritySection({
         <button
           type="button"
           disabled={busy}
-          onClick={handleRotateShortcut}
-          className="ol-tool-btn-primary mt-4 h-9 px-4 disabled:opacity-50"
+          onClick={() => {
+            if (hasShortcutToken) {
+              setConfirmRotateOpen(true);
+            } else {
+              void handleRotateShortcut();
+            }
+          }}
+          className={`mt-4 h-9 px-4 disabled:opacity-50 ${
+            hasShortcutToken ? "ol-tool-btn-danger-outline" : "ol-tool-btn-primary"
+          }`}
         >
           {hasShortcutToken ? "重置并生成新 Token" : "生成快捷记账 Token"}
         </button>
@@ -269,6 +265,17 @@ export function SecuritySection({
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={confirmRotateOpen}
+        title="确认重置快捷记账 Token？"
+        description="重置后原有 Token 将立即失效，正在使用旧 Token 的安卓 HTTP Shortcuts / Tasker / MacroDroid 自动化都会停止入账，直到你手动替换为新 Token。"
+        confirmLabel="确认重置"
+        variant="danger"
+        busy={busy}
+        onCancel={() => !busy && setConfirmRotateOpen(false)}
+        onConfirm={() => void handleRotateShortcut()}
+      />
 
       <NoticeBanner
         message={statusMsg}

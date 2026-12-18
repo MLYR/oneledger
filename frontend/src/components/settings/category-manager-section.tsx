@@ -232,43 +232,47 @@ export function CategoryManagerSection() {
                     {children.map((ch) => (
                       <div
                         key={ch.id}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs"
+                        className="group inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-xs transition-colors hover:border-accent-border"
                       >
                         <span className="font-medium text-foreground">{ch.name}</span>
-                        <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                           {ch.tx_count ?? 0}
                         </span>
-                        <button
-                          type="button"
-                          aria-label={`编辑子分类 ${ch.name}`}
-                          onClick={() => {
-                            setDraft({
-                              editingId: ch.id,
-                              parentId: ch.parent_id ?? "",
-                              name: ch.name,
-                              icon: ch.icon ?? "coins",
-                            });
-                            setModalOpen(true);
-                          }}
-                          className="text-muted-foreground hover:text-foreground"
-                        >
-                          <Pencil className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`删除子分类 ${ch.name}`}
-                          onClick={() =>
-                            setDeletingTarget({
-                              id: ch.id,
-                              name: ch.name,
-                              txCount: ch.tx_count ?? 0,
-                              childCount: 0,
-                            })
-                          }
-                          className="text-muted-foreground hover:text-danger"
-                        >
-                          <Trash2 className="h-3 w-3" aria-hidden="true" />
-                        </button>
+                        <span className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                          <button
+                            type="button"
+                            aria-label={`编辑子分类 ${ch.name}`}
+                            title="编辑"
+                            onClick={() => {
+                              setDraft({
+                                editingId: ch.id,
+                                parentId: ch.parent_id ?? "",
+                                name: ch.name,
+                                icon: ch.icon ?? "coins",
+                              });
+                              setModalOpen(true);
+                            }}
+                            className="rounded-full p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`删除子分类 ${ch.name}`}
+                            title="删除"
+                            onClick={() =>
+                              setDeletingTarget({
+                                id: ch.id,
+                                name: ch.name,
+                                txCount: ch.tx_count ?? 0,
+                                childCount: 0,
+                              })
+                            }
+                            className="rounded-full p-1 text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </span>
                       </div>
                     ))}
                   </div>

@@ -170,10 +170,7 @@ export function PositionsTable({
           <section key={groupKey} className="ol-surface-card">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[var(--radius-lg)] border-b border-border bg-surface-subtle/70 px-4 py-3">
               <div className="flex items-center gap-2">
-                <h3 className="text-xs font-bold tracking-wide text-foreground">{group.title}</h3>
-                <span className="text-[11px] text-muted-foreground">
-                  点击表头可排序 · 点击任意行穿透详情
-                </span>
+                <h2 className="text-[13px] font-bold tracking-wide text-foreground">{group.title}</h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {showFundToggle && onToggleFundEstimate ? (
@@ -205,7 +202,7 @@ export function PositionsTable({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1140px] table-fixed border-collapse text-left text-xs">
+              <table className="w-full min-w-[1120px] table-fixed border-collapse text-left text-xs">
                 <PositionsTableColGroup />
                 <PositionsTableHead
                   firstColLabel={resolveFirstColLabel(groupBy, groupKey)}
@@ -222,17 +219,16 @@ export function PositionsTable({
                     (row.live_pnl_base === null || row.live_pnl_base === undefined);
                   const isFundClass = row.asset_class === "CN_QDII" || row.asset_class === "CN_FUND";
                   const excludedEstPnl = excludedEstimatePnlById?.[row.position_id];
-                  const dateLabel = row.price_date
-                    ? `${String(row.price_date).slice(5)}${
-                        isFundClass
-                          ? row.is_estimated
-                            ? " 估"
-                            : " 净值"
-                          : row.live_status === "live"
-                            ? " 盘中"
-                            : " 收盘"
-                      }`
-                    : null;
+                  const dateLabel =
+                    row.price_date && !(isFundClass && row.is_estimated)
+                      ? `${String(row.price_date).slice(5)}${
+                          isFundClass
+                            ? " 净值"
+                            : row.live_status === "live"
+                              ? " 盘中"
+                              : " 收盘"
+                        }`
+                      : null;
 
                   return (
                     <tr
@@ -252,7 +248,7 @@ export function PositionsTable({
                               {row.name}
                             </button>
                             {dateLabel ? (
-                              <span className="ol-badge shrink-0 text-[10px]">{dateLabel}</span>
+                              <span className="ol-badge shrink-0">{dateLabel}</span>
                             ) : null}
                           </div>
                           <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
@@ -282,7 +278,7 @@ export function PositionsTable({
                             onConfigureClick={row.asset_class === "CN_QDII" ? () => onConfigureQdii(row) : undefined}
                           />
                         </div>
-                        <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">{row.currency}</div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{row.currency}</div>
                       </td>
 
                       {/* Yesterday Settled */}
@@ -292,7 +288,7 @@ export function PositionsTable({
                             ? formatSignedMaskedMoney(row.yesterday_pnl_base, privacyHidden)
                             : "--"}
                         </div>
-                        <div className={`mt-0.5 text-[10.5px] tabular-nums ${pnlClass(row.yesterday_change_pct)}`}>
+                        <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(row.yesterday_change_pct)}`}>
                           {row.yesterday_change_pct ? `${formatSigned(row.yesterday_change_pct)}%` : "--"}
                         </div>
                       </td>
@@ -302,7 +298,7 @@ export function PositionsTable({
                         {excludedEstPnl !== undefined ? (
                           <div>
                             <span className="ol-badge">未计估值</span>
-                            <div className="mt-0.5 text-[10px] text-muted-foreground tabular-nums">
+                            <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                               估 {formatSignedMaskedMoney(excludedEstPnl, privacyHidden)}
                             </div>
                           </div>
@@ -317,7 +313,7 @@ export function PositionsTable({
                                 ? formatSignedMaskedMoney(row.live_pnl_base, privacyHidden)
                                 : "--"}
                             </div>
-                            <div className={`mt-0.5 text-[10.5px] tabular-nums ${pnlClass(row.live_change_pct)}`}>
+                            <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(row.live_change_pct)}`}>
                               {row.live_change_pct ? `${formatSigned(row.live_change_pct)}%` : "--"}
                             </div>
                           </>
@@ -329,7 +325,7 @@ export function PositionsTable({
                         <div className="font-medium text-foreground tabular-nums">
                           {formatMaskedMoney(trimTrailingZeros(row.quantity, 0), privacyHidden)}
                         </div>
-                        <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                           均 {formatGroupedDecimal(trimTrailingZeros(row.avg_cost, 2))} · 本{" "}
                           {formatMaskedMoney(row.cost_basis_base, privacyHidden)}
                         </div>
@@ -340,7 +336,7 @@ export function PositionsTable({
                         <div className="font-semibold text-foreground tabular-nums">
                           {formatMaskedMoney(row.market_value_base, privacyHidden)}
                         </div>
-                        <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                           占比 {row.weight_pct ?? "0.00"}%
                         </div>
                       </td>
@@ -350,23 +346,28 @@ export function PositionsTable({
                         <div className={`font-semibold tabular-nums ${pnlClass(row.unrealized_pnl_base)}`}>
                           {formatSignedMaskedMoney(row.unrealized_pnl_base, privacyHidden)}
                         </div>
-                        <div className="mt-0.5 text-[10.5px] tabular-nums">
+                        <div className="mt-0.5 text-[11px] tabular-nums">
                           <span className={pnlClass(row.unrealized_pnl_pct)}>
                             {row.unrealized_pnl_pct ? `${formatSigned(row.unrealized_pnl_pct)}%` : "--"}
                           </span>
                           {row.breakeven_gain_pct ? (
-                            <span className="ml-1 text-warning">回本+{row.breakeven_gain_pct}%</span>
+                            <span
+                              className="ml-1 text-warning"
+                              title={`当前浮亏，需上涨 ${row.breakeven_gain_pct}% 回到成本线`}
+                            >
+                              需涨{row.breakeven_gain_pct}%
+                            </span>
                           ) : null}
                         </div>
                       </td>
 
                       {/* Sparkline */}
-                      <td className="px-2.5 py-3 text-center">
+                      <td className="px-2 py-3 text-center">
                         <div className="inline-flex justify-center"><MiniSparkline values={row.sparkline ?? []} /></div>
                       </td>
 
                       {/* Actions */}
-                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <PositionRowActions
                           row={row}
                           isOpen={openMenuId === row.position_id}
@@ -391,7 +392,7 @@ export function PositionsTable({
         </section>
         );
       })}
-      {groups.length >= 2 ? (
+      {groups.length >= 2 && isFiltered ? (
         <PositionsGrandTotalCard agg={grandAgg} isFiltered={isFiltered} privacyHidden={privacyHidden} />
       ) : null}
     </div>

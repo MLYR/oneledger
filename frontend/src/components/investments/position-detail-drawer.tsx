@@ -250,26 +250,26 @@ export function PositionDetailDrawer({
                 {/* Dense Basic Facts Grid */}
                 <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">持有数量</div>
+                    <div className="text-[11px] text-muted-foreground">持有数量</div>
                     <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">
                       {formatMaskedMoney(trimTrailingZeros(pos.quantity, 0), privacyHidden)}
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">持仓均价 / 现价</div>
+                    <div className="text-[11px] text-muted-foreground">持仓均价 / 现价</div>
                     <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">
                       {formatGroupedDecimal(trimTrailingZeros(pos.avg_cost, 2))} →{" "}
                       {formatGroupedDecimal(trimTrailingZeros(pos.latest_price, 2))}
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">持仓总成本</div>
+                    <div className="text-[11px] text-muted-foreground">持仓总成本</div>
                     <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">
                       {formatMaskedMoney(pos.cost_basis_base, privacyHidden)}
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">
+                    <div className="text-[11px] text-muted-foreground">
                       昨日结算 ({pos.settled_date ?? "--"})
                     </div>
                     <div
@@ -283,7 +283,7 @@ export function PositionDetailDrawer({
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">
+                    <div className="text-[11px] text-muted-foreground">
                       {pos.live_status === "estimated" ? "今日估算收益" : "今日实时 / 状态"}
                     </div>
                     <div
@@ -309,7 +309,7 @@ export function PositionDetailDrawer({
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">综合总收益 (含分红)</div>
+                    <div className="text-[11px] text-muted-foreground">综合总收益 (含分红)</div>
                     <div
                       className={`mt-0.5 text-xs font-semibold tabular-nums ${pnlClass(m.total_return_base)}`}
                     >
@@ -318,20 +318,20 @@ export function PositionDetailDrawer({
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">区间高 / 低价</div>
+                    <div className="text-[11px] text-muted-foreground">区间高 / 低价</div>
                     <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">
                       {m.period_high_price ? trimTrailingZeros(m.period_high_price, 2) : "--"} /{" "}
                       {m.period_low_price ? trimTrailingZeros(m.period_low_price, 2) : "--"}
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">统计胜率</div>
+                    <div className="text-[11px] text-muted-foreground">统计胜率</div>
                     <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">
                       {m.win_rate_pct ? `${m.win_rate_pct}%` : "--"} ({m.win_days}胜/{m.loss_days}负)
                     </div>
                   </div>
                   <div className="ol-metric-well px-3 py-2">
-                    <div className="text-[10.5px] text-muted-foreground">
+                    <div className="text-[11px] text-muted-foreground">
                       {isForeign ? "标的 vs 汇率贡献" : "已实现 / 分红"}
                     </div>
                     <div className="mt-0.5 text-xs font-semibold text-foreground tabular-nums">

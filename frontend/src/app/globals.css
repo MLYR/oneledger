@@ -23,6 +23,7 @@
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-success-border: var(--success-border);
+  --color-income: var(--income);
   --color-pnl-up: var(--pnl-up);
   --color-pnl-down: var(--pnl-down);
   --color-warning: var(--warning);
@@ -90,11 +91,11 @@
   --primitive-charcoal-950: #0b0c0f;
   --primitive-espresso-950: #171412;
 
-  --primitive-red-600: #dc2626;
+  --primitive-red-600: #c81e1e;
   --primitive-red-400: #f87171;
   --primitive-green-700: #15803d;
   --primitive-green-400: #4ade80;
-  --primitive-amber-700: #a16207;
+  --primitive-amber-700: #92400e;
   --primitive-amber-400: #fbbf24;
   --primitive-teal-700: #0f766e;
   --primitive-teal-400: #2dd4bf;
@@ -103,8 +104,8 @@
   --primitive-blue-400: #60a5fa;
   --primitive-indigo-600: #4f5bd5;
   --primitive-indigo-400: #7c86ff;
-  --primitive-terracotta-700: #c25128;
-  --primitive-terracotta-400: #e8825c;
+  --primitive-terracotta-700: #b45309;
+  --primitive-terracotta-400: #f0a35e;
 }
 
 /* ==========================================================================
@@ -121,6 +122,7 @@
   --success: var(--primitive-green-700);
   --success-soft: #f0fdf4;
   --success-border: #bbf7d0;
+  --income: var(--primitive-teal-700);
   --warning: var(--primitive-amber-700);
   --ok-ink: var(--primitive-green-700);
   --ok-bg: #f0fdf4;
@@ -144,6 +146,7 @@
   --success: var(--primitive-green-400);
   --success-soft: rgba(74, 222, 128, 0.14);
   --success-border: rgba(74, 222, 128, 0.32);
+  --income: var(--primitive-teal-400);
   --warning: var(--primitive-amber-400);
   --ok-ink: var(--primitive-green-400);
   --ok-bg: #10291b;
@@ -203,7 +206,7 @@
   --header-bg: rgba(255, 255, 255, 0.9);
   --foreground: #0f172a;
   --secondary-foreground: #334155;
-  --muted-foreground: #526075;
+  --muted-foreground: #475569;
   --border: #e2e8f0;
   --border-strong: #cbd5e1;
   --primary: var(--primitive-blue-600);
@@ -269,7 +272,7 @@
   --header-bg: rgba(255, 255, 255, 0.94);
   --foreground: #111318;
   --secondary-foreground: #374151;
-  --muted-foreground: #525866;
+  --muted-foreground: #4b5260;
   --border: #e5e7eb;
   --border-strong: #d1d5db;
   --primary: var(--primitive-indigo-600);
@@ -335,26 +338,26 @@
   --header-bg: rgba(255, 253, 249, 0.92);
   --foreground: #2b2623;
   --secondary-foreground: #4c443e;
-  --muted-foreground: #635a52;
+  --muted-foreground: #574f48;
   --border: #e6dccf;
   --border-strong: #d5c7b5;
   --primary: var(--primitive-terracotta-700);
   --primary-foreground: var(--primitive-white);
-  --accent-ink: #a84320;
-  --accent-soft: #fdf0ea;
-  --accent-border: #f3c4b0;
+  --accent-ink: #9a3f07;
+  --accent-soft: #fdf4e7;
+  --accent-border: #f0cf9e;
   --card-shadow: 0 1px 2px rgba(43, 38, 35, 0.04), 0 8px 24px rgba(43, 38, 35, 0.05);
   --float-shadow: 0 14px 32px rgba(43, 38, 35, 0.14);
   --spotlight-opacity: 0.08;
-  --banner-bg: linear-gradient(135deg, #fffdf9 0%, #fcf6ee 58%, #fdf0ea 100%);
+  --banner-bg: linear-gradient(135deg, #fffdf9 0%, #fcf6ee 58%, #fdf4e7 100%);
   --banner-border: var(--border);
-  --banner-glow: rgba(194, 81, 40, 0.09);
+  --banner-glow: rgba(180, 83, 9, 0.09);
   --banner-grid-color: rgba(43, 38, 35, 0.035);
-  --chart-1: #c25128;
+  --chart-1: #b45309;
   --chart-2: #2a9d8f;
-  --chart-3: #e9c46a;
-  --chart-4: #6c8ebf;
-  --chart-5: #b56576;
+  --chart-3: #d9a036;
+  --chart-4: #4f7cac;
+  --chart-5: #9d5c63;
   color-scheme: light;
 }
 
@@ -366,27 +369,33 @@
   --header-bg: rgba(34, 30, 27, 0.92);
   --foreground: #f5efe6;
   --secondary-foreground: #d9cfc2;
-  --muted-foreground: #a89d92;
+  --muted-foreground: #b0a59a;
   --border: rgba(245, 239, 230, 0.11);
   --border-strong: rgba(245, 239, 230, 0.22);
   --primary: var(--primitive-terracotta-400);
   --primary-foreground: var(--primitive-espresso-950);
-  --accent-ink: #f4a282;
-  --accent-soft: rgba(232, 130, 92, 0.16);
-  --accent-border: rgba(232, 130, 92, 0.42);
+  --accent-ink: #f5b97d;
+  --accent-soft: rgba(240, 163, 94, 0.15);
+  --accent-border: rgba(240, 163, 94, 0.42);
   --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.35);
   --float-shadow: 0 16px 38px rgba(0, 0, 0, 0.58);
   --spotlight-opacity: 0.08;
-  --banner-bg: linear-gradient(135deg, #221e1b 0%, #27211d 60%, #2e241e 100%);
+  --banner-bg: linear-gradient(135deg, #221e1b 0%, #27211d 60%, #2e251c 100%);
   --banner-border: var(--border-strong);
-  --banner-glow: rgba(232, 130, 92, 0.13);
+  --banner-glow: rgba(240, 163, 94, 0.13);
   --banner-grid-color: rgba(245, 239, 230, 0.04);
-  --chart-1: #e8825c;
+  --chart-1: #f0a35e;
   --chart-2: #4db6ac;
-  --chart-3: #f2cc8f;
+  --chart-3: #e9c46a;
   --chart-4: #8ab4f8;
   --chart-5: #e5989b;
   color-scheme: dark;
+}
+
+[data-theme="warm"].dark[data-pnl-scheme="cn"],
+[data-theme="warm"].dark [data-pnl-scheme="cn"] {
+  --pnl-up: #fb7185;
+  --pnl-up-soft: rgba(251, 113, 133, 0.15);
 }
 
 /* ==========================================================================
@@ -671,6 +680,37 @@
     cursor: not-allowed;
   }
 
+  .ol-tool-btn-danger-outline {
+    height: var(--btn-height-md);
+    padding: 0 13px;
+    border-radius: var(--btn-radius);
+    border: 1px solid var(--danger-border);
+    background-color: var(--danger-soft);
+    color: var(--danger);
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      opacity var(--duration-fast) ease;
+  }
+
+  .ol-tool-btn-danger-outline:hover:not(:disabled) {
+    border-color: var(--danger);
+    opacity: 0.92;
+  }
+
+  .ol-tool-btn-danger-outline:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
   /* ── Surfaces, Hero Banner, Dialogs & Wells ── */
   .ol-surface-card {
     background-color: var(--surface);
@@ -780,6 +820,11 @@
     cursor: not-allowed;
   }
 
+  .ol-input::placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.9;
+  }
+
   /* ── Semantic Badges & Icon Boxes ── */
   .ol-danger-box {
     border: 1px solid var(--danger-border);
@@ -876,6 +921,25 @@
     animation: ol-pulse-beacon 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
   }
 
+  .ol-pulse-beacon-warn {
+    background-color: var(--warn-ink);
+    box-shadow: 0 0 0 3px var(--warn-bg);
+  }
+
+  .ol-pulse-beacon-warn::after {
+    background-color: var(--warn-ink);
+  }
+
+  .ol-pulse-beacon-danger {
+    background-color: var(--danger);
+    box-shadow: 0 0 0 3px var(--danger-soft);
+  }
+
+  .ol-pulse-beacon-danger::after {
+    background-color: var(--danger);
+    animation: none;
+  }
+
   .ol-shimmer-line {
     background: linear-gradient(
       90deg,
@@ -963,26 +1027,6 @@
     }
     .ol-pill-nav::-webkit-scrollbar {
       display: none;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .ol-hub-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-    }
-    .ol-pill-nav {
-      order: 3;
-      flex: 0 0 100%;
-      width: 100%;
-    }
-    .ol-pill-tab {
-      padding: 6px 10px;
-      font-size: var(--text-xs);
     }
   }
 

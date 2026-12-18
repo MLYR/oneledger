@@ -3,7 +3,7 @@
 import { ReceiptText } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { TransactionOut } from "@/lib/api/ledger";
-import { formatMaskedMoney } from "@/lib/format";
+import { formatMaskedMoney, formatTxSource } from "@/lib/format";
 
 interface ExpenseDayDrilldownProps {
   selectedDay: string | null;
@@ -39,31 +39,34 @@ export function ExpenseDayDrilldown({
         </div>
       ) : (
         <div className="mt-3 max-h-[340px] divide-y divide-border overflow-y-auto">
-          {dayTxs.map((tx) => (
-            <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
-              <div className="min-w-0">
-                <div className="truncate font-medium text-foreground">
-                  {tx.note || tx.tx_type}
+          {dayTxs.map((tx) => {
+            const sourceLabel = formatTxSource(tx.source);
+            return (
+              <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-foreground">
+                    {tx.note || (tx.tx_type === "income" ? "日常收入" : "日常支出")}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                    {new Date(tx.occurred_at).toLocaleTimeString("zh-CN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                    })}
+                    {sourceLabel ? ` · ${sourceLabel}` : ""}
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
-                  {new Date(tx.occurred_at).toLocaleTimeString("zh-CN", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                  })}{" "}
-                  · {tx.source}
+                <div
+                  className={`shrink-0 font-semibold tabular-nums ${
+                    tx.tx_type === "income" ? "text-income" : "text-foreground"
+                  }`}
+                >
+                  {tx.tx_type === "income" ? "+" : "-"}
+                  {formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
                 </div>
               </div>
-              <div
-                className={`shrink-0 font-semibold tabular-nums ${
-                  tx.tx_type === "income" ? "text-success" : "text-foreground"
-                }`}
-              >
-                {tx.tx_type === "income" ? "+" : "-"}
-                {formatMaskedMoney(tx.amount, privacyHidden)} {tx.currency}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

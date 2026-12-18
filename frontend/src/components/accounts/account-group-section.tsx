@@ -7,7 +7,7 @@ import { formatSigned, pnlClass, trimTrailingZeros } from "@/components/investme
 import { EmptyState } from "@/components/ui/empty-state";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import type { AccountSummaryItem } from "@/lib/api/ledger";
-import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
+import { formatMaskedMoney } from "@/lib/format";
 import { useGsapStagger } from "@/lib/motion";
 
 const TYPE_LABEL_MAP = Object.fromEntries(
@@ -49,7 +49,7 @@ export function AccountGroupSection({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <p className="text-[11px] text-muted-foreground">{subtitle}</p>
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
         </div>
         <span className="ol-badge tabular-nums">{list.length} 个账户</span>
       </div>
@@ -82,12 +82,12 @@ export function AccountGroupSection({
                   }
                 }}
                 aria-label={`查看账户 ${acc.name} 详情`}
-                className="ol-surface-card ol-surface-card-interactive flex h-full cursor-pointer flex-col justify-between p-5"
+                className="ol-surface-card ol-surface-card-interactive flex h-full cursor-pointer flex-col p-5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
-                      className={`ol-icon-badge ${
+                      className={`ol-icon-badge text-sm font-bold ${
                         kind === "investment"
                           ? "ol-icon-badge-teal"
                           : kind === "liability"
@@ -96,12 +96,14 @@ export function AccountGroupSection({
                       }`}
                       aria-hidden="true"
                     >
-                      {kind === "investment" ? (
-                        <Briefcase className="h-[18px] w-[18px]" />
-                      ) : kind === "liability" ? (
-                        <CreditCard className="h-[18px] w-[18px]" />
-                      ) : (
-                        <Wallet className="h-[18px] w-[18px]" />
+                      {acc.name.trim().slice(0, 1) || (
+                        kind === "investment" ? (
+                          <Briefcase className="h-[18px] w-[18px]" />
+                        ) : kind === "liability" ? (
+                          <CreditCard className="h-[18px] w-[18px]" />
+                        ) : (
+                          <Wallet className="h-[18px] w-[18px]" />
+                        )
                       )}
                     </div>
                     <div className="min-w-0">
@@ -184,14 +186,16 @@ export function AccountGroupSection({
                 ) : (
                   <div className="mt-4 space-y-3">
                     <div>
-                      <div className="text-[11.5px] text-muted-foreground">
-                        {isDebt ? "当前待还" : "当前余额"}
+                      <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                        <span>{isDebt ? "当前待还" : "当前余额"}</span>
+                        {isDebt ? <span className="ol-badge ol-badge-warn">待还</span> : null}
                       </div>
                       <div
                         className={`mt-0.5 text-[24px] font-bold leading-tight tracking-[-0.02em] tabular-nums ${
-                          isDebt || acc.is_negative_cash ? "text-danger" : "text-foreground"
+                          !isDebt && acc.is_negative_cash ? "text-danger" : "text-foreground"
                         }`}
                       >
+                        {isDebt && !privacyHidden ? "−" : ""}
                         <RollingNumber
                           value={isDebt ? acc.current_balance.replace("-", "") : acc.current_balance}
                           hidden={privacyHidden}
@@ -202,37 +206,26 @@ export function AccountGroupSection({
                         </span>
                       </div>
                     </div>
-                    <div className="ol-metric-well flex items-center justify-between px-3.5 py-2.5 text-[11.5px] text-muted-foreground tabular-nums">
-                      {acc.credit_limit ? (
-                        <>
-                          <span>信用额度</span>
-                          <span className="font-semibold text-foreground">
-                            {formatMaskedMoney(acc.credit_limit, privacyHidden)} {acc.currency}
-                          </span>
-                        </>
-                      ) : isForeign ? (
-                        <>
-                          <span>折算 {baseCcy}</span>
-                          <span className="font-semibold text-foreground">
-                            {formatMaskedMoney(acc.total_asset_base, privacyHidden)} (汇率{" "}
-                            {trimTrailingZeros(acc.fx_rate_to_base, 4)})
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span>账户状态</span>
-                          <span
-                            className={`font-medium ${
-                              isZeroAmount(acc.current_balance)
-                                ? "text-muted-foreground"
-                                : "text-accent-ink"
-                            }`}
-                          >
-                            点击查看明细与对账 →
-                          </span>
-                        </>
-                      )}
-                    </div>
+                    {acc.credit_limit || isForeign ? (
+                      <div className="ol-metric-well flex items-center justify-between px-3.5 py-2.5 text-[11.5px] text-muted-foreground tabular-nums">
+                        {acc.credit_limit ? (
+                          <>
+                            <span>信用额度</span>
+                            <span className="font-semibold text-foreground">
+                              {formatMaskedMoney(acc.credit_limit, privacyHidden)} {acc.currency}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span>折算 {baseCcy}</span>
+                            <span className="font-semibold text-foreground">
+                              {formatMaskedMoney(acc.total_asset_base, privacyHidden)} (汇率{" "}
+                              {trimTrailingZeros(acc.fx_rate_to_base, 4)})
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                 )}
 

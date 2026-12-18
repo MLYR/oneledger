@@ -65,9 +65,9 @@ export function InvestmentSvgCurve({
           },
         });
       });
-      const area = svg.querySelector("[data-curve-area]");
-      if (area) {
-        gsap.fromTo(area, { opacity: 0 }, { opacity: 1, duration: 0.55, ease: "power2.out" });
+      const areas = svg.querySelectorAll("[data-curve-area]");
+      if (areas.length > 0) {
+        gsap.fromTo(areas, { opacity: 0 }, { opacity: 1, duration: 0.55, ease: "power2.out" });
       }
     }, svg);
     return () => ctx.revert();
@@ -134,12 +134,10 @@ export function InvestmentSvgCurve({
   const stepLabel = Math.max(1, Math.ceil((pts.length - 1) / (maxTicks - 1)));
   const selIdx = pts.findIndex((p) => p.date && p.date === selectedDate);
   const hovered = hoverIdx !== null ? pts[hoverIdx] : null;
-  const mainColor =
-    metric === "net_worth"
-      ? "var(--primary)"
-      : pts[pts.length - 1].total >= 0
-        ? "var(--pnl-up)"
-        : "var(--pnl-down)";
+  const isPnlSplit = metric !== "net_worth";
+  const colorOfVal = (v: number) =>
+    isPnlSplit ? (v >= 0 ? "var(--pnl-up)" : "var(--pnl-down)") : "var(--primary)";
+  const mainColor = colorOfVal(pts[pts.length - 1]?.total ?? 0);
 
   const findClosest = (clientX: number) => {
     const svgEl = svgRef.current;
@@ -167,10 +165,29 @@ export function InvestmentSvgCurve({
       aria-label="累计收益走势曲线图"
     >
       <defs>
-        <linearGradient id="ol-curve-area-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={mainColor} stopOpacity="0.20" />
-          <stop offset="100%" stopColor={mainColor} stopOpacity="0.01" />
-        </linearGradient>
+        {isPnlSplit ? (
+          <>
+            <linearGradient id="ol-curve-up-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--pnl-up)" stopOpacity="0.20" />
+              <stop offset="100%" stopColor="var(--pnl-up)" stopOpacity="0.02" />
+            </linearGradient>
+            <linearGradient id="ol-curve-down-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--pnl-down)" stopOpacity="0.02" />
+              <stop offset="100%" stopColor="var(--pnl-down)" stopOpacity="0.20" />
+            </linearGradient>
+            <clipPath id="ol-curve-clip-up">
+              <rect x={0} y={0} width={W} height={Math.max(0, zeroAnchor)} />
+            </clipPath>
+            <clipPath id="ol-curve-clip-down">
+              <rect x={0} y={zeroAnchor} width={W} height={Math.max(0, H - zeroAnchor)} />
+            </clipPath>
+          </>
+        ) : (
+          <linearGradient id="ol-curve-area-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={mainColor} stopOpacity="0.20" />
+            <stop offset="100%" stopColor={mainColor} stopOpacity="0.01" />
+          </linearGradient>
+        )}
       </defs>
 
       {yTicks.map((cleanVal) => {
@@ -207,7 +224,14 @@ export function InvestmentSvgCurve({
         );
       })}
 
-      <path data-curve-area d={areaPath} fill="url(#ol-curve-area-grad)" />
+      {isPnlSplit ? (
+        <>
+          <path data-curve-area d={areaPath} fill="url(#ol-curve-up-grad)" clipPath="url(#ol-curve-clip-up)" />
+          <path data-curve-area d={areaPath} fill="url(#ol-curve-down-grad)" clipPath="url(#ol-curve-clip-down)" />
+        </>
+      ) : (
+        <path data-curve-area d={areaPath} fill="url(#ol-curve-area-grad)" />
+      )}
 
       {metric === "money" ? (
         <>
@@ -232,16 +256,43 @@ export function InvestmentSvgCurve({
         </>
       ) : null}
 
-      <path
-        data-curve-line
-        data-dash=""
-        d={mainLine}
-        fill="none"
-        stroke={mainColor}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      {isPnlSplit ? (
+        <>
+          <path
+            data-curve-line
+            data-dash=""
+            d={mainLine}
+            fill="none"
+            stroke="var(--pnl-up)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            clipPath="url(#ol-curve-clip-up)"
+          />
+          <path
+            data-curve-line
+            data-dash=""
+            d={mainLine}
+            fill="none"
+            stroke="var(--pnl-down)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            clipPath="url(#ol-curve-clip-down)"
+          />
+        </>
+      ) : (
+        <path
+          data-curve-line
+          data-dash=""
+          d={mainLine}
+          fill="none"
+          stroke={mainColor}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
 
       {pts.map((p, i) => {
         if (i !== 0 && i !== pts.length - 1 && i % stepLabel !== 0) return null;
@@ -287,7 +338,7 @@ export function InvestmentSvgCurve({
             cx={xOf(hoverIdx)}
             cy={yOf(hovered.total)}
             r={5}
-            fill={mainColor}
+            fill={colorOfVal(hovered.total)}
             stroke="var(--surface)"
             strokeWidth="2"
           />

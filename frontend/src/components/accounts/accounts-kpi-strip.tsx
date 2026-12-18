@@ -79,17 +79,17 @@ export function AccountsKpiStrip({
       </SpotlightCard>
 
       <SpotlightCard data-acc-kpi className="p-5">
-        <div className="flex items-center gap-2.5">
-          <div className="ol-icon-badge ol-icon-badge-warn h-8 w-8" aria-hidden="true">
-            <CreditCard className="h-4 w-4" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="ol-icon-badge ol-icon-badge-warn h-8 w-8" aria-hidden="true">
+              <CreditCard className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">信用卡与负债 ({baseCcy})</span>
           </div>
-          <span className="text-xs font-medium text-muted-foreground">信用卡与负债 ({baseCcy})</span>
+          {hasLiability ? <span className="ol-badge ol-badge-warn">待还</span> : null}
         </div>
-        <div
-          className={`mt-2.5 text-2xl font-bold tracking-[-0.02em] ${
-            hasLiability ? "text-danger" : "text-foreground"
-          }`}
-        >
+        <div className="mt-2.5 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
+          {hasLiability && !privacyHidden ? "−" : ""}
           <RollingNumber
             value={summary?.total_liability_base ?? "0.00"}
             hidden={privacyHidden}

@@ -18,6 +18,7 @@ import {
   fetchInvestmentStats,
 } from "@/lib/api/dashboard";
 import { type PositionsSummaryOut, fetchPositions } from "@/lib/api/investments";
+import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
 import { animatePanelReveal } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
@@ -79,14 +80,22 @@ export default function TrendsPage() {
         symMap[p.symbol.toUpperCase()] = p.position_id;
       }
       setSymbolToPosId(symMap);
+      const staleCnt = (posRes.items ?? []).filter((p) => p.stale).length;
+      reportMarketHealth({
+        status: staleCnt > 0 ? "stale" : "live",
+        staleCount: staleCnt,
+      });
     } catch (err: unknown) {
-      setError(
+      const msg =
         err instanceof ApiError && err.status === 401
           ? "请先登录后查看统计。"
           : err instanceof ApiError
             ? err.message
-            : "加载投资统计失败",
-      );
+            : "加载投资统计失败";
+      setError(msg);
+      if (!(err instanceof ApiError && err.status === 401)) {
+        reportMarketHealth({ status: "error", message: msg });
+      }
     } finally {
       setLoading(false);
     }
@@ -98,8 +107,13 @@ export default function TrendsPage() {
 
   useEffect(() => {
     const onDataChanged = () => void loadInvestmentStats(range);
+    const onGlobalRefresh = () => void loadInvestmentStats(range);
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+      window.removeEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    };
   }, [loadInvestmentStats, range]);
 
   useEffect(() => {
@@ -134,7 +148,7 @@ export default function TrendsPage() {
         <div className="min-w-0 flex-1">
           <PageBanner
             title="统计"
-            description="投资收益与日常收支严格分离：左侧复盘股票/基金交割，或切换收支看区间走势与消费结构"
+            description="投资收益与日常收支分开统计，右上角切换"
           />
         </div>
 

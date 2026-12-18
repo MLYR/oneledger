@@ -249,13 +249,13 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-foreground">{payload.title}</div>
                       {payload.subtitle ? (
-                        <div className="truncate text-[10.5px] text-muted-foreground">
+                        <div className="truncate text-[11px] text-muted-foreground">
                           {payload.subtitle}
                         </div>
                       ) : null}
                     </div>
                     {payload.badge ? (
-                      <span className="ol-badge ol-badge-accent shrink-0 px-1.5 py-0 text-[10px]">
+                      <span className="ol-badge ol-badge-accent shrink-0 px-1.5 py-0 text-[11px]">
                         {payload.badge}
                       </span>
                     ) : null}
@@ -284,7 +284,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
                     ))}
                   </div>
                   {payload.footer ? (
-                    <div className="border-t border-border pt-1 text-[10px] text-muted-foreground">
+                    <div className="border-t border-border pt-1 text-[11px] text-muted-foreground">
                       {payload.footer}
                     </div>
                   ) : null}

@@ -34,6 +34,8 @@ import {
   fetchPositions,
 } from "@/lib/api/investments";
 import { type AccountOut, listAccounts } from "@/lib/api/ledger";
+import { formatLocalClockTime } from "@/lib/format";
+import { GLOBAL_REFRESH_EVENT, reportMarketHealth } from "@/lib/market-status";
 import { applyFundEstimateMode } from "@/lib/positions-valuation";
 
 const AUTO_REFRESH_MS = 60_000;
@@ -57,6 +59,7 @@ export default function InvestmentsPage() {
   const [accounts, setAccounts] = useState<AccountOut[]>(() => initialCache?.accounts ?? []);
   const [loading, setLoading] = useState(() => !initialCache);
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [groupBy, setGroupBy] = useState<GroupByMode>("market");
@@ -75,11 +78,7 @@ export default function InvestmentsPage() {
   const [drawerPrefill, setDrawerPrefill] = useState<InvestmentDrawerPrefill | null>(null);
   const [editingTx, setEditingTx] = useState<InvestmentTxOut | null>(null);
   const [movingPosition, setMovingPosition] = useState<PositionItemOut | null>(null);
-  const [historyFilter, setHistoryFilter] = useState<{
-    accountId: string;
-    assetId: string;
-    label: string;
-  } | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<{ accountId: string; assetId: string; label: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [qdiiAsset, setQdiiAsset] = useState<{ id: string; label: string } | null>(null);
   const [confirmState, setConfirmState] = useState<InvestmentConfirmState>(null);
@@ -87,24 +86,14 @@ export default function InvestmentsPage() {
   const mainRef = useRef<HTMLElement | null>(null);
   const tablePanelRef = useRef<HTMLDivElement | null>(null);
 
-  useGsapStagger(mainRef, "[data-inv-section]", [!loading], {
-    y: 14,
-    duration: 0.44,
-    stagger: 0.055,
-  });
-
-  useEffect(() => {
-    animatePanelReveal(tablePanelRef.current);
-  }, [activeTab, groupBy]);
+  useGsapStagger(mainRef, "[data-inv-section]", [!loading], { y: 14, duration: 0.44, stagger: 0.055 });
+  useEffect(() => { animatePanelReveal(tablePanelRef.current); }, [activeTab, groupBy]);
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
       const cached = getCached<InvestmentsCachePayload>(cacheKey);
       if (cached && !forceRefresh) {
-        setPositionsRes(cached.positionsRes);
-        setTxList(cached.txList);
-        setAccounts(cached.accounts);
-        setLoading(false);
+        setPositionsRes(cached.positionsRes); setTxList(cached.txList); setAccounts(cached.accounts); setLoading(false);
       }
       if (forceRefresh) setRefreshing(true);
       setError(null);
@@ -115,23 +104,25 @@ export default function InvestmentsPage() {
           listAccounts(),
         ]);
         const nextTxs = txData.items ?? [];
-        setPositionsRes(posData);
-        setTxList(nextTxs);
-        setAccounts(accData);
-        setCached<InvestmentsCachePayload>(cacheKey, {
-          positionsRes: posData,
-          txList: nextTxs,
-          accounts: accData,
+        const now = new Date();
+        setPositionsRes(posData); setTxList(nextTxs); setAccounts(accData); setUpdatedAt(now);
+        setCached<InvestmentsCachePayload>(cacheKey, { positionsRes: posData, txList: nextTxs, accounts: accData });
+        const staleCnt = (posData.items ?? []).filter((p) => p.stale).length;
+        reportMarketHealth({
+          status: staleCnt > 0 ? "stale" : "live",
+          staleCount: staleCnt,
+          updatedAt: now,
+          message: staleCnt > 0 ? `${staleCnt} 只标的使用缓存行情` : undefined,
         });
       } catch (err: unknown) {
-        if (err instanceof ApiError && err.status === 401) {
-          setError("请先登录后查看投资持仓。");
-        } else {
-          setError(err instanceof ApiError ? err.message : "加载投资持仓失败");
+        if (err instanceof ApiError && err.status === 401) setError("请先登录后查看投资持仓。");
+        else {
+          const msg = err instanceof ApiError ? err.message : "加载投资持仓失败";
+          setError(msg);
+          reportMarketHealth({ status: "error", message: msg });
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        setLoading(false); setRefreshing(false);
       }
     },
     [includeClosed, cacheKey],
@@ -143,8 +134,13 @@ export default function InvestmentsPage() {
 
   useEffect(() => {
     const onDataChanged = () => void loadAll(false);
+    const onGlobalRefresh = () => void loadAll(true);
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+    window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
+      window.removeEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
+    };
   }, [loadAll]);
 
   useEffect(() => {
@@ -253,14 +249,19 @@ export default function InvestmentsPage() {
     <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="投资"
-        description="严格区分昨日已结算与今日盘中/T+1待公布；点击任意持仓穿透查看回本涨幅、成本走势与单标的月历"
+        description="昨日已结算与今日盘中分开统计，点击任意持仓查看成本走势与单标的月历"
         actions={
           <>
+            {updatedAt ? (
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                更新于 {formatLocalClockTime(updatedAt, true)}
+              </span>
+            ) : null}
             <button
               type="button"
               disabled={refreshing}
               onClick={() => void loadAll(true)}
-              aria-label="强制刷新实时行情"
+              aria-label="刷新实时行情"
               className="ol-tool-btn"
             >
               <RefreshCw

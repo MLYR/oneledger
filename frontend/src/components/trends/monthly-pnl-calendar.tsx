@@ -315,7 +315,7 @@ export function MonthlyPnlCalendar({
                   } ${entry ? "cursor-pointer hover:border-accent-border" : "cursor-default opacity-60"}`}
                   style={{ backgroundColor: bgColor }}
                 >
-                  <div className="flex items-center justify-between gap-1 text-[10.5px] text-muted-foreground tabular-nums">
+                  <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums">
                     <span className={isSelected ? "font-bold text-primary" : ""}>{dayNum}</span>
                     {isPending ? (
                       <span className="font-semibold text-warning">待公布</span>
@@ -342,13 +342,13 @@ export function MonthlyPnlCalendar({
                           : formatCompactPnl(entry.value, privacyHidden)}
                       </div>
                       {entry.pct ? (
-                        <div className={`mt-0.5 text-[10px] tabular-nums ${pnlClass(entry.pct)}`}>
+                        <div className={`mt-0.5 text-[11px] tabular-nums ${pnlClass(entry.pct)}`}>
                           {Number(entry.pct) > 0 ? `+${entry.pct}%` : `${entry.pct}%`}
                         </div>
                       ) : null}
                     </div>
                   ) : (
-                    <span className="text-[10.5px] text-muted-foreground/70">
+                    <span className="text-[11px] text-muted-foreground/70">
                       {entry ? "休市" : "--"}
                     </span>
                   )}

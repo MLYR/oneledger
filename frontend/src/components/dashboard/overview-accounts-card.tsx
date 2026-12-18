@@ -56,12 +56,7 @@ export function OverviewAccountsCard({
   return (
     <div ref={wrapRef} className="ol-surface-card p-5" onMouseLeave={hideTooltip}>
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-[15.5px] font-bold text-foreground">核心账户与负债快照</h2>
-          <p className="text-[11.5px] text-muted-foreground">
-            可用流动性 vs 持仓资产 vs 信用卡负债 ({baseCurrency})
-          </p>
-        </div>
+        <h2 className="text-[15.5px] font-bold text-foreground">核心账户与负债快照</h2>
         <Link
           href="/accounts"
           className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent-ink hover:underline"
@@ -77,7 +72,7 @@ export function OverviewAccountsCard({
           {[
             { key: "cash", label: "现金流动性", val: structure.cashStr, pct: structure.cashPct, col: "var(--chart-3)" },
             { key: "inv", label: "投资持仓", val: structure.invStr, pct: structure.invPct, col: "var(--chart-1)" },
-            { key: "liab", label: "待还负债", val: structure.liabStr, pct: structure.liabPct, col: "var(--danger)" },
+            { key: "liab", label: "待还负债", val: structure.liabStr, pct: structure.liabPct, col: "var(--warning)" },
           ].map((seg) =>
             seg.pct > 0 ? (
               <div
@@ -119,7 +114,7 @@ export function OverviewAccountsCard({
             持仓 {structure.invPct.toFixed(1)}%
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--danger)" }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--warning)" }} />
             负债 {structure.liabPct.toFixed(1)}%
           </span>
         </div>
@@ -168,16 +163,16 @@ export function OverviewAccountsCard({
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {isCredit ? (
-                    <CreditCard className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+                    <CreditCard className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
                   ) : (
                     <Wallet className="h-3.5 w-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
                   )}
                   <span className="truncate font-medium text-foreground">{acc.name}</span>
-                  <span className="text-[10.5px] text-muted-foreground">{acc.currency}</span>
+                  <span className="text-[11px] text-muted-foreground">{acc.currency}</span>
                 </span>
                 <span
                   className={`shrink-0 font-semibold tabular-nums ${
-                    isNeg ? "text-danger" : "text-foreground"
+                    isNeg && !isCredit ? "text-danger" : "text-foreground"
                   }`}
                 >
                   {formatMaskedMoney(acc.total_value_base, privacyHidden)} {baseCurrency}

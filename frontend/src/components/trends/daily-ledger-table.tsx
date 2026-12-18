@@ -177,7 +177,7 @@ export function DailyLedgerTable({
                   >
                     <td className="px-3.5 py-2.5 font-mono font-medium text-foreground tabular-nums">
                       {pt.date}{" "}
-                      <span className="font-sans text-[10.5px] text-muted-foreground">
+                      <span className="font-sans text-[11px] text-muted-foreground">
                         {getWeekdayLabel(pt.date)}
                       </span>
                     </td>

@@ -253,7 +253,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
           </div>
           <div
             className={`mt-2.5 text-2xl font-bold tracking-[-0.02em] ${
-              isZeroAmount(stats?.total_income) ? "text-foreground" : "text-success"
+              isZeroAmount(stats?.total_income) ? "text-foreground" : "text-income"
             }`}
           >
             <RollingNumber value={stats?.total_income ?? "0.00"} hidden={privacyHidden} animateOnMount />

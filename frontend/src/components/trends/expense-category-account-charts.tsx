@@ -175,7 +175,7 @@ export function CategoryExpenseDonut({
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[11px] text-muted-foreground">
               {drillParent ? drillParent.category_name : "区间支出"}
             </span>
             <span className="mt-0.5 max-w-[96px] truncate text-[12px] font-bold text-foreground tabular-nums">
@@ -222,7 +222,7 @@ export function CategoryExpenseDonut({
                 <CategoryIcon icon={seg.icon} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate font-medium text-foreground">{seg.label}</span>
                 {seg.canDrill ? (
-                  <span className="ol-badge px-1.5 py-0 text-[10px]">可下钻</span>
+                  <span className="ol-badge px-1.5 py-0 text-[11px]">可下钻</span>
                 ) : null}
               </span>
               <span className="shrink-0 text-muted-foreground tabular-nums">

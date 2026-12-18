@@ -143,7 +143,7 @@ export function PositionGroupFooterRow({
         <td className="px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-bold text-foreground">{label}</span>
-            <span className="ol-badge text-[10px] tabular-nums">{agg.count} 项</span>
+            <span className="ol-badge tabular-nums">{agg.count} 项</span>
           </div>
         </td>
 
@@ -155,7 +155,7 @@ export function PositionGroupFooterRow({
               ? formatSignedMaskedMoney(agg.yesterdayPnlBase, privacyHidden)
               : "--"}
           </div>
-          <div className={`mt-0.5 text-[10.5px] tabular-nums ${toneClass(agg.yesterdayChangePct)}`}>
+          <div className={`mt-0.5 text-[11px] tabular-nums ${toneClass(agg.yesterdayChangePct)}`}>
             {agg.yesterdayChangePct ? `${formatSignedString(agg.yesterdayChangePct)}%` : "--"}
           </div>
         </td>
@@ -174,7 +174,7 @@ export function PositionGroupFooterRow({
                   ? formatSignedMaskedMoney(agg.livePnlBase, privacyHidden)
                   : "--"}
               </div>
-              <div className="mt-0.5 text-[10.5px] tabular-nums">
+              <div className="mt-0.5 text-[11px] tabular-nums">
                 <span className={toneClass(agg.liveChangePct)}>
                   {agg.liveChangePct ? `${formatSignedString(agg.liveChangePct)}%` : "--"}
                 </span>
@@ -192,7 +192,7 @@ export function PositionGroupFooterRow({
           <div className="font-semibold text-foreground tabular-nums">
             本 {formatMaskedMoney(agg.costBasisBase, privacyHidden)}
           </div>
-          <div className="mt-0.5 text-[10.5px] whitespace-nowrap text-muted-foreground tabular-nums">
+          <div className="mt-0.5 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
             共 {agg.count} 项
           </div>
         </td>
@@ -201,7 +201,7 @@ export function PositionGroupFooterRow({
           <div className="font-bold text-foreground tabular-nums">
             {formatMaskedMoney(agg.marketValueBase, privacyHidden)}
           </div>
-          <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
             占比 {agg.weightPct}%
           </div>
         </td>
@@ -210,18 +210,23 @@ export function PositionGroupFooterRow({
           <div className={`font-bold tabular-nums ${toneClass(agg.unrealizedPnlBase)}`}>
             {formatSignedMaskedMoney(agg.unrealizedPnlBase, privacyHidden)}
           </div>
-          <div className="mt-0.5 text-[10.5px] tabular-nums">
+          <div className="mt-0.5 text-[11px] tabular-nums">
             <span className={toneClass(agg.unrealizedPnlPct)}>
               {agg.unrealizedPnlPct ? `${formatSignedString(agg.unrealizedPnlPct)}%` : "--"}
             </span>
             {agg.breakevenGainPct ? (
-              <span className="ml-1 text-warning">回本+{agg.breakevenGainPct}%</span>
+              <span
+                className="ml-1 text-warning"
+                title={`当前浮亏，需上涨 ${agg.breakevenGainPct}% 回到成本线`}
+              >
+                需涨{agg.breakevenGainPct}%
+              </span>
             ) : null}
           </div>
         </td>
 
-        <td className="px-2.5 py-2.5 text-center text-muted-foreground">--</td>
-        <td className="px-4 py-2.5 text-right" />
+        <td className="px-2 py-2.5 text-center text-muted-foreground">--</td>
+        <td className="px-3 py-2.5 text-right" />
       </tr>
     </tfoot>
   );
@@ -242,12 +247,9 @@ export function PositionsGrandTotalCard({
     <section className="ol-surface-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div className="flex items-center gap-2">
-          <h3 className="text-xs font-bold tracking-wide text-foreground">
+          <h2 className="text-[13px] font-bold tracking-wide text-foreground">
             {isFiltered ? "当前筛选合计" : "全部持仓合计"}
-          </h3>
-          <span className="text-[11px] text-muted-foreground">
-            跨分组汇总口径（按当前列表实时累加）
-          </span>
+          </h2>
         </div>
         <span className="ol-badge tabular-nums">
           {agg.count} 项持仓 · 占总持仓 {agg.weightPct}%
@@ -256,45 +258,45 @@ export function PositionsGrandTotalCard({
 
       <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[10.5px] text-muted-foreground">持仓总成本</div>
+          <div className="text-[11px] text-muted-foreground">持仓总成本</div>
           <div className="mt-1 text-sm font-bold text-foreground tabular-nums">
             {formatMaskedMoney(agg.costBasisBase, privacyHidden)}
           </div>
-          <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
             共 {agg.count} 项
           </div>
         </div>
 
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[10.5px] text-muted-foreground">汇总市值 / 占比</div>
+          <div className="text-[11px] text-muted-foreground">汇总市值 / 占比</div>
           <div className="mt-1 text-sm font-bold text-foreground tabular-nums">
             {formatMaskedMoney(agg.marketValueBase, privacyHidden)}
           </div>
-          <div className="mt-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
             占组合 {agg.weightPct}%
           </div>
         </div>
 
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[10.5px] text-muted-foreground">昨日已结算</div>
+          <div className="text-[11px] text-muted-foreground">昨日已结算</div>
           <div className={`mt-1 text-sm font-bold tabular-nums ${toneClass(agg.yesterdayPnlBase)}`}>
             {agg.yesterdayPnlBase !== null
               ? formatSignedMaskedMoney(agg.yesterdayPnlBase, privacyHidden)
               : "--"}
           </div>
-          <div className={`mt-0.5 text-[10.5px] tabular-nums ${toneClass(agg.yesterdayChangePct)}`}>
+          <div className={`mt-0.5 text-[11px] tabular-nums ${toneClass(agg.yesterdayChangePct)}`}>
             {agg.yesterdayChangePct ? `${formatSignedString(agg.yesterdayChangePct)}%` : "--"}
           </div>
         </div>
 
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[10.5px] text-muted-foreground">今日实时 / 估算</div>
+          <div className="text-[11px] text-muted-foreground">今日实时 / 估算</div>
           <div className={`mt-1 text-sm font-bold tabular-nums ${toneClass(agg.livePnlBase)}`}>
             {agg.livePnlBase !== null
               ? formatSignedMaskedMoney(agg.livePnlBase, privacyHidden)
               : "--"}
           </div>
-          <div className="mt-0.5 text-[10.5px] tabular-nums">
+          <div className="mt-0.5 text-[11px] tabular-nums">
             <span className={toneClass(agg.liveChangePct)}>
               {agg.liveChangePct ? `${formatSignedString(agg.liveChangePct)}%` : "--"}
             </span>
@@ -307,17 +309,17 @@ export function PositionsGrandTotalCard({
         </div>
 
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[10.5px] text-muted-foreground">累计浮盈亏</div>
+          <div className="text-[11px] text-muted-foreground">累计浮盈亏</div>
           <div className={`mt-1 text-sm font-bold tabular-nums ${toneClass(agg.unrealizedPnlBase)}`}>
             {formatSignedMaskedMoney(agg.unrealizedPnlBase, privacyHidden)}
           </div>
-          <div className={`mt-0.5 text-[10.5px] tabular-nums ${toneClass(agg.unrealizedPnlPct)}`}>
+          <div className={`mt-0.5 text-[11px] tabular-nums ${toneClass(agg.unrealizedPnlPct)}`}>
             {agg.unrealizedPnlPct ? `${formatSignedString(agg.unrealizedPnlPct)}%` : "--"}
           </div>
         </div>
 
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[10.5px] text-muted-foreground">
+          <div className="text-[11px] text-muted-foreground">
             {agg.breakevenGainPct ? "整体回本涨幅" : "盈利安全垫"}
           </div>
           {agg.breakevenGainPct ? (
@@ -325,14 +327,14 @@ export function PositionsGrandTotalCard({
               <div className="mt-1 text-sm font-bold text-warning tabular-nums">
                 +{agg.breakevenGainPct}%
               </div>
-              <div className="mt-0.5 text-[10.5px] text-muted-foreground">净亏补平所需涨幅</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">净亏补平所需涨幅</div>
             </>
           ) : (
             <>
               <div className={`mt-1 text-sm font-bold tabular-nums ${toneClass(agg.profitCushionPct)}`}>
                 {agg.profitCushionPct ? `${agg.profitCushionPct}%` : "0.00%"}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-muted-foreground">净浮盈缓冲空间</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">净浮盈缓冲空间</div>
             </>
           )}
         </div>

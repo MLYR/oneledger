@@ -133,7 +133,7 @@ export default function SettingsPage() {
     <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="系统设置"
-        description={`当前账号：${data?.email ?? "--"} · 管理三主题外观、涨跌色、AI 记账接口与 2FA 安全策略`}
+        description={`当前账号：${data?.email ?? "--"}`}
         actions={
           <button
             type="button"
@@ -146,7 +146,20 @@ export default function SettingsPage() {
         }
       />
 
-      <section data-settings-card className="ol-surface-card p-5 sm:p-6">
+      <nav aria-label="设置分区快速跳转" className="sticky top-[58px] z-20 flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-border bg-surface/92 px-3 py-2 backdrop-blur-md">
+        {[
+          { href: "#sec-appearance", label: "外观与三主题" },
+          { href: "#sec-general", label: "账本与 AI 配置" },
+          { href: "#sec-security", label: "安全与快捷指令" },
+          { href: "#sec-categories", label: "记账分类管理" },
+        ].map((item) => (
+          <a key={item.href} href={item.href} className="rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent-soft hover:text-accent-ink">
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      <section id="sec-appearance" data-settings-card className="ol-surface-card scroll-mt-28 p-5 sm:p-6">
         <h2 className="text-[15.5px] font-bold text-foreground">外观与三主题切换</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {THEMES.map((item) => {
@@ -251,7 +264,12 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <form data-settings-card onSubmit={handleSaveGeneralAndAi} className="ol-surface-card space-y-4 p-5 sm:p-6">
+      <form
+        id="sec-general"
+        data-settings-card
+        onSubmit={handleSaveGeneralAndAi}
+        className="ol-surface-card scroll-mt-28 space-y-4 p-5 sm:p-6"
+      >
         <h2 className="text-[15.5px] font-bold text-foreground">账本基准与 AI 记账配置</h2>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -356,7 +374,7 @@ export default function SettingsPage() {
       </form>
 
       {data && (
-        <div data-settings-card>
+        <div id="sec-security" data-settings-card className="scroll-mt-28">
           <SecuritySection
             totpEnabled={data.totp_enabled}
             totpIdleTimeoutMinutes={data.totp_idle_timeout_minutes ?? 30}
@@ -370,7 +388,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div data-settings-card>
+      <div id="sec-categories" data-settings-card className="scroll-mt-28">
         <CategoryManagerSection />
       </div>
     </main>

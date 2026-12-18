@@ -147,7 +147,7 @@ export function InvestmentsSummary({
               "--"
             )}
           </div>
-          <div className="mt-1.5 text-[11.5px] text-muted-foreground">
+          <div className="mt-1.5 text-xs text-muted-foreground">
             {fundEstimateExcluded
               ? `已切为仅官方净值（不含 ${pendingCnt} 只基金今日估值）`
               : (summary?.today_live_count ?? 0) === 0
@@ -166,7 +166,7 @@ export function InvestmentsSummary({
               <div className="ol-icon-badge ol-icon-badge-teal h-8 w-8" aria-hidden="true">
                 <Layers className="h-4 w-4" />
               </div>
-              <span className="text-xs font-medium text-muted-foreground">累计底仓浮盈亏</span>
+              <span className="text-xs font-medium text-muted-foreground">持仓浮动盈亏</span>
             </div>
             <button
               type="button"

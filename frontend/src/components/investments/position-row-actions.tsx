@@ -40,21 +40,10 @@ export function PositionRowActions({
         onClick={() => onQuickTrade(row)}
         aria-label={`为 ${row.name} 录入交易`}
         title="加仓 / 卖出 / 分红"
-        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink"
       >
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
-      {row.asset_class === "CN_QDII" ? (
-        <button
-          type="button"
-          onClick={() => onConfigureQdii(row)}
-          aria-label={`配置 ${row.name} QDII 估值映射`}
-          title="QDII 估值映射配置"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      ) : null}
       <button
         type="button"
         onClick={(e) => {
@@ -63,7 +52,8 @@ export function PositionRowActions({
         }}
         aria-label={`${row.name} 更多操作`}
         aria-expanded={isOpen}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink sm:h-7 sm:w-7"
+        title="更多操作"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] border border-border-strong bg-surface text-secondary-foreground hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink"
       >
         <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
@@ -75,6 +65,20 @@ export function PositionRowActions({
             openUpwards ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >
+          {row.asset_class === "CN_QDII" ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onCloseMenu();
+                onConfigureQdii(row);
+              }}
+              className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-foreground hover:bg-accent-soft hover:text-accent-ink"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>QDII 估值映射配置</span>
+            </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"
