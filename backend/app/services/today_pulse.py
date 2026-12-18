@@ -173,9 +173,9 @@ async def build_today_pulse_extras(
 
     invest_by_acc: dict[Any, Decimal] = {}
     for item in pos_items:
-        invest_by_acc[item.account_id] = invest_by_acc.get(item.account_id, ZERO) + Decimal(
-            item.market_value_base
-        )
+        settled_mv = getattr(item, "settled_market_value_base", None)
+        mv_val = Decimal(settled_mv if settled_mv is not None else item.market_value_base)
+        invest_by_acc[item.account_id] = invest_by_acc.get(item.account_id, ZERO) + mv_val
     acc_snapshots: list[AccountSnapshotItem] = []
     for acc in accounts:
         fx = await rate_fn(acc.currency)

@@ -9,7 +9,12 @@ import { SpotlightCard } from "@/components/ui/spotlight-card";
 import type { InvestmentPeriodAnalytics, TrendPointOut } from "@/lib/api/dashboard";
 import type { PositionsSummaryOut } from "@/lib/api/investments";
 import { divRatioPct, formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
-import { formatGroupedDecimal, formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
+import {
+  formatGroupedDecimal,
+  formatMaskedMoney,
+  formatSignedMaskedMoney,
+  isZeroAmount,
+} from "@/lib/format";
 import { animateProgressBars, useGsapStagger } from "@/lib/motion";
 
 interface InvestmentKpiStripProps {
@@ -31,7 +36,11 @@ export function InvestmentKpiStrip({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const mix = useMemo(() => {
-    const slices = positionsSummary?.allocation_by_class ?? [];
+    const slices =
+      positionsSummary?.settled_allocation_by_class &&
+      positionsSummary.settled_allocation_by_class.length > 0
+        ? positionsSummary.settled_allocation_by_class
+        : (positionsSummary?.allocation_by_class ?? []);
     let stockScaled = 0n;
     let fundScaled = 0n;
     for (const sl of slices) {
@@ -42,10 +51,13 @@ export function InvestmentKpiStrip({
         stockScaled += val;
       }
     }
+    const actualInvestStr =
+      positionsSummary?.settled_market_value ??
+      latestPoint?.invest_total ??
+      positionsSummary?.total_market_value ??
+      "0.00";
     const cashScaled = parseDecimalScaled(latestPoint?.cash_total) ?? 0n;
-    const investScaled = parseDecimalScaled(
-      positionsSummary?.total_market_value ?? latestPoint?.invest_total ?? "0",
-    ) ?? 0n;
+    const investScaled = parseDecimalScaled(actualInvestStr) ?? 0n;
     const safeCash = cashScaled > 0n ? cashScaled : 0n;
     const combinedTotal = stockScaled + fundScaled + safeCash;
     const denom = combinedTotal > 0n ? combinedTotal : investScaled > 0n ? investScaled : 1n;
@@ -57,10 +69,13 @@ export function InvestmentKpiStrip({
       stockPct: Number(divRatioPct(stockScaled, denom) ?? "0"),
       fundPct: Number(divRatioPct(fundScaled, denom) ?? "0"),
       cashPct: Number(divRatioPct(safeCash, denom) ?? "0"),
-      investTotalStr:
-        positionsSummary?.total_market_value ?? latestPoint?.invest_total ?? "0.00",
+      investTotalStr: actualInvestStr,
     };
   }, [positionsSummary, latestPoint]);
+
+  const hasEstimated = Boolean(positionsSummary?.has_estimated);
+  const estInvestStr = positionsSummary?.total_market_value ?? null;
+  const estDelta = positionsSummary?.estimated_fund_delta ?? "0.00";
 
   useGsapStagger(stripRef, "[data-kpi-card]", [mix.investTotalStr, analytics?.cumulative_pnl], {
     y: 14,
@@ -86,7 +101,9 @@ export function InvestmentKpiStrip({
     >
       <SpotlightCard data-kpi-card className="p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">总持仓市值 ({baseCurrency})</span>
+          <span className="text-xs font-medium text-muted-foreground">
+            总持仓市值 · 实际 ({baseCurrency})
+          </span>
           <span className="ol-icon-badge h-7 w-7" aria-hidden="true">
             <Briefcase className="h-3.5 w-3.5" />
           </span>
@@ -94,6 +111,21 @@ export function InvestmentKpiStrip({
         <div className="mt-2 text-2xl font-bold tracking-[-0.02em] text-foreground">
           <RollingNumber value={mix.investTotalStr} hidden={privacyHidden} animateOnMount />
         </div>
+        {hasEstimated && estInvestStr ? (
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums">
+            <span>
+              含估算{" "}
+              <strong className="font-medium text-foreground/85">
+                {formatMaskedMoney(estInvestStr, privacyHidden)}
+              </strong>
+            </span>
+            {!isZeroAmount(estDelta) ? (
+              <span className={`font-medium ${pnlClass(estDelta)}`}>
+                {formatSignedMaskedMoney(estDelta, privacyHidden)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
           {segments.map((seg) =>
             seg.pct > 0 ? (

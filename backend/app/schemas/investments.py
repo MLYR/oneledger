@@ -142,6 +142,7 @@ class PositionItemOut(BaseModel):
     cost_basis_base: DecimalStr
     market_value_native: DecimalStr
     market_value_base: DecimalStr
+    settled_market_value_base: DecimalStr | None = None
     unrealized_pnl_base: DecimalStr
     unrealized_pnl_pct: DecimalStr | None = None
     asset_pnl_base: DecimalStr
@@ -166,6 +167,8 @@ class PositionItemOut(BaseModel):
 class PositionsSummaryOut(BaseModel):
     base_currency: str
     total_market_value: DecimalStr
+    settled_market_value: DecimalStr | None = None
+    estimated_fund_delta: DecimalStr = Decimal("0.00")
     total_cost_basis: DecimalStr
     total_unrealized_pnl: DecimalStr
     total_unrealized_pnl_pct: DecimalStr | None = None
@@ -185,6 +188,7 @@ class PositionsSummaryOut(BaseModel):
     today_live_count: int = 0
     pending_nav_count: int = 0
     allocation_by_class: list[PositionClassSlice] = Field(default_factory=list)
+    settled_allocation_by_class: list[PositionClassSlice] = Field(default_factory=list)
 
 
 class PositionsResponse(BaseModel):

@@ -1687,6 +1687,17 @@ export interface components {
             invest_total: string;
             /** Liability Total */
             liability_total: string;
+            /** Estimated Net Worth */
+            estimated_net_worth?: string | null;
+            /** Estimated Total Assets */
+            estimated_total_assets?: string | null;
+            /** Estimated Invest Total */
+            estimated_invest_total?: string | null;
+            /**
+             * Estimated Fund Delta
+             * @default 0.00
+             */
+            estimated_fund_delta: string;
             /** Today Pnl */
             today_pnl: string;
             /** Today Pnl Pct */
@@ -2422,6 +2433,8 @@ export interface components {
             market_value_native: string;
             /** Market Value Base */
             market_value_base: string;
+            /** Settled Market Value Base */
+            settled_market_value_base?: string | null;
             /** Unrealized Pnl Base */
             unrealized_pnl_base: string;
             /** Unrealized Pnl Pct */
@@ -2526,6 +2539,13 @@ export interface components {
             base_currency: string;
             /** Total Market Value */
             total_market_value: string;
+            /** Settled Market Value */
+            settled_market_value?: string | null;
+            /**
+             * Estimated Fund Delta
+             * @default 0.00
+             */
+            estimated_fund_delta: string;
             /** Total Cost Basis */
             total_cost_basis: string;
             /** Total Unrealized Pnl */
@@ -2571,6 +2591,8 @@ export interface components {
             pending_nav_count: number;
             /** Allocation By Class */
             allocation_by_class?: components["schemas"]["PositionClassSlice"][];
+            /** Settled Allocation By Class */
+            settled_allocation_by_class?: components["schemas"]["PositionClassSlice"][];
         };
         /** QdiiBackfillResponse */
         QdiiBackfillResponse: {

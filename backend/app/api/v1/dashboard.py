@@ -110,10 +110,18 @@ async def get_dashboard_today(
         current_user=current_user,
         db=db,
     )
-    invest_total = Decimal(pos_res.summary.total_market_value).quantize(MONEY_QUANT)
+    estimated_invest_total = Decimal(pos_res.summary.total_market_value).quantize(MONEY_QUANT)
+    invest_total = Decimal(
+        pos_res.summary.settled_market_value
+        if pos_res.summary.settled_market_value is not None
+        else pos_res.summary.total_market_value
+    ).quantize(MONEY_QUANT)
+    estimated_fund_delta = (estimated_invest_total - invest_total).quantize(MONEY_QUANT)
     today_pnl = Decimal(pos_res.summary.total_today_pnl).quantize(MONEY_QUANT)
     total_assets = (cash_total + invest_total).quantize(MONEY_QUANT)
     net_worth = (total_assets - liability_total).quantize(MONEY_QUANT)
+    estimated_total_assets = (cash_total + estimated_invest_total).quantize(MONEY_QUANT)
+    estimated_net_worth = (estimated_total_assets - liability_total).quantize(MONEY_QUANT)
 
     live_mv = sum(
         (
@@ -134,7 +142,11 @@ async def get_dashboard_today(
     if cash_total > ZERO:
         bucket_amounts["cash"] = cash_total
     for item in pos_res.items:
-        mv = Decimal(item.market_value_base)
+        mv = Decimal(
+            item.settled_market_value_base
+            if item.settled_market_value_base is not None
+            else item.market_value_base
+        )
         if mv > ZERO:
             bucket_amounts[item.asset_class] = bucket_amounts.get(item.asset_class, ZERO) + mv
 
@@ -283,6 +295,10 @@ async def get_dashboard_today(
         cash_total=cash_total,
         invest_total=invest_total,
         liability_total=liability_total,
+        estimated_net_worth=estimated_net_worth,
+        estimated_total_assets=estimated_total_assets,
+        estimated_invest_total=estimated_invest_total,
+        estimated_fund_delta=estimated_fund_delta,
         today_pnl=today_pnl,
         today_pnl_pct=today_pnl_pct,
         today_expense=today_expense.quantize(MONEY_QUANT),

@@ -106,6 +106,10 @@ class DashboardTodayResponse(BaseModel):
     cash_total: DecimalStr
     invest_total: DecimalStr
     liability_total: DecimalStr
+    estimated_net_worth: DecimalStr | None = None
+    estimated_total_assets: DecimalStr | None = None
+    estimated_invest_total: DecimalStr | None = None
+    estimated_fund_delta: DecimalStr = Decimal("0.00")
     today_pnl: DecimalStr
     today_pnl_pct: DecimalStr | None = None
     today_expense: DecimalStr

@@ -28,6 +28,8 @@ export function TodayHeroBanner({
   onRefresh,
 }: TodayHeroBannerProps) {
   const pendingCount = data.pending_nav_count ?? 0;
+  const hasEstimated = Boolean(data.has_estimated);
+  const estDelta = data.estimated_fund_delta ?? "0.00";
 
   return (
     <SpotlightCard className="ol-hero-banner p-5 sm:p-6">
@@ -40,8 +42,8 @@ export function TodayHeroBanner({
                   <span className="ol-pulse-beacon" aria-hidden="true" />
                   <span>全资产实时总览 · 主币种 {ccy}</span>
                 </span>
-                {data.has_estimated ? (
-                  <span className="ol-badge ol-badge-accent">含 QDII 盘中估</span>
+                {hasEstimated ? (
+                  <span className="ol-badge ol-badge-accent">实际不含估 · 含估值单列</span>
                 ) : null}
                 {pendingCount > 0 ? (
                   <span className="ol-badge ol-badge-warn">
@@ -71,6 +73,21 @@ export function TodayHeroBanner({
             <div className="mt-1.5 text-[34px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[40px]">
               <RollingNumber value={data.net_worth} hidden={privacyHidden} animateOnMount />
             </div>
+            {hasEstimated && data.estimated_net_worth ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground tabular-nums">
+                <span>
+                  含今日估算{" "}
+                  <strong className="font-semibold text-foreground">
+                    {formatMaskedMoney(data.estimated_net_worth, privacyHidden)}
+                  </strong>
+                </span>
+                {!isZeroAmount(estDelta) ? (
+                  <span className={`font-medium ${pnlClass(estDelta)}`}>
+                    (基金估 {formatSignedMaskedMoney(estDelta, privacyHidden)})
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="rounded-[var(--radius)] border border-border bg-surface/80 px-3.5 py-2.5">
@@ -145,10 +162,20 @@ export function TodayHeroBanner({
 
           <div className="ol-metric-well grid grid-cols-2 gap-3 px-4 py-3">
             <div>
-              <div className="text-[11px] text-muted-foreground">总资产 ({ccy})</div>
+              <div className="text-[11px] text-muted-foreground">
+                总资产 · 实际 ({ccy})
+              </div>
               <div className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">
                 <RollingNumber value={data.total_assets} hidden={privacyHidden} animateOnMount />
               </div>
+              {hasEstimated && data.estimated_total_assets ? (
+                <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                  含估算{" "}
+                  <span className="font-medium text-foreground/85">
+                    {formatMaskedMoney(data.estimated_total_assets, privacyHidden)}
+                  </span>
+                </div>
+              ) : null}
             </div>
             <div>
               <div className="text-[11px] text-muted-foreground">总负债 ({ccy})</div>
@@ -206,6 +233,21 @@ export function TodayHeroBanner({
                   可用资金 {formatMaskedMoney(data.cash_total, privacyHidden)}
                 </span>
               </div>
+              {hasEstimated && data.estimated_invest_total ? (
+                <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                  <span>
+                    含今日估算{" "}
+                    <strong className="font-medium text-foreground/85">
+                      {formatMaskedMoney(data.estimated_invest_total, privacyHidden)}
+                    </strong>
+                  </span>
+                  {!isZeroAmount(estDelta) ? (
+                    <span className={`font-medium ${pnlClass(estDelta)}`}>
+                      {formatSignedMaskedMoney(estDelta, privacyHidden)}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </article>
 
             <article className="ol-surface-card ol-surface-card-interactive p-4">

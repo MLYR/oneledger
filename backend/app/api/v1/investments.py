@@ -481,6 +481,7 @@ async def list_positions(
 
     items: list[PositionItemOut] = []
     total_mv = ZERO
+    total_settled_mv = ZERO
     total_cost = ZERO
     total_unrealized = ZERO
     total_asset_pnl = ZERO
@@ -492,6 +493,7 @@ async def list_positions(
     today_live_count = 0
     pending_nav_count = 0
     mv_by_class: dict[str, Decimal] = {}
+    settled_mv_by_class: dict[str, Decimal] = {}
 
     for pos, asset, account in rows:
         quote = quotes_by_asset_id.get(asset.id)
@@ -592,7 +594,18 @@ async def list_positions(
         )
         spark = [p.quantize(Decimal("0.0001")) for p in sparkline_map.get(asset.id, [])[-14:]]
 
+        if is_est:
+            settled_price = (
+                prev_close
+                if (prev_close is not None and prev_close > ZERO)
+                else (latest_bar[1] if latest_bar is not None else pos.avg_cost)
+            )
+            settled_mv_base = (pos.quantity * settled_price * current_fx).quantize(Decimal("0.01"))
+        else:
+            settled_mv_base = pnl.market_value_base
+
         total_mv += pnl.market_value_base
+        total_settled_mv += settled_mv_base
         total_cost += pnl.cost_basis_base
         total_unrealized += pnl.unrealized_pnl_base
         total_asset_pnl += pnl.asset_pnl_base
@@ -602,6 +615,10 @@ async def list_positions(
         if pnl.market_value_base > ZERO:
             mv_by_class[asset.asset_class] = (
                 mv_by_class.get(asset.asset_class, ZERO) + pnl.market_value_base
+            )
+        if settled_mv_base > ZERO:
+            settled_mv_by_class[asset.asset_class] = (
+                settled_mv_by_class.get(asset.asset_class, ZERO) + settled_mv_base
             )
 
         # Legacy `today_pnl_base` strictly mirrors live_pnl_base (or 0.00 when pending_nav)
@@ -640,6 +657,7 @@ async def list_positions(
                 cost_basis_base=pnl.cost_basis_base,
                 market_value_native=pnl.market_value_native,
                 market_value_base=pnl.market_value_base,
+                settled_market_value_base=settled_mv_base,
                 unrealized_pnl_base=pnl.unrealized_pnl_base,
                 unrealized_pnl_pct=pnl.unrealized_pnl_pct,
                 asset_pnl_base=pnl.asset_pnl_base,
@@ -679,16 +697,36 @@ async def list_positions(
         for cls, mv in sorted(mv_by_class.items(), key=lambda kv: kv[1], reverse=True)
     ]
 
+    settled_allocation_by_class = [
+        PositionClassSlice(
+            asset_class=cls,  # type: ignore[arg-type]
+            label=ASSET_CLASS_LABELS.get(cls, cls),
+            market_value_base=mv.quantize(Decimal("0.01")),
+            weight_pct=(
+                ((mv / total_settled_mv) * ONE_HUNDRED).quantize(PCT_QUANT)
+                if total_settled_mv > ZERO
+                else Decimal("0.00")
+            ),
+        )
+        for cls, mv in sorted(settled_mv_by_class.items(), key=lambda kv: kv[1], reverse=True)
+    ]
+
     total_unrealized_pct = (
         ((total_unrealized / total_cost) * Decimal("100")).quantize(Decimal("0.01"))
         if total_cost > ZERO
         else None
     )
 
+    total_mv_q = total_mv.quantize(Decimal("0.01"))
+    total_settled_mv_q = total_settled_mv.quantize(Decimal("0.01"))
+    estimated_fund_delta_q = (total_mv_q - total_settled_mv_q).quantize(Decimal("0.01"))
+
     return PositionsResponse(
         summary=PositionsSummaryOut(
             base_currency=base_ccy,
-            total_market_value=total_mv.quantize(Decimal("0.01")),
+            total_market_value=total_mv_q,
+            settled_market_value=total_settled_mv_q,
+            estimated_fund_delta=estimated_fund_delta_q,
             total_cost_basis=total_cost.quantize(Decimal("0.01")),
             total_unrealized_pnl=total_unrealized.quantize(Decimal("0.01")),
             total_unrealized_pnl_pct=total_unrealized_pct,
@@ -709,6 +747,7 @@ async def list_positions(
             today_live_count=today_live_count,
             pending_nav_count=pending_nav_count,
             allocation_by_class=allocation_by_class,
+            settled_allocation_by_class=settled_allocation_by_class,
         ),
         items=items,
         fetched_at=datetime.now(UTC),

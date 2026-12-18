@@ -5402,6 +5402,44 @@
             "type": "string",
             "title": "Liability Total"
           },
+          "estimated_net_worth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Net Worth"
+          },
+          "estimated_total_assets": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Total Assets"
+          },
+          "estimated_invest_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Invest Total"
+          },
+          "estimated_fund_delta": {
+            "type": "string",
+            "title": "Estimated Fund Delta",
+            "default": "0.00"
+          },
           "today_pnl": {
             "type": "string",
             "title": "Today Pnl"
@@ -7259,6 +7297,17 @@
             "type": "string",
             "title": "Market Value Base"
           },
+          "settled_market_value_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled Market Value Base"
+          },
           "unrealized_pnl_base": {
             "type": "string",
             "title": "Unrealized Pnl Base"
@@ -7534,6 +7583,22 @@
             "type": "string",
             "title": "Total Market Value"
           },
+          "settled_market_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled Market Value"
+          },
+          "estimated_fund_delta": {
+            "type": "string",
+            "title": "Estimated Fund Delta",
+            "default": "0.00"
+          },
           "total_cost_basis": {
             "type": "string",
             "title": "Total Cost Basis"
@@ -7661,6 +7726,13 @@
             },
             "type": "array",
             "title": "Allocation By Class"
+          },
+          "settled_allocation_by_class": {
+            "items": {
+              "$ref": "#/components/schemas/PositionClassSlice"
+            },
+            "type": "array",
+            "title": "Settled Allocation By Class"
           }
         },
         "type": "object",
