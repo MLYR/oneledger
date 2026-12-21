@@ -19,6 +19,7 @@ from app.schemas.ledger import (
     RecurringRuleUpdate,
 )
 from app.services.recurring import compute_next_run_at
+from app.services.snapshot import FX_ONE, MONEY_QUANT, ZERO, get_fx_rate_as_of
 
 router = APIRouter(tags=["budgets"])
 
@@ -59,40 +60,68 @@ async def list_budgets(
         if c.parent_id:
             children_by_parent.setdefault(c.parent_id, []).append(c.id)
 
+    try:
+        tz = ZoneInfo(current_user.timezone)
+    except Exception:
+        tz = ZoneInfo("Asia/Shanghai")
+    today_local = datetime.now(UTC).astimezone(tz).date()
+    fx_cache: dict[tuple[str, str], Decimal] = {}
+
+    async def _rate(src_ccy: str, dst_ccy: str) -> Decimal:
+        s = src_ccy.upper()
+        d = dst_ccy.upper()
+        if s == d:
+            return FX_ONE
+        if (s, d) not in fx_cache:
+            fx_cache[(s, d)] = await get_fx_rate_as_of(db, s, d, today_local)
+        return fx_cache[(s, d)]
+
     tx_sums = (
         await db.execute(
-            select(Transaction.category_id, func.coalesce(func.sum(Transaction.amount), 0))
+            select(
+                Transaction.category_id,
+                Transaction.currency,
+                func.coalesce(func.sum(Transaction.amount), 0),
+            )
             .where(
                 Transaction.user_id == current_user.id,
                 Transaction.tx_type == "expense",
+                Transaction.source != "investment_link",
                 Transaction.occurred_at >= start_utc,
                 Transaction.occurred_at < end_utc,
             )
-            .group_by(Transaction.category_id)
+            .group_by(Transaction.category_id, Transaction.currency)
         )
     ).all()
-    spent_by_cat = {cat_id: Decimal(total) for cat_id, total in tx_sums}
-    total_spent = sum(spent_by_cat.values(), Decimal("0.00"))
 
     output: list[BudgetOut] = []
     for b in budgets:
+        target_ccy = (b.currency or current_user.base_currency).upper()
+        spent_by_cat: dict[uuid.UUID | None, Decimal] = {}
+        total_spent = ZERO
+        for cat_id, ccy, total in tx_sums:
+            fx = await _rate(str(ccy), target_ccy)
+            amt = (Decimal(total) * fx).quantize(MONEY_QUANT)
+            spent_by_cat[cat_id] = spent_by_cat.get(cat_id, ZERO) + amt
+            total_spent += amt
+
         if b.category_id is None:
             spent = total_spent
             cat_name = None
         else:
             child_ids = children_by_parent.get(b.category_id, [])
-            spent = spent_by_cat.get(b.category_id, Decimal("0.00")) + sum(
-                (spent_by_cat.get(cid, Decimal("0.00")) for cid in child_ids), Decimal("0.00")
+            spent = spent_by_cat.get(b.category_id, ZERO) + sum(
+                (spent_by_cat.get(cid, ZERO) for cid in child_ids), ZERO
             )
             cat_name = cat_map[b.category_id].name if b.category_id in cat_map else None
 
-        limit_amt = Decimal(b.amount_limit).quantize(Decimal("0.01"))
-        spent_amt = spent.quantize(Decimal("0.01"))
-        remaining = (limit_amt - spent_amt).quantize(Decimal("0.01"))
+        limit_amt = Decimal(b.amount_limit).quantize(MONEY_QUANT)
+        spent_amt = spent.quantize(MONEY_QUANT)
+        remaining = (limit_amt - spent_amt).quantize(MONEY_QUANT)
         ratio = (
             (spent_amt / limit_amt).quantize(Decimal("0.0001"))
-            if limit_amt > 0
-            else Decimal("0")
+            if limit_amt > ZERO
+            else ZERO
         )
         output.append(
             BudgetOut(
@@ -104,7 +133,7 @@ async def list_budgets(
                 spent_amount=spent_amt,
                 remaining_amount=remaining,
                 usage_ratio=ratio,
-                currency=b.currency,
+                currency=target_ccy,
             )
         )
     return output
@@ -146,6 +175,28 @@ async def upsert_budget(
         if item.id == budget.id:
             return item
     raise HTTPException(status_code=500, detail="预算保存后读取失败")
+
+
+@router.delete(
+    "/budgets/{budget_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="deleteBudget",
+)
+async def delete_budget(
+    budget_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    budget = await db.scalar(
+        select(Budget).where(Budget.id == budget_id, Budget.user_id == current_user.id)
+    )
+    if not budget:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "BUDGET_NOT_FOUND", "message": "预算记录不存在", "details": {}},
+        )
+    await db.delete(budget)
+    await db.commit()
 
 
 @router.get(

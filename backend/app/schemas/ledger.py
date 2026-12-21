@@ -87,6 +87,9 @@ class AccountSummaryItem(BaseModel):
     position_count: int
     has_estimated: bool = False
     is_negative_cash: bool = False
+    month_expense_base: DecimalStr = Decimal("0.00")
+    month_income_base: DecimalStr = Decimal("0.00")
+    month_tx_count: int = 0
 
 
 class AccountsSummaryResponse(BaseModel):
@@ -187,6 +190,11 @@ class TransactionPageOut(BaseModel):
     total: int
     page: int
     page_size: int
+    base_currency: str = "CNY"
+    filtered_expense_base: DecimalStr = Decimal("0.00")
+    filtered_income_base: DecimalStr = Decimal("0.00")
+    filtered_net_base: DecimalStr = Decimal("0.00")
+    available_tags: list[str] = Field(default_factory=list)
 
 
 class BudgetUpsert(BaseModel):

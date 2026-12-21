@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/budgets/{budget_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Budget */
+        delete: operations["deleteBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recurring-rules": {
         parameters: {
             query?: never;
@@ -1029,6 +1046,21 @@ export interface components {
              * @default false
              */
             is_negative_cash: boolean;
+            /**
+             * Month Expense Base
+             * @default 0.00
+             */
+            month_expense_base: string;
+            /**
+             * Month Income Base
+             * @default 0.00
+             */
+            month_income_base: string;
+            /**
+             * Month Tx Count
+             * @default 0
+             */
+            month_tx_count: number;
         };
         /** AccountUpdate */
         AccountUpdate: {
@@ -3344,6 +3376,28 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+            /**
+             * Base Currency
+             * @default CNY
+             */
+            base_currency: string;
+            /**
+             * Filtered Expense Base
+             * @default 0.00
+             */
+            filtered_expense_base: string;
+            /**
+             * Filtered Income Base
+             * @default 0.00
+             */
+            filtered_income_base: string;
+            /**
+             * Filtered Net Base
+             * @default 0.00
+             */
+            filtered_net_base: string;
+            /** Available Tags */
+            available_tags?: string[];
         };
         /** TransactionUpdate */
         TransactionUpdate: {
@@ -4553,6 +4607,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BudgetOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                budget_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -43,20 +43,21 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` / `POST` | `/accounts` | 获取账户列表 / 创建账户（现金、银行卡、支付宝、微信、信用卡、证券/交易所资金户） |
-| `GET` | `/accounts/summary` | 获取多账户资产聚合视图（含各账户可用资金、关联投资持仓市值、账户总资产与今日盈亏） |
-| `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息、归档或余额校准 |
+| `GET` | `/accounts/summary` | 获取多账户资产聚合视图（含各账户可用资金、关联投资持仓市值、账户总资产、今日盈亏及本月收支流出/流入/笔数 `month_expense_base` / `month_income_base` / `month_tx_count`） |
+| `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息（含 `sort_order` 与恢复启用 `is_archived: false`）、归档或余额校准 |
 | `POST` | `/accounts/{id}/reconcile` | 校验并可选自动修复账户流水对账余额 |
 | `GET` / `POST` | `/categories` | 获取两级收支分类树（无分类用户自动初始化默认 46 个两级分类，含各分类 `tx_count` 笔数统计） / 新增分类 |
 | `POST` | `/categories/seed-defaults` | 幂等补全内置两级默认分类（已存在的用户自定义分类保持不动） |
 | `PATCH` / `DELETE` | `/categories/{id}` | 修改或安全删除分类（级联删除子分类并将引用该分类的历史流水及周期规则自动置为未分类） |
-| `GET` / `PUT` | `/budgets?month=YYYY-MM` | 获取或设置月度总预算与分类预算（含已用进度计算） |
+| `GET` / `PUT` | `/budgets?month=YYYY-MM` | 获取或设置月度总预算与一级分类预算（排除 `investment_link` 流水并按汇率折算已用进度） |
+| `DELETE` | `/budgets/{id}` | 删除指定月度总预算或分类预算 |
 | `GET` / `POST` | `/recurring-rules` | 获取或创建周期性账单规则 |
 | `PATCH` / `DELETE` | `/recurring-rules/{id}` | 启停、全量编辑（`name`/`tx_type`/`account_id`/`to_account_id`/`category_id`/`amount`/`currency`/`cron_expr`/`is_active`，含转账账户合法性与补执行校验）或删除周期账单 |
 
 ### 2.3 消费流水、快捷指令、CSV 导入与 AI 记账
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
-| `GET` / `POST` | `/transactions` | 筛选分页查询流水 / 新增收支或转账（支持 `Idempotency-Key`） |
+| `GET` / `POST` | `/transactions` | 筛选分页查询流水（选一级 `category_id` 自动包含子分类，返回全量筛选收支汇总 `filtered_expense_base`/`filtered_income_base`/`filtered_net_base`/`base_currency` 与用户标签列表 `available_tags`） / 新增收支或转账（支持 `Idempotency-Key`） |
 | `PATCH` / `DELETE` | `/transactions/{id}` | 修改或删除流水（原子同步账户余额） |
 | `POST` | `/transactions/shortcut` | 快捷记账 Webhook 入口（支持传 `text` 走 AI 或传结构化字段直写） |
 | `POST` | `/transactions/import/preview` | 上传支付宝 / 微信 CSV，返回解析结果与重复项标记（不写库） |

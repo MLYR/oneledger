@@ -173,6 +173,10 @@ export function upsertBudget(payload: BudgetUpsert): Promise<BudgetOut> {
   });
 }
 
+export function deleteBudget(budgetId: string): Promise<void> {
+  return authedFetch<void>(`/budgets/${budgetId}`, { method: "DELETE" });
+}
+
 export function listRecurringRules(): Promise<RecurringRuleOut[]> {
   return authedFetch<RecurringRuleOut[]>("/recurring-rules");
 }

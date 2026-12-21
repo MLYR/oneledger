@@ -4,12 +4,13 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.api.v1.budgets import _month_bounds
 from app.api.v1.investments import list_positions
-from app.db.models.ledger import Account
+from app.db.models.ledger import Account, Transaction
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import (
@@ -98,6 +99,38 @@ async def get_accounts_summary(
         if item.is_estimated:
             pos_est_by_acc[aid] = True
 
+    m_start_utc, m_end_utc = _month_bounds(today_local.strftime("%Y-%m"), current_user.timezone)
+    month_tx_rows = (
+        await db.execute(
+            select(
+                Transaction.account_id,
+                Transaction.tx_type,
+                Transaction.currency,
+                func.coalesce(func.sum(Transaction.amount), 0),
+                func.count(Transaction.id),
+            )
+            .where(
+                Transaction.user_id == current_user.id,
+                Transaction.tx_type.in_(("expense", "income")),
+                Transaction.source != "investment_link",
+                Transaction.occurred_at >= m_start_utc,
+                Transaction.occurred_at < m_end_utc,
+            )
+            .group_by(Transaction.account_id, Transaction.tx_type, Transaction.currency)
+        )
+    ).all()
+    month_exp_by_acc: dict[uuid.UUID, Decimal] = {}
+    month_inc_by_acc: dict[uuid.UUID, Decimal] = {}
+    month_cnt_by_acc: dict[uuid.UUID, int] = {}
+    for aid, tx_type, ccy, sum_amt, cnt in month_tx_rows:
+        fx = await _rate(ccy)
+        amt_base = (Decimal(sum_amt) * fx).quantize(MONEY_QUANT)
+        if tx_type == "expense":
+            month_exp_by_acc[aid] = month_exp_by_acc.get(aid, ZERO) + amt_base
+        elif tx_type == "income":
+            month_inc_by_acc[aid] = month_inc_by_acc.get(aid, ZERO) + amt_base
+        month_cnt_by_acc[aid] = month_cnt_by_acc.get(aid, 0) + int(cnt)
+
     acc_balances_for_split: list[tuple[str, Decimal]] = []
     summary_items: list[AccountSummaryItem] = []
 
@@ -138,6 +171,9 @@ async def get_accounts_summary(
                 is_negative_cash=(
                     acc.account_type != "credit_card" and Decimal(acc.current_balance) < ZERO
                 ),
+                month_expense_base=month_exp_by_acc.get(acc.id, ZERO).quantize(MONEY_QUANT),
+                month_income_base=month_inc_by_acc.get(acc.id, ZERO).quantize(MONEY_QUANT),
+                month_tx_count=month_cnt_by_acc.get(acc.id, 0),
             )
         )
 

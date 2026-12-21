@@ -1,12 +1,14 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.ledger import Transaction
+from app.db.models.ledger import Category, Transaction
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import (
@@ -20,6 +22,7 @@ from app.services.ledger import (
     delete_transaction_atomic,
     update_transaction_atomic,
 )
+from app.services.snapshot import FX_ONE, MONEY_QUANT, ZERO, get_fx_rate_as_of
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -48,7 +51,15 @@ async def list_transactions(
             or_(Transaction.account_id == account_id, Transaction.to_account_id == account_id)
         )
     if category_id is not None:
-        filters.append(Transaction.category_id == category_id)
+        child_ids = (
+            await db.execute(
+                select(Category.id).where(
+                    Category.user_id == current_user.id,
+                    Category.parent_id == category_id,
+                )
+            )
+        ).scalars().all()
+        filters.append(Transaction.category_id.in_([category_id, *child_ids]))
     if tx_type is not None:
         filters.append(Transaction.tx_type == tx_type)
     if tag is not None:
@@ -65,11 +76,66 @@ async def list_transactions(
         .limit(page_size)
     )
     rows = (await db.execute(stmt)).scalars().all()
+
+    base_ccy = current_user.base_currency.upper()
+    try:
+        tz = ZoneInfo(current_user.timezone)
+    except Exception:
+        tz = ZoneInfo("Asia/Shanghai")
+    today_local = datetime.now(UTC).astimezone(tz).date()
+    fx_cache: dict[str, Decimal] = {base_ccy: FX_ONE}
+
+    sum_rows = (
+        await db.execute(
+            select(
+                Transaction.tx_type,
+                Transaction.currency,
+                func.coalesce(func.sum(Transaction.amount), 0),
+            )
+            .where(
+                *filters,
+                Transaction.tx_type.in_(("expense", "income")),
+                Transaction.source != "investment_link",
+            )
+            .group_by(Transaction.tx_type, Transaction.currency)
+        )
+    ).all()
+    filtered_exp = ZERO
+    filtered_inc = ZERO
+    for row_tx_type, ccy, sum_amt in sum_rows:
+        c = str(ccy).upper()
+        if c not in fx_cache:
+            fx_cache[c] = await get_fx_rate_as_of(db, c, base_ccy, today_local)
+        amt_base = (Decimal(sum_amt) * fx_cache[c]).quantize(MONEY_QUANT)
+        if row_tx_type == "expense":
+            filtered_exp += amt_base
+        elif row_tx_type == "income":
+            filtered_inc += amt_base
+    filtered_exp = filtered_exp.quantize(MONEY_QUANT)
+    filtered_inc = filtered_inc.quantize(MONEY_QUANT)
+    filtered_net = (filtered_inc - filtered_exp).quantize(MONEY_QUANT)
+
+    raw_tags = (
+        await db.execute(
+            select(func.unnest(Transaction.tags))
+            .where(Transaction.user_id == current_user.id)
+            .distinct()
+        )
+    ).scalars().all()
+    available_tags = sorted(
+        {str(t).strip() for t in raw_tags if t and str(t).strip()}
+    )[:50]
+
     return TransactionPageOut(
         items=[TransactionOut.model_validate(r) for r in rows],
         total=total,
         page=page,
         page_size=page_size,
+        base_currency=base_ccy,
+        filtered_expense_base=filtered_exp,
+        filtered_income_base=filtered_inc,
+        filtered_net_base=filtered_net,
+        available_tags=available_tags,
     )
 
 

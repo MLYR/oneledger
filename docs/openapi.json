@@ -1688,6 +1688,47 @@
         }
       }
     },
+    "/api/v1/budgets/{budget_id}": {
+      "delete": {
+        "tags": [
+          "budgets"
+        ],
+        "summary": "Delete Budget",
+        "operationId": "deleteBudget",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "budget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Budget Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/recurring-rules": {
       "get": {
         "tags": [
@@ -3607,6 +3648,21 @@
             "type": "boolean",
             "title": "Is Negative Cash",
             "default": false
+          },
+          "month_expense_base": {
+            "type": "string",
+            "title": "Month Expense Base",
+            "default": "0.00"
+          },
+          "month_income_base": {
+            "type": "string",
+            "title": "Month Income Base",
+            "default": "0.00"
+          },
+          "month_tx_count": {
+            "type": "integer",
+            "title": "Month Tx Count",
+            "default": 0
           }
         },
         "type": "object",
@@ -9882,6 +9938,33 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size"
+          },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency",
+            "default": "CNY"
+          },
+          "filtered_expense_base": {
+            "type": "string",
+            "title": "Filtered Expense Base",
+            "default": "0.00"
+          },
+          "filtered_income_base": {
+            "type": "string",
+            "title": "Filtered Income Base",
+            "default": "0.00"
+          },
+          "filtered_net_base": {
+            "type": "string",
+            "title": "Filtered Net Base",
+            "default": "0.00"
+          },
+          "available_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Tags"
           }
         },
         "type": "object",
