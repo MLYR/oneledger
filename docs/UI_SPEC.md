@@ -17,7 +17,7 @@
 
 | 层级 | 选定来源 | 具体资产 | 适配与继承原则 |
 | :--- | :--- | :--- | :--- |
-| **基础控件骨架** | `shadcn/ui` | `button`, `card`, `table`, `dialog`, `sheet`, `drawer`, `tabs`, `command`, `badge`, `select`, `input`, `popover`, `calendar`, `tooltip` | 所有颜色、圆角、阴影严格绑定语义 CSS 变量，不写死 Hex；弹窗与命令面板采用亮透结晶玻璃材质 |
+| **基础控件骨架** | `shadcn/ui` | `button`, `card`, `table`, `dialog`, `sheet`, `drawer`, `tabs`, `command`, `badge`, `select`, `input`, `popover`, `calendar`, `tooltip`；自研复用 `CategoryCascader`（左右两栏级联分类下拉）、`SegmentedControl`（支持 `fullWidth` 等宽滑块）、`DateTimePicker`（支持 `compact` 胶囊模式与 `w-[88px]` 时/分下拉） | 所有颜色、圆角、阴影严格绑定语义 CSS 变量，不写死 Hex；弹窗与命令面板采用亮透结晶玻璃材质 |
 | **数据与看板区块** | `PaceUI` (Free) | `dashboard-stat-1`（KPI 卡片）、`dashboard-table-1`（持仓/流水表） | 纯 CSS 区块，改写对齐 OneLedger 语义变量与 `tabular-nums` |
 | **唯一主 JS 动效引擎** | `PaceUI` (GSAP) | `gsap-rolling-number`（净资产与分钟级刷新滚动数字）、`gsap-ai-suggestions`（AI 一句话记账提示词）、顶栏弹性镜头指示器（`back.out(1.25)`） | 全项目仅保留 **GSAP** 为唯一 JS 动效引擎，尊重 `prefers-reduced-motion` |
 | **光学玻璃微交互** | `Liquid Glass UI` + `AppShell` | 全站卡片悬停玻璃折射光斑（`.ol-surface-card` / `.ol-hero-banner` 统一由 `AppShell` 委托监听 `pointermove` 驱动 `--spot-x`/`--spot-y`） | 亮/暗双模式下所有卡片均具备柔和折射追光与凸面高光边缘，尊重 `prefers-reduced-motion` |
@@ -155,13 +155,15 @@
    - **收支统计**：区间收支趋势、分类支出占比环形图（标题旁单一 `可下钻` 徽标 + 二级下钻）、消费热力日历（与总资产日历样式对齐）与单日消费明细、预算与支付渠道分布、消费习惯与大额 Top 10。
 3. **投资持仓 (`/investments`)**
    - 顶部汇总条：总市值、当日盈亏、总浮动盈亏（可一键展开拆看**标的涨跌 vs 汇率损益**）、累计已实现盈亏与分红。
-   - 分组切换（按市场 / 按账户）+ 持仓数据表（名称代码、最新价/估徽标、当日涨跌、持仓均价、市值、浮动盈亏）。
-   - 交互抽屉（`Sheet`）：录入持仓（初始化快照 / 买 / 卖 / 分红 / 拆股 / 空投）与 QDII 估值映射配置弹窗。
-4. **消费账本 (`/ledger`)**
+   - 分组切换（按市场 / 按账户）+ 持仓数据表（名称代码、最新价/估徽标、当日涨跌、持仓均价、市值、浮动盈亏）；股票收盘后显示 `MM-DD 收盘` 并保留当日收盘盈亏，盘前/周末无当日成交显示 `待开盘`。
+   - 交互抽屉（`Sheet`）：持仓全景详情（含成本基准线走势与独立按单标的日线/实时态判定的月度收益日历，不受组合级 `QDII 待公布` 污染）、录入持仓（初始化快照 / 买 / 卖 / 分红 / 拆股 / 空投）与 QDII 估值映射配置弹窗。
+4. **消费账本 (`/ledger`) 与极速记一笔弹窗 (`⌘J`)**
    - 顶部月度汇总 + 月度总预算与分类预算进度条。
-   - 左侧/上方：按日分组收支流水列表（支持账户、分类、标签、关键词筛选）。
+   - 左侧/上方：按日分组收支流水列表（支持账户、二级分类级联筛选、标签、关键词筛选）。
    - 右侧/下方：分类支出占比图、各账户与信用卡欠款卡片。
-   - 快捷入口：**3 秒记账弹窗**、**AI 一句话/截图解析确认卡片**、**支付宝/微信 CSV 导入向导（预览 → 去重确认 → 入库）**。
+   - 统一分类选择器：全站 6 处分类入口（极速记一笔、编辑流水、AI 草稿、周期账单、CSV 导入、流水筛选栏）统一复用 `CategoryCascader`（左栏悬停/聚焦/点击展开子类，右栏支持不细分直选父级，双栏独立滚动不锁死弹窗）。
+   - **极速记一笔弹窗 (`QuickEntryDialog`)**：Operate 模式 4 区紧凑布局——单行顶栏（标题 + `⌘J` + 自适应模式切换 `日常记账 | 投资持仓`）→ 焦点金额舞台（`SegmentedControl fullWidth` 收支/转账滑块 + 方向/货币符号前缀 + 无框大字号输入 + 尾部币种码）→ 2 列 `账户 / CategoryCascader` 与全宽备注 → 底部操作栏（左侧 `DateTimePicker compact` 时间胶囊 + 右侧取消/立即入账主按钮）；「投资持仓」Tab 同步复用 `SegmentedControl fullWidth`。
+   - 其他快捷入口：**AI 一句话/截图解析确认卡片**、**支付宝/微信 CSV 导入向导（预览 → 去重确认 → 入库）**。
 
 ---
 

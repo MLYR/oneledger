@@ -86,16 +86,16 @@ OneLedger/
 
 ### 2.1 Provider 抽象与容错策略
 后端定义统一接口 `BaseQuoteProvider`（`fetch_live_quotes(symbols)`、`fetch_daily_history(symbol, days)`、`search_assets(query)`），通过 `QuoteAggregator` + `market_quote_cache`（PostgreSQL 持久化缓存）+ `quote_sync` 后台刷新器编排：
-- **按市场真批量拉取**：对支持批量查询的免费源（东财、新浪、腾讯、CoinGecko），`QuoteAggregator` 按市场按批（50–100 支/批）合并为极少数 HTTP 请求，彻底避免 400+ QDII 成分股拆成单支请求风暴；对仅支持单支且易限流的 Yahoo 源，QDII 估值仅在快源权重覆盖不足或高权重缺口时限时补拉，**遇 429 立即熔断 180s 跳过**并复用持久化缓存。
+- **按市场真批量拉取与并发合并**：对支持批量查询的免费源（东财、新浪、腾讯、CoinGecko），`QuoteAggregator` 按市场按批（50–100 支/批，`Semaphore(4)` 并发分片）合并为极少数 HTTP 请求，彻底避免 400+ QDII 成分股拆成单支请求风暴；`QuoteAggregator` 与 `FxService` 通过锁前时间戳（`refreshed_at >= request_started_at`）合并重叠并发的 `force_refresh` 请求，且 `QdiiValuationService.estimate_qdii_quotes_batch` 跨基金去重并发预取成分股与汇率（超时保留已完成 QDII 结果与新鲜汇率落库）；对仅支持单支且易限流的 Yahoo 源，QDII 估值仅在快源权重覆盖不足或高权重缺口时限时补拉，**遇 429 立即熔断 180s 跳过**并复用持久化缓存。
 - **读路径彻底解耦（SWR 秒开）**：`/positions`、`/dashboard/today`、`/accounts/summary`、`/positions/{id}/detail` 默认请求 (`force_refresh=false`) **绝不阻塞等待外网行情**，直接毫秒级读取内存缓存 → PostgreSQL `market_quote_cache` → `asset_prices_daily` → 持仓成本兜底；命中过期缓存时仅在后台异步触发单飞合并刷新。仅用户主动触发 `force_refresh=true` 时才前台拉取，且受 **5 秒总超时预算**（单源超时 **2.5s**）约束，超时立即合并已成功部分与缓存返回。
 - **主备降级与全局外网退避熔断**：单源超时（默认 2.5s）或连续失败 2 次熔断 180s；全局外网连续不可达时进入指数退避（`30s → 120s → 300s`），断网期间零风暴重试并清晰标记 `stale: true`。
-- **休市零请求与离线开关**：后台行情同步任务仅在对应市场开盘时段每 2 分钟刷新，收盘后补拉 1 次确认收盘价，之后**休市与周末全天 0 外网请求**；QDII 实时估值跟随底层市场开盘态；官方正式净值回补限定工作日 `09:30/15:30/21:00/23:30` 与周六 `09:30`（周日跳过）；小时/日切快照改为纯读本地持久化缓存与数据库；用户可一键开启 `market_refresh_mode = "manual_only"`（仅手动刷新/离线模式）暂停全部自动联网与前端定时轮询。
+- **休市零请求、收盘日线自动落库与离线开关**：后台行情同步任务仅在对应市场开盘时段每 2 分钟刷新，收盘后补拉 1 次确认收盘价（A 股 `>15:05` / 港股 `>16:15` / 美股 `>20:00`），且在通过 `trade_date == last_close_date` 节假日校验后自动写入 `asset_prices_daily` 并触发当日 `NetWorthSnapshot` 重算，之后**休市与周末全天 0 外网请求**；QDII 实时估值跟随底层市场开盘态；官方正式净值回补限定工作日 `09:30/15:30/21:00/23:30` 与周六 `09:30`（周日跳过）；小时/日切快照改为纯读本地持久化缓存与数据库；用户可一键开启 `market_refresh_mode = "manual_only"`（仅手动刷新/离线模式）暂停全部自动联网与前端定时轮询。
 - **前端 `localStorage` 只读兜底**：核心看板快照按用户持久化于浏览器 `localStorage`（7 天保留，登出或真实 `HTTP 401` 立即清空），配合 8 秒请求超时与网络异常识别，后端短暂重启或断联时保留当前页面只读视图而不误踢回登录页。
 
 | 资产类别 | 主免费源 | 备用免费源 | 盘中缓存 TTL | 备注 |
 | :--- | :--- | :--- | :--- | :--- |
 | `CN_STOCK` (A股/场内ETF) | 新浪财经 (批量) | 东方财富 | 30s | 交易日 09:15–15:05 刷新 |
-| `HK_STOCK` (港股) | 新浪港股 (批量) | 东方财富 / Yahoo Finance | 30s | 交易日 09:00–16:10 刷新 |
+| `HK_STOCK` (港股) | 新浪港股 (批量) | 东方财富 / Yahoo Finance | 30s | 交易日 09:00–16:15 刷新 |
 | `US_STOCK` (美股) | 腾讯美股 (批量) | Yahoo Finance / Stooq | 30s | 支持可选盘前/盘后报价 |
 | `CN_FUND` (公募基金) | 天天基金 / AKShare | 东方财富净值接口 | 5m | 晚间 20:00–23:30 轮询正式净值 |
 | `CN_QDII` (QDII 基金) | **自研三级估值引擎** | 官方 T+1/T+2 净值 | 60s | 见第 3 节 |

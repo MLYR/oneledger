@@ -82,8 +82,8 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/assets/search?q=&asset_class=` | 跨市场搜索 A 股、港股、美股、公募基金、QDII、加密货币 |
-| `GET` | `/positions` | 获取当前所有活跃持仓（默认 `force_refresh=false` 毫秒级直读内存+PostgreSQL `market_quote_cache` 零外网阻塞并异步触发后台刷新；`force_refresh=true` 设 5s 总超时预算、超时部分自动回退缓存；附 `quote_cache_status`、`stale_quote_count`、`quotes_updated_at`、`market_refresh_mode`、`refresh_timed_out` 状态元信息及跨日过期缓存不误算今日盘中盈亏保护） |
-| `GET` | `/positions/{id}/detail` | 单一持仓全景穿透详情（基础信息、回本涨幅/安全垫、持有天数、含成本基准线价格/净值走势、单品种逐日盈亏走势与月历、交易流水） |
+| `GET` | `/positions` | 获取当前所有活跃持仓（默认 `force_refresh=false` 毫秒级直读内存+PostgreSQL `market_quote_cache` 零外网阻塞并异步触发后台刷新；`force_refresh=true` 设 5s 总超时预算、超时部分自动回退缓存；附 `quote_cache_status`、`stale_quote_count`、`quotes_updated_at`、`market_refresh_mode`、`refresh_timed_out` 状态元信息及跨日过期缓存不误算今日盘中盈亏保护；股票收盘后返回 `live_status="closed"` 且保留非空 `live_pnl_base` 代表当日已收盘盈亏，`live_pnl_base=null` 代表盘前/周末待开盘） |
+| `GET` | `/positions/{id}/detail` | 单一持仓全景穿透详情（基础信息、回本涨幅/安全垫、持有天数、含成本基准线价格/净值走势、单品种逐日盈亏走势与月历、交易流水；单标的结算状态独立判定，非 QDII 不继承组合级 `pending_qdii`，自动叠加当日实时/收盘盈亏并在胜率统计中排除 `non_trading`/`pending_qdii`） |
 | `POST` | `/positions/{id}/move-account` | 将指定持仓迁移至其他账户（自动合并同标的持仓重算加权均价，可选同步搬迁关联扣款/回款流水） |
 | `DELETE` | `/positions/{id}` | 撤销误录持仓（同事务删除全部关联投资流水、回滚资金户余额并移除持仓记录） |
 | `GET` / `POST` | `/investments/transactions` | 查询投资变动流水 / 录入 `INITIAL`、`BUY`、`SELL`、`DIVIDEND_CASH`、`DIVIDEND_REINVEST`、`SPLIT`、`AIRDROP`、`ADJUST` |
@@ -96,7 +96,7 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
-| `GET` | `/dashboard/today` | **今日总览**：默认零外网阻塞直读本地缓存与数据库，返回全资产汇总、昨日已结算与今日实时/待公布盈亏、近 30 日走势 `recent_points`、本月财务脉搏 `month_pulse`、核心账户快照、近期收支、周期账单与预算预警、资产大类占比及行情缓存状态元信息 |
+| `GET` | `/dashboard/today` | **今日总览**：默认零外网阻塞直读本地缓存与数据库，返回全资产汇总、昨日已结算与今日实时/待公布盈亏、`top_movers`（含 `live_pnl_base` 区分当日已收盘与待开盘）、近 30 日走势 `recent_points`、本月财务脉搏 `month_pulse`、核心账户快照、近期收支、周期账单与预算预警、资产大类占比及行情缓存状态元信息 |
 | `GET` | `/dashboard/trends?range=30d` | **每日统计（总资产 / 投资向）**：`TrendPointOut` 含 `daily_income`（当日非投资联动收入）与 `net_worth_delta`（较前完整净资产日变动），支撑交易日交割、A 股/QDII 归因分项、逐品种盈亏明细、总资产日历与三维度资产走势曲线（总资产 / 投资总资产 / 资金账户总资产） |
 | `GET` | `/dashboard/investment-stats?range=30d` | **每日统计 · 投资统计专口**：完整返回交易日交割点（含 `daily_income`/`net_worth_delta`）、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行（`7d` / `30d` / `90d` / `ytd` / `all`） |
 | `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
