@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArchiveRestore,
   ArrowLeftRight,
   Briefcase,
   History,
@@ -11,11 +12,9 @@ import {
   Scale,
   X,
 } from "lucide-react";
-import {
-  formatSigned,
-  pnlClass,
-  trimTrailingZeros,
-} from "@/components/investments/positions-table";
+import { AccountDetailMetrics } from "@/components/accounts/account-detail-metrics";
+import { AccountChannelBadge } from "@/components/accounts/account-icon";
+import { formatSigned, pnlClass, trimTrailingZeros } from "@/components/investments/positions-table";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoticeBanner } from "@/components/ui/notice-banner";
@@ -33,10 +32,13 @@ import {
   listTransactions,
   reconcileAccount,
 } from "@/lib/api/ledger";
+import { isNegativeDecimal } from "@/lib/decimal";
 import {
   formatGroupedDecimal,
+  formatLocalDate,
+  formatLocalMonthDayTime,
   formatMaskedMoney,
-  formatSignedMaskedMoney,
+  formatTxSource,
 } from "@/lib/format";
 import { useThemePrefs } from "@/lib/theme";
 
@@ -47,7 +49,11 @@ interface AccountDetailDrawerProps {
   onClose: () => void;
   onEdit: (acc: AccountSummaryItem) => void;
   onTransfer: (acc: AccountSummaryItem) => void;
+  onRepay: (acc: AccountSummaryItem) => void;
+  onQuickEntry: (acc: AccountSummaryItem) => void;
   onAddInvestment: (acc: AccountSummaryItem) => void;
+  onRestore: (acc: AccountSummaryItem) => void;
+  onEditTx: (tx: TransactionOut) => void;
   onDataChanged: () => void;
 }
 
@@ -58,7 +64,11 @@ export function AccountDetailDrawer({
   onClose,
   onEdit,
   onTransfer,
+  onRepay,
+  onQuickEntry,
   onAddInvestment,
+  onRestore,
+  onEditTx,
   onDataChanged,
 }: AccountDetailDrawerProps) {
   const { privacyHidden } = useThemePrefs();
@@ -106,6 +116,7 @@ export function AccountDetailDrawer({
   }, [account, suspended, onClose]);
 
   if (!account) return null;
+  const isDebt = account.group === "liability" && isNegativeDecimal(account.current_balance);
 
   async function handleReconcile() {
     if (!account) return;
@@ -135,67 +146,29 @@ export function AccountDetailDrawer({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-xl flex-col border-l border-border-strong bg-surface text-foreground"
-        style={{ boxShadow: "var(--float-shadow)" }}
+        className="ol-drawer-panel flex h-full w-full max-w-xl flex-col border-l border-border-strong text-foreground"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 顶栏 */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-          <div className="min-w-0">
-            <h2 id="acc-detail-title" className="truncate text-base font-bold">
-              {account.name}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              原币种 {account.currency} · 折算汇率 {trimTrailingZeros(account.fx_rate_to_base, 4)}
-            </p>
+          <div className="flex min-w-0 items-center gap-3">
+            <AccountChannelBadge accountType={account.account_type} size="sm" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 id="acc-detail-title" className="truncate text-base font-bold">{account.name}</h2>
+                {account.is_archived ? <span className="ol-badge py-0 text-[10px]">已归档</span> : null}
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                原币种 {account.currency} · 折算汇率 {trimTrailingZeros(account.fx_rate_to_base, 4)}
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭账户详情抽屉"
-            className="ol-tool-btn w-[34px] px-0"
-          >
+          <button type="button" onClick={onClose} aria-label="关闭账户详情抽屉" className="ol-tool-btn w-[34px] px-0">
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {/* 资产拆解卡 */}
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="ol-metric-well p-3.5">
-              <div className="text-[11px] text-muted-foreground">
-                可用资金 ({account.currency})
-              </div>
-              <div
-                className={`mt-1 text-base font-bold tabular-nums ${
-                  account.is_negative_cash ? "text-danger" : "text-foreground"
-                }`}
-              >
-                {formatMaskedMoney(account.current_balance, privacyHidden)}
-              </div>
-            </div>
-
-            <div className="ol-metric-well p-3.5">
-              <div className="text-[11px] text-muted-foreground">持仓市值 ({baseCurrency})</div>
-              <div className="mt-1 text-base font-bold text-foreground tabular-nums">
-                {formatMaskedMoney(account.invest_market_value_base, privacyHidden)}
-              </div>
-            </div>
-
-            <div className="ol-metric-well p-3.5">
-              <div className="text-[11px] text-muted-foreground">账户总资产 ({baseCurrency})</div>
-              <div className="mt-1 text-base font-bold text-foreground tabular-nums">
-                {formatMaskedMoney(account.total_asset_base, privacyHidden)}
-              </div>
-            </div>
-
-            <div className="ol-metric-well p-3.5">
-              <div className="text-[11px] text-muted-foreground">今日持仓盈亏</div>
-              <div className={`mt-1 text-base font-bold tabular-nums ${pnlClass(account.today_pnl_base)}`}>
-                {formatSignedMaskedMoney(account.today_pnl_base, privacyHidden)}
-              </div>
-            </div>
-          </div>
+          <AccountDetailMetrics account={account} baseCurrency={baseCurrency} privacyHidden={privacyHidden} />
 
           {account.is_negative_cash ? (
             <div className="ol-danger-box px-3.5 py-2.5 text-xs font-medium">
@@ -203,53 +176,47 @@ export function AccountDetailDrawer({
             </div>
           ) : null}
 
-          <NoticeBanner
-            message={notice}
-            variant="info"
-            autoHideMs={5000}
-            onDismiss={() => setNotice(null)}
-          />
+          <NoticeBanner message={notice} variant="info" autoHideMs={5000} onDismiss={() => setNotice(null)} />
 
-          {/* 快捷操作条 */}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onTransfer(account)}
-              className="ol-tool-btn-primary"
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>划转 / 银证转账</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddInvestment(account)}
-              className="ol-tool-btn"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>录一笔持仓</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onEdit(account)}
-              title="手动修正当前账面余额（会按差额调整初始余额）"
-              className="ol-tool-btn"
-            >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>编辑 / 校准余额</span>
-            </button>
-            <button
-              type="button"
-              disabled={reconciling}
-              onClick={() => void handleReconcile()}
-              title="按全部历史流水重算余额并校验账面是否一致"
-              className="ol-tool-btn disabled:opacity-50"
-            >
-              <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{reconciling ? "对账中..." : "一键对账"}</span>
-            </button>
+            {account.is_archived ? (
+              <button type="button" onClick={() => onRestore(account)} className="ol-tool-btn-primary">
+                <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>恢复启用账户</span>
+              </button>
+            ) : (
+              <>
+                {isDebt ? (
+                  <button type="button" onClick={() => onRepay(account)} className="ol-tool-btn-primary">
+                    <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>一键还款</span>
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => onQuickEntry(account)} className="ol-tool-btn-primary">
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>记一笔</span>
+                  </button>
+                )}
+                <button type="button" onClick={() => onTransfer(account)} className="ol-tool-btn">
+                  <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>划转 / 银证转账</span>
+                </button>
+                <button type="button" onClick={() => onAddInvestment(account)} className="ol-tool-btn">
+                  <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>录持仓</span>
+                </button>
+                <button type="button" onClick={() => onEdit(account)} className="ol-tool-btn">
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>编辑 / 校准</span>
+                </button>
+                <button type="button" disabled={reconciling} onClick={() => void handleReconcile()} className="ol-tool-btn disabled:opacity-50">
+                  <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{reconciling ? "对账中..." : "一键对账"}</span>
+                </button>
+              </>
+            )}
           </div>
 
-          {/* Detail Tabs */}
           <div className="border-b border-border pb-3">
             <SegmentedControl
               ariaLabel="账户详情明细分类"
@@ -283,14 +250,11 @@ export function AccountDetailDrawer({
                         />
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {p.symbol} · {formatMaskedMoney(trimTrailingZeros(p.quantity, 0), privacyHidden)} 股/份 · 现价{" "}
-                        {formatGroupedDecimal(trimTrailingZeros(p.latest_price, 2))}
+                        {p.symbol} · {formatMaskedMoney(trimTrailingZeros(p.quantity, 0), privacyHidden)} 股/份 · 现价 {formatGroupedDecimal(trimTrailingZeros(p.latest_price, 2))}
                       </div>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">
-                      <div className="font-semibold text-foreground">
-                        {formatMaskedMoney(p.market_value_base, privacyHidden)}
-                      </div>
+                      <div className="font-semibold text-foreground">{formatMaskedMoney(p.market_value_base, privacyHidden)}</div>
                       <div className={`text-[11px] ${pnlClass(p.unrealized_pnl_base)}`}>
                         {formatMaskedMoney(formatSigned(p.unrealized_pnl_base), privacyHidden)}
                       </div>
@@ -305,37 +269,35 @@ export function AccountDetailDrawer({
             ) : (
               <div className="divide-y divide-border">
                 {cashTxs.map((tx) => {
-                  const isIn =
-                    tx.tx_type === "income" ||
-                    (tx.tx_type === "transfer" && tx.to_account_id === account.id);
-                  const amtDisplay =
-                    tx.tx_type === "transfer" && tx.to_account_id === account.id && tx.to_amount
-                      ? tx.to_amount
-                      : tx.amount;
+                  const isIn = tx.tx_type === "income" || (tx.tx_type === "transfer" && tx.to_account_id === account.id);
+                  const isInvLinked = tx.source === "investment_link";
+                  const amtDisplay = tx.tx_type === "transfer" && tx.to_account_id === account.id && tx.to_amount ? tx.to_amount : tx.amount;
+                  const srcLabel = formatTxSource(tx.source);
                   return (
-                    <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                    <div key={tx.id} className="group flex items-center justify-between gap-2 py-2.5 text-xs">
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">
-                          {tx.note || tx.tx_type}
+                          {tx.note || (tx.tx_type === "transfer" ? "账户划转" : tx.tx_type === "income" ? "日常收入" : "日常支出")}
                         </div>
                         <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          {new Date(tx.occurred_at).toLocaleString("zh-CN", {
-                            month: "2-digit",
-                            day: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            hour12: false,
-                          })}{" "}
-                          · {tx.source}
+                          {formatLocalMonthDayTime(tx.occurred_at)}{srcLabel ? ` · ${srcLabel}` : ""}
                         </div>
                       </div>
-                      <div
-                        className={`shrink-0 font-semibold tabular-nums ${
-                          isIn ? "text-income" : "text-foreground"
-                        }`}
-                      >
-                        {isIn ? "+" : "-"}
-                        {formatMaskedMoney(amtDisplay, privacyHidden)}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {!isInvLinked ? (
+                          <button
+                            type="button"
+                            onClick={() => onEditTx(tx)}
+                            aria-label="编辑此笔流水"
+                            title="编辑流水"
+                            className="hidden rounded-[var(--radius-sm)] p-1 text-muted-foreground hover:bg-surface-hover hover:text-foreground group-hover:inline-flex group-focus-within:inline-flex"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        ) : null}
+                        <span className={`font-semibold tabular-nums ${isIn ? "text-income" : "text-foreground"}`}>
+                          {isIn ? "+" : "-"}{formatMaskedMoney(amtDisplay, privacyHidden)}
+                        </span>
                       </div>
                     </div>
                   );
@@ -356,9 +318,7 @@ export function AccountDetailDrawer({
                       {tx.asset_name} ({tx.symbol})
                     </div>
                     <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                      {new Date(tx.occurred_at).toLocaleDateString("zh-CN")} · 数量{" "}
-                      {formatMaskedMoney(trimTrailingZeros(tx.quantity_delta, 0), privacyHidden)} · 单价{" "}
-                      {formatGroupedDecimal(trimTrailingZeros(tx.unit_price, 2))} {tx.currency}
+                      {formatLocalDate(tx.occurred_at)} · 数量 {formatMaskedMoney(trimTrailingZeros(tx.quantity_delta, 0), privacyHidden)} · 单价 {formatGroupedDecimal(trimTrailingZeros(tx.unit_price, 2))} {tx.currency}
                     </div>
                   </div>
                   <div className="shrink-0 text-[11px] text-muted-foreground">

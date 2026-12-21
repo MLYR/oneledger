@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Check, X } from "lucide-react";
+import { ArrowLeftRight, Check } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -15,6 +23,8 @@ interface AccountTransferDialogProps {
   accounts: AccountSummaryItem[];
   defaultFromId?: string | null;
   defaultToId?: string | null;
+  defaultAmount?: string | null;
+  defaultNote?: string | null;
   onClose: () => void;
   onTransferred: () => void;
 }
@@ -24,6 +34,8 @@ export function AccountTransferDialog({
   accounts,
   defaultFromId,
   defaultToId,
+  defaultAmount,
+  defaultNote,
   onClose,
   onTransferred,
 }: AccountTransferDialogProps) {
@@ -46,28 +58,24 @@ export function AccountTransferDialog({
 
     const currentAccounts = activeAccountsRef.current;
     setError(null);
-    setAmount("");
+    setAmount(defaultAmount ?? "");
     setToAmount("");
-    setNote("");
-    const initialFrom = defaultFromId ?? currentAccounts[0]?.id ?? "";
-    const initialTo =
-      defaultToId ??
-      currentAccounts.find((a) => a.id !== initialFrom)?.id ??
-      "";
-    setFromId(initialFrom);
-    setToId(initialTo);
-  }, [open, defaultFromId, defaultToId]);
+    setNote(defaultNote ?? "");
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+    if (defaultToId && !defaultFromId) {
+      const cashCandidate =
+        currentAccounts.find((a) => a.id !== defaultToId && a.group === "cash") ??
+        currentAccounts.find((a) => a.id !== defaultToId);
+      setFromId(cashCandidate?.id ?? "");
+      setToId(defaultToId);
+    } else {
+      const initialFrom = defaultFromId ?? currentAccounts[0]?.id ?? "";
+      const initialTo =
+        defaultToId ?? currentAccounts.find((a) => a.id !== initialFrom)?.id ?? "";
+      setFromId(initialFrom);
+      setToId(initialTo);
+    }
+  }, [open, defaultFromId, defaultToId, defaultAmount, defaultNote]);
 
   const fromAcc = activeAccounts.find((a) => a.id === fromId);
   const toAcc = activeAccounts.find((a) => a.id === toId);
@@ -118,35 +126,19 @@ export function AccountTransferDialog({
   }
 
   return (
-    <div
-      className="ol-overlay-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="transfer-dialog-title"
-      onClick={onClose}
-    >
-      <div
-        className="ol-dialog-panel w-full max-w-md p-5 text-foreground"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
             <ArrowLeftRight className="h-4 w-4 text-accent-ink" aria-hidden="true" />
-            <h2 id="transfer-dialog-title" className="text-base font-bold">
-              账户划转 / 银证转账
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭划转弹窗"
-            className="ol-tool-btn w-[34px] px-0"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+            <span>{defaultNote === "信用卡还款" ? "信用卡还款划转" : "账户划转 / 银证转账"}</span>
+          </DialogTitle>
+          <DialogDescription>
+            支持同币种直转、跨币种按实际入账额划转及信用卡一键还款
+          </DialogDescription>
+        </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-3 space-y-4">
           {error ? (
             <div className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
@@ -155,9 +147,7 @@ export function AccountTransferDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-muted-foreground">
-                转出账户
-              </label>
+              <label className="block text-xs font-medium text-muted-foreground">转出账户</label>
               <UiSelect
                 ariaLabel="转出账户"
                 value={fromId}
@@ -170,9 +160,7 @@ export function AccountTransferDialog({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-muted-foreground">
-                转入账户
-              </label>
+              <label className="block text-xs font-medium text-muted-foreground">转入账户</label>
               <UiSelect
                 ariaLabel="转入账户"
                 value={toId}
@@ -198,8 +186,7 @@ export function AccountTransferDialog({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-input mt-1 h-9 w-full px-3 text-sm tabular-nums"
               />
             </div>
 
@@ -215,8 +202,7 @@ export function AccountTransferDialog({
                   value={toAmount}
                   onChange={(e) => setToAmount(e.target.value)}
                   placeholder="实际到账额"
-                  className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                  style={{ borderRadius: "var(--radius)" }}
+                  className="ol-input mt-1 h-9 w-full px-3 text-sm tabular-nums"
                 />
               </div>
             ) : null}
@@ -232,32 +218,21 @@ export function AccountTransferDialog({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="如 银证转入 / 信用卡还款"
-              className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-input mt-1 h-9 w-full px-3 text-sm"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+          <DialogFooter>
+            <button type="button" onClick={onClose} className="ol-tool-btn">
               取消
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              <Check className="h-4 w-4" aria-hidden="true" />
+            <button type="submit" disabled={submitting} className="ol-tool-btn-primary">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{submitting ? "划转中..." : "确认划转"}</span>
             </button>
-          </div>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

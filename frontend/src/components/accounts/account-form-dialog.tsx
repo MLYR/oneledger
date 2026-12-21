@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -86,17 +94,6 @@ export function AccountFormDialog({
     }
   }, [open, editingAccount]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   const isCreditCard = accountType === "credit_card";
   const selectedTypeMeta = ACCOUNT_TYPE_OPTIONS.find((o) => o.value === accountType);
 
@@ -125,8 +122,7 @@ export function AccountFormDialog({
         saved = await updateAccount(editingAccount.id, {
           name: name.trim(),
           credit_limit: isCreditCard && limitStr ? limitStr : null,
-          calibrated_balance:
-            balStr !== editingAccount.current_balance ? balStr : null,
+          calibrated_balance: balStr !== editingAccount.current_balance ? balStr : null,
         });
       } else {
         saved = await createAccount({
@@ -148,32 +144,18 @@ export function AccountFormDialog({
   }
 
   return (
-    <div
-      className="ol-overlay-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="account-form-title"
-      onClick={onClose}
-    >
-      <div
-        className="ol-dialog-panel w-full max-w-md p-5 text-foreground"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="account-form-title" className="text-base font-bold">
-            {isEdit ? "编辑账户 / 校准余额" : "新建资金 / 投资账户"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭账户弹窗"
-            className="ol-tool-btn w-[34px] px-0"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "编辑账户 / 校准余额" : "新建资金 / 投资账户"}</DialogTitle>
+          <DialogDescription>
+            {isEdit
+              ? "修改当前账面余额将自动按差额调整初始余额，保持历史流水对账一致"
+              : "支持日常资金户、证券/交易所账户及信用卡负债账户"}
+          </DialogDescription>
+        </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-3 space-y-4">
           {error ? (
             <div className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
               {error}
@@ -189,12 +171,11 @@ export function AccountFormDialog({
                     key={opt.value}
                     type="button"
                     onClick={() => setAccountType(opt.value)}
-                    className={`border px-2.5 py-2 text-left text-xs transition-colors ${
+                    className={`rounded-[var(--radius-sm)] border px-2.5 py-2 text-left text-xs transition-colors ${
                       accountType === opt.value
-                        ? "border-primary bg-primary/10 font-semibold text-primary"
-                        : "border-border bg-background text-foreground hover:border-primary/50"
+                        ? "border-accent-border bg-accent-soft font-semibold text-accent-ink"
+                        : "border-border bg-surface-subtle/60 text-foreground hover:border-accent-border"
                     }`}
-                    style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
                   >
                     <div>{opt.label}</div>
                     <div className="mt-0.5 text-[10px] font-normal text-muted-foreground">
@@ -216,16 +197,13 @@ export function AccountFormDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={selectedTypeMeta?.placeholder ?? "输入账户名称"}
-              className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              style={{ borderRadius: "var(--radius)" }}
+              className="ol-input mt-1 h-9 w-full px-3 text-sm"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-muted-foreground">
-                币种
-              </label>
+              <label className="block text-xs font-medium text-muted-foreground">币种</label>
               <UiSelect
                 ariaLabel="账户币种"
                 value={currency}
@@ -247,8 +225,7 @@ export function AccountFormDialog({
                 value={balance}
                 onChange={(e) => setBalance(e.target.value)}
                 placeholder="0.00"
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-input mt-1 h-9 w-full px-3 text-sm tabular-nums"
               />
             </div>
           </div>
@@ -265,33 +242,22 @@ export function AccountFormDialog({
                 value={creditLimit}
                 onChange={(e) => setCreditLimit(e.target.value)}
                 placeholder="如 50000.00"
-                className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                style={{ borderRadius: "var(--radius)" }}
+                className="ol-input mt-1 h-9 w-full px-3 text-sm tabular-nums"
               />
             </div>
           ) : null}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="border border-border bg-background px-4 py-2 text-sm text-foreground hover:border-primary"
-              style={{ borderRadius: "var(--radius)" }}
-            >
+          <DialogFooter>
+            <button type="button" onClick={onClose} className="ol-tool-btn">
               取消
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              style={{ borderRadius: "var(--radius)" }}
-            >
-              <Check className="h-4 w-4" aria-hidden="true" />
+            <button type="submit" disabled={submitting} className="ol-tool-btn-primary">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{submitting ? "保存中..." : "保存账户"}</span>
             </button>
-          </div>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

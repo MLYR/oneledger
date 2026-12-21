@@ -1,114 +1,110 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowLeftRight,
-  Plus,
-  RefreshCw,
-} from "lucide-react";
-import { AccountDetailDrawer } from "@/components/accounts/account-detail-drawer";
-import { AccountFormDialog } from "@/components/accounts/account-form-dialog";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Archive, ArrowLeftRight, Plus, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { AccountGroupSection } from "@/components/accounts/account-group-section";
 import { AccountsKpiStrip } from "@/components/accounts/accounts-kpi-strip";
-import { AccountTransferDialog } from "@/components/accounts/account-transfer-dialog";
-import {
-  InvestmentTxDrawer,
-  type InvestmentDrawerPrefill,
-} from "@/components/investments/investment-tx-drawer";
-import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { AccountsModals, type TransferModalState } from "@/components/accounts/accounts-modals";
+import type { InvestmentDrawerPrefill } from "@/components/investments/investment-tx-drawer";
+import { DATA_CHANGED_EVENT, openQuickEntryModal } from "@/components/layout/app-shell";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
-import { toast } from "sonner";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError, isNetworkError } from "@/lib/api/client";
 import {
   type AccountOut,
   type AccountSummaryItem,
   type AccountsSummaryResponse,
+  type CategoryTreeOut,
+  type TransactionOut,
   archiveAccount,
   fetchAccountsSummary,
+  listCategories,
+  updateAccount,
 } from "@/lib/api/ledger";
-import { formatLocalClockTime, formatMaskedMoney, isZeroAmount } from "@/lib/format";
+import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
+import { formatLocalClockTime, isZeroAmount } from "@/lib/format";
 import {
   GLOBAL_REFRESH_EVENT,
+  beginGlobalRefreshActivity,
+  endGlobalRefreshActivity,
   reportMarketHealth,
   reportMarketHealthFromMeta,
 } from "@/lib/market-status";
+import { animateRefreshSettle } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
+
+type GroupFilter = "all" | "investment" | "cash" | "liability";
 
 export default function AccountsPage() {
   const { privacyHidden } = useThemePrefs();
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
   const cacheKey = `accounts:summary:${includeArchived ? "all" : "active"}`;
   const [summary, setSummary] = useState<AccountsSummaryResponse | null>(() =>
     getCached<AccountsSummaryResponse>("accounts:summary:active"),
   );
-  const [loading, setLoading] = useState(
-    () => !getCached<AccountsSummaryResponse>("accounts:summary:active"),
-  );
+  const [categories, setCategories] = useState<CategoryTreeOut[]>([]);
+  const [loading, setLoading] = useState(() => !getCached<AccountsSummaryResponse>("accounts:summary:active"));
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountSummaryItem | null>(null);
-  const [transferOpen, setTransferOpen] = useState(false);
-  const [transferFromId, setTransferFromId] = useState<string | null>(null);
+  const [transferState, setTransferState] = useState<TransferModalState>({
+    open: false, fromId: null, toId: null, amount: null, note: null,
+  });
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
-
+  const [editingTx, setEditingTx] = useState<TransactionOut | null>(null);
   const [invDrawerOpen, setInvDrawerOpen] = useState(false);
   const [invPrefill, setInvPrefill] = useState<InvestmentDrawerPrefill | null>(null);
   const [archivingAccount, setArchivingAccount] = useState<AccountSummaryItem | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
-  const loadAll = useCallback(
-    async (forceRefresh = false) => {
-      const cached = getCached<AccountsSummaryResponse>(cacheKey);
-      if (cached && !forceRefresh) {
-        setSummary(cached);
-        setLoading(false);
+  const loadAll = useCallback(async (forceRefresh = false) => {
+    const cached = getCached<AccountsSummaryResponse>(cacheKey);
+    if (cached && !forceRefresh) { setSummary(cached); setLoading(false); }
+    if (forceRefresh) {
+      setRefreshing(true);
+      beginGlobalRefreshActivity();
+    }
+    setError(null);
+    try {
+      const sumData = await fetchAccountsSummary({ includeArchived, forceRefresh });
+      setSummary(sumData);
+      setUpdatedAt(sumData.quotes_updated_at ? new Date(sumData.quotes_updated_at) : new Date());
+      setCached(cacheKey, sumData);
+      reportMarketHealthFromMeta(sumData);
+      if (forceRefresh) {
+        if (sumData.refresh_timed_out) toast.warning("部分行情源超时，已保留本地缓存");
+        else toast.success("账户资产已更新");
+        animateRefreshSettle(contentRef.current);
       }
-      if (forceRefresh) setRefreshing(true);
-      setError(null);
-      try {
-        const sumData = await fetchAccountsSummary({ includeArchived, forceRefresh });
-        const quoteTime = sumData.quotes_updated_at
-          ? new Date(sumData.quotes_updated_at)
-          : new Date();
-        setSummary(sumData);
-        setUpdatedAt(quoteTime);
-        setCached(cacheKey, sumData);
-        reportMarketHealthFromMeta(sumData);
-        if (forceRefresh && sumData.refresh_timed_out) {
-          toast.warning("部分行情源超时，已保留本地缓存");
-        }
-      } catch (err: unknown) {
-        if (err instanceof ApiError && err.status === 401) {
-          setError("请先登录后管理资金与投资账户。");
-        } else if (isNetworkError(err)) {
-          reportMarketHealth({ status: "offline", message: err.message });
-          if (forceRefresh) toast.warning("网络暂不可达，当前展示本地缓存");
-          if (!cached) setError(err.message);
-        } else {
-          const msg = err instanceof ApiError ? err.message : "加载账户资产失败";
-          setError(msg);
-          reportMarketHealth({ status: "error", message: msg });
-        }
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) setError("请先登录后管理资金与投资账户。");
+      else if (isNetworkError(err)) {
+        reportMarketHealth({ status: "offline", message: err.message });
+        if (forceRefresh) toast.warning("网络暂不可达，当前展示本地缓存");
+        if (!cached) setError(err.message);
+      } else {
+        const msg = err instanceof ApiError ? err.message : "加载账户资产失败";
+        setError(msg);
+        reportMarketHealth({ status: "error", message: msg });
       }
-    },
-    [includeArchived, cacheKey],
-  );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+      if (forceRefresh) endGlobalRefreshActivity();
+    }
+  }, [includeArchived, cacheKey]);
 
-  useEffect(() => {
-    void loadAll(false);
-  }, [loadAll]);
-
+  useEffect(() => { void loadAll(false); }, [loadAll]);
   useEffect(() => {
     const onDataChanged = () => void loadAll(false);
     const onGlobalRefresh = () => void loadAll(true);
@@ -122,40 +118,67 @@ export default function AccountsPage() {
 
   const items = useMemo(() => summary?.items ?? [], [summary]);
   const rawAccounts = useMemo<AccountOut[]>(
-    () =>
-      items
-        .filter((a) => !a.is_archived)
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          account_type: a.account_type,
-          currency: a.currency,
-          initial_balance: a.initial_balance,
-          current_balance: a.current_balance,
-          credit_limit: a.credit_limit ?? null,
-          is_archived: a.is_archived,
-          sort_order: a.sort_order,
-          created_at: a.created_at,
-        })),
+    () => items.filter((a) => !a.is_archived).map((a) => ({
+      id: a.id, name: a.name, account_type: a.account_type, currency: a.currency,
+      initial_balance: a.initial_balance, current_balance: a.current_balance,
+      credit_limit: a.credit_limit ?? null, is_archived: a.is_archived,
+      sort_order: a.sort_order, created_at: a.created_at,
+    })),
     [items],
   );
-  const selectedAccount = useMemo(
-    () => items.find((a) => a.id === selectedAccountId) ?? null,
-    [items, selectedAccountId],
-  );
+  const selectedAccount = useMemo(() => items.find((a) => a.id === selectedAccountId) ?? null, [items, selectedAccountId]);
+  const grouped = useMemo(() => ({
+    cash: items.filter((a) => a.group === "cash"),
+    investment: items.filter((a) => a.group === "investment"),
+    liability: items.filter((a) => a.group === "liability"),
+  }), [items]);
+  const totalAssetsBase = useMemo(() => {
+    const cash = parseDecimalScaled(summary?.total_cash_base) ?? 0n;
+    const inv = parseDecimalScaled(summary?.total_invest_base) ?? 0n;
+    return formatScaledDecimal((cash > 0n ? cash : 0n) + (inv > 0n ? inv : 0n), 2);
+  }, [summary]);
 
-  const grouped = useMemo(() => {
-    return {
-      cash: items.filter((a) => a.group === "cash"),
-      investment: items.filter((a) => a.group === "investment"),
-      liability: items.filter((a) => a.group === "liability"),
-    };
-  }, [items]);
+  const openTransfer = (opts: Partial<Omit<TransferModalState, "open">>) =>
+    setTransferState({ open: true, fromId: opts.fromId ?? null, toId: opts.toId ?? null, amount: opts.amount ?? null, note: opts.note ?? null });
 
-  async function confirmArchiveAccount() {
+  const handleRepay = (acc: AccountSummaryItem) =>
+    openTransfer({ toId: acc.id, amount: acc.current_balance.replace("-", ""), note: "信用卡还款" });
+
+  async function handleEditTx(tx: TransactionOut) {
+    if (categories.length === 0) {
+      try { setCategories(await listCategories()); } catch { /* ignore */ }
+    }
+    setEditingTx(tx);
+  }
+
+  async function handleRestore(acc: AccountSummaryItem) {
+    try {
+      await updateAccount(acc.id, { is_archived: false });
+      toast.success(`已恢复启用账户「${acc.name}」`);
+      await loadAll(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "恢复账户失败");
+    }
+  }
+
+  async function handleReorder(list: AccountSummaryItem[], index: number, direction: -1 | 1) {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    const reordered = [...list];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIdx, 0, moved);
+    try {
+      await Promise.all(reordered.map((a, i) => updateAccount(a.id, { sort_order: i * 10 })));
+      toast.success(`已调整「${moved.name}」排序`);
+      await loadAll(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "调整排序失败");
+    }
+  }
+
+  async function confirmArchive() {
     if (!archivingAccount) return;
-    setArchiveBusy(true);
-    setError(null);
+    setArchiveBusy(true); setError(null);
     try {
       await archiveAccount(archivingAccount.id);
       if (selectedAccountId === archivingAccount.id) setSelectedAccountId(null);
@@ -171,13 +194,27 @@ export default function AccountsPage() {
   }
 
   const baseCcy = summary?.base_currency ?? "CNY";
-  const hasLiability = !isZeroAmount(summary?.total_liability_base);
+  const sectionProps = {
+    baseCcy, totalAssetsBase, privacyHidden,
+    onSelect: (acc: AccountSummaryItem) => setSelectedAccountId(acc.id),
+    onArchive: (acc: AccountSummaryItem) => setArchivingAccount(acc),
+    onRestore: (acc: AccountSummaryItem) => void handleRestore(acc),
+    onQuickEntry: (acc: AccountSummaryItem) => openQuickEntryModal({ mode: "ledger", accountId: acc.id }),
+    onTransfer: (acc: AccountSummaryItem) => openTransfer({ fromId: acc.id }),
+    onRepay: handleRepay,
+    onEdit: (acc: AccountSummaryItem) => { setEditingAccount(acc); setFormOpen(true); },
+    onAddInvestment: (acc: AccountSummaryItem) => {
+      setInvPrefill({ accountId: acc.id, currency: acc.currency, eventType: "BUY" });
+      setInvDrawerOpen(true);
+    },
+    onReorder: (list: AccountSummaryItem[], idx: number, dir: -1 | 1) => void handleReorder(list, idx, dir),
+  };
 
   return (
     <main className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="账户"
-        description="资金户、证券/交易所投资账户与信用卡负债总览"
+        description="资金户、证券/交易所投资账户与信用卡负债总览，支持快捷记账、一键还款与排序"
         actions={
           <>
             {updatedAt ? (
@@ -185,189 +222,88 @@ export default function AccountsPage() {
                 更新于 {formatLocalClockTime(updatedAt, true)}
               </span>
             ) : null}
-            <button
-              type="button"
-              disabled={items.length < 2}
-              onClick={() => {
-                setTransferFromId(null);
-                setTransferOpen(true);
-              }}
-              className="ol-tool-btn"
-            >
+            <button type="button" disabled={items.length < 2} onClick={() => openTransfer({})} className="ol-tool-btn">
               <ArrowLeftRight className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
               <span>账户划转</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditingAccount(null);
-                setFormOpen(true);
-              }}
-              className="ol-tool-btn-primary"
-            >
+            <button type="button" onClick={() => { setEditingAccount(null); setFormOpen(true); }} className="ol-tool-btn-primary">
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>新建账户</span>
             </button>
-
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => void loadAll(true)}
-              aria-label="刷新行情"
-              title="刷新行情"
-              className="ol-tool-btn w-[34px] px-0"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
+            <button type="button" disabled={refreshing} onClick={() => void loadAll(true)} aria-label="刷新行情" title="刷新行情" className="ol-tool-btn w-[34px] px-0">
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
             </button>
           </>
         }
       />
 
       <NoticeBanner
-        message={error}
-        variant="error"
-        onDismiss={() => setError(null)}
-        action={
-          error?.includes("登录") ? (
-            <Link href="/login" className="underline">
-              前往登录
-            </Link>
-          ) : undefined
-        }
+        message={error} variant="error" onDismiss={() => setError(null)}
+        action={error?.includes("登录") ? <Link href="/login" className="underline">前往登录</Link> : undefined}
       />
-      <NoticeBanner
-        message={notice}
-        variant="success"
-        autoHideMs={4500}
-        onDismiss={() => setNotice(null)}
-      />
+      <NoticeBanner message={notice} variant="success" autoHideMs={4500} onDismiss={() => setNotice(null)} />
 
-      {/* Top 4 KPI Summary Cards */}
-      <AccountsKpiStrip
-        summary={summary}
-        baseCcy={baseCcy}
-        hasLiability={hasLiability}
-        privacyHidden={privacyHidden}
-      />
+      <AccountsKpiStrip summary={summary} baseCcy={baseCcy} hasLiability={!isZeroAmount(summary?.total_liability_base)} privacyHidden={privacyHidden} />
 
-      <div className="flex items-center justify-end">
-        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(e) => setIncludeArchived(e.target.checked)}
-          />
-          <span>显示已归档账户</span>
-        </label>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          ariaLabel="筛选账户分组" value={groupFilter} onChange={setGroupFilter}
+          options={[
+            { value: "all", label: "全部账户", count: items.length },
+            { value: "investment", label: "投资账户", count: grouped.investment.length },
+            { value: "cash", label: "日常资金", count: grouped.cash.length },
+            { value: "liability", label: "信用卡负债", count: grouped.liability.length },
+          ]}
+        />
+        <button
+          type="button" aria-pressed={includeArchived} onClick={() => setIncludeArchived((p) => !p)}
+          className={`ol-tool-btn h-8 px-3 text-xs ${includeArchived ? "border-accent-border bg-accent-soft text-accent-ink" : ""}`}
+        >
+          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{includeArchived ? "隐藏已归档" : "显示已归档"}</span>
+        </button>
       </div>
 
       {loading ? (
-        <div className="ol-surface-card p-10 text-center text-sm text-muted-foreground">
-          正在聚合账户余额与投资持仓...
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="正在加载账户">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="ol-surface-card space-y-3 p-5">
+              <div className="ol-shimmer-line h-5 w-32 rounded-[var(--radius-sm)]" />
+              <div className="ol-shimmer-line h-8 w-40 rounded-[var(--radius-sm)]" />
+              <div className="ol-shimmer-line h-20 w-full rounded-[var(--radius)]" />
+            </div>
+          ))}
         </div>
       ) : (
-        <div className="space-y-6">
-          <AccountGroupSection
-            title="证券 / 投资账户与交易所"
-            subtitle="自动合并账户可用资金与名下全部活跃持仓市值，点击查看持仓与银证转账"
-            list={grouped.investment}
-            kind="investment"
-            baseCcy={baseCcy}
-            privacyHidden={privacyHidden}
-            onSelect={(acc) => setSelectedAccountId(acc.id)}
-            onArchive={(acc) => setArchivingAccount(acc)}
-          />
-          <AccountGroupSection
-            title="日常资金账户"
-            subtitle="支付宝、微信零钱、银行卡与现金；亦可直接持有基金并联动扣款"
-            list={grouped.cash}
-            kind="cash"
-            baseCcy={baseCcy}
-            privacyHidden={privacyHidden}
-            onSelect={(acc) => setSelectedAccountId(acc.id)}
-            onArchive={(acc) => setArchivingAccount(acc)}
-          />
-          <AccountGroupSection
-            title="信用卡与负债账户"
-            subtitle="欠款记负数，自动抵减个人总净资产"
-            list={grouped.liability}
-            kind="liability"
-            baseCcy={baseCcy}
-            privacyHidden={privacyHidden}
-            onSelect={(acc) => setSelectedAccountId(acc.id)}
-            onArchive={(acc) => setArchivingAccount(acc)}
-          />
+        <div
+          ref={contentRef}
+          className={`space-y-6 transition-opacity duration-200 ${refreshing ? "opacity-80" : "opacity-100"}`}
+        >
+          {(groupFilter === "all" || groupFilter === "investment") ? (
+            <AccountGroupSection title="证券 / 投资账户与交易所" subtitle="自动合并账户可用资金与名下全部活跃持仓市值，点击查看持仓与银证转账" list={grouped.investment} kind="investment" {...sectionProps} />
+          ) : null}
+          {(groupFilter === "all" || groupFilter === "cash") ? (
+            <AccountGroupSection title="日常资金账户" subtitle="支付宝、微信零钱、银行卡与现金；亦可直接持有基金并联动扣款" list={grouped.cash} kind="cash" {...sectionProps} />
+          ) : null}
+          {(groupFilter === "all" || groupFilter === "liability") ? (
+            <AccountGroupSection title="信用卡与负债账户" subtitle="欠款记负数，自动抵减个人总净资产；支持信用额度占用追踪与一键还款" list={grouped.liability} kind="liability" {...sectionProps} />
+          ) : null}
         </div>
       )}
 
-      <AccountDetailDrawer
-        account={selectedAccount}
-        baseCurrency={baseCcy}
-        suspended={formOpen || transferOpen || invDrawerOpen}
-        onClose={() => setSelectedAccountId(null)}
-        onEdit={(acc) => {
-          setEditingAccount(acc);
-          setFormOpen(true);
-        }}
-        onTransfer={(acc) => {
-          setTransferFromId(acc.id);
-          setTransferOpen(true);
-        }}
-        onAddInvestment={(acc) => {
-          setInvPrefill({
-            accountId: acc.id,
-            currency: acc.currency,
-            eventType: "BUY",
-          });
-          setInvDrawerOpen(true);
-        }}
-        onDataChanged={() => void loadAll(false)}
-      />
-
-      <AccountFormDialog
-        open={formOpen}
-        editingAccount={editingAccount}
-        onClose={() => setFormOpen(false)}
-        onSaved={() => void loadAll(false)}
-      />
-
-      <AccountTransferDialog
-        open={transferOpen}
-        accounts={items}
-        defaultFromId={transferFromId}
-        onClose={() => setTransferOpen(false)}
-        onTransferred={() => void loadAll(false)}
-      />
-
-      <InvestmentTxDrawer
-        open={invDrawerOpen}
-        accounts={rawAccounts}
-        prefill={invPrefill}
-        onClose={() => setInvDrawerOpen(false)}
-        onCreated={() => void loadAll(true)}
-      />
-
-      <ConfirmDialog
-        open={Boolean(archivingAccount)}
-        title={archivingAccount ? `归档账户「${archivingAccount.name}」` : "归档账户"}
-        description="归档后历史收支与投资流水仍完整保留，但该账户不会再出现在日常记账与活跃账户列表中。"
-        details={
-          archivingAccount
-            ? [
-                `当前余额：${formatMaskedMoney(archivingAccount.current_balance, privacyHidden)} ${archivingAccount.currency}`,
-                "随时可勾选「显示已归档账户」查看历史记录",
-              ]
-            : undefined
-        }
-        confirmLabel="确认归档"
-        variant="danger"
-        busy={archiveBusy}
-        onConfirm={() => void confirmArchiveAccount()}
-        onCancel={() => setArchivingAccount(null)}
+      <AccountsModals
+        items={items} rawAccounts={rawAccounts} categories={categories} baseCcy={baseCcy} privacyHidden={privacyHidden}
+        selectedAccount={selectedAccount} onCloseDetail={() => setSelectedAccountId(null)}
+        formOpen={formOpen} editingAccount={editingAccount} onCloseForm={() => setFormOpen(false)}
+        transferState={transferState} onCloseTransfer={() => setTransferState((s) => ({ ...s, open: false }))}
+        invDrawerOpen={invDrawerOpen} invPrefill={invPrefill} onCloseInvDrawer={() => setInvDrawerOpen(false)}
+        editingTx={editingTx} onCloseEditTx={() => setEditingTx(null)}
+        archivingAccount={archivingAccount} archiveBusy={archiveBusy}
+        onConfirmArchive={() => void confirmArchive()} onCancelArchive={() => setArchivingAccount(null)}
+        onEditAccount={sectionProps.onEdit} onTransfer={sectionProps.onTransfer} onRepay={handleRepay}
+        onQuickEntry={sectionProps.onQuickEntry} onAddInvestment={sectionProps.onAddInvestment}
+        onRestore={sectionProps.onRestore} onEditTx={(tx) => void handleEditTx(tx)}
+        onReload={(force) => void loadAll(force)}
       />
     </main>
   );
