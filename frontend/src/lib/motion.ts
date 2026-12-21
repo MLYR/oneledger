@@ -255,3 +255,41 @@ export function animatePanelReveal(el: HTMLElement | null): gsap.core.Tween | nu
     },
   );
 }
+
+/**
+ * Smooth entrance for page load and route transitions.
+ */
+export function animatePageEnter(el: HTMLElement | null): gsap.core.Tween | null {
+  if (!el || prefersReducedMotion()) return null;
+  gsap.killTweensOf(el);
+  return gsap.fromTo(
+    el,
+    { opacity: 0, y: 10 },
+    {
+      opacity: 1,
+      y: 0,
+      duration: 0.34,
+      ease: "power3.out",
+      clearProps: "transform,opacity",
+    },
+  );
+}
+
+/**
+ * Gentle settle motion after an in-page refresh completes.
+ */
+export function animateRefreshSettle(el: HTMLElement | null): gsap.core.Tween | null {
+  if (!el || prefersReducedMotion()) return null;
+  gsap.killTweensOf(el);
+  return gsap.fromTo(
+    el,
+    { opacity: 0.72, y: 4 },
+    {
+      opacity: 1,
+      y: 0,
+      duration: 0.28,
+      ease: "power2.out",
+      clearProps: "transform,opacity",
+    },
+  );
+}

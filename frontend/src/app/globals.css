@@ -820,17 +820,48 @@
     background-color: var(--overlay-scrim);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
+    animation: ol-fade-in 0.18s ease-out;
   }
 
   .ol-overlay-backdrop-strong {
     background-color: var(--overlay-scrim-strong);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+    animation: ol-fade-in 0.18s ease-out;
   }
 
   .ol-drawer-scrim {
     background-color: var(--overlay-scrim);
     backdrop-filter: blur(4px);
+    animation: ol-fade-in 0.18s ease-out;
+  }
+
+  .ol-drawer-panel {
+    background: var(--dialog-glass-bg);
+    backdrop-filter: blur(var(--dialog-blur)) saturate(1.2);
+    -webkit-backdrop-filter: blur(var(--dialog-blur)) saturate(1.2);
+    box-shadow: var(--float-shadow);
+    animation: ol-drawer-in 0.24s var(--ease-out-expo);
+  }
+
+  .ol-refresh-bar {
+    pointer-events: none;
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    overflow: hidden;
+    transition: opacity 0.22s ease;
+  }
+
+  .ol-refresh-bar-runner {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 38%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent, var(--primary), var(--chart-2), transparent);
+    animation: ol-refresh-slide 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
 
   body[data-drawer-open="true"] .ol-pulse-beacon::after {
@@ -1165,6 +1196,11 @@
     .ol-shimmer-line,
     .ol-ring-arc,
     .uif-loader-glow,
+    .ol-overlay-backdrop,
+    .ol-overlay-backdrop-strong,
+    .ol-drawer-scrim,
+    .ol-drawer-panel,
+    .ol-refresh-bar-runner,
     .ol-radix-pop[data-state="open"],
     .ol-radix-pop[data-state="closed"] {
       animation: none;
@@ -1229,5 +1265,34 @@
   to {
     opacity: 0;
     transform: translateY(4px) scale(0.97);
+  }
+}
+
+@keyframes ol-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ol-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ol-refresh-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(370%);
   }
 }

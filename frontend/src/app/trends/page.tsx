@@ -25,10 +25,12 @@ import {
 } from "@/lib/api/investments";
 import {
   GLOBAL_REFRESH_EVENT,
+  beginGlobalRefreshActivity,
+  endGlobalRefreshActivity,
   reportMarketHealth,
   reportMarketHealthFromMeta,
 } from "@/lib/market-status";
-import { animatePanelReveal } from "@/lib/motion";
+import { animatePanelReveal, animateRefreshSettle } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
 const POSITIONS_META_CACHE_KEY = "dashboard:positions-meta:active";
@@ -70,6 +72,7 @@ export default function TrendsPage() {
   const [loading, setLoading] = useState(
     () => !getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
   );
+  const [refreshing, setRefreshing] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -112,6 +115,10 @@ export default function TrendsPage() {
       } else {
         setLoading(true);
       }
+      if (forceRefreshPositions) {
+        setRefreshing(true);
+        beginGlobalRefreshActivity();
+      }
       setError(null);
 
       // Decoupled: fetch pure-DB investment stats without waiting on live position quotes
@@ -125,6 +132,10 @@ export default function TrendsPage() {
         setSelectedDate(
           res.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null),
         );
+        if (forceRefreshPositions) {
+          animateRefreshSettle(panelRef.current);
+          toast.success("统计数据已刷新");
+        }
       } catch (err: unknown) {
         if (isNetworkError(err) && cached) {
           return;
@@ -140,6 +151,10 @@ export default function TrendsPage() {
         setError(msg);
       } finally {
         setLoading(false);
+        if (forceRefreshPositions) {
+          setRefreshing(false);
+          endGlobalRefreshActivity();
+        }
       }
     },
     [loadPositionsMeta],
@@ -221,7 +236,10 @@ export default function TrendsPage() {
 
       <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
 
-      <div ref={panelRef}>
+      <div
+        ref={panelRef}
+        className={`transition-opacity duration-200 ${refreshing && !loading ? "opacity-80" : "opacity-100"}`}
+      >
         {section === "net_worth" ? (
           <NetWorthCalendarPanel
             data={data}

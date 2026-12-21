@@ -26,10 +26,12 @@ import {
 } from "@/lib/format";
 import {
   GLOBAL_REFRESH_EVENT,
+  beginGlobalRefreshActivity,
+  endGlobalRefreshActivity,
   reportMarketHealth,
   reportMarketHealthFromMeta,
 } from "@/lib/market-status";
-import { useGsapStagger } from "@/lib/motion";
+import { animateRefreshSettle, useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
 const TODAY_CACHE_KEY = "dashboard:today";
@@ -53,7 +55,10 @@ export function TodayOverview() {
       setData(cached);
       setLoading(false);
     }
-    if (forceRefresh) setRefreshing(true);
+    if (forceRefresh) {
+      setRefreshing(true);
+      beginGlobalRefreshActivity();
+    }
     setError(null);
     try {
       const res = await fetchDashboardToday(forceRefresh);
@@ -62,8 +67,10 @@ export function TodayOverview() {
       setUpdatedAt(quoteTime);
       setCached(TODAY_CACHE_KEY, res);
       reportMarketHealthFromMeta(res);
-      if (forceRefresh && res.refresh_timed_out) {
-        toast.warning("部分行情源超时，已保留本地缓存");
+      if (forceRefresh) {
+        if (res.refresh_timed_out) toast.warning("部分行情源超时，已保留本地缓存");
+        else toast.success("资产总览已刷新");
+        animateRefreshSettle(stageRef.current);
       }
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) return;
@@ -81,6 +88,7 @@ export function TodayOverview() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+      if (forceRefresh) endGlobalRefreshActivity();
     }
   }, []);
 
@@ -128,7 +136,10 @@ export function TodayOverview() {
           </div>
         </section>
       ) : data ? (
-        <div ref={stageRef} className="space-y-5">
+        <div
+          ref={stageRef}
+          className={`space-y-5 transition-opacity duration-200 ${refreshing ? "opacity-80" : "opacity-100"}`}
+        >
           <div data-ov-section>
             <TodayHeroBanner
               data={data}

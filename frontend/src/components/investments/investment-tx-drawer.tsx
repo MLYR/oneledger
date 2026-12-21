@@ -296,8 +296,7 @@ export function InvestmentTxDrawer({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-md flex-col border-l border-border bg-surface text-foreground"
-        style={{ boxShadow: "var(--card-shadow)" }}
+        className="ol-drawer-panel flex h-full w-full max-w-md flex-col border-l border-border-strong text-foreground"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -308,8 +307,7 @@ export function InvestmentTxDrawer({
             type="button"
             onClick={onClose}
             aria-label="关闭持仓录入抽屉"
-            className="border border-border bg-background p-1.5 text-muted-foreground hover:border-primary hover:text-foreground"
-            style={{ borderRadius: "calc(var(--radius) * 0.75)" }}
+            className="ol-tool-btn w-[34px] px-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

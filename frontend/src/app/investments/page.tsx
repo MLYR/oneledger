@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
-import { animatePanelReveal, useGsapStagger } from "@/lib/motion";
+import { animatePanelReveal, animateRefreshSettle, useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 import type { InvestmentConfirmState } from "@/components/investments/investment-delete-dialog";
 import { InvestmentHistoryTable } from "@/components/investments/investment-history-table";
@@ -38,6 +38,8 @@ import { type AccountOut, listAccounts } from "@/lib/api/ledger";
 import { formatLocalClockTime } from "@/lib/format";
 import {
   GLOBAL_REFRESH_EVENT,
+  beginGlobalRefreshActivity,
+  endGlobalRefreshActivity,
   reportMarketHealth,
   reportMarketHealthFromMeta,
 } from "@/lib/market-status";
@@ -101,7 +103,10 @@ export default function InvestmentsPage() {
       if (cached && !forceRefresh) {
         setPositionsRes(cached.positionsRes); setTxList(cached.txList); setAccounts(cached.accounts); setLoading(false);
       }
-      if (forceRefresh) setRefreshing(true);
+      if (forceRefresh) {
+        setRefreshing(true);
+        beginGlobalRefreshActivity();
+      }
       setError(null);
       try {
         const [posData, txData, accData] = await Promise.all([
@@ -114,8 +119,10 @@ export default function InvestmentsPage() {
         setPositionsRes(posData); setTxList(nextTxs); setAccounts(accData); setUpdatedAt(quoteTime);
         setCached<InvestmentsCachePayload>(cacheKey, { positionsRes: posData, txList: nextTxs, accounts: accData });
         reportMarketHealthFromMeta(posData);
-        if (forceRefresh && posData.refresh_timed_out) {
-          toast.warning("部分行情源超时，已保留本地缓存");
+        if (forceRefresh) {
+          if (posData.refresh_timed_out) toast.warning("部分行情源超时，已保留本地缓存");
+          else toast.success("投资行情已更新");
+          animateRefreshSettle(tablePanelRef.current);
         }
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 401) setError("请先登录后查看投资持仓。");
@@ -129,7 +136,9 @@ export default function InvestmentsPage() {
           reportMarketHealth({ status: "error", message: msg });
         }
       } finally {
-        setLoading(false); setRefreshing(false);
+        setLoading(false);
+        setRefreshing(false);
+        if (forceRefresh) endGlobalRefreshActivity();
       }
     },
     [includeClosed, cacheKey],
@@ -354,7 +363,11 @@ export default function InvestmentsPage() {
           正在加载投资持仓与实时行情...
         </div>
       ) : (
-        <div ref={tablePanelRef} data-inv-section>
+        <div
+          ref={tablePanelRef}
+          data-inv-section
+          className={`transition-opacity duration-200 ${refreshing && !loading ? "opacity-80" : "opacity-100"}`}
+        >
           {activeTab === "positions" ? (
         <PositionsTable
           items={filteredItems} groupBy={groupBy} sortKey={sortKey} sortDesc={sortDesc}

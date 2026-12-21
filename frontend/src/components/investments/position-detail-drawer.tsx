@@ -122,10 +122,7 @@ export function PositionDetailDrawer({
       aria-labelledby="pos-detail-title"
     >
       <div aria-hidden="true" className="ol-drawer-scrim fixed inset-0" onClick={onClose} />
-      <div
-        className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border-strong bg-surface text-foreground"
-        style={{ boxShadow: "var(--float-shadow)" }}
-      >
+      <div className="ol-drawer-panel relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border-strong text-foreground">
         {/* Top Bar */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">

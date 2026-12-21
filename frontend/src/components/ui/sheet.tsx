@@ -41,11 +41,22 @@ const SheetContent = React.forwardRef<
     <SheetPrimitive.Content
       ref={ref}
       className={cn(
-        "ol-radix-pop fixed z-50 flex flex-col border-border-strong bg-surface p-5 text-foreground outline-none",
+        side === "right"
+          ? "ol-drawer-panel fixed z-50 flex flex-col border-border-strong p-5 text-foreground outline-none"
+          : "ol-radix-pop fixed z-50 flex flex-col border-border-strong p-5 text-foreground outline-none",
         SIDE_CLASSES[side],
         className,
       )}
-      style={{ boxShadow: "var(--float-shadow)" }}
+      style={
+        side === "right"
+          ? undefined
+          : {
+              background: "var(--dialog-glass-bg)",
+              backdropFilter: "blur(var(--dialog-blur)) saturate(1.2)",
+              WebkitBackdropFilter: "blur(var(--dialog-blur)) saturate(1.2)",
+              boxShadow: "var(--float-shadow)",
+            }
+      }
       {...props}
     >
       {children}

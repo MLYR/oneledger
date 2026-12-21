@@ -20,7 +20,40 @@ export interface QuoteCacheMetaInput {
 }
 
 const MARKET_HEALTH_EVENT = "oneledger:market-health";
+const REFRESH_ACTIVITY_EVENT = "oneledger:refresh-activity";
 export const GLOBAL_REFRESH_EVENT = "oneledger:global-refresh";
+
+let activeRefreshCount = 0;
+
+export function beginGlobalRefreshActivity(): void {
+  activeRefreshCount += 1;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<boolean>(REFRESH_ACTIVITY_EVENT, { detail: true }));
+  }
+}
+
+export function endGlobalRefreshActivity(): void {
+  activeRefreshCount = Math.max(0, activeRefreshCount - 1);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent<boolean>(REFRESH_ACTIVITY_EVENT, { detail: activeRefreshCount > 0 }),
+    );
+  }
+}
+
+export function useGlobalRefreshActivity(): boolean {
+  const [active, setActive] = useState(() => activeRefreshCount > 0);
+  useEffect(() => {
+    setActive(activeRefreshCount > 0);
+    const onChange = (e: Event) => {
+      const custom = e as CustomEvent<boolean>;
+      setActive(Boolean(custom.detail));
+    };
+    window.addEventListener(REFRESH_ACTIVITY_EVENT, onChange);
+    return () => window.removeEventListener(REFRESH_ACTIVITY_EVENT, onChange);
+  }, []);
+  return active;
+}
 
 let latestSnapshot: MarketHealthSnapshot = {
   status: "idle",

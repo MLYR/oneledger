@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { MarketHealthPill } from "@/components/layout/market-health-pill";
+import { RefreshProgressBar } from "@/components/layout/refresh-progress-bar";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
 import { CommandPalette } from "@/components/ui/command-palette";
 import { NoticeBanner } from "@/components/ui/notice-banner";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/api/cache";
 import { isNetworkError } from "@/lib/api/client";
 import { triggerGlobalRefresh } from "@/lib/market-status";
+import { animatePageEnter } from "@/lib/motion";
 import {
   type AccountOut,
   type CategoryTreeOut,
@@ -51,7 +53,13 @@ export const OPEN_QUICK_ENTRY_EVENT = "oneledger:open-quick-entry";
 
 export interface OpenQuickEntryDetail {
   mode?: "ledger" | "investment";
+  txType?: "expense" | "income" | "transfer";
+  accountId?: string | null;
+  toAccountId?: string | null;
   categoryId?: string | null;
+  amount?: string | null;
+  note?: string | null;
+  tags?: string[] | null;
 }
 
 export function openQuickEntryModal(detail?: OpenQuickEntryDetail): void {
@@ -76,7 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [quickEntryOpen, setQuickEntryOpen] = useState(false);
   const [quickEntryMode, setQuickEntryMode] = useState<"ledger" | "investment">("ledger");
-  const [quickPrefillCat, setQuickPrefillCat] = useState<string | null>(null);
+  const [quickPrefill, setQuickPrefill] = useState<OpenQuickEntryDetail | null>(null);
   const [quickAccounts, setQuickAccounts] = useState<AccountOut[]>([]);
   const [quickCategories, setQuickCategories] = useState<CategoryTreeOut[]>([]);
   const [authState, setAuthState] = useState<"checking" | "authenticated" | "redirecting">(
@@ -86,6 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const navRef = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<HTMLDivElement | null>(null);
+  const pageStageRef = useRef<HTMLDivElement | null>(null);
   const hasPositionedRef = useRef(false);
 
   const isExcluded = SHELL_EXCLUDED_PREFIXES.some((p) => pathname.startsWith(p));
@@ -99,7 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     (detail?: OpenQuickEntryDetail) => {
       const nextMode = detail?.mode ?? (pathname.startsWith("/investments") ? "investment" : "ledger");
       setQuickEntryMode(nextMode);
-      setQuickPrefillCat(detail?.categoryId ?? null);
+      setQuickPrefill(detail ?? null);
       setQuickEntryOpen(true);
       void Promise.all([listAccounts(), listCategories()])
         .then(([accs, cats]) => {
@@ -272,16 +281,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("pointermove", onPointerMove);
   }, [isExcluded, authState]);
 
+  // Smooth entrance on initial load and route changes
+  useEffect(() => {
+    if (isExcluded || authState !== "authenticated") return;
+    animatePageEnter(pageStageRef.current);
+  }, [pathname, authState, isExcluded]);
+
   if (isExcluded) {
     return <>{children}</>;
   }
 
   if (authState !== "authenticated") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-          <span className="ol-ring-arc text-primary" aria-hidden="true" />
-          <span>{authState === "redirecting" ? "正在跳转登录页..." : "正在校验登录状态..."}</span>
+      <div className="flex min-h-screen items-center justify-center bg-transparent p-4 text-foreground">
+        <div className="ol-surface-card flex items-center gap-3.5 px-6 py-4">
+          <BrandMark size="sm" />
+          <div className="flex items-center gap-2.5 text-sm font-medium text-secondary-foreground">
+            <span className="uif-loader-glow" aria-hidden="true" />
+            <span>{authState === "redirecting" ? "正在跳转登录页..." : "正在载入 OneLedger..."}</span>
+          </div>
         </div>
       </div>
     );
@@ -419,9 +437,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>记一笔</span>
           </button>
         </div>
+        <RefreshProgressBar />
       </header>
 
-      <div className="flex-1 pb-6">
+      <div ref={pageStageRef} className="flex-1 pb-6">
         {backendOffline ? (
           <div className="mx-auto max-w-[1220px] px-4 pt-4 sm:px-6">
             <NoticeBanner
@@ -459,7 +478,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         accounts={quickAccounts}
         categories={quickCategories}
         defaultMode={quickEntryMode}
-        prefillCategoryId={quickPrefillCat}
+        prefill={quickPrefill}
         onCreated={() => {
           clearApiCache();
           window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT));
