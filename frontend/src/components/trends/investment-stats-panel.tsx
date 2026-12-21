@@ -61,6 +61,10 @@ export function InvestmentStatsPanel({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const points = useMemo(() => data?.points ?? [], [data]);
+  const tradingPointsCount = useMemo(
+    () => points.filter((p) => p.settlement_status !== "non_trading").length,
+    [points],
+  );
   const selectedIdx = useMemo(
     () => (selectedDate ? points.findIndex((p) => p.date === selectedDate) : -1),
     [points, selectedDate],
@@ -243,7 +247,7 @@ export function InvestmentStatsPanel({
             options={[
               { value: "charts", label: "走势与周期" },
               { value: "calendar", label: "月度日历" },
-              { value: "ledger", label: "每日台账", count: points.length },
+              { value: "ledger", label: "每日台账", count: tradingPointsCount },
               {
                 value: "attribution",
                 label: "按品种累计",

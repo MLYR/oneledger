@@ -35,6 +35,7 @@ export function DailyLedgerTable({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = points.filter((p) => {
+      if (p.settlement_status === "non_trading") return false;
       if (statusFilter === "settled" && p.settlement_status !== "settled") return false;
       if (statusFilter === "gain" && Number(p.daily_pnl) <= 0) return false;
       if (statusFilter === "loss" && Number(p.daily_pnl) >= 0) return false;
@@ -163,9 +164,7 @@ export function DailyLedgerTable({
                     ? "QDII待公布"
                     : pt.settlement_status === "intraday"
                       ? "盘中"
-                      : pt.settlement_status === "non_trading"
-                        ? "休市"
-                        : "已结算";
+                      : "已结算";
 
                 return (
                   <tr
