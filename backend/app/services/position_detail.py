@@ -26,6 +26,7 @@ from app.services.analytics import (
     ZERO,
     compute_breakeven_metrics,
     next_cn_weekday,
+    prev_cn_weekday,
 )
 
 
@@ -154,7 +155,7 @@ async def build_position_detail(
     live_price = Decimal(live_position_item.latest_price)
     if (
         live_price > ZERO
-        and live_position_item.live_status in ("live", "estimated")
+        and live_position_item.live_pnl_base is not None
         and (not price_series or price_series[-1].trade_date < today_local)
     ):
         price_series.append(
@@ -182,11 +183,26 @@ async def build_position_detail(
         )
     ).scalars().all()
 
+    bar_dates_set = {r.trade_date for r in price_rows}
     sym_upper = asset.symbol.upper()
     pnl_by_date: dict[date, tuple[Decimal, Decimal | None, str]] = {}
     for snap in snap_rows:
         bd = snap.breakdown if isinstance(snap.breakdown, dict) else {}
-        status_str = str(bd.get("settlement_status") or "settled")
+        raw_status = str(bd.get("settlement_status") or "settled")
+        if raw_status == "non_trading":
+            asset_status = "non_trading"
+        elif asset.asset_class == "CN_QDII":
+            asset_status = (
+                "settled"
+                if prev_cn_weekday(snap.snapshot_date) in bar_dates_set
+                else raw_status
+            )
+        elif snap.snapshot_date in bar_dates_set:
+            asset_status = "settled"
+        elif raw_status == "pending_qdii":
+            asset_status = "settled" if snap.snapshot_date < today_local else "intraday"
+        else:
+            asset_status = raw_status
         for item in bd.get("items") or []:
             item_sym = str(item.get("symbol") or item.get("code") or "").strip().upper()
             if item_sym == sym_upper:
@@ -200,7 +216,7 @@ async def build_position_detail(
                     pct_val = (Decimal(str(item["rate"])) * ONE_HUNDRED).quantize(PCT_QUANT)
                 else:
                     pct_val = None
-                pnl_by_date[snap.snapshot_date] = (pnl_val, pct_val, status_str)
+                pnl_by_date[snap.snapshot_date] = (pnl_val, pct_val, asset_status)
                 break
 
     # Supplement missing bar dates (if user initialized recently and wants bar-derived attribution)
@@ -222,6 +238,45 @@ async def build_position_detail(
                     d_pct = (((close_p - p_base) / p_base) * ONE_HUNDRED).quantize(PCT_QUANT)
                     pnl_by_date[d_attr] = (d_pnl, d_pct, "settled")
 
+    # Overlay today's authoritative per-asset state so stale portfolio snapshots never mask it
+    if pos.quantity > ZERO:
+        has_today_settled_bar = (
+            (today_local.weekday() < 5 and prev_cn_weekday(today_local) in bar_dates_set)
+            if asset.asset_class == "CN_QDII"
+            else (today_local in bar_dates_set)
+        )
+        live_pnl_val = (
+            Decimal(live_position_item.live_pnl_base).quantize(MONEY_QUANT)
+            if live_position_item.live_pnl_base is not None
+            else None
+        )
+        live_pct_val = (
+            Decimal(live_position_item.live_change_pct).quantize(PCT_QUANT)
+            if live_position_item.live_change_pct is not None
+            else None
+        )
+        if has_today_settled_bar:
+            if today_local not in pnl_by_date or pnl_by_date[today_local][2] != "settled":
+                if live_pnl_val is not None:
+                    pnl_by_date[today_local] = (live_pnl_val, live_pct_val, "settled")
+                elif today_local in pnl_by_date:
+                    prev_d_pnl, prev_d_pct, _ = pnl_by_date[today_local]
+                    pnl_by_date[today_local] = (prev_d_pnl, prev_d_pct, "settled")
+        elif live_pnl_val is not None:
+            today_status = (
+                "settled"
+                if (
+                    asset.asset_class not in ("CN_QDII", "CN_FUND")
+                    and live_position_item.live_status == "closed"
+                )
+                else "intraday"
+            )
+            pnl_by_date[today_local] = (live_pnl_val, live_pct_val, today_status)
+        elif live_position_item.live_status == "pending_nav" and today_local.weekday() < 5:
+            pnl_by_date[today_local] = (ZERO, None, "pending_qdii")
+        elif live_position_item.live_status == "closed" and today_local.weekday() < 5:
+            pnl_by_date.pop(today_local, None)
+
     daily_pnl_series: list[PositionDailyPnlPoint] = []
     running_cum = ZERO
     win_days = 0
@@ -233,16 +288,17 @@ async def build_position_detail(
     for d in sorted(pnl_by_date.keys()):
         d_pnl, d_pct, d_status = pnl_by_date[d]
         running_cum = (running_cum + d_pnl).quantize(MONEY_QUANT)
-        if d_pnl > ZERO:
-            win_days += 1
-        elif d_pnl < ZERO:
-            loss_days += 1
-        else:
-            flat_days += 1
-        if best_day is None or d_pnl > best_day[1]:
-            best_day = (d, d_pnl)
-        if worst_day is None or d_pnl < worst_day[1]:
-            worst_day = (d, d_pnl)
+        if d_status not in ("non_trading", "pending_qdii"):
+            if d_pnl > ZERO:
+                win_days += 1
+            elif d_pnl < ZERO:
+                loss_days += 1
+            else:
+                flat_days += 1
+            if best_day is None or d_pnl > best_day[1]:
+                best_day = (d, d_pnl)
+            if worst_day is None or d_pnl < worst_day[1]:
+                worst_day = (d, d_pnl)
         daily_pnl_series.append(
             PositionDailyPnlPoint(
                 date=d,

@@ -3212,6 +3212,8 @@ export interface components {
             change_pct?: string | null;
             /** Today Pnl Base */
             today_pnl_base: string;
+            /** Live Pnl Base */
+            live_pnl_base?: string | null;
             /** Yesterday Pnl Base */
             yesterday_pnl_base?: string | null;
             /** Yesterday Change Pct */

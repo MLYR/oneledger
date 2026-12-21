@@ -93,7 +93,11 @@ export function applyFundEstimateMode(
         mvByClass.set(item.asset_class, (mvByClass.get(item.asset_class) ?? 0n) + mv);
       }
       if (isActive) {
-        if (item.live_status === "live" || item.live_status === "estimated") {
+        if (
+          item.live_status !== "pending_nav" &&
+          item.live_pnl_base !== null &&
+          item.live_pnl_base !== undefined
+        ) {
           liveCount += 1;
           totalLivePnl += parseDecimalScaled(item.live_pnl_base) ?? 0n;
         } else if (item.live_status === "pending_nav") {

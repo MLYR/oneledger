@@ -71,7 +71,6 @@ export function computePositionsAggregate(
 
     const liveMissing =
       r.live_status === "pending_nav" ||
-      r.live_status === "closed" ||
       r.live_pnl_base === null ||
       r.live_pnl_base === undefined;
     const lPnl = liveMissing ? null : parseDecimalScaled(r.live_pnl_base);

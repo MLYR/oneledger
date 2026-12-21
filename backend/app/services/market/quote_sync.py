@@ -4,22 +4,32 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.models.investment import Asset, QdiiValuationConfig
+from app.db.models.market import AssetPriceDaily
 from app.schemas.investments import QuoteCacheStatus
 from app.schemas.settings import MarketRefreshMode
-from app.services.market.base import QuoteAggregator, QuoteData
+from app.services.market.base import (
+    NEW_YORK_TZ,
+    SHANGHAI_TZ,
+    QuoteAggregator,
+    QuoteData,
+    market_status_for,
+)
 from app.services.market.fx import FxRateData, FxService
+from app.services.market.history_backfill import trigger_snapshot_recalc_for_bars
 from app.services.market.qdii_valuation import QdiiValuationService
 from app.services.market.quote_cache import (
     is_quote_stale_for_display,
+    last_market_close_utc,
     load_latest_fx_rates,
     load_persisted_quotes,
     upsert_fx_rates_persisted,
@@ -367,7 +377,10 @@ async def refresh_portfolio_quotes_budgeted(
             await upsert_persisted_quotes(db, fresh_quotes_to_persist, commit=False)
         if fresh_fx_to_persist:
             await upsert_fx_rates_persisted(db, fresh_fx_to_persist, commit=False)
-        if fresh_quotes_to_persist or fresh_fx_to_persist:
+        closed_bars_written = await _persist_closed_equity_bars_and_recalc(
+            db, assets, quotes_by_asset_id, now_done
+        )
+        if fresh_quotes_to_persist or fresh_fx_to_persist or closed_bars_written > 0:
             await db.commit()
     except Exception as exc:
         logger.warning("Failed to persist refreshed quotes/FX to PostgreSQL: %s", exc)
@@ -393,3 +406,90 @@ async def refresh_portfolio_quotes_budgeted(
         market_refresh_mode=user_refresh_mode,
         refresh_timed_out=timed_out,
     )
+
+
+async def _persist_closed_equity_bars_and_recalc(
+    db: AsyncSession,
+    assets: list[Asset],
+    quotes_by_asset_id: dict[uuid.UUID, QuoteData],
+    now_utc: datetime,
+) -> int:
+    """Persist official closing equity quotes to asset_prices_daily and refresh daily snapshots."""
+    candidates: list[tuple[Asset, QuoteData]] = []
+    for asset in assets:
+        cls = asset.asset_class.upper()
+        if cls not in ("CN_STOCK", "HK_STOCK", "US_STOCK"):
+            continue
+        q = quotes_by_asset_id.get(asset.id)
+        if (
+            q is None
+            or q.stale
+            or q.is_estimated
+            or q.price <= Decimal("0")
+            or q.trade_date is None
+        ):
+            continue
+        if market_status_for(cls, now_utc) != "closed":
+            continue
+        last_close = last_market_close_utc(cls, now_utc)
+        if last_close is None or q.as_of < last_close:
+            continue
+        exch_tz = NEW_YORK_TZ if cls == "US_STOCK" else SHANGHAI_TZ
+        if q.trade_date != last_close.astimezone(exch_tz).date():
+            continue
+        candidates.append((asset, q))
+
+    if not candidates:
+        return 0
+
+    keys = [(asset.id, q.trade_date) for asset, q in candidates if q.trade_date is not None]
+    existing_rows = (
+        await db.execute(
+            select(AssetPriceDaily).where(
+                tuple_(AssetPriceDaily.asset_id, AssetPriceDaily.trade_date).in_(keys)
+            )
+        )
+    ).scalars().all()
+    existing_map = {(r.asset_id, r.trade_date): r for r in existing_rows}
+
+    affected_dates: set[date] = set()
+    written = 0
+    for asset, q in candidates:
+        assert q.trade_date is not None
+        existing = existing_map.get((asset.id, q.trade_date))
+        if (
+            existing is not None
+            and not existing.is_estimated
+            and Decimal(existing.close_price) == q.price
+        ):
+            continue
+        stmt = (
+            pg_insert(AssetPriceDaily)
+            .values(
+                asset_id=asset.id,
+                trade_date=q.trade_date,
+                close_price=q.price,
+                prev_close=q.prev_close,
+                is_estimated=False,
+                source=(q.source or "market_close")[:32],
+                fetched_at=now_utc,
+            )
+            .on_conflict_do_update(
+                index_elements=["asset_id", "trade_date"],
+                set_={
+                    "close_price": q.price,
+                    "prev_close": q.prev_close,
+                    "is_estimated": False,
+                    "source": (q.source or "market_close")[:32],
+                    "fetched_at": now_utc,
+                },
+            )
+        )
+        await db.execute(stmt)
+        affected_dates.add(q.trade_date)
+        written += 1
+
+    if written > 0:
+        await db.flush()
+        await trigger_snapshot_recalc_for_bars(db, affected_dates=affected_dates)
+    return written

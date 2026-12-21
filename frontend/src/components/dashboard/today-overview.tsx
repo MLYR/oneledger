@@ -213,9 +213,13 @@ export function TodayOverview() {
                   {data.top_movers.map((m) => {
                     const isPending = m.live_status === "pending_nav";
                     const isClosed = m.live_status === "closed";
-                    const isNotLive = isPending || isClosed;
-                    const displayPnl = isNotLive ? m.yesterday_pnl_base : m.today_pnl_base;
-                    const displayPct = isNotLive ? m.yesterday_change_pct : m.change_pct;
+                    const isClosedWait =
+                      isClosed && (m.live_pnl_base === null || m.live_pnl_base === undefined);
+                    const useYesterday = isPending || isClosedWait;
+                    const displayPnl = useYesterday
+                      ? m.yesterday_pnl_base
+                      : (m.live_pnl_base ?? m.today_pnl_base);
+                    const displayPct = useYesterday ? m.yesterday_change_pct : m.change_pct;
                     return (
                       <div
                         key={`${m.asset_id}-${m.symbol}`}

@@ -336,7 +336,7 @@ def test_resolve_equity_live_state_prevents_preopen_yesterday_leak() -> None:
     assert p_date3 == date(2026, 12, 18)
     assert has_today3 is True
 
-    # After close on same trading day (15:30 CST) -> still counts as today's closed session
+    # After close on same trading day (15:30 CST) -> closed with today's P&L retained
     after_utc = datetime(2026, 12, 18, 7, 30, tzinfo=UTC)
     st4, p_date4, has_today4 = resolve_equity_live_state(
         asset_class="CN_STOCK",
@@ -345,9 +345,35 @@ def test_resolve_equity_live_state_prevents_preopen_yesterday_leak() -> None:
         now_utc=after_utc,
         user_tz=tz,
     )
-    assert st4 == "live"
+    assert st4 == "closed"
     assert p_date4 == date(2026, 12, 18)
     assert has_today4 is True
+
+    # HK post-close (16:20 CST) -> closed with today's P&L retained
+    hk_after_utc = datetime(2026, 12, 18, 8, 20, tzinfo=UTC)
+    hk_quote = QuoteData(
+        asset_class="HK_STOCK",
+        symbol="00700",
+        name="腾讯控股",
+        currency="HKD",
+        price=Decimal("349.80"),
+        prev_close=Decimal("341.00"),
+        change_pct=Decimal("2.58"),
+        market_status="closed",
+        source="sina_hk",
+        as_of=hk_after_utc,
+        trade_date=date(2026, 12, 18),
+    )
+    st_hk, p_date_hk, has_today_hk = resolve_equity_live_state(
+        asset_class="HK_STOCK",
+        quote=hk_quote,
+        latest_bar_date=date(2026, 12, 17),
+        now_utc=hk_after_utc,
+        user_tz=tz,
+    )
+    assert st_hk == "closed"
+    assert p_date_hk == date(2026, 12, 18)
+    assert has_today_hk is True
 
     # Pre-open at 08:58 CST: heartbeat trade_date == 2026-12-18 still must resolve closed
     preopen_0858 = datetime(2026, 12, 18, 0, 58, tzinfo=UTC)
@@ -770,5 +796,217 @@ async def test_sync_daily_snapshots_cash_backfills_past_expense_without_touching
     assert snap_21.daily_expense == Decimal("0.00")
     assert snap_21.net_worth == Decimal("56862.88")
     assert snap_21.breakdown["settlement_status"] == "pending_qdii"
+
+
+@pytest.mark.asyncio
+async def test_build_position_detail_does_not_leak_pending_qdii_to_cn_stock() -> None:
+    from datetime import timedelta
+
+    from app.db.models.investment import Position
+    from app.db.models.ledger import Account
+    from app.db.models.market import AssetPriceDaily, NetWorthSnapshot
+    from app.db.models.user import User
+    from app.schemas.investments import PositionItemOut
+    from app.services.position_detail import build_position_detail
+
+    uid = uuid.uuid4()
+    acc_id = uuid.uuid4()
+    asset_id = uuid.uuid4()
+    pos_id = uuid.uuid4()
+    today_local = datetime.now(UTC).astimezone(ZoneInfo("Asia/Shanghai")).date()
+    prev_day = today_local - timedelta(days=3)
+    wk_day = today_local - timedelta(days=1)
+
+    user = User(
+        id=uid,
+        email="posdetail@example.com",
+        password_hash="x",
+        base_currency="CNY",
+        timezone="Asia/Shanghai",
+    )
+    acc = Account(
+        id=acc_id,
+        user_id=uid,
+        name="同花顺",
+        account_type="broker",
+        currency="CNY",
+        current_balance=Decimal("1000.00"),
+        is_archived=False,
+    )
+    asset = Asset(
+        id=asset_id,
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+    )
+    pos = Position(
+        id=pos_id,
+        user_id=uid,
+        account_id=acc_id,
+        asset_id=asset_id,
+        quantity=Decimal("1000"),
+        avg_cost=Decimal("4.85"),
+        avg_cost_fx=Decimal("1.0"),
+        realized_pnl=Decimal("0"),
+        dividend_total=Decimal("0"),
+    )
+    bar_prev = AssetPriceDaily(
+        asset_id=asset_id,
+        trade_date=prev_day,
+        close_price=Decimal("2.72"),
+        prev_close=Decimal("2.76"),
+        is_estimated=False,
+        source="sina_cn",
+    )
+    snap_prev = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime.now(UTC) - timedelta(days=3),
+        snapshot_date=prev_day,
+        base_currency="CNY",
+        cash_total=Decimal("1000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("2720.00"),
+        net_worth=Decimal("3720.00"),
+        daily_pnl=Decimal("-40.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "settlement_status": "settled",
+            "items": [
+                {"symbol": "600666", "pnl_base": "-40.00", "change_pct": "-1.45"},
+            ],
+        },
+    )
+    snap_wk = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime.now(UTC) - timedelta(days=1),
+        snapshot_date=wk_day,
+        base_currency="CNY",
+        cash_total=Decimal("1000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("2720.00"),
+        net_worth=Decimal("3720.00"),
+        daily_pnl=Decimal("0.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "settlement_status": "non_trading",
+            "items": [
+                {"symbol": "600666", "pnl_base": "0.00", "change_pct": None},
+            ],
+        },
+    )
+    snap_today = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime.now(UTC),
+        snapshot_date=today_local,
+        base_currency="CNY",
+        cash_total=Decimal("1000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("2720.00"),
+        net_worth=Decimal("3720.00"),
+        daily_pnl=Decimal("0.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "settlement_status": "pending_qdii",
+            "items": [
+                {"symbol": "600666", "pnl_base": "0.00", "change_pct": None},
+            ],
+        },
+    )
+    live_item = PositionItemOut(
+        position_id=pos_id,
+        account_id=acc_id,
+        account_name="同花顺",
+        asset_id=asset_id,
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        quantity=Decimal("1000"),
+        avg_cost=Decimal("4.85"),
+        avg_cost_fx=Decimal("1.0"),
+        realized_pnl=Decimal("0"),
+        dividend_total=Decimal("0"),
+        latest_price=Decimal("2.75"),
+        prev_close=Decimal("2.72"),
+        change_pct=Decimal("1.10"),
+        price_date=today_local,
+        is_estimated=False,
+        stale=False,
+        quote_source="sina_cn",
+        base_currency="CNY",
+        current_fx_rate=Decimal("1.0"),
+        cost_basis_base=Decimal("4850.00"),
+        market_value_native=Decimal("2750.00"),
+        market_value_base=Decimal("2750.00"),
+        unrealized_pnl_base=Decimal("-2100.00"),
+        asset_pnl_base=Decimal("-2100.00"),
+        fx_pnl_base=Decimal("0.00"),
+        today_pnl_base=Decimal("30.00"),
+        realized_pnl_base=Decimal("0.00"),
+        dividend_total_base=Decimal("0.00"),
+        live_pnl_base=Decimal("30.00"),
+        live_change_pct=Decimal("1.10"),
+        live_status="closed",
+    )
+
+    class _FakeResult:
+        def __init__(self, rows: list[Any]) -> None:
+            self._rows = rows
+
+        def scalars(self) -> "_FakeResult":
+            return self
+
+        def all(self) -> list[Any]:
+            return self._rows
+
+    class _FakeDetailDb:
+        def __init__(self) -> None:
+            self._scalar_idx = 0
+            self._exec_idx = 0
+
+        async def scalar(self, _stmt: Any) -> Any:
+            vals = [pos, asset, acc]
+            val = vals[self._scalar_idx]
+            self._scalar_idx += 1
+            return val
+
+        async def execute(self, _stmt: Any) -> _FakeResult:
+            self._exec_idx += 1
+            if self._exec_idx == 1:
+                return _FakeResult([acc])
+            if self._exec_idx == 2:
+                return _FakeResult([])
+            if self._exec_idx == 3:
+                return _FakeResult([bar_prev])
+            return _FakeResult([snap_prev, snap_wk, snap_today])
+
+    detail = await build_position_detail(
+        _FakeDetailDb(),  # type: ignore[arg-type]
+        current_user=user,
+        position_id=pos_id,
+        live_position_item=live_item,
+        total_portfolio_mv=Decimal("2750.00"),
+    )
+    by_date = {p.date: p for p in detail.daily_pnl_series}
+    assert by_date[today_local].daily_pnl == Decimal("30.00")
+    assert by_date[today_local].change_pct == Decimal("1.10")
+    assert by_date[today_local].settlement_status == "settled"
+    # non_trading day excluded from win/loss/flat stats -> 1 win, 1 loss, 0 flat, 50.00%
+    assert detail.metrics.win_days == 1
+    assert detail.metrics.loss_days == 1
+    assert detail.metrics.flat_days == 0
+    assert detail.metrics.win_rate_pct == Decimal("50.00")
+    assert detail.price_series[-1].trade_date == today_local
+    assert detail.price_series[-1].close_price == Decimal("2.75")
 
 

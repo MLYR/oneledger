@@ -9474,6 +9474,17 @@
             "type": "string",
             "title": "Today Pnl Base"
           },
+          "live_pnl_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Pnl Base"
+          },
           "yesterday_pnl_base": {
             "anyOf": [
               {

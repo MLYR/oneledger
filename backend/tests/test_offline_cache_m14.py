@@ -443,3 +443,80 @@ def test_registry_prefers_sina_for_cn_and_hk() -> None:
     assert cn_names[0] == "sina_cn"
     assert hk_names[0] == "sina_hk"
     assert hk_names.index("sina_hk") < hk_names.index("yahoo_hk_stock")
+
+
+@pytest.mark.asyncio
+async def test_persist_closed_equity_bars_writes_close_and_skips_holiday(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.market import quote_sync
+
+    # Mon 2026-12-21 16:00 CST (08:00 UTC) -> CN_STOCK closed; last close 15:05 CST
+    now_utc = datetime(2026, 12, 21, 8, 0, tzinfo=UTC)
+    a_closed = Asset(
+        id=uuid.uuid4(), asset_class="CN_STOCK", symbol="600666", name="奥瑞德", currency="CNY"
+    )
+    a_holiday = Asset(
+        id=uuid.uuid4(), asset_class="CN_STOCK", symbol="600777", name="新潮能源", currency="CNY"
+    )
+    quotes = {
+        a_closed.id: QuoteData(
+            asset_class="CN_STOCK",
+            symbol="600666",
+            name="奥瑞德",
+            currency="CNY",
+            price=Decimal("2.75"),
+            prev_close=Decimal("2.72"),
+            stale=False,
+            is_estimated=False,
+            source="sina_cn",
+            as_of=now_utc - timedelta(minutes=5),
+            trade_date=date(2026, 12, 21),
+        ),
+        a_holiday.id: QuoteData(
+            asset_class="CN_STOCK",
+            symbol="600777",
+            name="新潮能源",
+            currency="CNY",
+            price=Decimal("3.95"),
+            prev_close=Decimal("3.95"),
+            stale=False,
+            is_estimated=False,
+            source="sina_cn",
+            as_of=now_utc - timedelta(minutes=5),
+            trade_date=date(2026, 12, 18),  # prior session -> holiday guard must skip
+        ),
+    }
+
+    recalc_calls: list[set[date]] = []
+
+    async def _fake_recalc(_db: Any, *, affected_dates: set[date], **_kwargs: Any) -> int:
+        recalc_calls.append(set(affected_dates))
+        return 1
+
+    monkeypatch.setattr(quote_sync, "trigger_snapshot_recalc_for_bars", _fake_recalc)
+
+    class _FakeBarDb:
+        def __init__(self) -> None:
+            self.upserts = 0
+            self.flushed = False
+
+        async def execute(self, stmt: Any) -> _FakeScalarResult:
+            if str(stmt).startswith("INSERT"):
+                self.upserts += 1
+            return _FakeScalarResult([])
+
+        async def flush(self) -> None:
+            self.flushed = True
+
+    fake_db = _FakeBarDb()
+    written = await quote_sync._persist_closed_equity_bars_and_recalc(
+        fake_db,  # type: ignore[arg-type]
+        [a_closed, a_holiday],
+        quotes,
+        now_utc,
+    )
+    assert written == 1
+    assert fake_db.upserts == 1
+    assert fake_db.flushed is True
+    assert recalc_calls == [{date(2026, 12, 21)}]

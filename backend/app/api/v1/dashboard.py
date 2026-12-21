@@ -127,7 +127,7 @@ async def get_dashboard_today(
         (
             Decimal(it.market_value_base)
             for it in pos_res.items
-            if it.live_status in ("live", "estimated")
+            if it.live_pnl_base is not None
         ),
         ZERO,
     )
@@ -164,7 +164,7 @@ async def get_dashboard_today(
 
     # Sort movers by live intraday magnitude if any active live market, else yesterday settled
     def _mover_key(x: Any) -> Decimal:
-        if x.live_status in ("live", "estimated"):
+        if x.live_pnl_base is not None:
             return abs(Decimal(x.live_pnl_base or "0"))
         return abs(Decimal(x.yesterday_pnl_base or "0"))
 
@@ -182,6 +182,7 @@ async def get_dashboard_today(
                 else item.yesterday_change_pct
             ),
             today_pnl_base=item.today_pnl_base,
+            live_pnl_base=item.live_pnl_base,
             yesterday_pnl_base=item.yesterday_pnl_base,
             yesterday_change_pct=item.yesterday_change_pct,
             live_status=item.live_status,

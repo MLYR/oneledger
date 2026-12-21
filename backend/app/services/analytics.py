@@ -136,6 +136,7 @@ def resolve_equity_live_state(
         exch_now = now_utc.astimezone(SHANGHAI_TZ)
         exch_today = exch_now.date()
         open_hhmm = 915 if asset_class == "CN_STOCK" else 900
+        close_hhmm = 1505 if asset_class == "CN_STOCK" else 1615
         hhmm = exch_now.hour * 100 + exch_now.minute
         prior_date = (
             quote.trade_date
@@ -147,10 +148,14 @@ def resolve_equity_live_state(
         if quote.trade_date is not None:
             if quote.trade_date < exch_today:
                 return "closed", quote.trade_date, False
-            return "live", quote.trade_date, True
+            return ("closed" if hhmm > close_hhmm else "live"), quote.trade_date, True
         if quote.change_pct is None and quote.change_amount is None:
             return "closed", latest_bar_date or prev_cn_weekday(exch_today), False
-        return "live", quote.as_of.astimezone(user_tz).date(), True
+        return (
+            "closed" if hhmm > close_hhmm else "live",
+            quote.as_of.astimezone(user_tz).date(),
+            True,
+        )
 
     # US_STOCK / other exchanges
     exch_now = now_utc.astimezone(NEW_YORK_TZ)
@@ -159,10 +164,18 @@ def resolve_equity_live_state(
     if quote.trade_date is not None:
         if quote.trade_date < exch_today:
             return "closed", quote.trade_date, False
-        return "live", quote.trade_date, True
+        return (
+            "closed" if (exch_now.weekday() >= 5 or us_hhmm > 2000) else "live",
+            quote.trade_date,
+            True,
+        )
     if quote.market_status == "closed" and (exch_now.weekday() >= 5 or us_hhmm < 400):
         return "closed", latest_bar_date or prev_cn_weekday(exch_today), False
-    return "live", quote.as_of.astimezone(user_tz).date(), True
+    return (
+        "closed" if (exch_now.weekday() >= 5 or us_hhmm > 2000) else "live",
+        quote.as_of.astimezone(user_tz).date(),
+        True,
+    )
 
 
 def compute_period_analytics(

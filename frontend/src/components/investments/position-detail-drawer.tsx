@@ -284,7 +284,13 @@ export function PositionDetailDrawer({
                   </div>
                   <div className="ol-metric-well px-3 py-2">
                     <div className="text-[11px] text-muted-foreground">
-                      {pos.live_status === "estimated" ? "今日估算收益" : "今日实时 / 状态"}
+                      {pos.live_status === "closed" &&
+                      pos.live_pnl_base !== null &&
+                      pos.live_pnl_base !== undefined
+                        ? "今日收盘收益"
+                        : pos.live_status === "estimated"
+                          ? "今日估算收益"
+                          : "今日实时 / 状态"}
                     </div>
                     <div
                       className={`mt-0.5 text-xs font-semibold tabular-nums ${

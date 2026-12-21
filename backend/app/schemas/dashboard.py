@@ -29,6 +29,7 @@ class TopMoverItem(BaseModel):
     latest_price: DecimalStr
     change_pct: DecimalStr | None = None
     today_pnl_base: DecimalStr
+    live_pnl_base: DecimalStr | None = None
     yesterday_pnl_base: DecimalStr | None = None
     yesterday_change_pct: DecimalStr | None = None
     live_status: str = "live"
