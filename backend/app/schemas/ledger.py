@@ -222,7 +222,12 @@ class RecurringRuleCreate(BaseModel):
 
 class RecurringRuleUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
+    tx_type: TxType | None = None
+    account_id: uuid.UUID | None = None
+    to_account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
     amount: Decimal | None = Field(default=None, gt=Decimal("0"))
+    currency: str | None = Field(default=None, min_length=3, max_length=10)
     cron_expr: str | None = Field(default=None, min_length=5, max_length=64)
     is_active: bool | None = None
 

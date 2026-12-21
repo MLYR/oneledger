@@ -28,6 +28,24 @@ export const CRON_PRESETS = [
   { label: "每天", cron: "0 9 * * *" },
 ];
 
+const DOW_LABELS: Record<string, string> = {
+  "0": "周日",
+  "1": "周一",
+  "2": "周二",
+  "3": "周三",
+  "4": "周四",
+  "5": "周五",
+  "6": "周六",
+  "7": "周日",
+  sun: "周日",
+  mon: "周一",
+  tue: "周二",
+  wed: "周三",
+  thu: "周四",
+  fri: "周五",
+  sat: "周六",
+};
+
 export function describeCron(expr: string): string {
   const parts = expr.trim().split(/\s+/);
   if (parts.length !== 5) return expr;
@@ -35,9 +53,8 @@ export function describeCron(expr: string): string {
   const timeStr = `${hr.padStart(2, "0")}:${min.padStart(2, "0")}`;
   if (dom !== "*" && dow === "*") return `每月 ${dom} 日 ${timeStr}`;
   if (dom === "*" && dow !== "*") {
-    const names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    const dLabel = names[Number(dow)] ?? `周${dow}`;
-    return `每${dLabel} ${timeStr}`;
+    const dLabel = DOW_LABELS[dow.toLowerCase()];
+    return dLabel ? `每${dLabel} ${timeStr}` : expr;
   }
   if (dom === "*" && dow === "*") return `每日 ${timeStr}`;
   return expr;
@@ -74,6 +91,15 @@ export function LedgerRecurringDialog({
     if (!open) return;
     if (editingRule) {
       setName(editingRule.name);
+      const nextType = (editingRule.tx_type as "expense" | "income" | "transfer") ?? "expense";
+      setTxType(nextType);
+      setAccountId(editingRule.account_id);
+      setToAccountId(
+        editingRule.to_account_id ??
+          activeAccounts.find((a) => a.id !== editingRule.account_id)?.id ??
+          "",
+      );
+      setCategoryId(editingRule.category_id ?? "");
       setAmount(editingRule.amount);
       setCronExpr(editingRule.cron_expr);
     } else {
@@ -87,10 +113,22 @@ export function LedgerRecurringDialog({
     }
   }, [open, editingRule, activeAccounts]);
 
-  const accountOptions = useMemo<UiSelectOption[]>(
-    () => activeAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })),
-    [activeAccounts],
-  );
+  const accountOptions = useMemo<UiSelectOption[]>(() => {
+    const list = [...activeAccounts];
+    const existingIds = new Set(list.map((a) => a.id));
+    for (const id of [editingRule?.account_id, editingRule?.to_account_id]) {
+      if (!id || existingIds.has(id)) continue;
+      const archived = accounts.find((a) => a.id === id);
+      if (archived) {
+        list.push(archived);
+        existingIds.add(archived.id);
+      }
+    }
+    return list.map((a) => ({
+      value: a.id,
+      label: a.is_archived ? `${a.name} (${a.currency} · 已归档)` : `${a.name} (${a.currency})`,
+    }));
+  }, [accounts, activeAccounts, editingRule]);
 
   const categoryOptions = useMemo<UiSelectOption[]>(() => {
     const flow = txType === "income" ? "income" : "expense";
@@ -105,6 +143,18 @@ export function LedgerRecurringDialog({
     return opts;
   }, [categories, txType]);
 
+  function handleTxTypeChange(next: "expense" | "income" | "transfer") {
+    setTxType(next);
+    if (next === "transfer") {
+      setCategoryId("");
+      if (!toAccountId || toAccountId === accountId) {
+        setToAccountId(activeAccounts.find((a) => a.id !== accountId)?.id ?? "");
+      }
+    } else if (next !== txType) {
+      setCategoryId("");
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
@@ -115,22 +165,30 @@ export function LedgerRecurringDialog({
       toast.error("请输入大于 0 的金额");
       return;
     }
+    if (!accountId) {
+      toast.error("请先创建并选择入账账户");
+      return;
+    }
+    if (txType === "transfer" && (!toAccountId || toAccountId === accountId)) {
+      toast.error("转账规则请选择不同的转入账户");
+      return;
+    }
+    const acc = accounts.find((a) => a.id === accountId);
     setSaving(true);
     try {
       if (editingRule) {
         await updateRecurringRule(editingRule.id, {
           name: name.trim(),
+          tx_type: txType,
+          account_id: accountId,
+          to_account_id: txType === "transfer" ? toAccountId || null : null,
+          category_id: txType !== "transfer" ? categoryId || null : null,
           amount: amount.trim(),
+          currency: acc?.currency ?? editingRule.currency ?? "CNY",
           cron_expr: cronExpr.trim(),
         });
         toast.success(`已更新周期规则「${name.trim()}」`);
       } else {
-        if (!accountId) {
-          toast.error("请先创建并选择入账账户");
-          setSaving(false);
-          return;
-        }
-        const acc = activeAccounts.find((a) => a.id === accountId);
         await createRecurringRule({
           name: name.trim(),
           tx_type: txType,
@@ -188,53 +246,51 @@ export function LedgerRecurringDialog({
             </div>
           </div>
 
-          {!editingRule ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">类型</label>
+              <UiSelect
+                ariaLabel="周期流水类型"
+                value={txType}
+                onValueChange={(v) => handleTxTypeChange(v as "expense" | "income" | "transfer")}
+                options={[
+                  { value: "expense", label: "支出" },
+                  { value: "income", label: "收入" },
+                  { value: "transfer", label: "转账" },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">账户</label>
+              <UiSelect
+                ariaLabel="周期入账账户"
+                value={accountId}
+                onValueChange={setAccountId}
+                options={accountOptions}
+              />
+            </div>
+            {txType === "transfer" ? (
               <div>
-                <label className="mb-1 block text-xs text-muted-foreground">类型</label>
+                <label className="mb-1 block text-xs text-muted-foreground">转入账户</label>
                 <UiSelect
-                  ariaLabel="周期流水类型"
-                  value={txType}
-                  onValueChange={(v) => setTxType(v as "expense" | "income" | "transfer")}
-                  options={[
-                    { value: "expense", label: "支出" },
-                    { value: "income", label: "收入" },
-                    { value: "transfer", label: "转账" },
-                  ]}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">账户</label>
-                <UiSelect
-                  ariaLabel="周期入账账户"
-                  value={accountId}
-                  onValueChange={setAccountId}
+                  ariaLabel="转入账户"
+                  value={toAccountId}
+                  onValueChange={setToAccountId}
                   options={accountOptions}
                 />
               </div>
-              {txType === "transfer" ? (
-                <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">转入账户</label>
-                  <UiSelect
-                    ariaLabel="转入账户"
-                    value={toAccountId}
-                    onValueChange={setToAccountId}
-                    options={accountOptions}
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">分类</label>
-                  <UiSelect
-                    ariaLabel="所属分类"
-                    value={categoryId}
-                    onValueChange={setCategoryId}
-                    options={categoryOptions}
-                  />
-                </div>
-              )}
-            </div>
-          ) : null}
+            ) : (
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">分类</label>
+                <UiSelect
+                  ariaLabel="所属分类"
+                  value={categoryId}
+                  onValueChange={setCategoryId}
+                  options={categoryOptions}
+                />
+              </div>
+            )}
+          </div>
 
           <div className="space-y-2">
             <label className="block text-xs text-muted-foreground">执行周期 (Cron)</label>

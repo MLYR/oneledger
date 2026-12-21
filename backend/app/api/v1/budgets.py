@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.models.ledger import Budget, Category, RecurringRule, Transaction
+from app.db.models.ledger import Account, Budget, Category, RecurringRule, Transaction
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import (
@@ -221,13 +221,81 @@ async def update_recurring_rule(
                 "details": {},
             },
         )
+    fields_set = payload.model_fields_set
     if payload.name is not None:
         rule.name = payload.name.strip()
+    if payload.tx_type is not None:
+        rule.tx_type = payload.tx_type
+    if payload.account_id is not None:
+        acc = await db.scalar(
+            select(Account).where(
+                Account.id == payload.account_id, Account.user_id == current_user.id
+            )
+        )
+        if not acc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "ACCOUNT_NOT_FOUND", "message": "账户不存在", "details": {}},
+            )
+        rule.account_id = acc.id
+        if payload.currency is None:
+            rule.currency = acc.currency.upper()
+    if "to_account_id" in fields_set:
+        if payload.to_account_id is not None:
+            to_acc = await db.scalar(
+                select(Account).where(
+                    Account.id == payload.to_account_id, Account.user_id == current_user.id
+                )
+            )
+            if not to_acc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={
+                    "code": "ACCOUNT_NOT_FOUND",
+                    "message": "转入账户不存在",
+                    "details": {},
+                },
+                )
+            rule.to_account_id = to_acc.id
+        else:
+            rule.to_account_id = None
+    if "category_id" in fields_set:
+        if payload.category_id is not None:
+            cat = await db.scalar(
+                select(Category).where(
+                    Category.id == payload.category_id, Category.user_id == current_user.id
+                )
+            )
+            if not cat:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={"code": "CATEGORY_NOT_FOUND", "message": "分类不存在", "details": {}},
+                )
+            rule.category_id = cat.id
+        else:
+            rule.category_id = None
+    if rule.tx_type == "transfer":
+        rule.category_id = None
+        if rule.to_account_id is None or rule.to_account_id == rule.account_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_TRANSFER_ACCOUNT",
+                    "message": "转账规则必须选择不同的转入账户",
+                    "details": {},
+                },
+            )
+    else:
+        rule.to_account_id = None
     if payload.amount is not None:
         rule.amount = payload.amount.quantize(Decimal("0.01"))
+    if payload.currency is not None:
+        rule.currency = payload.currency.upper()
     if payload.cron_expr is not None:
-        rule.cron_expr = payload.cron_expr.strip()
-        rule.next_run_at = compute_next_run_at(rule.cron_expr, tz_name=current_user.timezone)
+        next_cron = payload.cron_expr.strip()
+        if next_cron != rule.cron_expr:
+            rule.cron_expr = next_cron
+            rule.next_run_at = compute_next_run_at(rule.cron_expr, tz_name=current_user.timezone)
     if payload.is_active is not None:
         rule.is_active = payload.is_active
     await db.commit()

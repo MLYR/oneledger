@@ -44,6 +44,42 @@ def test_compute_next_run_at_valid_and_invalid_cron() -> None:
     assert exc_info.value.status_code == 400
 
 
+def test_compute_next_run_at_posix_day_of_week() -> None:
+    # 2026-12-21 14:44 Asia/Shanghai (Monday) == 2026-12-21 06:44 UTC
+    monday_before_15 = datetime(2026, 12, 21, 6, 44, 0, tzinfo=UTC)
+
+    # POSIX 1 = Monday -> same day 15:00 Asia/Shanghai (07:00 UTC), NOT Tuesday
+    nxt_mon = compute_next_run_at("0 15 * * 1", tz_name="Asia/Shanghai", after=monday_before_15)
+    assert nxt_mon == datetime(2026, 12, 21, 7, 0, 0, tzinfo=UTC)
+
+    # POSIX 0 and 7 both mean Sunday -> 2026-12-27 15:00 Asia/Shanghai (07:00 UTC)
+    nxt_sun_0 = compute_next_run_at("0 15 * * 0", tz_name="Asia/Shanghai", after=monday_before_15)
+    nxt_sun_7 = compute_next_run_at("0 15 * * 7", tz_name="Asia/Shanghai", after=monday_before_15)
+    nxt_sun_name = compute_next_run_at(
+        "0 15 * * sun", tz_name="Asia/Shanghai", after=monday_before_15
+    )
+    assert nxt_sun_0 == datetime(2026, 12, 27, 7, 0, 0, tzinfo=UTC)
+    assert nxt_sun_7 == nxt_sun_0
+    assert nxt_sun_name == nxt_sun_0
+
+    # Range crossing Sunday (0-5 = Sun..Fri) on Saturday 2026-12-26 10:00 CST -> Sun 12-27 09:00 CST
+    saturday = datetime(2026, 12, 26, 2, 0, 0, tzinfo=UTC)
+    nxt_sun_fri = compute_next_run_at("0 9 * * 0-5", tz_name="Asia/Shanghai", after=saturday)
+    assert nxt_sun_fri == datetime(2026, 12, 27, 1, 0, 0, tzinfo=UTC)
+
+    # fri-sun and 5-7 on Saturday -> Sunday 09:00 CST
+    nxt_fri_sun = compute_next_run_at("0 9 * * fri-sun", tz_name="Asia/Shanghai", after=saturday)
+    nxt_5_7 = compute_next_run_at("0 9 * * 5-7", tz_name="Asia/Shanghai", after=saturday)
+    assert nxt_fri_sun == datetime(2026, 12, 27, 1, 0, 0, tzinfo=UTC)
+    assert nxt_5_7 == nxt_fri_sun
+
+    # Invalid weekday numbers / ranges return 400
+    for bad in ("0 9 * * 8", "0 9 * * 5-2", "0 9 * * foo"):
+        with pytest.raises(HTTPException) as exc_info:
+            compute_next_run_at(bad, tz_name="Asia/Shanghai", after=monday_before_15)
+        assert exc_info.value.status_code == 400
+
+
 def test_month_bounds_timezone_and_year_rollover() -> None:
     start_utc, end_utc = _month_bounds("2026-12", "Asia/Shanghai")
     # 2026-12-01 00:00+08:00 == 2026-11-30 16:00 UTC

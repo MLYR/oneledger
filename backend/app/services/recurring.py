@@ -11,6 +11,79 @@ from app.db.models.user import User
 from app.schemas.ledger import TransactionCreate
 from app.services.ledger import create_transaction_atomic
 
+_POSIX_DOW_NAMES = {
+    "sun": 0,
+    "mon": 1,
+    "tue": 2,
+    "wed": 3,
+    "thu": 4,
+    "fri": 5,
+    "sat": 6,
+}
+
+
+def _parse_posix_dow_token(token: str) -> int:
+    low = token.strip().lower()
+    if low in _POSIX_DOW_NAMES:
+        return _POSIX_DOW_NAMES[low]
+    if low.isdigit():
+        val = int(low)
+        if 0 <= val <= 7:
+            return val
+    raise ValueError(f"Invalid day_of_week value: {token!r}")
+
+
+def _posix_dow_to_apscheduler(dow_expr: str) -> str:
+    """Convert standard 5-field POSIX crontab day_of_week (0/7=Sun, 1=Mon..6=Sat)
+    to APScheduler 3.x day_of_week (0=Mon..5=Sat, 6=Sun).
+    """
+    raw = dow_expr.strip()
+    if not raw:
+        raise ValueError("Empty day_of_week field")
+    if raw == "*":
+        return "*"
+
+    aps_days: set[int] = set()
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            raise ValueError(f"Invalid day_of_week expression: {dow_expr!r}")
+
+        step = 1
+        if "/" in part:
+            base, step_str = part.split("/", 1)
+            if not step_str.isdigit() or int(step_str) <= 0:
+                raise ValueError(f"Invalid day_of_week step: {part!r}")
+            step = int(step_str)
+        else:
+            base = part
+
+        if base == "*":
+            posix_vals: tuple[int, ...] | range = range(0, 7, step)
+        elif "-" in base:
+            start_tok, end_tok = base.split("-", 1)
+            start_val = _parse_posix_dow_token(start_tok)
+            end_val = _parse_posix_dow_token(end_tok)
+            if end_tok.strip().lower() == "sun" and start_val > 0:
+                end_val = 7
+            if start_val > end_val:
+                raise ValueError(f"Invalid day_of_week range: {part!r}")
+            posix_vals = range(start_val, end_val + 1, step)
+        else:
+            val = _parse_posix_dow_token(base)
+            if "/" in part:
+                end_val = 7 if val == 7 else 6
+                posix_vals = range(val, end_val + 1, step)
+            else:
+                posix_vals = (val,)
+
+        for d in posix_vals:
+            aps_days.add(6 if d in (0, 7) else d - 1)
+
+    if len(aps_days) == 7:
+        return "*"
+    return ",".join(str(d) for d in sorted(aps_days))
+
 
 def compute_next_run_at(
     cron_expr: str, tz_name: str = "Asia/Shanghai", after: datetime | None = None
@@ -20,7 +93,18 @@ def compute_next_run_at(
     except Exception:
         tz = UTC
     try:
-        trigger = CronTrigger.from_crontab(cron_expr, timezone=tz)
+        parts = cron_expr.strip().split()
+        if len(parts) != 5:
+            raise ValueError(f"Wrong number of fields; got {len(parts)}, expected 5")
+        minute, hour, day, month, day_of_week = parts
+        trigger = CronTrigger(
+            minute=minute,
+            hour=hour,
+            day=day,
+            month=month,
+            day_of_week=_posix_dow_to_apscheduler(day_of_week),
+            timezone=tz,
+        )
     except ValueError as err:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
