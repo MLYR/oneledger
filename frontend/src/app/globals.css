@@ -843,6 +843,65 @@
     border-radius: var(--radius);
   }
 
+  .ol-nw-cell {
+    background-color: var(--surface-hover);
+    border: 1px solid var(--border-strong);
+    box-shadow:
+      0 1px 2px rgba(24, 24, 24, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    transition:
+      border-color var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease,
+      transform var(--duration-fast) var(--ease-out-expo),
+      background-color var(--duration-fast) ease;
+  }
+
+  .ol-nw-cell:hover {
+    border-color: var(--accent-border);
+    box-shadow:
+      0 4px 12px rgba(24, 24, 24, 0.09),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transform: translateY(-1px);
+  }
+
+  .ol-nw-cell[data-selected="true"] {
+    border-color: var(--primary);
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent),
+      0 4px 12px rgba(79, 196, 207, 0.18);
+  }
+
+  .dark .ol-nw-cell {
+    background-color: rgba(255, 255, 255, 0.045);
+    border-color: var(--border-strong);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .dark .ol-nw-cell:hover {
+    border-color: var(--accent-border);
+    background-color: rgba(255, 255, 255, 0.075);
+  }
+
+  .ol-nw-cell-empty {
+    background-color: rgba(24, 24, 24, 0.038);
+    border: 1px solid rgba(24, 24, 24, 0.09);
+  }
+
+  .dark .ol-nw-cell-empty {
+    background-color: rgba(255, 255, 255, 0.018);
+    border-color: rgba(255, 255, 255, 0.07);
+  }
+
+  .ol-nw-cell-blank {
+    background-color: rgba(24, 24, 24, 0.018);
+    border: 1px dashed rgba(24, 24, 24, 0.085);
+  }
+
+  .dark .ol-nw-cell-blank {
+    background-color: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.07);
+  }
+
   .ol-empty-state {
     background-color: var(--surface-subtle);
     border: 1px dashed var(--border-strong);
@@ -1115,8 +1174,12 @@
     .ol-pill-tab,
     .ol-tool-btn,
     .ol-tool-btn-primary,
-    .ol-segmented-item {
+    .ol-segmented-item,
+    .ol-nw-cell {
       transition: none;
+    }
+    .ol-nw-cell:hover {
+      transform: none;
     }
   }
 }

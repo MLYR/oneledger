@@ -6,6 +6,7 @@ import { PositionDetailDrawer } from "@/components/investments/position-detail-d
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ExpenseStatsPanel } from "@/components/trends/expense-stats-panel";
 import { InvestmentStatsPanel } from "@/components/trends/investment-stats-panel";
+import { NetWorthCalendarPanel } from "@/components/trends/net-worth-calendar-panel";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -48,7 +49,7 @@ function buildSymMap(posRes: PositionsResponse | null): Record<string, string> {
 
 export default function TrendsPage() {
   const { privacyHidden } = useThemePrefs();
-  const [section, setSection] = useState<"investment" | "expense">("investment");
+  const [section, setSection] = useState<"net_worth" | "investment" | "expense">("net_worth");
   const [range, setRange] = useState<TrendRange>("all");
   const [data, setData] = useState<DashboardTrendsResponse | null>(() =>
     getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
@@ -198,7 +199,7 @@ export default function TrendsPage() {
         <div className="min-w-0 flex-1">
           <PageBanner
             title="统计"
-            description="投资收益与日常收支分开统计，右上角切换"
+            description="总资产日历、投资收益与日常收支分视角查看，右上角切换"
           />
         </div>
 
@@ -209,6 +210,7 @@ export default function TrendsPage() {
               value={section}
               onChange={setSection}
               options={[
+                { value: "net_worth", label: "总资产" },
                 { value: "investment", label: "投资统计" },
                 { value: "expense", label: "收支统计" },
               ]}
@@ -220,7 +222,17 @@ export default function TrendsPage() {
       <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
 
       <div ref={panelRef}>
-        {section === "investment" ? (
+        {section === "net_worth" ? (
+          <NetWorthCalendarPanel
+            data={data}
+            loading={loading}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onOpenPositionDetail={(pid) => setDetailPositionId(pid)}
+            symbolToPositionId={symbolToPosId}
+            privacyHidden={privacyHidden}
+          />
+        ) : section === "investment" ? (
           <InvestmentStatsPanel
             data={data}
             positionsSummary={positionsSummary}

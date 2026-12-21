@@ -56,8 +56,8 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(false);
   const hasAnimatedInRef = useRef(false);
-  const quickXRef = useRef<((val: number) => void) | null>(null);
-  const quickYRef = useRef<((val: number) => void) | null>(null);
+  const quickXRef = useRef<((val: number, start?: number) => void) | null>(null);
+  const quickYRef = useRef<((val: number, start?: number) => void) | null>(null);
   const lastCoordsRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lastPointerRef = useRef<{ clientX: number; clientY: number }>({
     clientX: 0,
@@ -116,8 +116,11 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
       lastCoordsRef.current = { x, y };
       const el = tooltipRef.current;
       if (!el) return;
-      if (snap || prefersReducedMotion() || !quickXRef.current || !quickYRef.current) {
+      if (prefersReducedMotion() || !quickXRef.current || !quickYRef.current) {
         gsap.set(el, { x, y });
+      } else if (snap) {
+        quickXRef.current(x, x);
+        quickYRef.current(y, y);
       } else {
         quickXRef.current(x);
         quickYRef.current(y);
@@ -140,7 +143,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
       const curOpacity = Number(gsap.getProperty(el, "opacity"));
       if (!wasVisible || (!gsap.isTweening(el) && (!Number.isFinite(curOpacity) || curOpacity < 0.99))) {
         hasAnimatedInRef.current = true;
-        gsap.killTweensOf(el);
+        gsap.killTweensOf(el, "opacity,autoAlpha,scale");
         if (prefersReducedMotion()) {
           gsap.set(el, { autoAlpha: 1, scale: 1 });
         } else {
@@ -170,7 +173,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
     setPayload(null);
     const el = tooltipRef.current;
     if (el) {
-      gsap.killTweensOf(el);
+      gsap.killTweensOf(el, "opacity,autoAlpha,scale");
       gsap.set(el, { autoAlpha: 0, scale: 0.96 });
     }
   }, []);
