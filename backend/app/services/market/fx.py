@@ -40,6 +40,7 @@ class FxRateData:
 class _FxCacheEntry:
     data: FxRateData
     expires_at: float
+    refreshed_at: float = 0.0
 
 
 def _to_decimal(val: object) -> Decimal | None:
@@ -126,15 +127,18 @@ class FxService:
             return self.get_cached_rate(base, quote)
 
         key = (base, quote)
-        now_mono = time.monotonic()
+        request_started_at = time.monotonic()
         cached = self._cache.get(key)
-        if not force_refresh and cached is not None and now_mono < cached.expires_at:
+        if not force_refresh and cached is not None and request_started_at < cached.expires_at:
             return cached.data
 
         async with self._get_lock(key):
             now_mono = time.monotonic()
             cached = self._cache.get(key)
-            if not force_refresh and cached is not None and now_mono < cached.expires_at:
+            if cached is not None and not cached.data.stale and (
+                (not force_refresh and now_mono < cached.expires_at)
+                or (force_refresh and cached.refreshed_at >= request_started_at)
+            ):
                 return cached.data
 
             for fetcher in (
@@ -145,9 +149,11 @@ class FxService:
                 try:
                     rate_data = await fetcher(base, quote)
                     if rate_data is not None:
+                        finished_at = time.monotonic()
                         self._cache[key] = _FxCacheEntry(
                             data=rate_data,
-                            expires_at=time.monotonic() + FX_TTL_SEC,
+                            expires_at=finished_at + FX_TTL_SEC,
+                            refreshed_at=finished_at,
                         )
                         return rate_data
                 except Exception as exc:

@@ -20,7 +20,7 @@ from app.services.market.base import (
     market_status_for,
 )
 from app.services.market.cn_fund import EastMoneyFundNavProvider
-from app.services.market.fx import FxService
+from app.services.market.fx import FxRateData, FxService
 from app.services.market.qdii_presets import resolve_qdii_preset
 
 logger = logging.getLogger(__name__)
@@ -257,12 +257,18 @@ class QdiiValuationService:
         nav_date: date,
         *,
         prefetched_fx_prev: dict[tuple[str, str], Decimal] | None = None,
+        prefetched_fx_live: dict[tuple[str, str], FxRateData] | None = None,
         force_refresh: bool = False,
     ) -> Decimal:
         base_ccy, quote_ccy = parse_fx_pair(fx_pair)
         if base_ccy == quote_ccy:
             return Decimal("0")
-        live_fx = await self._fx_service.get_rate(base_ccy, quote_ccy, force_refresh=force_refresh)
+        if prefetched_fx_live is not None and (base_ccy, quote_ccy) in prefetched_fx_live:
+            live_fx = prefetched_fx_live[(base_ccy, quote_ccy)]
+        else:
+            live_fx = await self._fx_service.get_rate(
+                base_ccy, quote_ccy, force_refresh=force_refresh
+            )
         if live_fx is None or live_fx.rate <= Decimal("0"):
             return Decimal("0")
 
@@ -321,6 +327,9 @@ class QdiiValuationService:
         db: AsyncSession | None = None,
         prefetched_nav: tuple[Decimal, date, Decimal | None] | None = None,
         prefetched_fx_prev: dict[tuple[str, str], Decimal] | None = None,
+        prefetched_quotes: dict[tuple[str, str], QuoteData] | None = None,
+        prefetched_fast_classes: set[str] | None = None,
+        prefetched_fx_live: dict[tuple[str, str], FxRateData] | None = None,
         force_refresh: bool = False,
     ) -> QuoteData | None:
         """Compute live 3-tier quote for a CN_QDII fund with in-process TTL cache + singleflight."""
@@ -356,6 +365,9 @@ class QdiiValuationService:
                 db=db,
                 prefetched_nav=prefetched_nav,
                 prefetched_fx_prev=prefetched_fx_prev,
+                prefetched_quotes=prefetched_quotes,
+                prefetched_fast_classes=prefetched_fast_classes,
+                prefetched_fx_live=prefetched_fx_live,
                 force_refresh=force_refresh,
             )
             if result is not None:
@@ -446,6 +458,108 @@ class QdiiValuationService:
             if key not in fx_prev_map and row.rate > Decimal("0"):
                 fx_prev_map[key] = Decimal(row.rate)
 
+        # Deduplicate FX pairs and constituent symbols across all QDII funds into one wave
+        fx_pairs: set[tuple[str, str]] = set()
+        fast_symbols_by_class: dict[str, set[str]] = {}
+        proxy_symbols_by_class: dict[str, set[str]] = {}
+        for asset in assets:
+            cfg = cfg_map.get(asset.id)
+            preset = resolve_qdii_preset(asset.symbol, asset.name)
+            mode = cfg.mode if cfg is not None else "auto"
+            fx_pair = (
+                cfg.fx_pair
+                if (cfg is not None and cfg.fx_pair)
+                else (preset.fx_pair if preset else "USDCNY")
+            )
+            base_ccy, quote_ccy = parse_fx_pair(fx_pair)
+            if base_ccy != quote_ccy:
+                fx_pairs.add((base_ccy, quote_ccy))
+
+            proxy_symbol = (
+                cfg.proxy_symbol
+                if (cfg is not None and cfg.proxy_symbol)
+                else (preset.proxy_symbol if preset else None)
+            )
+            proxy_market = (
+                cfg.proxy_market
+                if (cfg is not None and cfg.proxy_market)
+                else (preset.proxy_market if preset else "US_STOCK")
+            )
+            if mode in ("auto", "proxy_index") and proxy_symbol:
+                p_sym = proxy_symbol.strip().upper()
+                p_mkt = (proxy_market or "US_STOCK").strip().upper()
+                p_cls = "US_STOCK" if p_mkt == "INDEX" else p_mkt
+                fast_symbols_by_class.setdefault(p_cls, set()).add(p_sym)
+                proxy_symbols_by_class.setdefault(p_cls, set()).add(p_sym)
+
+            if mode in ("auto", "top10_holdings") and cfg is not None and cfg.top10_holdings:
+                for item in cfg.top10_holdings:
+                    h_sym = str(item.get("symbol") or "").strip().upper()
+                    h_mkt = str(item.get("market") or "US_STOCK").strip().upper()
+                    if h_sym:
+                        target_cls = "US_STOCK" if h_mkt == "INDEX" else h_mkt
+                        fast_symbols_by_class.setdefault(target_cls, set()).add(h_sym)
+
+        sorted_fast_classes = [(cls, sorted(syms)) for cls, syms in fast_symbols_by_class.items()]
+        sorted_fx_pairs = sorted(fx_pairs)
+
+        async def _prefetch_fast_class(
+            cls: str, syms: list[str]
+        ) -> tuple[str, dict[str, QuoteData]]:
+            fetched = await self._aggregator.get_live_quotes(
+                cls,
+                syms,
+                force_refresh=force_refresh,
+                allow_slow_providers=False,
+            )
+            return cls, fetched
+
+        async def _prefetch_fx_pair(
+            base_ccy: str, quote_ccy: str
+        ) -> tuple[tuple[str, str], FxRateData | None]:
+            return (base_ccy, quote_ccy), await self._fx_service.get_rate(
+                base_ccy, quote_ccy, force_refresh=force_refresh
+            )
+
+        prefetch_results = await asyncio.gather(
+            *(_prefetch_fast_class(cls, syms) for cls, syms in sorted_fast_classes),
+            *(_prefetch_fx_pair(b, q) for b, q in sorted_fx_pairs),
+        )
+
+        prefetched_quotes: dict[tuple[str, str], QuoteData] = {}
+        prefetched_fast_classes: set[str] = set()
+        for cls, fetched in prefetch_results[: len(sorted_fast_classes)]:
+            prefetched_fast_classes.add(cls)
+            for q_sym, q_data in fetched.items():
+                prefetched_quotes[(cls, q_sym.strip().upper())] = q_data
+
+        prefetched_fx_live: dict[tuple[str, str], FxRateData] = {}
+        for pair, fx_data in prefetch_results[len(sorted_fast_classes) :]:
+            if fx_data is not None:
+                prefetched_fx_live[pair] = fx_data
+
+        # Slow-provider fallback ONLY for Tier 1 proxy symbols missed by fast batch providers
+        missing_proxies: list[tuple[str, list[str]]] = []
+        for p_cls, p_syms in proxy_symbols_by_class.items():
+            missed = [s for s in sorted(p_syms) if (p_cls, s) not in prefetched_quotes]
+            if missed:
+                missing_proxies.append((p_cls, missed))
+        if missing_proxies:
+            proxy_results = await asyncio.gather(
+                *(
+                    self._aggregator.get_live_quotes(
+                        p_cls,
+                        missed,
+                        force_refresh=force_refresh,
+                        allow_slow_providers=True,
+                    )
+                    for p_cls, missed in missing_proxies
+                )
+            )
+            for (p_cls, _missed), fetched in zip(missing_proxies, proxy_results, strict=True):
+                for q_sym, q_data in fetched.items():
+                    prefetched_quotes[(p_cls, q_sym.strip().upper())] = q_data
+
         results = await asyncio.gather(
             *(
                 self.estimate_qdii_quote(
@@ -456,6 +570,9 @@ class QdiiValuationService:
                     db=None,
                     prefetched_nav=nav_map.get(asset.id),
                     prefetched_fx_prev=fx_prev_map,
+                    prefetched_quotes=prefetched_quotes,
+                    prefetched_fast_classes=prefetched_fast_classes,
+                    prefetched_fx_live=prefetched_fx_live,
                     force_refresh=force_refresh,
                 )
                 for asset in assets
@@ -591,6 +708,9 @@ class QdiiValuationService:
         db: AsyncSession | None,
         prefetched_nav: tuple[Decimal, date, Decimal | None] | None,
         prefetched_fx_prev: dict[tuple[str, str], Decimal] | None,
+        prefetched_quotes: dict[tuple[str, str], QuoteData] | None = None,
+        prefetched_fast_classes: set[str] | None = None,
+        prefetched_fx_live: dict[tuple[str, str], FxRateData] | None = None,
         force_refresh: bool,
     ) -> QuoteData | None:
         nav_info = await self._get_latest_official_nav(
@@ -636,6 +756,7 @@ class QdiiValuationService:
             fx_pair,
             nav_date,
             prefetched_fx_prev=prefetched_fx_prev,
+            prefetched_fx_live=prefetched_fx_live,
             force_refresh=force_refresh,
         )
         now_dt = datetime.now(UTC)
@@ -644,9 +765,18 @@ class QdiiValuationService:
 
         # Tier 1: proxy index / overseas ETF mapping
         if mode in ("auto", "proxy_index") and proxy_symbol:
-            proxy_quote = await self._fetch_proxy_quote(
-                proxy_symbol, proxy_market or "US_STOCK", force_refresh=force_refresh
-            )
+            p_sym = proxy_symbol.strip().upper()
+            p_mkt = (proxy_market or "US_STOCK").strip().upper()
+            p_cls = "US_STOCK" if p_mkt == "INDEX" else p_mkt
+            if prefetched_quotes is not None and (
+                (p_cls, p_sym) in prefetched_quotes
+                or (prefetched_fast_classes is not None and p_cls in prefetched_fast_classes)
+            ):
+                proxy_quote = prefetched_quotes.get((p_cls, p_sym))
+            else:
+                proxy_quote = await self._fetch_proxy_quote(
+                    proxy_symbol, proxy_market or "US_STOCK", force_refresh=force_refresh
+                )
             is_fresh_proxy = proxy_quote is not None and (
                 proxy_quote.trade_date is None or proxy_quote.trade_date > nav_date
             )
@@ -696,17 +826,47 @@ class QdiiValuationService:
                     parsed_holdings.append((h_sym, h_mkt, h_wt))
 
             fetched_by_key: dict[tuple[str, str], QuoteData] = {}
+            markets_to_fetch: list[tuple[str, str, list[str]]] = []
             for mkt, syms in by_market.items():
                 target_cls = "US_STOCK" if mkt == "INDEX" else mkt
-                # Pass 1: fast batch providers only (EastMoney/Tencent/Sina) — 1~3 HTTP calls
-                quotes = await self._aggregator.get_live_quotes(
-                    target_cls,
-                    syms,
-                    force_refresh=force_refresh,
-                    allow_slow_providers=False,
+                if (
+                    prefetched_quotes is not None
+                    and prefetched_fast_classes is not None
+                    and target_cls in prefetched_fast_classes
+                ):
+                    missing_from_prefetch: list[str] = []
+                    for s in syms:
+                        q_data = prefetched_quotes.get((target_cls, s))
+                        if q_data is not None:
+                            fetched_by_key[(mkt, s)] = q_data
+                        else:
+                            missing_from_prefetch.append(s)
+                    if missing_from_prefetch:
+                        cached_hits, _ = self._aggregator.get_cached_quotes(
+                            target_cls, missing_from_prefetch
+                        )
+                        for q_sym, q_data in cached_hits.items():
+                            fetched_by_key.setdefault((mkt, q_sym), q_data)
+                else:
+                    markets_to_fetch.append((mkt, target_cls, syms))
+
+            if markets_to_fetch:
+                market_results = await asyncio.gather(
+                    *(
+                        self._aggregator.get_live_quotes(
+                            target_cls,
+                            syms,
+                            force_refresh=force_refresh,
+                            allow_slow_providers=False,
+                        )
+                        for _mkt, target_cls, syms in markets_to_fetch
+                    )
                 )
-                for q_sym, q_data in quotes.items():
-                    fetched_by_key[(mkt, q_sym)] = q_data
+                for (mkt, _target_cls, _syms), quotes in zip(
+                    markets_to_fetch, market_results, strict=True
+                ):
+                    for q_sym, q_data in quotes.items():
+                        fetched_by_key[(mkt, q_sym)] = q_data
 
             total_parsed_weight = sum((wt for _sym, _mkt, wt in parsed_holdings), Decimal("0"))
             fast_covered_weight = Decimal("0")

@@ -250,6 +250,7 @@ class GlobalNetworkBreaker:
 class _CacheEntry:
     quote: QuoteData
     expires_at: float
+    refreshed_at: float = 0.0
 
 
 def _as_stale_copy(quote: QuoteData, market_status: str) -> QuoteData:
@@ -367,19 +368,19 @@ class QuoteAggregator:
             hits, _ = self.get_cached_quotes(asset_class, normalized)
             return hits
 
-        now = time.monotonic()
+        request_started_at = time.monotonic()
         if not force_refresh:
             fast_out: dict[str, QuoteData] = {}
             missing_fast: list[str] = []
             for sym in normalized:
                 cached = self._cache.get((asset_class, sym))
-                if cached is not None and now < cached.expires_at:
+                if cached is not None and request_started_at < cached.expires_at:
                     fast_out[sym] = cached.quote
                 else:
                     missing_fast.append(sym)
             if not missing_fast:
                 return fast_out
-            if self._network_breaker.is_open(now):
+            if self._network_breaker.is_open(request_started_at):
                 for sym in missing_fast:
                     cached = self._cache.get((asset_class, sym))
                     if cached is not None:
@@ -393,7 +394,10 @@ class QuoteAggregator:
             to_fetch: list[str] = []
             for sym in normalized:
                 cached = self._cache.get((asset_class, sym))
-                if not force_refresh and cached is not None and now < cached.expires_at:
+                if cached is not None and not cached.quote.stale and (
+                    (not force_refresh and now < cached.expires_at)
+                    or (force_refresh and cached.refreshed_at >= request_started_at)
+                ):
                     out[sym] = cached.quote
                 else:
                     to_fetch.append(sym)
@@ -464,13 +468,37 @@ class QuoteAggregator:
 
         if provider.supports_batch:
             chunk_size = max(1, provider.batch_size)
-            for offset in range(0, len(symbols), chunk_size):
+            chunks = [
+                symbols[offset : offset + chunk_size]
+                for offset in range(0, len(symbols), chunk_size)
+            ]
+
+            async def _fetch_chunk(
+                batch: list[str], sem: asyncio.Semaphore | None = None
+            ) -> tuple[dict[str, QuoteData] | None, Exception | None]:
+                if sem is not None:
+                    async with sem:
+                        if self._breaker.is_open(provider.name):
+                            return None, None
+                        try:
+                            return await provider.fetch_live_quotes(batch), None
+                        except Exception as exc:
+                            return None, exc
                 if self._breaker.is_open(provider.name):
-                    break
-                batch = symbols[offset : offset + chunk_size]
+                    return None, None
                 try:
-                    fetched = await provider.fetch_live_quotes(batch)
+                    return await provider.fetch_live_quotes(batch), None
                 except Exception as exc:
+                    return None, exc
+
+            if len(chunks) > 1:
+                sem = asyncio.Semaphore(4)
+                results = await asyncio.gather(*(_fetch_chunk(batch, sem) for batch in chunks))
+            else:
+                results = [await _fetch_chunk(chunks[0])]
+
+            for batch, (fetched, exc) in zip(chunks, results, strict=True):
+                if exc is not None:
                     logger.warning(
                         "Batch quote provider %s failed for %s (%d syms): %s",
                         provider.name,
@@ -484,15 +512,20 @@ class QuoteAggregator:
                         self._breaker.record_failure(provider.name)
                     if _is_connectivity_error(exc):
                         saw_conn_err = True
-                    break
+                    continue
                 if fetched:
                     self._breaker.record_success(provider.name)
-                    exp = time.monotonic() + ttl
+                    finished_at = time.monotonic()
+                    exp = finished_at + ttl
                     for raw_sym, quote in fetched.items():
                         sym = raw_sym.strip().upper()
                         quote.stale = False
                         quote.market_status = market_status
-                        self._cache[(asset_class, sym)] = _CacheEntry(quote=quote, expires_at=exp)
+                        self._cache[(asset_class, sym)] = _CacheEntry(
+                            quote=quote,
+                            expires_at=exp,
+                            refreshed_at=finished_at,
+                        )
                         got[sym] = quote
             return got, saw_conn_err
 
@@ -521,9 +554,11 @@ class QuoteAggregator:
                 quote.stale = False
                 quote.market_status = market_status
                 self._breaker.record_success(provider.name)
+                finished_at = time.monotonic()
                 self._cache[(asset_class, sym)] = _CacheEntry(
                     quote=quote,
-                    expires_at=time.monotonic() + ttl,
+                    expires_at=finished_at + ttl,
+                    refreshed_at=finished_at,
                 )
                 got[sym] = quote
 

@@ -94,9 +94,9 @@ OneLedger/
 
 | 资产类别 | 主免费源 | 备用免费源 | 盘中缓存 TTL | 备注 |
 | :--- | :--- | :--- | :--- | :--- |
-| `CN_STOCK` (A股/场内ETF) | 东方财富 / AKShare | 新浪财经 | 30s | 交易日 09:15–15:05 刷新 |
-| `HK_STOCK` (港股) | 东方财富 / Yahoo Finance | 新浪港股 | 30s | 交易日 09:00–16:10 刷新 |
-| `US_STOCK` (美股) | Yahoo Finance | Stooq / 东方财富美股 | 30s | 支持可选盘前/盘后报价 |
+| `CN_STOCK` (A股/场内ETF) | 新浪财经 (批量) | 东方财富 | 30s | 交易日 09:15–15:05 刷新 |
+| `HK_STOCK` (港股) | 新浪港股 (批量) | 东方财富 / Yahoo Finance | 30s | 交易日 09:00–16:10 刷新 |
+| `US_STOCK` (美股) | 腾讯美股 (批量) | Yahoo Finance / Stooq | 30s | 支持可选盘前/盘后报价 |
 | `CN_FUND` (公募基金) | 天天基金 / AKShare | 东方财富净值接口 | 5m | 晚间 20:00–23:30 轮询正式净值 |
 | `CN_QDII` (QDII 基金) | **自研三级估值引擎** | 官方 T+1/T+2 净值 | 60s | 见第 3 节 |
 | `CRYPTO` (主流币现货) | Binance Spot REST | CoinGecko / OKX | 15s | 7×24 小时报价，自动折算主币种 |

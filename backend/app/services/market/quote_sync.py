@@ -276,6 +276,7 @@ async def refresh_portfolio_quotes_budgeted(
 
     fresh_quotes_to_persist: list[QuoteData] = []
     fresh_fx_to_persist: list[FxRateData] = []
+    refresh_started_at = datetime.now(UTC)
 
     async def _run_qdii() -> dict[uuid.UUID, QuoteData]:
         return await qdii_svc.estimate_qdii_quotes_batch(
@@ -337,9 +338,29 @@ async def refresh_portfolio_quotes_budgeted(
                     fresh_fx_to_persist.append(fx_data)
 
     now_done = datetime.now(UTC)
+    if timed_out and qdii_assets:
+        for asset in qdii_assets:
+            cached_q, _fresh = qdii_svc.get_cached_quote(asset.symbol)
+            if cached_q is not None and not cached_q.stale and cached_q.as_of >= refresh_started_at:
+                quotes_by_asset_id[asset.id] = cached_q
+                fresh_quotes_to_persist.append(cached_q)
+
     for entry in agg._cache.values():
         if not entry.quote.stale and (now_done - entry.quote.as_of).total_seconds() <= 120:
             fresh_quotes_to_persist.append(entry.quote)
+
+    seen_fx_pairs = {
+        (fx.base_currency.upper(), fx.quote_currency.upper()) for fx in fresh_fx_to_persist
+    }
+    for entry in fx_svc._cache.values():
+        pair = (entry.data.base_currency.upper(), entry.data.quote_currency.upper())
+        if (
+            pair not in seen_fx_pairs
+            and not entry.data.stale
+            and (now_done - entry.data.as_of).total_seconds() <= 120
+        ):
+            fresh_fx_to_persist.append(entry.data)
+            seen_fx_pairs.add(pair)
 
     try:
         if fresh_quotes_to_persist:

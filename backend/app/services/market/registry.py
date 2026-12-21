@@ -19,11 +19,11 @@ from app.services.market.qdii_valuation import QdiiValuationService
 def get_quote_aggregator() -> QuoteAggregator:
     return QuoteAggregator(
         providers_by_class={
-            "CN_STOCK": [EastMoneyCnProvider(), SinaCnProvider()],
+            "CN_STOCK": [SinaCnProvider(), EastMoneyCnProvider()],
             "HK_STOCK": [
+                SinaHkProvider(),
                 EastMoneyHkProvider(),
                 YahooEquityProvider("HK_STOCK"),
-                SinaHkProvider(),
             ],
             "US_STOCK": [TencentUsProvider(), YahooEquityProvider("US_STOCK"), StooqUsProvider()],
             "CN_FUND": [TianTianFundProvider(), EastMoneyFundNavProvider()],
