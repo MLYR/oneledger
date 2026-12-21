@@ -590,6 +590,9 @@ async def list_positions(
                 nav_d = quote.nav_date if quote and quote.nav_date else (
                     latest_bar[0] if latest_bar else None
                 )
+                today_already_settled = (
+                    settled_snap is not None and settled_snap.snapshot_date == today_local
+                )
                 price_date = today_local if (is_weekday and is_est and same_day_quote) else nav_d
                 if is_weekday and is_est and same_day_quote:
                     live_status = "estimated"
@@ -603,11 +606,14 @@ async def list_positions(
                     and nav_d is not None
                     and next_cn_weekday(nav_d) >= today_local
                 ):
-                    live_status = "live"
-                    live_pnl_base = pnl.today_pnl_base
-                    live_change_pct = quote.change_pct if quote else None
-                    total_live_pnl += pnl.today_pnl_base
-                    today_live_count += 1
+                    if today_already_settled and next_cn_weekday(nav_d) == today_local:
+                        live_status = "closed"
+                    else:
+                        live_status = "live"
+                        live_pnl_base = pnl.today_pnl_base
+                        live_change_pct = quote.change_pct if quote else None
+                        total_live_pnl += pnl.today_pnl_base
+                        today_live_count += 1
                 elif not is_weekday:
                     live_status = "closed"
                 else:

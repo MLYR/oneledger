@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { DashboardTodayResponse } from "@/lib/api/dashboard";
 import {
   formatLocalClockTime,
+  formatLocalDate,
   formatMaskedMoney,
   formatSignedMaskedMoney,
   isZeroAmount,
@@ -37,6 +38,9 @@ export function TodayHeroBanner({
   const estDelta = data.estimated_fund_delta ?? "0.00";
   const hasLiability = !isZeroAmount(data.liability_total);
   const updatedTimeStr = formatLocalClockTime(updatedAt, true);
+  const todayLocalStr = formatLocalDate(new Date().toISOString());
+  const settledLabel =
+    data.latest_settled_date === todayLocalStr ? "今日已完整结算" : "昨日已完整结算";
 
   return (
     <SpotlightCard className="ol-hero-banner p-5 sm:p-6">
@@ -98,7 +102,7 @@ export function TodayHeroBanner({
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="rounded-[var(--radius)] border border-border bg-surface/80 px-3.5 py-2.5">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span>昨日已完整结算 ({data.latest_settled_date ?? "--"})</span>
+                  <span>{settledLabel} ({data.latest_settled_date ?? "--"})</span>
                   {data.yesterday_settled_pct ? (
                     <span
                       className={`font-semibold tabular-nums ${pnlClass(data.yesterday_settled_pct)}`}

@@ -94,13 +94,20 @@ async def build_today_pulse_extras(
     acc_map = {a.id: a for a in accounts}
 
     month_invest_pnl = ZERO
+    today_snap_settled = False
     for s in recent_snaps:
         if s.snapshot_date < month_start_d:
             continue
-        if s.snapshot_date == today_local and today_live_pnl is not None:
+        bd = s.breakdown if isinstance(s.breakdown, dict) else {}
+        is_today_settled = (
+            s.snapshot_date == today_local and bd.get("settlement_status") == "settled"
+        )
+        if is_today_settled:
+            today_snap_settled = True
+        if s.snapshot_date == today_local and today_live_pnl is not None and not is_today_settled:
             continue
         month_invest_pnl += Decimal(s.daily_pnl)
-    if today_live_pnl is not None:
+    if today_live_pnl is not None and not today_snap_settled:
         month_invest_pnl += Decimal(today_live_pnl)
 
     m_txs = (

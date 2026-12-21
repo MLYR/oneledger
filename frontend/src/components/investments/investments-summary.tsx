@@ -14,7 +14,7 @@ import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import type { PositionsSummaryOut } from "@/lib/api/investments";
-import { formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
+import { formatLocalDate, formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
 import { animateProgressBars, useGsapStagger } from "@/lib/motion";
 
 interface InvestmentsSummaryProps {
@@ -46,6 +46,9 @@ export function InvestmentsSummary({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
   const slices = summary?.allocation_by_class ?? [];
   const pendingCnt = summary?.pending_nav_count ?? 0;
+  const todayLocalStr = formatLocalDate(new Date().toISOString());
+  const settledLabel =
+    summary?.latest_settled_date === todayLocalStr ? "今日已结算" : "昨日已结算";
 
   useGsapStagger(sectionRef, "[data-inv-kpi]", [Boolean(summary)], {
     y: 14,
@@ -86,7 +89,7 @@ export function InvestmentsSummary({
                 <CalendarCheck2 className="h-4 w-4" />
               </div>
               <span className="text-xs font-medium text-muted-foreground">
-                昨日已结算 ({summary?.latest_settled_date ?? "--"})
+                {settledLabel} ({summary?.latest_settled_date ?? "--"})
               </span>
             </div>
             {summary?.yesterday_settled_pct ? (

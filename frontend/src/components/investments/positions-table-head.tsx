@@ -15,7 +15,7 @@ const NUMERIC_COLUMNS: ReadonlyArray<{
   label: string;
 }> = [
   { key: "latest_price", label: "最新价" },
-  { key: "yesterday_pnl", label: "昨日已结算" },
+  { key: "yesterday_pnl", label: "最新已结算" },
   { key: "live_pnl", label: "今日实时" },
   { key: "cost_basis", label: "持仓 / 成本" },
   { key: "market_value", label: "市值 / 仓位" },

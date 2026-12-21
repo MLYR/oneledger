@@ -1,8 +1,12 @@
 import logging
+from decimal import Decimal
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy import select
 
+from app.db.models.investment import Asset, Position
+from app.db.models.user import User
 from app.db.session import AsyncSessionLocal
 from app.services.backup import run_database_backup
 from app.services.market.fx import freeze_daily_fx_rates
@@ -15,7 +19,8 @@ from app.services.market.quote_scheduler import (
     is_global_manual_only,
     run_background_market_sync,
 )
-from app.services.market.registry import get_fx_service
+from app.services.market.quote_sync import refresh_portfolio_quotes_budgeted
+from app.services.market.registry import get_fx_service, get_qdii_valuation_service
 from app.services.recurring import run_due_recurring_rules
 from app.services.snapshot import (
     run_daily_snapshots_for_due_users,
@@ -64,6 +69,36 @@ async def _run_official_nav_backfill_job() -> None:
                 db, affected_dates=summary.affected_dates
             )
             await db.commit()
+            if summary.affected_dates:
+                get_qdii_valuation_service().invalidate()
+                fund_assets = list(
+                    (
+                        await db.execute(
+                            select(Asset)
+                            .join(Position, Position.asset_id == Asset.id)
+                            .where(
+                                Position.quantity > Decimal("0"),
+                                Asset.asset_class.in_(("CN_FUND", "CN_QDII")),
+                            )
+                            .distinct()
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                if fund_assets:
+                    base_ccy = (
+                        await db.scalar(select(User.base_currency).limit(1)) or "CNY"
+                    ).upper()
+                    await refresh_portfolio_quotes_budgeted(
+                        db,
+                        assets=fund_assets,
+                        base_ccy=base_ccy,
+                        user_refresh_mode="auto",
+                        budget_sec=15.0,
+                        force_refresh=False,
+                        skip_bootstrap=True,
+                    )
             logger.info(
                 "Multi-market bar backfill done: assets=%d bars=%d est_ov=%d corr=%d snaps=%d",
                 summary.assets_scanned,
@@ -154,7 +189,11 @@ def start_scheduler() -> None:
     for hour, minute, job_suffix, days_expr in (
         (9, 30, "0930", "mon-sat"),
         (15, 30, "1530", "mon-fri"),
+        (18, 0, "1800", "mon-fri"),
+        (19, 30, "1930", "mon-fri"),
+        (20, 30, "2030", "mon-fri"),
         (21, 0, "2100", "mon-fri"),
+        (22, 0, "2200", "mon-fri"),
         (23, 30, "2330", "mon-fri"),
     ):
         job_id = f"official_nav_backfill_{job_suffix}"

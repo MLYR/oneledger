@@ -31,7 +31,7 @@ QDII_QUOTE_TTL_SEC = 60
 QDII_NAV_TTL_SEC = 1800
 TOP10_BOOTSTRAP_COOLDOWN_SEC = 21600
 TOP10_BOOTSTRAP_RETRY_SEC = 120
-TIER2_MIN_WEIGHT_COVERAGE = Decimal("0.35")
+TIER2_MIN_WEIGHT_COVERAGE = Decimal("0.50")
 
 
 @dataclass(slots=True)
@@ -452,11 +452,21 @@ class QdiiValuationService:
                 )
             )
         ).scalars().all()
-        fx_prev_map: dict[tuple[str, str], Decimal] = {}
+        fx_history_map: dict[tuple[str, str], list[tuple[date, Decimal]]] = {}
         for row in fx_rows:
-            key = (row.base_currency.upper(), row.quote_currency.upper())
-            if key not in fx_prev_map and row.rate > Decimal("0"):
-                fx_prev_map[key] = Decimal(row.rate)
+            if row.rate > Decimal("0"):
+                key = (row.base_currency.upper(), row.quote_currency.upper())
+                fx_history_map.setdefault(key, []).append((row.rate_date, Decimal(row.rate)))
+
+        def _fx_prev_for_nav_date(target_nav_date: date | None) -> dict[tuple[str, str], Decimal]:
+            resolved: dict[tuple[str, str], Decimal] = {}
+            for pair, history in fx_history_map.items():
+                if target_nav_date is not None:
+                    hit = next((rate for r_date, rate in history if r_date <= target_nav_date), None)
+                    resolved[pair] = hit if hit is not None else history[0][1]
+                else:
+                    resolved[pair] = history[0][1]
+            return resolved
 
         # Deduplicate FX pairs and constituent symbols across all QDII funds into one wave
         fx_pairs: set[tuple[str, str]] = set()
@@ -569,7 +579,9 @@ class QdiiValuationService:
                     config=cfg_map.get(asset.id),
                     db=None,
                     prefetched_nav=nav_map.get(asset.id),
-                    prefetched_fx_prev=fx_prev_map,
+                    prefetched_fx_prev=_fx_prev_for_nav_date(
+                        nav_map[asset.id][1] if asset.id in nav_map else None
+                    ),
                     prefetched_quotes=prefetched_quotes,
                     prefetched_fast_classes=prefetched_fast_classes,
                     prefetched_fx_live=prefetched_fx_live,

@@ -4,11 +4,11 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,13 +17,16 @@ from app.db.models.investment import Asset, QdiiValuationConfig
 from app.db.models.market import AssetPriceDaily
 from app.schemas.investments import QuoteCacheStatus
 from app.schemas.settings import MarketRefreshMode
+from app.services.analytics import prev_cn_weekday
 from app.services.market.base import (
     NEW_YORK_TZ,
     SHANGHAI_TZ,
+    DailyBar,
     QuoteAggregator,
     QuoteData,
     market_status_for,
 )
+from app.services.market.cn_fund import EastMoneyFundNavProvider
 from app.services.market.fx import FxRateData, FxService
 from app.services.market.history_backfill import trigger_snapshot_recalc_for_bars
 from app.services.market.qdii_valuation import QdiiValuationService
@@ -288,6 +291,15 @@ async def refresh_portfolio_quotes_budgeted(
     fresh_fx_to_persist: list[FxRateData] = []
     refresh_started_at = datetime.now(UTC)
 
+    if force_refresh and qdii_assets:
+        await _refresh_lagging_qdii_official_navs(
+            db,
+            qdii_assets=qdii_assets,
+            qdii_service=qdii_svc,
+            now_utc=refresh_started_at,
+            budget_sec=min(budget * 0.5, 2.5),
+        )
+
     async def _run_qdii() -> dict[uuid.UUID, QuoteData]:
         return await qdii_svc.estimate_qdii_quotes_batch(
             db, qdii_assets, force_refresh=force_refresh, skip_bootstrap=skip_bootstrap
@@ -406,6 +418,113 @@ async def refresh_portfolio_quotes_budgeted(
         market_refresh_mode=user_refresh_mode,
         refresh_timed_out=timed_out,
     )
+
+
+def expected_latest_qdii_nav_date(now_utc: datetime) -> date:
+    """Return the latest official trade_date expected to have published for CN_QDII funds."""
+    today_sh = now_utc.astimezone(SHANGHAI_TZ).date()
+    if today_sh.weekday() < 5:
+        return prev_cn_weekday(today_sh)
+    # On weekends, Friday's QDII NAV publishes next Monday; Thursday's is the latest settled bar.
+    friday = today_sh - timedelta(days=today_sh.weekday() - 4)
+    return prev_cn_weekday(friday)
+
+
+async def _refresh_lagging_qdii_official_navs(
+    db: AsyncSession,
+    *,
+    qdii_assets: list[Asset],
+    qdii_service: QdiiValuationService,
+    now_utc: datetime,
+    budget_sec: float = 2.5,
+    nav_provider: EastMoneyFundNavProvider | None = None,
+) -> int:
+    """Check EastMoney lsjz on force_refresh when any active QDII official NAV lags behind."""
+    expected_nav_date = expected_latest_qdii_nav_date(now_utc)
+    asset_ids = [a.id for a in qdii_assets]
+    rows = (
+        await db.execute(
+            select(AssetPriceDaily.asset_id, func.max(AssetPriceDaily.trade_date))
+            .where(
+                AssetPriceDaily.asset_id.in_(asset_ids),
+                AssetPriceDaily.is_estimated.is_(False),
+            )
+            .group_by(AssetPriceDaily.asset_id)
+        )
+    ).all()
+    latest_nav_map: dict[uuid.UUID, date] = {aid: max_d for aid, max_d in rows if max_d is not None}
+    lagging = [
+        a
+        for a in qdii_assets
+        if (latest_nav_map.get(a.id) is None or latest_nav_map[a.id] < expected_nav_date)
+    ]
+    if not lagging:
+        return 0
+
+    provider = nav_provider or EastMoneyFundNavProvider()
+
+    async def _fetch_bars(asset: Asset) -> tuple[Asset, list[DailyBar]]:
+        return asset, await provider.fetch_daily_history(asset.symbol, days=5)
+
+    tasks = [asyncio.create_task(_fetch_bars(a)) for a in lagging]
+    done, pending = await asyncio.wait(tasks, timeout=budget_sec)
+    for t in pending:
+        t.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+    affected_dates: set[date] = set()
+    written = 0
+    for t in done:
+        try:
+            asset, bars = t.result()
+        except Exception as exc:
+            logger.warning("Lagging QDII NAV check failed during refresh: %s", exc)
+            continue
+        prev_max = latest_nav_map.get(asset.id)
+        new_bars = [b for b in sorted(bars, key=lambda x: x.trade_date) if b.close_price > 0]
+        if not new_bars:
+            continue
+        asset_updated = False
+        prev_close_running: Decimal | None = None
+        for bar in new_bars:
+            resolved_prev = bar.prev_close if bar.prev_close is not None else prev_close_running
+            prev_close_running = bar.close_price
+            if prev_max is not None and bar.trade_date <= prev_max:
+                continue
+            stmt = (
+                pg_insert(AssetPriceDaily)
+                .values(
+                    asset_id=asset.id,
+                    trade_date=bar.trade_date,
+                    close_price=bar.close_price,
+                    prev_close=resolved_prev,
+                    is_estimated=False,
+                    source=(bar.source or "eastmoney_fund_nav")[:32],
+                    fetched_at=now_utc,
+                )
+                .on_conflict_do_update(
+                    index_elements=["asset_id", "trade_date"],
+                    set_={
+                        "close_price": bar.close_price,
+                        "prev_close": resolved_prev,
+                        "is_estimated": False,
+                        "source": (bar.source or "eastmoney_fund_nav")[:32],
+                        "fetched_at": now_utc,
+                    },
+                )
+            )
+            await db.execute(stmt)
+            affected_dates.add(bar.trade_date)
+            written += 1
+            asset_updated = True
+        if asset_updated:
+            qdii_service.invalidate(asset.symbol)
+
+    if written > 0:
+        await db.flush()
+        await trigger_snapshot_recalc_for_bars(db, affected_dates=affected_dates)
+    return written
 
 
 async def _persist_closed_equity_bars_and_recalc(
