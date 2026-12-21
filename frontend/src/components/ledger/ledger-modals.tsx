@@ -1,6 +1,7 @@
 "use client";
 
 import { CsvImportWizard } from "@/components/import/csv-import-wizard";
+import { LedgerTxDetailDrawer } from "@/components/ledger/ledger-tx-detail-drawer";
 import { LedgerTxEditDialog } from "@/components/ledger/ledger-tx-edit-dialog";
 import { AiEntryPanel } from "@/components/quick-entry/ai-entry-panel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -23,10 +24,16 @@ import type { AccountOut, CategoryTreeOut, TransactionOut } from "@/lib/api/ledg
 interface LedgerModalsProps {
   accounts: AccountOut[];
   categories: CategoryTreeOut[];
+  privacyHidden: boolean;
   aiDialogOpen: boolean;
   onAiOpenChange: (open: boolean) => void;
   csvSheetOpen: boolean;
   onCsvOpenChange: (open: boolean) => void;
+  viewingTx: TransactionOut | null;
+  onCloseView: () => void;
+  onEditFromDetail: (tx: TransactionOut) => void;
+  onDeleteFromDetail: (tx: TransactionOut) => void;
+  onSelectTagFromDetail: (tag: string) => void;
   editingTx: TransactionOut | null;
   onCloseEdit: () => void;
   deletingTx: TransactionOut | null;
@@ -39,10 +46,16 @@ interface LedgerModalsProps {
 export function LedgerModals({
   accounts,
   categories,
+  privacyHidden,
   aiDialogOpen,
   onAiOpenChange,
   csvSheetOpen,
   onCsvOpenChange,
+  viewingTx,
+  onCloseView,
+  onEditFromDetail,
+  onDeleteFromDetail,
+  onSelectTagFromDetail,
   editingTx,
   onCloseEdit,
   deletingTx,
@@ -83,6 +96,17 @@ export function LedgerModals({
           </div>
         </SheetContent>
       </Sheet>
+
+      <LedgerTxDetailDrawer
+        transaction={viewingTx}
+        accounts={accounts}
+        categories={categories}
+        privacyHidden={privacyHidden}
+        onClose={onCloseView}
+        onEdit={onEditFromDetail}
+        onDelete={onDeleteFromDetail}
+        onSelectTag={onSelectTagFromDetail}
+      />
 
       <LedgerTxEditDialog
         transaction={editingTx}

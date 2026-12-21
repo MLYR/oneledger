@@ -1,13 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { RotateCcw, Search, X } from "lucide-react";
+import { Hash, RotateCcw, Search, X } from "lucide-react";
 import { CategoryCascader } from "@/components/ui/category-cascader";
 import { DateRangePicker } from "@/components/ui/date-picker";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { UiSelect, type UiSelectOption } from "@/components/ui/ui-select";
-import type { AccountOut, CategoryTreeOut, TransactionOut } from "@/lib/api/ledger";
-import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
+import type { AccountOut, CategoryTreeOut } from "@/lib/api/ledger";
 import { isZeroAmount } from "@/lib/format";
 
 export interface LedgerFilters {
@@ -17,6 +16,7 @@ export interface LedgerFilters {
   accountId: string;
   categoryId: string;
   txType: string;
+  tag: string;
 }
 
 interface LedgerFilterBarProps {
@@ -24,8 +24,11 @@ interface LedgerFilterBarProps {
   onChange: (next: LedgerFilters) => void;
   accounts: AccountOut[];
   categories: CategoryTreeOut[];
-  transactions: TransactionOut[];
+  availableTags: string[];
   totalCount: number;
+  filteredExpense: string;
+  filteredIncome: string;
+  filteredNet: string;
   baseCurrency: string;
   privacyHidden: boolean;
 }
@@ -35,8 +38,11 @@ export function LedgerFilterBar({
   onChange,
   accounts,
   categories,
-  transactions,
+  availableTags,
   totalCount,
+  filteredExpense,
+  filteredIncome,
+  filteredNet,
   baseCurrency,
   privacyHidden,
 }: LedgerFilterBarProps) {
@@ -50,21 +56,19 @@ export function LedgerFilterBar({
     [accounts],
   );
 
-  const pageTotals = useMemo(() => {
-    let exp = 0n;
-    let inc = 0n;
-    for (const tx of transactions) {
-      if (tx.source === "investment_link") continue;
-      const amt = parseDecimalScaled(tx.amount) ?? 0n;
-      if (tx.tx_type === "expense") exp += amt;
-      else if (tx.tx_type === "income") inc += amt;
-    }
-    return {
-      expStr: formatScaledDecimal(exp, 2),
-      incStr: formatScaledDecimal(inc, 2),
-      netStr: formatScaledDecimal(inc - exp, 2),
-    };
-  }, [transactions]);
+  const tagOptions = useMemo<UiSelectOption[]>(() => {
+    const uniq = Array.from(
+      new Set(
+        [...availableTags, ...(filters.tag ? [filters.tag] : [])].filter(
+          (t) => t && t !== "transfer" && t !== "recurring",
+        ),
+      ),
+    );
+    return [
+      { value: "", label: "全部标签" },
+      ...uniq.map((t) => ({ value: t, label: `#${t}` })),
+    ];
+  }, [availableTags, filters.tag]);
 
   const hasFilter = Boolean(
     filters.q ||
@@ -72,13 +76,14 @@ export function LedgerFilterBar({
       filters.endDate ||
       filters.accountId ||
       filters.categoryId ||
-      filters.txType,
+      filters.txType ||
+      filters.tag,
   );
 
   return (
-    <section className="ol-surface-card space-y-3 p-4 text-xs">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="relative flex items-center lg:col-span-2">
+    <section className="ol-surface-card space-y-2.5 p-4 text-xs">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+        <div className="relative flex items-center sm:col-span-6">
           <Search
             className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground"
             aria-hidden="true"
@@ -103,16 +108,41 @@ export function LedgerFilterBar({
           ) : null}
         </div>
 
-        <DateRangePicker
-          startDate={filters.startDate}
-          endDate={filters.endDate}
-          allowClear
-          ariaLabel="筛选流水日期范围"
-          placeholder="全部日期"
-          onChange={(r) => onChange({ ...filters, startDate: r.start, endDate: r.end })}
-          className="w-full"
-        />
+        <div className="flex items-center gap-1.5 sm:col-span-6">
+          <DateRangePicker
+            startDate={filters.startDate}
+            endDate={filters.endDate}
+            allowClear
+            ariaLabel="筛选流水日期范围"
+            placeholder="全部日期"
+            onChange={(r) => onChange({ ...filters, startDate: r.start, endDate: r.end })}
+            className="flex-1"
+          />
+          {hasFilter ? (
+            <button
+              type="button"
+              title="重置筛选条件"
+              aria-label="重置筛选条件"
+              onClick={() =>
+                onChange({
+                  q: "",
+                  startDate: "",
+                  endDate: "",
+                  accountId: "",
+                  categoryId: "",
+                  txType: "",
+                  tag: "",
+                })
+              }
+              className="ol-tool-btn h-9 w-9 shrink-0 px-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </div>
 
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <UiSelect
           ariaLabel="筛选账户"
           value={filters.accountId}
@@ -135,65 +165,61 @@ export function LedgerFilterBar({
           }
         />
 
-        <div className="flex items-center gap-1.5">
-          <UiSelect
-            ariaLabel="筛选类型"
-            value={filters.txType}
-            onValueChange={(v) => onChange({ ...filters, txType: v })}
-            className="flex-1"
-            options={[
-              { value: "", label: "全部类型" },
-              { value: "expense", label: "支出" },
-              { value: "income", label: "收入" },
-              { value: "transfer", label: "转账" },
-            ]}
-          />
-          {hasFilter ? (
+        <UiSelect
+          ariaLabel="筛选类型"
+          value={filters.txType}
+          onValueChange={(v) => onChange({ ...filters, txType: v })}
+          options={[
+            { value: "", label: "全部类型" },
+            { value: "expense", label: "支出" },
+            { value: "income", label: "收入" },
+            { value: "transfer", label: "转账" },
+          ]}
+        />
+
+        <UiSelect
+          ariaLabel="筛选标签"
+          value={filters.tag}
+          onValueChange={(v) => onChange({ ...filters, tag: v })}
+          options={tagOptions}
+        />
+      </div>
+
+      {/* 服务端全量筛选汇总槽 */}
+      <div className="ol-metric-well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          <span>
+            全量匹配 <strong className="text-foreground">{totalCount}</strong> 笔
+          </span>
+          {filters.tag ? (
             <button
               type="button"
-              title="重置筛选条件"
-              aria-label="重置筛选条件"
-              onClick={() =>
-                onChange({
-                  q: "",
-                  startDate: "",
-                  endDate: "",
-                  accountId: "",
-                  categoryId: "",
-                  txType: "",
-                })
-              }
-              className="ol-tool-btn h-9 w-9 px-0"
+              onClick={() => onChange({ ...filters, tag: "" })}
+              className="ol-badge ol-badge-accent inline-flex items-center gap-1 py-0 text-[11px]"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <Hash className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>{filters.tag}</span>
+              <X className="h-2.5 w-2.5" aria-hidden="true" />
             </button>
           ) : null}
         </div>
-      </div>
-
-      {/* Live BigInt Filtered Totals Bar */}
-      <div className="ol-metric-well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs tabular-nums">
-        <span className="text-muted-foreground">
-          共匹配 <strong className="text-foreground">{totalCount}</strong> 笔流水（本页{" "}
-          {transactions.length} 笔）
-        </span>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3.5">
           <span>
-            本页支出{" "}
+            支出{" "}
             <strong className="text-foreground">
-              <RollingNumber value={pageTotals.expStr} hidden={privacyHidden} animateOnMount />
+              <RollingNumber value={filteredExpense} hidden={privacyHidden} animateOnMount />
             </strong>
           </span>
           <span>
-            本页收入{" "}
-            <strong className={isZeroAmount(pageTotals.incStr) ? "text-foreground" : "text-income"}>
-              <RollingNumber value={pageTotals.incStr} hidden={privacyHidden} animateOnMount />
+            收入{" "}
+            <strong className={isZeroAmount(filteredIncome) ? "text-foreground" : "text-income"}>
+              <RollingNumber value={filteredIncome} hidden={privacyHidden} animateOnMount />
             </strong>
           </span>
           <span>
             净结余{" "}
             <strong className="text-foreground">
-              <RollingNumber value={pageTotals.netStr} hidden={privacyHidden} animateOnMount signed />{" "}
+              <RollingNumber value={filteredNet} hidden={privacyHidden} animateOnMount signed />{" "}
               {baseCurrency}
             </strong>
           </span>

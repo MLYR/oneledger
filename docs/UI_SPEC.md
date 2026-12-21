@@ -35,7 +35,8 @@
 - **色彩参考**：[Happy Hues Palette #1](https://www.happyhues.co/palettes/1) — 浅暖瓷白底色（`#fffffe` / `#f6efef` / `#f2eef5` / `#f0e2e1`）、高对比炭墨文字（`#181818` / `#2e2e2e`）、薄荷青主色（`#4fc4cf` 配深墨文字 `#181818`）、电光紫辅助色（`#994ff3`）、暖阳黄点缀色（`#fbdd74`）。
 - **玻璃质感参考**：[Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) — 低磨砂高通透光学玻璃（`--glass-blur: 5px`、`--header-blur: 8px`、`--dialog-blur: 14px`）、顶缘凸面镜面高光（`--glass-rim`）、胶囊弹性按钮（`--btn-radius: 9999px`、`--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1)`）。
 - **夜间深邃模式**：采用深黑曜石画布（`#090a0d`）与深色通透玻璃表面（`rgba(16, 18, 24, 0.78)`），消除灰蒙感，保留薄荷青/电光紫微弱环境光晕与清晰层次对比。
-- **弹窗与命令面板优化**：`dialog.tsx` 与 `command-palette.tsx` 采用亮透结晶玻璃面板与清晰输入槽对比度，背景遮罩保持适度明度（`--overlay-scrim`），避免亮色模式下压暗发灰。
+- **弹窗与抽屉规范**：`dialog.tsx` 与 `command-palette.tsx` 采用亮透结晶玻璃面板（`.ol-dialog-panel`）；全站右滑抽屉（`Sheet`、`AccountDetailDrawer`、`PositionDetailDrawer`、`InvestmentTxDrawer`）统一采用 `.ol-drawer-panel`（`--dialog-glass-bg` + `--dialog-blur` + `ol-drawer-in` 右滑入场）消除低不透明 `bg-surface` 透字问题；背景遮罩（`.ol-overlay-backdrop` / `.ol-drawer-scrim`）使用 `ol-fade-in` 柔和淡入。
+- **全局刷新与路由动效规范**：顶栏 `.ol-hub-bar` 底部内嵌 `<RefreshProgressBar />`（`.ol-refresh-bar-runner` 薄荷青→电光紫流光进度带，绑定全局引用计数 `beginGlobalRefreshActivity` / `endGlobalRefreshActivity`）；`AppShell` 首屏载入与路由切换使用 GSAP `animatePageEnter`（`y: 10, opacity: 0 → 1`，`clearProps` 不留 stacking context）；五大主视图（总览/统计/投资/账户/记账）刷新期间柔和降透（`opacity-75/80`）、完成后执行 `animateRefreshSettle` 轻微落位并轻提示，记账页首帧 `useGsapStagger` 与筛选/翻页解耦避免整页硬闪。
 
 ### CSS 语义变量矩阵（`globals.css` 核心摘要）
 
@@ -154,15 +155,20 @@
    - **投资统计**：交割卡、股/基对比、近 20 日每日盈亏、双图走势与周期统计、自然月收益日历（统一 `.ol-nw-cell` 样式）、每日台账（自动过滤 `non_trading` 休市日且 Tab 计数仅统计交易日）与按品种累计。
    - **收支统计**：区间收支趋势、分类支出占比环形图（标题旁单一 `可下钻` 徽标 + 二级下钻）、消费热力日历（与总资产日历样式对齐）与单日消费明细、预算与支付渠道分布、消费习惯与大额 Top 10。
 3. **投资持仓 (`/investments`)**
-   - 顶部汇总条：总市值、当日盈亏、总浮动盈亏（可一键展开拆看**标的涨跌 vs 汇率损益**）、累计已实现盈亏与分红。
-   - 分组切换（按市场 / 按账户）+ 持仓数据表（名称代码、最新价/估徽标、当日涨跌、持仓均价、市值、浮动盈亏）；股票收盘后显示 `MM-DD 收盘` 并保留当日收盘盈亏，盘前/周末无当日成交显示 `待开盘`。
+   - 顶部汇总条：总市值、最新结算（当 `latest_settled_date` 为今日时显示「今日已结算」，否则「昨日已结算」；首页同步动态显示「今日/昨日已完整结算」）、今日实时/估算（已结算的 Tier 3 QDII 官方净值不再重复计入）、总浮动盈亏（可一键展开拆看**标的涨跌 vs 汇率损益**）、累计已实现盈亏与分红。
+   - 分组切换（按市场 / 按账户）+ 持仓数据表（名称代码、最新价/估徽标、最新已结算、今日实时、持仓均价、市值、浮动盈亏）；股票收盘后显示 `MM-DD 收盘` 并保留当日收盘盈亏，盘前/周末无当日成交显示 `待开盘`；QDII 官方净值落库后在未达 `50%` 新鲜权重前保持官方净值与 `待开盘`。
    - 交互抽屉（`Sheet`）：持仓全景详情（含成本基准线走势与独立按单标的日线/实时态判定的月度收益日历，不受组合级 `QDII 待公布` 污染）、录入持仓（初始化快照 / 买 / 卖 / 分红 / 拆股 / 空投）与 QDII 估值映射配置弹窗。
-4. **消费账本 (`/ledger`) 与极速记一笔弹窗 (`⌘J`)**
-   - 顶部月度汇总 + 月度总预算与分类预算进度条。
-   - 左侧/上方：按日分组收支流水列表（支持账户、二级分类级联筛选、标签、关键词筛选）。
-   - 右侧/下方：分类支出占比图、各账户与信用卡欠款卡片。
-   - 统一分类选择器：全站 6 处分类入口（极速记一笔、编辑流水、AI 草稿、周期账单、CSV 导入、流水筛选栏）统一复用 `CategoryCascader`（左栏悬停/聚焦/点击展开子类，右栏支持不细分直选父级，双栏独立滚动不锁死弹窗）。
-   - **极速记一笔弹窗 (`QuickEntryDialog`)**：Operate 模式 4 区紧凑布局——单行顶栏（标题 + `⌘J` + 自适应模式切换 `日常记账 | 投资持仓`）→ 焦点金额舞台（`SegmentedControl fullWidth` 收支/转账滑块 + 方向/货币符号前缀 + 无框大字号输入 + 尾部币种码）→ 2 列 `账户 / CategoryCascader` 与全宽备注 → 底部操作栏（左侧 `DateTimePicker compact` 时间胶囊 + 右侧取消/立即入账主按钮）；「投资持仓」Tab 同步复用 `SegmentedControl fullWidth`。
+4. **多账户资产页 (`/accounts`)**
+   - 顶部 4-KPI 摘要（净资产含今日盈亏与活跃账户数、总可用资金含占总资产比、投资持仓市值含累计浮盈与持仓项数、信用卡与负债含额度占用率与 `待还` 徽标）+ 全账户三色资产与负债结构比例条（`ChartTooltip` 浮窗）。
+   - 分组筛选 `SegmentedControl`（全部 / 投资账户 / 日常资金 / 信用卡负债）+ 「显示已归档」胶囊开关。
+   - 统一 3 段等高账户卡片（`AccountCard` + `AccountChannelBadge` 专属渠道图标）：中段展示总资产权重微条或信用额度占用条，底段 `.ol-metric-well` 统一展示投资盈亏 / 本月流出入 / 信用额度拆解，并附快捷「一键还款 / 录持仓 / 记一笔 / 划转 / 校准」、组内排序与归档一键恢复启用。
+   - 新建/编辑与划转弹窗均迁移至统一 Radix `Dialog` 结晶玻璃规范；详情抽屉支持自适应 4 格拆解、「记一笔 / 一键还款」与资金流水点击编辑。
+5. **消费账本 (`/ledger`) 与极速记一笔弹窗 (`⌘J`)**
+   - 顶部 `PageBanner` 含 `AI 记账` / `导入账单` / `+ 记一笔` 主按钮；控制栏含 3-Tab（`账单流水 / 月度预算 / 周期账单`）+ 自然月快切器 `< YYYY年M月 >` 与「全部历史」切换。
+   - **月度脉搏条 (`LedgerPulseStrip`)** + **左 8 : 右 4 像素级等高双栏工作台**（桌面端 `lg:` 左列绝对定位锚定右侧栏高度并保底 `640px`，窄窗自动回退自然流式高度）：左列筛选栏固定、账单时间轴卡片内部独立滚动（`lg:overflow-y-auto`，顶部 `20 / 30 / 50` 切换与底部智能分页栏常驻固定，切页优先滚回内部列表顶部）；点击任意流水行滑出 `.ol-drawer-panel` 详情抽屉 `LedgerTxDetailDrawer`；右列 `LedgerSidebar` 末卡 `flex-1` 齐底伸展。
+   - **月度预算**：完整支持总预算与一级分类预算新增 / 编辑 / 删除（含未设预算高消费分类一键设预算）；**周期账单**：顶部固定现金流月度估算摘要 + 倒计时徽标 + 转账 `转出 → 转入` 展示 + 安全预填「立即记一笔」。
+   - 统一分类与标签选择器：全站 6 处分类入口统一复用 `CategoryCascader`；极速记一笔与编辑流水弹窗接入统一 `TagInput`。
+   - **极速记一笔弹窗 (`QuickEntryDialog`)**：Operate 模式 4 区紧凑布局——单行顶栏（标题 + `⌘J` + 自适应模式切换 `日常记账 | 投资持仓`）→ 焦点金额舞台（`SegmentedControl fullWidth` 收支/转账滑块 + 方向/货币符号前缀 + 无框大字号输入 + 尾部币种码）→ 2 列 `账户 / CategoryCascader`、全宽备注与 `TagInput` 标签输入 → 底部操作栏（左侧 `DateTimePicker compact` 时间胶囊 + 右侧取消/立即入账主按钮）；「投资持仓」Tab 同步复用 `SegmentedControl fullWidth`。
    - 其他快捷入口：**AI 一句话/截图解析确认卡片**、**支付宝/微信 CSV 导入向导（预览 → 去重确认 → 入库）**。
 
 ---

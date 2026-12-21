@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { CategoryCascader } from "@/components/ui/category-cascader";
 import { DateTimePicker } from "@/components/ui/date-picker";
+import { TagInput } from "@/components/ui/tag-input";
 import {
   Dialog,
   DialogContent,
@@ -54,6 +55,7 @@ export function LedgerTxEditDialog({
   const [categoryId, setCategoryId] = useState("");
   const [occurredAt, setOccurredAt] = useState("");
   const [note, setNote] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -68,6 +70,7 @@ export function LedgerTxEditDialog({
     setCategoryId(transaction.category_id ?? "");
     setOccurredAt(toLocalDateTime(transaction.occurred_at));
     setNote(transaction.note ?? "");
+    setTags(Array.isArray(transaction.tags) ? transaction.tags : []);
   }, [transaction]);
 
   const accountOptions = useMemo<UiSelectOption[]>(
@@ -96,6 +99,7 @@ export function LedgerTxEditDialog({
         amount: amount.trim(),
         occurred_at: new Date(occurredAt).toISOString(),
         note: note.trim() || null,
+        tags,
       });
       toast.success("流水已更新并重新校准账户余额");
       onUpdated();
@@ -200,6 +204,11 @@ export function LedgerTxEditDialog({
                 className="ol-input h-9 w-full px-3 text-xs"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">标签（可选）</label>
+            <TagInput value={tags} onChange={setTags} compact />
           </div>
 
           <DialogFooter>
