@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { Check, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { CategoryCascader } from "@/components/ui/category-cascader";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
@@ -50,17 +51,6 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
   const [suggestionIdx, setSuggestionIdx] = useState(0);
   const suggestionRef = useRef<HTMLButtonElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const flatCategories = useMemo(() => {
-    const list: { id: string; flow_type: string; label: string }[] = [];
-    for (const p of categories) {
-      list.push({ id: p.id, flow_type: p.flow_type, label: p.name });
-      for (const c of p.children ?? []) {
-        list.push({ id: c.id, flow_type: c.flow_type, label: `${p.name} / ${c.name}` });
-      }
-    }
-    return list;
-  }, [categories]);
 
   // GSAP AI suggestions ticker (respects prefers-reduced-motion)
   useEffect(() => {
@@ -267,11 +257,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
             {modelUsed && <span>模型：{modelUsed}</span>}
           </div>
 
-          {drafts.map((draft) => {
-            const scopedCats = flatCategories.filter(
-              (c) => c.flow_type === (draft.tx_type === "income" ? "income" : "expense"),
-            );
-            return (
+          {drafts.map((draft) => (
               <div
                 key={draft._key}
                 className="ol-metric-well p-3.5"
@@ -296,11 +282,16 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                     ariaLabel="草稿流水类型"
                     value={draft.tx_type ?? "expense"}
                     disabled={draft._saved}
-                    onValueChange={(val) =>
+                    onValueChange={(val) => {
+                      const nextType = val as EditableDraft["tx_type"];
+                      const prevIsIncome = draft.tx_type === "income";
+                      const nextIsIncome = nextType === "income";
+                      const clearCat = nextType === "transfer" || prevIsIncome !== nextIsIncome;
                       updateDraft(draft._key, {
-                        tx_type: val as EditableDraft["tx_type"],
-                      })
-                    }
+                        tx_type: nextType,
+                        ...(clearCat ? { category_id: null } : {}),
+                      });
+                    }}
                     options={[
                       { value: "expense", label: "支出" },
                       { value: "income", label: "收入" },
@@ -343,17 +334,16 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                       ]}
                     />
                   ) : (
-                    <UiSelect
+                    <CategoryCascader
                       ariaLabel="草稿分类"
                       value={draft.category_id ?? ""}
                       disabled={draft._saved}
                       onValueChange={(val) =>
                         updateDraft(draft._key, { category_id: val || null })
                       }
-                      options={[
-                        { value: "", label: "未分类" },
-                        ...scopedCats.map((c) => ({ value: c.id, label: c.label })),
-                      ]}
+                      categories={categories}
+                      flowType={draft.tx_type === "income" ? "income" : "expense"}
+                      align="end"
                     />
                   )}
                 </div>
@@ -384,8 +374,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
                   </p>
                 )}
               </div>
-            );
-          })}
+          ))}
         </div>
       )}
     </section>

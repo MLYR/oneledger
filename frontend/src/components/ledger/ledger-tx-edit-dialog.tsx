@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { CategoryCascader } from "@/components/ui/category-cascader";
 import { DateTimePicker } from "@/components/ui/date-picker";
 import {
   Dialog,
@@ -69,19 +70,6 @@ export function LedgerTxEditDialog({
     setNote(transaction.note ?? "");
   }, [transaction]);
 
-  const categoryOptions = useMemo<UiSelectOption[]>(() => {
-    const flow = txType === "income" ? "income" : "expense";
-    const opts: UiSelectOption[] = [{ value: "", label: "未分类" }];
-    for (const p of categories) {
-      if (p.flow_type !== flow) continue;
-      opts.push({ value: p.id, label: p.name, group: p.name });
-      for (const ch of p.children ?? []) {
-        opts.push({ value: ch.id, label: `${p.name} / ${ch.name}`, group: p.name });
-      }
-    }
-    return opts;
-  }, [categories, txType]);
-
   const accountOptions = useMemo<UiSelectOption[]>(
     () => activeAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })),
     [activeAccounts],
@@ -134,7 +122,13 @@ export function LedgerTxEditDialog({
               <UiSelect
                 ariaLabel="流水类型"
                 value={txType}
-                onValueChange={(v) => setTxType(v as "expense" | "income" | "transfer")}
+                onValueChange={(v) => {
+                  const nextType = v as "expense" | "income" | "transfer";
+                  if (nextType === "transfer" || nextType !== txType) {
+                    setCategoryId("");
+                  }
+                  setTxType(nextType);
+                }}
                 options={[
                   { value: "expense", label: "支出" },
                   { value: "income", label: "收入" },
@@ -179,11 +173,13 @@ export function LedgerTxEditDialog({
             ) : (
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">分类</label>
-                <UiSelect
+                <CategoryCascader
                   ariaLabel="所属分类"
                   value={categoryId}
                   onValueChange={setCategoryId}
-                  options={categoryOptions}
+                  categories={categories}
+                  flowType={txType === "income" ? "income" : "expense"}
+                  align="end"
                 />
               </div>
             )}

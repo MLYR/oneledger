@@ -16,6 +16,7 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   ariaLabel: string;
   className?: string;
+  fullWidth?: boolean;
 }
 
 export function SegmentedControl<T extends string>({
@@ -24,6 +25,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   className = "",
+  fullWidth = false,
 }: SegmentedControlProps<T>) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLDivElement | null>(null);
@@ -73,7 +75,7 @@ export function SegmentedControl<T extends string>({
       ref={wrapRef}
       role="tablist"
       aria-label={ariaLabel}
-      className={`ol-segmented relative ${className}`}
+      className={`ol-segmented relative ${fullWidth ? "flex w-full" : ""} ${className}`}
     >
       <div
         ref={pillRef}
@@ -91,7 +93,7 @@ export function SegmentedControl<T extends string>({
             aria-selected={active}
             data-active={active ? "true" : "false"}
             onClick={() => onChange(opt.value)}
-            className="ol-segmented-item relative z-[2] !bg-transparent !shadow-none"
+            className={`ol-segmented-item relative z-[2] !bg-transparent !shadow-none ${fullWidth ? "flex-1" : ""}`}
           >
             <span>{opt.label}</span>
             {opt.count !== undefined ? (

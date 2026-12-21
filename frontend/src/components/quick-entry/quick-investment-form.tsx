@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { toast } from "sonner";
 import { DateTimePicker } from "@/components/ui/date-picker";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -166,22 +167,13 @@ export function QuickInvestmentForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       {/* Event Type Switch */}
-      <div className="grid grid-cols-4 gap-1.5">
-        {INV_MODES.map((m) => (
-          <button
-            key={m.value}
-            type="button"
-            onClick={() => setEventType(m.value)}
-            className={`rounded-[var(--radius-sm)] border px-2 py-1.5 text-xs font-medium transition-colors ${
-              eventType === m.value
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-surface-subtle text-foreground hover:border-accent-border"
-            }`}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        fullWidth
+        ariaLabel="选择投资操作类型"
+        value={eventType}
+        onChange={setEventType}
+        options={INV_MODES}
+      />
 
       {/* Asset Live Search */}
       <div className="relative">

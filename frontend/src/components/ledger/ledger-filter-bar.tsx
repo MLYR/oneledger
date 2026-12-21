@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
+import { CategoryCascader } from "@/components/ui/category-cascader";
 import { DateRangePicker } from "@/components/ui/date-picker";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { UiSelect, type UiSelectOption } from "@/components/ui/ui-select";
@@ -48,17 +49,6 @@ export function LedgerFilterBar({
     ],
     [accounts],
   );
-
-  const categoryOptions = useMemo<UiSelectOption[]>(() => {
-    const opts: UiSelectOption[] = [{ value: "", label: "全部分类" }];
-    for (const p of categories) {
-      opts.push({ value: p.id, label: p.name, group: p.name });
-      for (const ch of p.children ?? []) {
-        opts.push({ value: ch.id, label: `${p.name} / ${ch.name}`, group: p.name });
-      }
-    }
-    return opts;
-  }, [categories]);
 
   const pageTotals = useMemo(() => {
     let exp = 0n;
@@ -130,11 +120,19 @@ export function LedgerFilterBar({
           options={accountOptions}
         />
 
-        <UiSelect
+        <CategoryCascader
           ariaLabel="筛选分类"
+          emptyLabel="全部分类"
           value={filters.categoryId}
           onValueChange={(v) => onChange({ ...filters, categoryId: v })}
-          options={categoryOptions}
+          categories={categories}
+          flowType={
+            filters.txType === "income"
+              ? "income"
+              : filters.txType === "expense"
+                ? "expense"
+                : "all"
+          }
         />
 
         <div className="flex items-center gap-1.5">

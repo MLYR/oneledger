@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, Upload } from "lucide-react";
+import { CategoryCascader } from "@/components/ui/category-cascader";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { UiSelect } from "@/components/ui/ui-select";
 import { ApiError } from "@/lib/api/client";
@@ -37,17 +38,6 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
   const [error, setError] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
-
-  const flatCategories = useMemo(() => {
-    const list: { id: string; flow_type: string; label: string }[] = [];
-    for (const p of categories) {
-      list.push({ id: p.id, flow_type: p.flow_type, label: p.name });
-      for (const c of p.children ?? []) {
-        list.push({ id: c.id, flow_type: c.flow_type, label: `${p.name} / ${c.name}` });
-      }
-    }
-    return list;
-  }, [categories]);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -217,9 +207,6 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
             {preview.items.map((item) => {
               const key = rowKey(item);
               const sel = selections[key];
-              const scopedCats = flatCategories.filter(
-                (c) => c.flow_type === (item.tx_type === "income" ? "income" : "expense"),
-              );
               return (
                 <div
                   key={key}
@@ -285,7 +272,7 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                         ...activeAccounts.map((a) => ({ value: a.id, label: a.name })),
                       ]}
                     />
-                    <UiSelect
+                    <CategoryCascader
                       ariaLabel="导入行分类"
                       size="sm"
                       value={sel?.categoryId ?? ""}
@@ -295,10 +282,9 @@ export function CsvImportWizard({ accounts, categories, onImported }: CsvImportW
                           [key]: { ...prev[key], categoryId: val },
                         }))
                       }
-                      options={[
-                        { value: "", label: "未分类" },
-                        ...scopedCats.map((c) => ({ value: c.id, label: c.label })),
-                      ]}
+                      categories={categories}
+                      flowType={item.tx_type === "income" ? "income" : "expense"}
+                      align="end"
                     />
                   </div>
                 </div>

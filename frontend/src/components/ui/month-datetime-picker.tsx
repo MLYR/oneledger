@@ -121,6 +121,8 @@ interface DateTimePickerProps {
   onChange: (value: string) => void;
   ariaLabel?: string;
   className?: string;
+  compact?: boolean;
+  align?: "start" | "center" | "end";
 }
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => {
@@ -138,6 +140,8 @@ export function DateTimePicker({
   onChange,
   ariaLabel = "选择日期与时间",
   className,
+  compact = false,
+  align = "start",
 }: DateTimePickerProps) {
   const [open, setOpen] = useState(false);
 
@@ -153,22 +157,36 @@ export function DateTimePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={ariaLabel}
-          className={cn(
-            "ol-input flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-xs tabular-nums",
-            className,
-          )}
-        >
-          <span className="inline-flex items-center gap-1.5 font-mono">
+        {compact ? (
+          <button
+            type="button"
+            aria-label={ariaLabel}
+            className={cn(
+              "ol-tool-btn h-[34px] px-3 font-mono text-xs tabular-nums",
+              className,
+            )}
+          >
             <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span>{value ? value.replace("T", " ") : "选择时间"}</span>
-          </span>
-          <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={ariaLabel}
+            className={cn(
+              "ol-input flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-xs tabular-nums",
+              className,
+            )}
+          >
+            <span className="inline-flex items-center gap-1.5 font-mono">
+              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>{value ? value.replace("T", " ") : "选择时间"}</span>
+            </span>
+            <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </button>
+        )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-2.5">
+      <PopoverContent align={align} className="w-auto p-2.5">
         <Calendar
           mode="single"
           selected={selectedDate}
@@ -186,7 +204,8 @@ export function DateTimePicker({
               options={HOUR_OPTIONS}
               ariaLabel="选择小时"
               size="sm"
-              className="w-[74px]"
+              className="w-[88px]"
+              triggerClassName="px-2.5 gap-1 tabular-nums"
             />
             <span className="text-xs text-muted-foreground">:</span>
             <UiSelect
@@ -195,7 +214,8 @@ export function DateTimePicker({
               options={MINUTE_OPTIONS}
               ariaLabel="选择分钟"
               size="sm"
-              className="w-[74px]"
+              className="w-[88px]"
+              triggerClassName="px-2.5 gap-1 tabular-nums"
             />
           </div>
           <button
@@ -209,7 +229,7 @@ export function DateTimePicker({
               );
               setOpen(false);
             }}
-            className="text-[11px] font-semibold text-accent-ink hover:underline"
+            className="shrink-0 text-[11px] font-semibold text-accent-ink hover:underline"
           >
             此刻
           </button>

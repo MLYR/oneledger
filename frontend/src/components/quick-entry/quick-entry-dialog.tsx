@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Check } from "lucide-react";
 import { toast } from "sonner";
 import { QuickInvestmentForm } from "@/components/quick-entry/quick-investment-form";
+import { CategoryCascader } from "@/components/ui/category-cascader";
 import { DateTimePicker } from "@/components/ui/date-picker";
 import {
   Dialog,
@@ -37,6 +38,15 @@ interface QuickEntryDialogProps {
 
 type TxType = "expense" | "income" | "transfer";
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  CNY: "¥",
+  USD: "$",
+  HKD: "HK$",
+  EUR: "€",
+  GBP: "£",
+  JPY: "¥",
+};
+
 function toLocalInputValue(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
@@ -68,23 +78,6 @@ export function QuickEntryDialog({
   const wasOpenRef = useRef(false);
   const activeAccountsRef = useRef(activeAccounts);
   activeAccountsRef.current = activeAccounts;
-
-  const categoryOptions = useMemo<UiSelectOption[]>(() => {
-    const flow = txType === "income" ? "income" : "expense";
-    const opts: UiSelectOption[] = [{ value: "", label: "未分类" }];
-    for (const parent of categories) {
-      if (parent.flow_type !== flow) continue;
-      opts.push({ value: parent.id, label: parent.name, group: parent.name });
-      for (const child of parent.children ?? []) {
-        opts.push({
-          value: child.id,
-          label: `${parent.name} / ${child.name}`,
-          group: parent.name,
-        });
-      }
-    }
-    return opts;
-  }, [categories, txType]);
 
   const accountOptions = useMemo<UiSelectOption[]>(
     () => activeAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })),
@@ -122,7 +115,18 @@ export function QuickEntryDialog({
           string,
           string
         >;
-        if (saved.categoryId) setCategoryId(saved.categoryId);
+        if (saved.categoryId) {
+          const match = categories.find(
+            (p) =>
+              p.id === saved.categoryId ||
+              (p.children ?? []).some((c) => c.id === saved.categoryId),
+          );
+          if (match && match.flow_type === (txType === "income" ? "income" : "expense")) {
+            setCategoryId(saved.categoryId);
+          } else {
+            setCategoryId("");
+          }
+        }
       } catch {
         // ignore
       }
@@ -150,7 +154,7 @@ export function QuickEntryDialog({
       const timer = window.setTimeout(() => amountRef.current?.focus(), 60);
       return () => window.clearTimeout(timer);
     }
-  }, [open, defaultMode, prefillCategoryId, categories]);
+  }, [open, defaultMode, prefillCategoryId, categories, txType]);
 
   const sanitizeAmount = (val: string) => {
     const cleaned = val.replace(/[^\d.]/g, "");
@@ -216,15 +220,36 @@ export function QuickEntryDialog({
     }
   }
 
+  const selectedAcc = activeAccounts.find((a) => a.id === accountId);
+  const selectedCurrency = selectedAcc?.currency ?? "CNY";
+  const currencySymbol = CURRENCY_SYMBOLS[selectedCurrency] ?? selectedCurrency;
+
+  function handleTxTypeChange(val: TxType) {
+    if (val !== txType) {
+      if (val === "transfer") {
+        setCategoryId("");
+      } else {
+        const match = categories.find(
+          (p) =>
+            p.id === categoryId ||
+            (p.children ?? []).some((c) => c.id === categoryId),
+        );
+        if (match && match.flow_type !== val) {
+          setCategoryId("");
+        }
+      }
+    }
+    setTxType(val);
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>极速记一笔</DialogTitle>
-          <DialogDescription>快捷键 ⌘J 任意页面呼出，支持日常收支记账与投资持仓录入</DialogDescription>
-        </DialogHeader>
-
-        <div className="mt-1">
+      <DialogContent className="max-w-[468px] p-5 sm:p-6">
+        <DialogHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pr-9">
+          <DialogTitle className="flex items-center gap-2">
+            <span>极速记一笔</span>
+            <kbd className="ol-badge px-1.5 py-0.5 font-mono text-[10px]">⌘J</kbd>
+          </DialogTitle>
           <SegmentedControl
             ariaLabel="切换记一笔模式"
             value={entryMode}
@@ -233,118 +258,153 @@ export function QuickEntryDialog({
               { value: "ledger", label: "日常记账" },
               { value: "investment", label: "投资持仓" },
             ]}
-            className="w-full"
           />
-        </div>
+          <DialogDescription className="sr-only">
+            快捷键 ⌘J 任意页面呼出，支持日常收支记账与投资持仓录入
+          </DialogDescription>
+        </DialogHeader>
 
         {entryMode === "investment" ? (
-          <QuickInvestmentForm
-            activeAccounts={activeAccounts}
-            onClose={onClose}
-            onCreated={() => onCreated()}
-          />
+          <div className="mt-4">
+            <QuickInvestmentForm
+              activeAccounts={activeAccounts}
+              onClose={onClose}
+              onCreated={() => onCreated()}
+            />
+          </div>
         ) : (
-          <>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  ["expense", "支出"],
-                  ["income", "收入"],
-                  ["transfer", "转账"],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setTxType(val)}
-                  className={`rounded-[var(--radius-sm)] border px-3 py-1.5 text-xs font-medium transition-colors ${
-                    txType === val
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-surface-subtle text-foreground hover:border-accent-border"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <form onSubmit={handleLedgerSubmit} className="mt-4 space-y-4">
+            {/* Zone 1: Focal Flow & Amount Stage */}
+            <div className="space-y-3 rounded-[var(--radius)] border border-border-strong bg-surface-subtle/60 p-3.5">
+              <SegmentedControl
+                fullWidth
+                ariaLabel="选择交易类型"
+                value={txType}
+                onChange={handleTxTypeChange}
+                options={[
+                  { value: "expense", label: "支出" },
+                  { value: "income", label: "收入" },
+                  { value: "transfer", label: "转账" },
+                ]}
+              />
 
-            <form onSubmit={handleLedgerSubmit} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs text-muted-foreground">金额</label>
+              <div
+                onClick={() => amountRef.current?.focus()}
+                className="ol-input flex cursor-text items-center gap-2 px-3.5 py-2.5 focus-within:border-primary focus-within:shadow-[var(--input-focus-ring)]"
+              >
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 text-lg font-semibold select-none tabular-nums ${
+                    txType === "income"
+                      ? "text-income"
+                      : txType === "transfer"
+                        ? "text-accent-ink"
+                        : "text-foreground"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {txType === "income" ? (
+                    "+"
+                  ) : txType === "transfer" ? (
+                    <ArrowLeftRight className="h-4 w-4" />
+                  ) : (
+                    "−"
+                  )}
+                  <span>{currencySymbol}</span>
+                </span>
                 <input
+                  id="quick-entry-amount"
                   ref={amountRef}
                   type="text"
                   inputMode="decimal"
+                  aria-label="金额"
                   placeholder="0.00"
                   value={amount}
                   onChange={(e) => setAmount(sanitizeAmount(e.target.value))}
-                  className="ol-input w-full px-3 py-2 text-2xl font-bold tabular-nums"
+                  className={`min-w-0 flex-1 bg-transparent text-[28px] leading-none font-bold tracking-[-0.02em] outline-none placeholder:text-muted-foreground/55 tabular-nums ${
+                    txType === "income" ? "text-income" : "text-foreground"
+                  }`}
+                />
+                <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
+                  {selectedCurrency}
+                </span>
+              </div>
+            </div>
+
+            {/* Zone 2: Core Classification */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted-foreground">
+                  {txType === "transfer" ? "转出账户" : "账户"}
+                </label>
+                <UiSelect
+                  ariaLabel={txType === "transfer" ? "转出账户" : "消费账户"}
+                  value={accountId}
+                  onValueChange={setAccountId}
+                  options={accountOptions}
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">
-                    {txType === "transfer" ? "转出账户" : "账户"}
+              {txType === "transfer" ? (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted-foreground">
+                    转入账户
                   </label>
                   <UiSelect
-                    ariaLabel={txType === "transfer" ? "转出账户" : "消费账户"}
-                    value={accountId}
-                    onValueChange={setAccountId}
+                    ariaLabel="转入账户"
+                    value={toAccountId}
+                    onValueChange={setToAccountId}
                     options={accountOptions}
                   />
                 </div>
-
-                {txType === "transfer" ? (
-                  <div>
-                    <label className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
-                      <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                      转入账户
-                    </label>
-                    <UiSelect
-                      ariaLabel="转入账户"
-                      value={toAccountId}
-                      onValueChange={setToAccountId}
-                      options={accountOptions}
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="mb-1 block text-xs text-muted-foreground">分类</label>
-                    <UiSelect
-                      ariaLabel="消费分类"
-                      value={categoryId}
-                      onValueChange={setCategoryId}
-                      options={categoryOptions}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">备注</label>
-                  <input
-                    type="text"
-                    placeholder="例如：瑞幸拿铁 / 地铁"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    className="ol-input h-9 w-full px-3 text-xs"
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-muted-foreground">分类</label>
+                  <CategoryCascader
+                    ariaLabel="消费分类"
+                    value={categoryId}
+                    onValueChange={setCategoryId}
+                    categories={categories}
+                    flowType={txType === "income" ? "income" : "expense"}
+                    align="end"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">时间</label>
-                  <DateTimePicker value={occurredAt} onChange={setOccurredAt} ariaLabel="发生时间" />
-                </div>
-              </div>
+              )}
+            </div>
 
-              {error ? (
-                <p className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
-                  {error}
-                </p>
-              ) : null}
+            {/* Zone 3: Full-width Note */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="quick-entry-note"
+                className="block text-xs font-medium text-muted-foreground"
+              >
+                备注
+              </label>
+              <input
+                id="quick-entry-note"
+                type="text"
+                placeholder="添加备注（例如：瑞幸拿铁 / 地铁）"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className="ol-input h-9 w-full px-3 text-xs"
+              />
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1">
+            {error ? (
+              <p className="ol-danger-box px-3 py-2 text-xs font-medium" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            {/* Zone 4: Utility & Action Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5">
+              <DateTimePicker
+                value={occurredAt}
+                onChange={setOccurredAt}
+                ariaLabel="发生时间"
+                compact
+                align="start"
+              />
+              <div className="ml-auto flex items-center gap-2">
                 <button type="button" onClick={onClose} className="ol-tool-btn">
                   取消
                 </button>
@@ -357,8 +417,8 @@ export function QuickEntryDialog({
                   <span>{submitting ? "入账中..." : "立即入账"}</span>
                 </button>
               </div>
-            </form>
-          </>
+            </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>

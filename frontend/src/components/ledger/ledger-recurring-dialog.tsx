@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { CategoryCascader } from "@/components/ui/category-cascader";
 import {
   Dialog,
   DialogContent,
@@ -129,19 +130,6 @@ export function LedgerRecurringDialog({
       label: a.is_archived ? `${a.name} (${a.currency} · 已归档)` : `${a.name} (${a.currency})`,
     }));
   }, [accounts, activeAccounts, editingRule]);
-
-  const categoryOptions = useMemo<UiSelectOption[]>(() => {
-    const flow = txType === "income" ? "income" : "expense";
-    const opts: UiSelectOption[] = [{ value: "", label: "未分类" }];
-    for (const p of categories) {
-      if (p.flow_type !== flow) continue;
-      opts.push({ value: p.id, label: p.name, group: p.name });
-      for (const ch of p.children ?? []) {
-        opts.push({ value: ch.id, label: `${p.name} / ${ch.name}`, group: p.name });
-      }
-    }
-    return opts;
-  }, [categories, txType]);
 
   function handleTxTypeChange(next: "expense" | "income" | "transfer") {
     setTxType(next);
@@ -282,11 +270,13 @@ export function LedgerRecurringDialog({
             ) : (
               <div>
                 <label className="mb-1 block text-xs text-muted-foreground">分类</label>
-                <UiSelect
+                <CategoryCascader
                   ariaLabel="所属分类"
                   value={categoryId}
                   onValueChange={setCategoryId}
-                  options={categoryOptions}
+                  categories={categories}
+                  flowType={txType === "income" ? "income" : "expense"}
+                  align="end"
                 />
               </div>
             )}
