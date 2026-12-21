@@ -94,13 +94,20 @@ export function CategoryExpenseDonut({
     return item;
   });
 
+  const hasDrillable = !drillParent && segments.some((s) => s.canDrill);
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-[15.5px] font-bold text-foreground">
-            {drillParent ? `${drillParent.category_name} · 二级分类明细` : "分类支出占比"}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[15.5px] font-bold text-foreground">
+              {drillParent ? `${drillParent.category_name} · 二级分类明细` : "分类支出占比"}
+            </h2>
+            {hasDrillable ? (
+              <span className="ol-badge ol-badge-accent px-2 py-0 text-[11px]">可下钻</span>
+            ) : null}
+          </div>
           <p className="text-[11.5px] text-muted-foreground">
             {drillParent ? "查看大类下子分类消费结构" : "点击含子分类的扇区或列表可下钻"}
           </p>
@@ -221,9 +228,6 @@ export function CategoryExpenseDonut({
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} />
                 <CategoryIcon icon={seg.icon} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate font-medium text-foreground">{seg.label}</span>
-                {seg.canDrill ? (
-                  <span className="ol-badge px-1.5 py-0 text-[11px]">可下钻</span>
-                ) : null}
               </span>
               <span className="shrink-0 text-muted-foreground tabular-nums">
                 {formatMaskedMoney(seg.amount, privacyHidden)} ({seg.pct.toFixed(1)}%)

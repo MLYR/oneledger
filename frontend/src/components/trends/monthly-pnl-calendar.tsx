@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { pnlClass } from "@/components/investments/positions-table";
 import { type ChartTooltipPayload, useChartTooltip } from "@/components/ui/chart-tooltip";
@@ -239,8 +239,8 @@ export function MonthlyPnlCalendar({
 
       {/* Natural Mon-Sun 7-Column Calendar */}
       <div className="overflow-x-auto pb-1">
-        <div className="min-w-[560px] space-y-1.5">
-          <div className="grid grid-cols-7 gap-1.5">
+        <div className="min-w-[560px] space-y-2">
+          <div className="grid grid-cols-7 gap-2">
             {WEEKDAYS.map((wd) => (
               <div
                 key={wd}
@@ -251,39 +251,51 @@ export function MonthlyPnlCalendar({
             ))}
           </div>
 
-          <div ref={gridRef} className="grid grid-cols-7 gap-1.5" onMouseLeave={hideTooltip}>
+          <div ref={gridRef} className="grid grid-cols-7 gap-2" onMouseLeave={hideTooltip}>
             {cells.map((dateStr, idx) => {
               if (!dateStr) {
                 return (
                   <div
                     key={`blank-${idx}`}
-                    className="min-h-[68px] rounded-[var(--radius-sm)] border border-dashed border-border/50 bg-transparent"
+                    onMouseEnter={hideTooltip}
+                    className="ol-nw-cell-blank min-h-[74px] rounded-[var(--radius-sm)]"
                   />
                 );
               }
 
               const dayNum = Number(dateStr.slice(8, 10));
               const entry = entryMap.get(dateStr);
-              const isSelected = selectedDate === dateStr;
-              const isPending = entry?.status === "pending_qdii";
-              const isNonTrading = !entry || entry.status === "non_trading";
-              const numVal = entry ? Number(entry.value) : 0;
-              const intensity = entry ? Math.min(1, Math.max(0.2, Math.abs(numVal) / maxAbs)) : 0;
+              if (!entry) {
+                return (
+                  <div
+                    key={dateStr}
+                    aria-disabled="true"
+                    onMouseEnter={hideTooltip}
+                    className="ol-nw-cell-empty flex min-h-[74px] cursor-default flex-col justify-between rounded-[var(--radius-sm)] p-2 text-left opacity-70"
+                  >
+                    <div className="text-[11px] font-semibold text-muted-foreground tabular-nums">
+                      {dayNum}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground/60">--</div>
+                  </div>
+                );
+              }
 
-              let bgColor = "var(--surface-subtle)";
-              if (entry && !isNonTrading) {
-                if (mode === "expense") {
-                  bgColor =
-                    numVal > 0
-                      ? `color-mix(in srgb, var(--primary) ${Math.round(intensity * 26)}%, var(--surface))`
-                      : "var(--surface-subtle)";
-                } else {
-                  bgColor =
-                    numVal > 0
-                      ? `color-mix(in srgb, var(--pnl-up) ${Math.round(intensity * 30)}%, var(--surface))`
-                      : numVal < 0
-                        ? `color-mix(in srgb, var(--pnl-down) ${Math.round(intensity * 30)}%, var(--surface))`
-                        : "var(--surface-subtle)";
+              const isSelected = selectedDate === dateStr;
+              const isPending = entry.status === "pending_qdii";
+              const isNonTrading = entry.status === "non_trading";
+              const numVal = Number(entry.value);
+              const intensity = Math.min(1, Math.max(0.2, Math.abs(numVal) / maxAbs));
+
+              const cellStyle: CSSProperties = {};
+              if (!isNonTrading) {
+                if (mode === "expense" && numVal > 0) {
+                  cellStyle.backgroundColor = `color-mix(in srgb, var(--primary) ${Math.round(12 + intensity * 22)}%, var(--surface-hover))`;
+                  if (!isSelected) cellStyle.borderColor = "color-mix(in srgb, var(--primary) 34%, var(--border-strong))";
+                } else if (mode === "investment" && numVal !== 0) {
+                  const toneVar = numVal > 0 ? "var(--pnl-up)" : "var(--pnl-down)";
+                  cellStyle.backgroundColor = `color-mix(in srgb, ${toneVar} ${Math.round(12 + intensity * 20)}%, var(--surface-hover))`;
+                  if (!isSelected && !isPending) cellStyle.borderColor = `color-mix(in srgb, ${toneVar} 32%, var(--border-strong))`;
                 }
               }
 
@@ -292,39 +304,36 @@ export function MonthlyPnlCalendar({
                   key={dateStr}
                   data-cal-cell
                   type="button"
-                  disabled={!entry}
-                  onClick={() => entry && onSelectDate(dateStr)}
-                  onMouseEnter={(e) =>
-                    entry && showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY)
-                  }
+                  data-selected={isSelected ? "true" : "false"}
+                  onClick={() => {
+                    hideTooltip();
+                    onSelectDate(dateStr);
+                  }}
+                  onMouseEnter={(e) => showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY)}
                   onMouseMove={(e) => {
-                    if (!entry) return;
                     if (!isTooltipVisible()) {
                       showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY);
                     } else {
                       moveTooltip(e.clientX, e.clientY);
                     }
                   }}
-                  onMouseLeave={hideTooltip}
-                  className={`flex min-h-[68px] flex-col justify-between rounded-[var(--radius-sm)] border p-2 text-left transition-colors ${
-                    isSelected
-                      ? "border-primary ring-2 ring-primary/40"
-                      : isPending
-                        ? "border-dashed border-warning"
-                        : "border-border"
-                  } ${entry ? "cursor-pointer hover:border-accent-border" : "cursor-default opacity-60"}`}
-                  style={{ backgroundColor: bgColor }}
+                  className={`ol-nw-cell flex min-h-[74px] cursor-pointer flex-col justify-between rounded-[var(--radius-sm)] p-2 text-left ${
+                    isPending && !isSelected ? "border-dashed !border-warning" : ""
+                  }`}
+                  style={cellStyle}
                 >
-                  <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums">
-                    <span className={isSelected ? "font-bold text-primary" : ""}>{dayNum}</span>
+                  <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums">
+                    <span className={`font-semibold ${isSelected ? "text-primary" : "text-muted-foreground"}`}>
+                      {dayNum}
+                    </span>
                     {isPending ? (
                       <span className="font-semibold text-warning">待公布</span>
-                    ) : entry?.status === "intraday" ? (
+                    ) : entry.status === "intraday" ? (
                       <span className="font-semibold text-accent-ink">盘中</span>
                     ) : null}
                   </div>
 
-                  {entry && !isNonTrading ? (
+                  {!isNonTrading ? (
                     <div>
                       <div
                         className={`text-[11.5px] font-bold leading-tight tabular-nums ${
@@ -348,9 +357,7 @@ export function MonthlyPnlCalendar({
                       ) : null}
                     </div>
                   ) : (
-                    <span className="text-[11px] text-muted-foreground/70">
-                      {entry ? "休市" : "--"}
-                    </span>
+                    <span className="text-[11px] text-muted-foreground/70">休市</span>
                   )}
                 </button>
               );
