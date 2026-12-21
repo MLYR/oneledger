@@ -5,6 +5,8 @@
 ## 核心特性
 
 - **统一资产视角**：日常消费（现金、银行卡、支付宝/微信、信用卡负债）与证券/交易所资金户、投资持仓联动，实时计算每日总净资产。
+- **总资产全景日历与三维度走势**：统计页提供总资产日历与满宽自适应曲线，支持「全部对比 / 总资产 / 投资总资产 / 资金账户总资产」切换、点击日期下钻全资产明细及单日收支/持仓归因。
+- **离线可用与弱网免阻塞缓存**：内置 PostgreSQL `market_quote_cache` 持久化与前端双层只读 SWR 缓存，支持并发分片批量拉取、外网断连熔断保护及一键「仅手动刷新（离线模式）」。
 - **跨市场实时行情与多币种**：覆盖 A 股、港股、美股、中国公募基金 / ETF / QDII、主流加密货币现货；默认主币种 CNY（可配置），每日快照冻结当日汇率，拆解标的涨跌与汇率损益。
 - **QDII 三级实时估值与自动回补**：优先按跟踪指数 / 海外 ETF 映射估算，自动降级至季报前十大重仓股穿透 + 汇率叠加（UI 标注“估”）；官方 T+1 / T+2 净值发布后按实际交易日自动回补覆盖历史快照。
 - **高效记账体验**：3 秒极速手动记账、快捷记账 Webhook（适配安卓 HTTP Shortcuts / Tasker / MacroDroid 等）、Web 端支付宝 / 微信 CSV 账单导入与指纹去重、自配 OpenAI 兼容接口的 AI 一句话 / 截图识别记账（先预览确认再入账）。
@@ -51,7 +53,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up -d --build
 ```
 
-容器启动后，`api` 会自动执行 `alembic upgrade head` 完成 14 张核心表建表与迁移。访问 `/setup` 页面完成首次管理员初始化即可使用。
+容器启动后，`api` 会自动执行 `alembic upgrade head` 完成 15 张核心表建表与迁移（含 `market_quote_cache` 行情持久化缓存表）。访问 `/setup` 页面完成首次管理员初始化即可使用。
 
 ### 3. HTTPS 反向代理与零端口暴露方案
 
@@ -146,6 +148,6 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 - [系统架构与技术设计](./docs/ARCHITECTURE.md)
 - [数据库设计 (PostgreSQL)](./docs/DATABASE.md)
 - [OpenAPI 接口规范](./docs/API_SPEC.md)
-- [UI 与多主题设计规范](./docs/UI_SPEC.md)
+- [UI 与视觉设计规范](./docs/UI_SPEC.md)
 - [安卓快捷记账配置指南](./docs/ANDROID_SHORTCUTS.md)
 - [模块化任务拆解与进度追踪](./docs/TASKS.md)

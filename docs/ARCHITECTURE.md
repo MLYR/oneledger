@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TB
     subgraph Client["客户端层"]
-        web["Next.js Web (桌面端 + 手机浏览器响应式)"]
+        web["Next.js Web (桌面端)"]
         shortcuts["安卓自动化 / 快捷记账 Webhook"]
         mobile["二期手机 App (技术栈待定)"]
     end

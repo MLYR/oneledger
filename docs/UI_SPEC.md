@@ -2,7 +2,7 @@
 
 > 基于 `ui-foundry`、`brand`、`banner-design`、`design` 与 `design-system` 规范协同定稿（2026-12-21 `UI-5` 升级至 **Happy Hues #1 × Liquid Glass** 统一液态玻璃主题）  
 > 品牌规范主文档参见 [`docs/brand-guidelines.md`](./brand-guidelines.md)  
-> 适用范围：Next.js 15 (App Router, TypeScript) + Tailwind CSS v4（桌面端 + 手机浏览器响应式）
+> 适用范围：Next.js 15 (App Router, TypeScript) + Tailwind CSS v4（桌面端 Web，保留 `1040px` 分屏窄窗适配；独立手机端延后至二期采用独立技术栈复用后端 OpenAPI）
 
 ---
 
@@ -46,6 +46,7 @@
   --danger-solid: #dc2626;
   --danger-foreground: #ffffff;
   --success: #15803d;
+  --income: #0f766e; /* 独立收入语义色，与 CN 绿跌解耦 */
   --warning: #a16207;
   --overlay-scrim: rgba(24, 24, 24, 0.22);
   --overlay-scrim-strong: rgba(24, 24, 24, 0.38);
@@ -55,6 +56,7 @@
   --danger-solid: #dc2626;
   --danger-foreground: #ffffff;
   --success: #4ade80;
+  --income: #2dd4bf;
   --warning: #fbbf24;
   --overlay-scrim: rgba(10, 10, 12, 0.56);
   --overlay-scrim-strong: rgba(8, 8, 10, 0.74);
@@ -88,6 +90,7 @@
   --foreground: #181818;
   --muted-foreground: #5c5858;
   --border: rgba(255, 255, 255, 0.88);
+  --border-strong: rgba(24, 24, 24, 0.14);
   --primary: #4fc4cf;
   --primary-foreground: #181818;
   --chart-1: #2ba8b5;
@@ -112,6 +115,10 @@
 }
 ```
 
+### 日历格子与图表浮窗规范
+- **高对比度日历块（全站统一）**：`.ol-nw-cell`（绑定 `--surface-hover` 与 `--border-strong`，解决液态玻璃亮色模式下白色细边与底卡融色）、`.ol-nw-cell-empty`（当月无数据日期灰底，使用 `<div aria-disabled="true" onMouseEnter={hideTooltip}>` 防止禁用按钮吞掉鼠标事件）与 `.ol-nw-cell-blank`（月初/月末占位虚线框），统一复用于「总资产日历」「自然月收益日历」与「消费热力日历」。
+- **全局浮窗 `ChartTooltipProvider`**：`showTooltip`/`hideTooltip` 严禁调用无属性限定的 `gsap.killTweensOf(el)`（会永久销毁 GSAP `quickTo` 内部 Tween），统一使用 `gsap.killTweensOf(el, "opacity,autoAlpha,scale")` 并在瞬移时通过 `quickTo(v, v)` 重置位置。
+
 ---
 
 ## 3. 金融与跨端响应式布局规范
@@ -125,15 +132,14 @@
 ### 3.2 桌面端与手机浏览器响应式框架（顶部三段式胶囊导航）
 - **顶部紧凑三段式导航栏（`.ol-hub-bar`，全端统一）**：
   - 透明液态玻璃顶栏（`--header-bg` + `backdrop-filter: blur(var(--header-blur)) saturate(1.25)` + 底部高光细边框），取消左侧固定侧边栏，主内容区采用全宽居中画布（`max-w-[1220px]`）。
-  - **左侧**：专属矢量徽标 `BrandMark`（`--accent-soft` + `--accent-border`）+ `OneLedger` 名称 + 实时行情在线状态胶囊（`ol-pulse-beacon`）。
-  - **居中**：分段式圆角胶囊导航（`.ol-pill-nav`，含「今日总览 / 每日统计 / 投资持仓 / 账户资产 / 消费账本」5 大主视图），由唯一 JS 动效引擎 **GSAP**（`back.out(1.25)`）驱动弹性液态镜头指示器（`.ol-nav-indicator`），支持 `Alt+1~5` 快捷键切页。
-  - **右侧**：`34px` 统一高度紧凑工具按钮组：`⌘K` 全局命令搜索、隐私隐藏开关、亮暗模式切换、系统设置入口与「+ 记一笔」主按钮（`< 640px` 移动端自动收敛为右下角拇指区悬浮 `+` 按钮）。
+  - **左侧**：专属矢量徽标 `BrandMark`（`--accent-soft` + `--accent-border`）+ `OneLedger` 名称 + 可点击刷新的实时行情状态胶囊（`MarketHealthPill`，含 `ol-pulse-beacon` 与在线/延迟/缓存/离线态）。
+  - **居中**：分段式圆角胶囊导航（`.ol-pill-nav`，含「总览 / 统计 / 投资 / 账户 / 记账」5 大主视图），由唯一 JS 动效引擎 **GSAP**（`back.out(1.25)`）驱动弹性液态镜头指示器（`.ol-nav-indicator`），支持 `Alt+1~5` 快捷键切页。
+  - **右侧**：`34px` 统一高度紧凑工具按钮组：`⌘K` 全局命令搜索、隐私隐藏开关、亮暗模式切换、系统设置入口与「+ 记一笔」主按钮。
 - **统一页面视觉模块**：
   - **首页 Hero 财富横幅 (`.ol-hero-banner` + `SpotlightCard`)**：采用主次分区的 Banner 架构（左侧 `lg:col-span-7` 净资产主读数 + 当日盈亏条 + 资产/负债摘要；右侧 `lg:col-span-5` 刷新操作与投资/现金/今日收支副指标卡），配合 Happy Hues #1 柔光氛围与光学镜面高光边。
   - **子页面统一横幅 (`PageBanner`) + 分段控制器 (`SegmentedControl`) + 空状态 (`EmptyState`) + 语义遮罩 (`.ol-overlay-backdrop`)**。
-- **手机浏览器（`< 1024px` / `< 640px`）**：
-  - 顶栏自动折行为两行：上行保留品牌与核心工具按钮，下行自动铺满横向可滚动的居中胶囊导航，不占底部视口，确保 `375px` 竖屏零横向溢出。
-  - 卡片内采用 `--surface-subtle` 指标槽位与多层玻璃投影强化层级对比。
+- **桌面分屏窄窗（`< 1040px`）**：
+  - 顶栏自动折行为两行：上行保留品牌与核心工具按钮，下行铺满横向可滚动的居中胶囊导航。前端已清理 `<640px` 手机端专用分支（悬浮 `+` FAB 与手机卡片），后续独立手机 App 将采用独立技术栈复用后端 OpenAPI。
 
 ---
 
@@ -143,11 +149,10 @@
    - 顶部财富 Hero 横幅（`.ol-hero-banner` + `SpotlightCard` + `gsap-rolling-number`）：总净资产（主币种千分位滚动数字）、今日总盈亏与收益率、总资产 / 总负债拆解；右侧联动展示投资持仓市值、现金与活期、今日支出与今日收入。
    - 中部趋势与结构双栏：左为近 30 日核心走势（支持累计收益 / 每日盈亏 / 总净资产切换）；右为全资产大类占比环形图。
    - 持仓与账户等高双栏：左为「持仓异动 Top 5」、右为「核心账户与负债快照」，网格采用 `items-stretch` 与 `h-full flex flex-col` 等高对齐（账户列表自动均衡分布间距）；底部衔接近期日常收支流水。
-2. **每日统计与趋势 (`/trends`)**
-   - 顶部时间范围切换（`7D` / `30D` / `YTD` / `ALL`）与主币种显示。
-   - 净资产历史面积曲线（标注含估算净值的日期）。
-   - 每日收益红绿日历热力图 + 每日盈亏柱状图（点击任意日期下钻查看当日资产快照明细与消费流水）。
-   - 月度投资收益 vs 消费支出双柱对比图。
+2. **每日统计与趋势 (`/trends`)** — 右上角吸顶切换三大视角：
+   - **总资产**：月度 4-KPI 摘要 + 「日历视图 / 走势曲线」切换。日历采用 `.ol-nw-cell` 高对比块展示净资产与当日盈亏/收入/支出，悬浮框以独立 3 行精确两位小数展示现金及账户 / 投资总资产 / 负债合计（无「万」缩写）；走势曲线采用 `ResizeObserver` 满宽自适应 `340px` SVG，支持全部对比 / 总资产 / 投资总资产 / 资金账户切换与点击日期联动底部 `NetWorthDayDetail`。
+   - **投资统计**：交割卡、股/基对比、近 20 日每日盈亏、双图走势与周期统计、自然月收益日历（统一 `.ol-nw-cell` 样式）、每日台账与按品种累计。
+   - **收支统计**：区间收支趋势、分类支出占比环形图（标题旁单一 `可下钻` 徽标 + 二级下钻）、消费热力日历（与总资产日历样式对齐）与单日消费明细、预算与支付渠道分布、消费习惯与大额 Top 10。
 3. **投资持仓 (`/investments`)**
    - 顶部汇总条：总市值、当日盈亏、总浮动盈亏（可一键展开拆看**标的涨跌 vs 汇率损益**）、累计已实现盈亏与分红。
    - 分组切换（按市场 / 按账户）+ 持仓数据表（名称代码、最新价/估徽标、当日涨跌、持仓均价、市值、浮动盈亏）。

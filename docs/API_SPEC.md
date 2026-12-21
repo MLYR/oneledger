@@ -51,7 +51,7 @@
 | `PATCH` / `DELETE` | `/categories/{id}` | 修改或安全删除分类（级联删除子分类并将引用该分类的历史流水及周期规则自动置为未分类） |
 | `GET` / `PUT` | `/budgets?month=YYYY-MM` | 获取或设置月度总预算与分类预算（含已用进度计算） |
 | `GET` / `POST` | `/recurring-rules` | 获取或创建周期性账单规则 |
-| `PATCH` / `DELETE` | `/recurring-rules/{id}` | 启停、编辑或删除周期账单 |
+| `PATCH` / `DELETE` | `/recurring-rules/{id}` | 启停、全量编辑（`name`/`tx_type`/`account_id`/`to_account_id`/`category_id`/`amount`/`currency`/`cron_expr`/`is_active`，含转账账户合法性与补执行校验）或删除周期账单 |
 
 ### 2.3 消费流水、快捷指令、CSV 导入与 AI 记账
 | 方法 | 路径 | 说明 |
@@ -97,8 +97,8 @@
 | :--- | :--- | :--- |
 | `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
 | `GET` | `/dashboard/today` | **今日总览**：默认零外网阻塞直读本地缓存与数据库，返回全资产汇总、昨日已结算与今日实时/待公布盈亏、近 30 日走势 `recent_points`、本月财务脉搏 `month_pulse`、核心账户快照、近期收支、周期账单与预算预警、资产大类占比及行情缓存状态元信息 |
-| `GET` | `/dashboard/trends?range=30d` | **每日统计（投资向）**：支持交易日交割、A 股/QDII 归因分项、逐品种盈亏明细、累计投资收益/净值指数/总净资产曲线与自然月收益日历 |
-| `GET` | `/dashboard/investment-stats?range=30d` | **每日统计 · 投资统计专口**：完整返回交易日交割点、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行（`7d` / `30d` / `90d` / `ytd` / `all`） |
+| `GET` | `/dashboard/trends?range=30d` | **每日统计（总资产 / 投资向）**：`TrendPointOut` 含 `daily_income`（当日非投资联动收入）与 `net_worth_delta`（较前完整净资产日变动），支撑交易日交割、A 股/QDII 归因分项、逐品种盈亏明细、总资产日历与三维度资产走势曲线（总资产 / 投资总资产 / 资金账户总资产） |
+| `GET` | `/dashboard/investment-stats?range=30d` | **每日统计 · 投资统计专口**：完整返回交易日交割点（含 `daily_income`/`net_worth_delta`）、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行（`7d` / `30d` / `90d` / `ytd` / `all`） |
 | `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
