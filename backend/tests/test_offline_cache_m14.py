@@ -520,3 +520,80 @@ async def test_persist_closed_equity_bars_writes_close_and_skips_holiday(
     assert fake_db.upserts == 1
     assert fake_db.flushed is True
     assert recalc_calls == [{date(2026, 12, 21)}]
+
+
+@pytest.mark.asyncio
+async def test_expected_latest_qdii_nav_date_and_lagging_refresh(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.market import quote_sync
+    from app.services.market.base import DailyBar
+
+    # Mon 2026-12-21 20:30 CST -> expects Fri 2026-12-18 NAV
+    mon_utc = datetime(2026, 12, 21, 12, 30, tzinfo=UTC)
+    assert quote_sync.expected_latest_qdii_nav_date(mon_utc) == date(2026, 12, 18)
+    # Sat 2026-12-19 10:00 CST -> expects Thu 2026-12-17 NAV (Fri publishes Mon)
+    sat_utc = datetime(2026, 12, 19, 2, 0, tzinfo=UTC)
+    assert quote_sync.expected_latest_qdii_nav_date(sat_utc) == date(2026, 12, 17)
+
+    a_lag = Asset(
+        id=uuid.uuid4(), asset_class="CN_QDII", symbol="012922", name="易方达", currency="CNY"
+    )
+    recalc_calls: list[set[date]] = []
+
+    async def _fake_recalc(_db: Any, *, affected_dates: set[date], **_kwargs: Any) -> int:
+        recalc_calls.append(set(affected_dates))
+        return 1
+
+    monkeypatch.setattr(quote_sync, "trigger_snapshot_recalc_for_bars", _fake_recalc)
+
+    class _StubNav:
+        async def fetch_daily_history(self, symbol: str, days: int = 5) -> list[DailyBar]:
+            assert symbol == "012922"
+            return [
+                DailyBar(trade_date=date(2026, 12, 17), close_price=Decimal("3.0520")),
+                DailyBar(
+                    trade_date=date(2026, 12, 18),
+                    close_price=Decimal("3.0946"),
+                    prev_close=Decimal("3.0520"),
+                ),
+            ]
+
+    class _FakeNavDb:
+        def __init__(self) -> None:
+            self.upserts = 0
+            self.flushed = False
+
+        async def execute(self, stmt: Any) -> Any:
+            if str(stmt).startswith("INSERT"):
+                self.upserts += 1
+                return _FakeScalarResult([])
+
+            class _PairResult:
+                def all(self) -> list[tuple[uuid.UUID, date]]:
+                    return [(a_lag.id, date(2026, 12, 17))]
+
+            return _PairResult()
+
+        async def flush(self) -> None:
+            self.flushed = True
+
+    invalidated: list[str | None] = []
+
+    class _SpyQdiiSvc:
+        def invalidate(self, symbol: str | None = None) -> None:
+            invalidated.append(symbol)
+
+    db = _FakeNavDb()
+    written = await quote_sync._refresh_lagging_qdii_official_navs(
+        db,  # type: ignore[arg-type]
+        qdii_assets=[a_lag],
+        qdii_service=_SpyQdiiSvc(),  # type: ignore[arg-type]
+        now_utc=mon_utc,
+        nav_provider=_StubNav(),  # type: ignore[arg-type]
+    )
+    assert written == 1
+    assert db.upserts == 1
+    assert db.flushed is True
+    assert invalidated == ["012922"]
+    assert recalc_calls == [{date(2026, 12, 18)}]

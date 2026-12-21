@@ -277,7 +277,7 @@ export function PositionsGrandTotalCard({
         </div>
 
         <div className="ol-metric-well px-3 py-2.5">
-          <div className="text-[11px] text-muted-foreground">昨日已结算</div>
+          <div className="text-[11px] text-muted-foreground">最新已结算</div>
           <div className={`mt-1 text-sm font-bold tabular-nums ${toneClass(agg.yesterdayPnlBase)}`}>
             {agg.yesterdayPnlBase !== null
               ? formatSignedMaskedMoney(agg.yesterdayPnlBase, privacyHidden)

@@ -706,3 +706,179 @@ def test_parse_all_tables_and_merge_quarterly_with_full_holdings() -> None:
     )
     assert same_qtr == "2026Q2"
     assert len(same_rows) == 14
+
+
+@pytest.mark.asyncio
+async def test_qdii_cross_market_guard_prevents_premature_tier2_on_012922_shape() -> None:
+    """When CN+HK (~41% of parsed weight) are fresh while US (~59%) is still at nav_date,
+    Tier 2 must NOT override the newly published official NAV (requires >= 50% fresh weight).
+    """
+    nav_provider = _StubNavProvider(
+        {
+            "012922": [
+                DailyBar(
+                    trade_date=date(2026, 12, 17),
+                    close_price=Decimal("3.0520"),
+                    prev_close=Decimal("2.9775"),
+                ),
+                DailyBar(
+                    trade_date=date(2026, 12, 18),
+                    close_price=Decimal("3.0946"),
+                    prev_close=Decimal("3.0520"),
+                ),
+            ],
+        }
+    )
+    cn_provider = _StubQuoteProvider(
+        {
+            "300308.SZ": QuoteData(
+                asset_class="CN_STOCK",
+                symbol="300308.SZ",
+                name="中际旭创",
+                currency="CNY",
+                price=Decimal("98.58"),
+                prev_close=Decimal("100.00"),
+                trade_date=date(2026, 12, 21),
+                source="sina_cn",
+            ),
+        }
+    )
+    hk_provider = _StubQuoteProvider(
+        {
+            "00700": QuoteData(
+                asset_class="HK_STOCK",
+                symbol="00700",
+                name="腾讯控股",
+                currency="HKD",
+                price=Decimal("101.44"),
+                prev_close=Decimal("100.00"),
+                trade_date=date(2026, 12, 21),
+                source="sina_hk",
+            ),
+        }
+    )
+    us_provider = _StubQuoteProvider(
+        {
+            "TSM": QuoteData(
+                asset_class="US_STOCK",
+                symbol="TSM",
+                name="台积电",
+                currency="USD",
+                price=Decimal("200.00"),
+                prev_close=Decimal("201.00"),
+                trade_date=date(2026, 12, 18),  # <= nav_date
+                source="tencent_us",
+            ),
+        }
+    )
+    agg = QuoteAggregator(
+        providers_by_class={
+            "CN_STOCK": [cn_provider],
+            "HK_STOCK": [hk_provider],
+            "US_STOCK": [us_provider],
+        }
+    )
+    svc = QdiiValuationService(agg, _StubFxService(Decimal("6.7084")), nav_provider=nav_provider)
+    cfg = QdiiValuationConfig(
+        asset_id=uuid.uuid4(),
+        mode="auto",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[
+            {"symbol": "300308.SZ", "market": "CN_STOCK", "weight": "0.2576"},
+            {"symbol": "00700", "market": "HK_STOCK", "weight": "0.0804"},
+            {"symbol": "TSM", "market": "US_STOCK", "weight": "0.4817"},
+        ],
+    )
+    q = await svc.estimate_qdii_quote(symbol="012922", name="易方达全球成长", config=cfg)
+    assert q is not None
+    assert q.is_estimated is False
+    assert q.valuation_tier == "tier3_official_nav"
+    assert q.price == Decimal("3.0946")
+    assert q.change_pct == Decimal("1.40")
+    assert q.nav_date == date(2026, 12, 18)
+
+
+@pytest.mark.asyncio
+async def test_qdii_batch_uses_fx_rate_as_of_nav_date_not_latest_today() -> None:
+    from app.db.models.market import FxRateDaily
+
+    us_provider = _StubQuoteProvider(
+        {
+            "NVDA": QuoteData(
+                asset_class="US_STOCK",
+                symbol="NVDA",
+                name="NVIDIA",
+                currency="USD",
+                price=Decimal("100.00"),
+                prev_close=Decimal("100.00"),  # 0% stock move to isolate FX term
+                trade_date=date(2026, 12, 21),
+                source="tencent_us",
+            )
+        }
+    )
+    agg = QuoteAggregator(providers_by_class={"US_STOCK": [us_provider]})
+    # Live FX = 7.07 (same as 2026-12-21 row), while nav_date=2026-12-18 had FX = 7.00 -> +1.00% FX
+    svc = QdiiValuationService(agg, _StubFxService(Decimal("7.07000000")))
+
+    asset = Asset(
+        id=uuid.uuid4(), asset_class="CN_QDII", symbol="014002", name="全球智能", currency="CNY"
+    )
+    cfg = QdiiValuationConfig(
+        asset_id=asset.id,
+        mode="top10_holdings",
+        equity_ratio=Decimal("0.9000"),
+        fx_pair="USDCNY",
+        report_quarter="2026Q3",
+        top10_holdings=[{"symbol": "NVDA", "market": "US_STOCK", "weight": "0.5000"}],
+    )
+    navs = [
+        AssetPriceDaily(
+            asset_id=asset.id,
+            trade_date=date(2026, 12, 18),
+            close_price=Decimal("2.0000"),
+            is_estimated=False,
+            source="eastmoney_fund_nav",
+        )
+    ]
+    fx_rows = [
+        FxRateDaily(
+            base_currency="USD",
+            quote_currency="CNY",
+            rate_date=date(2026, 12, 21),
+            rate=Decimal("7.07000000"),
+            source="live_fx",
+            fetched_at=datetime.now(UTC),
+        ),
+        FxRateDaily(
+            base_currency="USD",
+            quote_currency="CNY",
+            rate_date=date(2026, 12, 18),
+            rate=Decimal("7.00000000"),
+            source="exchangerate_api",
+            fetched_at=datetime.now(UTC),
+        ),
+    ]
+
+    class _FxBatchDb:
+        async def execute(self, stmt: Any) -> _FakeScalarResult:
+            sql = str(stmt)
+            if "qdii_valuation_config" in sql:
+                return _FakeScalarResult([cfg])
+            if "asset_prices_daily" in sql:
+                return _FakeScalarResult(navs)
+            if "fx_rates_daily" in sql:
+                return _FakeScalarResult(fx_rows)
+            return _FakeScalarResult([])
+
+    res = await svc.estimate_qdii_quotes_batch(
+        _FxBatchDb(),  # type: ignore[arg-type]
+        [asset],
+        force_refresh=True,
+        skip_bootstrap=True,
+    )
+    q = res[asset.id]
+    assert q.is_estimated is True
+    assert q.change_pct == Decimal("1.00")
+    assert q.price == Decimal("2.0200")

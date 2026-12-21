@@ -89,7 +89,7 @@ OneLedger/
 - **按市场真批量拉取与并发合并**：对支持批量查询的免费源（东财、新浪、腾讯、CoinGecko），`QuoteAggregator` 按市场按批（50–100 支/批，`Semaphore(4)` 并发分片）合并为极少数 HTTP 请求，彻底避免 400+ QDII 成分股拆成单支请求风暴；`QuoteAggregator` 与 `FxService` 通过锁前时间戳（`refreshed_at >= request_started_at`）合并重叠并发的 `force_refresh` 请求，且 `QdiiValuationService.estimate_qdii_quotes_batch` 跨基金去重并发预取成分股与汇率（超时保留已完成 QDII 结果与新鲜汇率落库）；对仅支持单支且易限流的 Yahoo 源，QDII 估值仅在快源权重覆盖不足或高权重缺口时限时补拉，**遇 429 立即熔断 180s 跳过**并复用持久化缓存。
 - **读路径彻底解耦（SWR 秒开）**：`/positions`、`/dashboard/today`、`/accounts/summary`、`/positions/{id}/detail` 默认请求 (`force_refresh=false`) **绝不阻塞等待外网行情**，直接毫秒级读取内存缓存 → PostgreSQL `market_quote_cache` → `asset_prices_daily` → 持仓成本兜底；命中过期缓存时仅在后台异步触发单飞合并刷新。仅用户主动触发 `force_refresh=true` 时才前台拉取，且受 **5 秒总超时预算**（单源超时 **2.5s**）约束，超时立即合并已成功部分与缓存返回。
 - **主备降级与全局外网退避熔断**：单源超时（默认 2.5s）或连续失败 2 次熔断 180s；全局外网连续不可达时进入指数退避（`30s → 120s → 300s`），断网期间零风暴重试并清晰标记 `stale: true`。
-- **休市零请求、收盘日线自动落库与离线开关**：后台行情同步任务仅在对应市场开盘时段每 2 分钟刷新，收盘后补拉 1 次确认收盘价（A 股 `>15:05` / 港股 `>16:15` / 美股 `>20:00`），且在通过 `trade_date == last_close_date` 节假日校验后自动写入 `asset_prices_daily` 并触发当日 `NetWorthSnapshot` 重算，之后**休市与周末全天 0 外网请求**；QDII 实时估值跟随底层市场开盘态；官方正式净值回补限定工作日 `09:30/15:30/21:00/23:30` 与周六 `09:30`（周日跳过）；小时/日切快照改为纯读本地持久化缓存与数据库；用户可一键开启 `market_refresh_mode = "manual_only"`（仅手动刷新/离线模式）暂停全部自动联网与前端定时轮询。
+- **休市零请求、收盘日线自动落库与离线开关**：后台行情同步任务仅在对应市场开盘时段每 2 分钟刷新，收盘后补拉 1 次确认收盘价（A 股 `>15:05` / 港股 `>16:15` / 美股 `>20:00`），且在通过 `trade_date == last_close_date` 节假日校验后自动写入 `asset_prices_daily` 并触发当日 `NetWorthSnapshot` 重算，之后**休市与周末全天 0 外网请求**；QDII 实时估值跟随底层市场开盘态；官方正式净值回补限定工作日 `09:30/15:30/18:00/19:30/20:30/21:00/22:00/23:30` 与周六 `09:30`（周日跳过），落库后立即失效内存估值缓存并同步更新 `market_quote_cache`；用户主动强刷（`force_refresh=true`）在任一 QDII 官方 `nav_date` 滞后时按 2.5s 预算即时检查东财 `lsjz` 补齐；小时/日切快照改为纯读本地持久化缓存与数据库；用户可一键开启 `market_refresh_mode = "manual_only"`（仅手动刷新/离线模式）暂停全部自动联网与前端定时轮询。
 - **前端 `localStorage` 只读兜底**：核心看板快照按用户持久化于浏览器 `localStorage`（7 天保留，登出或真实 `HTTP 401` 立即清空），配合 8 秒请求超时与网络异常识别，后端短暂重启或断联时保留当前页面只读视图而不误踢回登录页。
 
 | 资产类别 | 主免费源 | 备用免费源 | 盘中缓存 TTL | 备注 |
@@ -118,14 +118,16 @@ OneLedger/
 
 2. **Tier 2：季报前十大重仓股穿透（自动降级，适合主动管理型 QDII）**
    - 后台每周自动拉取该基金最新季报披露的前十大重仓股及权重，缓存至 `qdii_valuation_config.top10_holdings`。
-   - 实时批量获取这 10 只海外重仓股的涨跌幅 $r_i$，按权重 $w_i$ 归一化加权并叠加汇率涨跌幅：
+   - 仅当新鲜成分股（`trade_date > nav_date`）覆盖已解析持仓权重的 **`≥ 50%`** 时才激活 Tier 2（防止美股未开盘时仅凭少量 A/港股提前覆盖刚公布的官方净值）；汇率涨跌幅基准严格按该基金 `nav_date` 取 `fx_rates_daily` 中 `rate_date <= nav_date` 的最近一条记录。
+   - 实时批量获取重仓股的涨跌幅 $r_i$，按权重 $w_i$ 归一化加权并叠加汇率涨跌幅：
      $$r_{\text{est}} = \left(\frac{\sum_{i=1}^{10} w_i \cdot r_i}{\sum_{i=1}^{10} w_i}\right) \times \text{equity\_ratio} + r_{\text{fx}}$$
 
 3. **Tier 3：官方净值回补（最终校准）**
    - 若无法映射且暂无重仓数据，则回退展示最近一期官方净值并标注 `nav_date`。
 
 ### 3.2 晚到净值自动回补与历史重算
-- **定时轮询窗口**：每天 `21:00`、`23:30` 及次日 `09:30`、`15:30`（用户主时区），扫描所有持仓的 `CN_FUND` 与 `CN_QDII`，拉取最近 5 个交易日的官方正式净值。
+- **定时轮询窗口**：工作日 `09:30`、`15:30`、`18:00`、`19:30`、`20:30`、`21:00`、`22:00`、`23:30` 及周六 `09:30`（用户主时区），扫描所有持仓的 `CN_FUND` 与 `CN_QDII`，拉取最近 7 个交易日的官方正式净值；有新净值写入后立即清空估值内存缓存并刷新 `market_quote_cache`。
+- **强刷滞后净值兜底**：`force_refresh=true` 检测到任意持仓 QDII 官方 `nav_date < expected_latest_qdii_nav_date` 时，在预算内并发直连东财 `lsjz` 检查最新官方净值并触发快照重算。
 - **按实际交易日落库**：QDII 官方净值通常滞后 T+1 或 T+2，写入 `asset_prices_daily` 时严格以官方净值对应的 **`trade_date`** 为主键，将 `is_estimated` 置为 `FALSE`。
 - **级联重算快照**：一旦检测到某 `trade_date` 的价格由 `is_estimated=TRUE` 转为 `FALSE`（或净值发生修正），自动调用 `recalculate_daily_snapshot(user_id, trade_date)` 重算该日 `net_worth_snapshots` 的 `invest_total`、`net_worth`、`daily_pnl` 与 `has_estimated` 标志，保证历史曲线 100% 准确。
 
