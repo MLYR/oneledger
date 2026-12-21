@@ -235,7 +235,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     gsap.killTweensOf(ind);
     if (animate && !reduced) {
-      gsap.to(ind, { x, width: w, opacity: 1, duration: 0.24, ease: "power3.out" });
+      gsap.to(ind, { x, width: w, opacity: 1, duration: 0.34, ease: "back.out(1.25)" });
     } else {
       gsap.set(ind, { x, width: w, opacity: 1 });
     }
@@ -254,6 +254,23 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("resize", onResize);
     };
   }, [pathname, authState, isExcluded, prefs.theme, positionIndicator]);
+
+  // Global delegated pointer-tracking caustic sheen for all glass cards & banners
+  useEffect(() => {
+    if (isExcluded || authState !== "authenticated") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const onPointerMove = (e: PointerEvent) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const card = target.closest<HTMLElement>(".ol-surface-card, .ol-hero-banner");
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
+      card.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
+    };
+    document.addEventListener("pointermove", onPointerMove, { passive: true });
+    return () => document.removeEventListener("pointermove", onPointerMove);
+  }, [isExcluded, authState]);
 
   if (isExcluded) {
     return <>{children}</>;
@@ -275,7 +292,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-transparent text-foreground">
       {/* Top Compact 3-Section Pill Navigation Bar */}
       <header className="ol-hub-bar">
         {/* Left: Brand + Live Status Pill (click to refresh active page) */}
@@ -376,7 +393,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             href="/settings"
             aria-label="系统设置"
-            title="系统设置（三主题、涨跌色、2FA、AI 配置）"
+            title="系统设置（外观、涨跌色、2FA、AI 配置）"
             className="ol-tool-btn w-[34px] px-0"
             style={
               pathname.startsWith("/settings")

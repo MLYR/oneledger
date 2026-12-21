@@ -12,7 +12,7 @@ const STORAGE_KEY = "oneledger_ui_prefs";
 const PRIVACY_KEY = "oneledger_privacy_hidden";
 
 const DEFAULT_PREFS: UiPreferences = {
-  theme: "stripe",
+  theme: "linear",
   color_mode: "light",
   pnl_color_scheme: "cn",
   market_refresh_mode: "auto",
@@ -57,7 +57,7 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 function applyToDom(prefs: UiPreferences): void {
   const root = document.documentElement;
-  root.setAttribute("data-theme", prefs.theme ?? "stripe");
+  root.setAttribute("data-theme", "linear");
   root.setAttribute("data-pnl-scheme", prefs.pnl_color_scheme ?? "cn");
   const mode = prefs.color_mode ?? "light";
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;

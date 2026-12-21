@@ -181,8 +181,8 @@ export function TodayOverview() {
           </section>
 
           {/* Balanced 6 : 6 Holdings + Accounts Snapshot Row */}
-          <section data-ov-section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="ol-surface-card p-5 lg:col-span-6">
+          <section data-ov-section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+            <div className="ol-surface-card flex h-full flex-col p-5 lg:col-span-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-[15.5px] font-bold text-foreground">持仓异动 Top 5</h2>
                 <Link
@@ -264,7 +264,7 @@ export function TodayOverview() {
               )}
             </div>
 
-            <div className="lg:col-span-6">
+            <div className="h-full lg:col-span-6">
               <OverviewAccountsCard
                 accounts={data.account_snapshots ?? []}
                 cashTotal={data.cash_total}

@@ -8,7 +8,6 @@ import {
   Eye,
   LayoutDashboard,
   Moon,
-  Palette,
   ReceiptText,
   Search,
   Settings,
@@ -169,30 +168,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               外观与涨跌色偏好
             </div>
             <div className="grid grid-cols-2 gap-1.5 px-1">
-              {(
-                [
-                  { id: "stripe", label: "Stripe 现代浮起" },
-                  { id: "linear", label: "Linear 精密线框" },
-                  { id: "warm", label: "Warm 温润手账" },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setPrefs({ ...prefs, theme: t.id });
-                    onClose();
-                  }}
-                  className={`flex items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-left ${
-                    prefs.theme === t.id
-                      ? "border-accent-border bg-accent-soft font-semibold text-accent-ink"
-                      : "border-border bg-surface-subtle text-foreground hover:border-accent-border"
-                  }`}
-                >
-                  <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t.label}</span>
-                </button>
-              ))}
               <button
                 type="button"
                 onClick={() => {

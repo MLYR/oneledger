@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGsapStagger } from "@/lib/motion";
-import { Check, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { CategoryManagerSection } from "@/components/settings/category-manager-section";
 import { MarketRefreshModeControl } from "@/components/settings/market-refresh-section";
 import { SecuritySection } from "@/components/settings/security-section";
@@ -24,11 +24,7 @@ import {
   waitForPendingPrefsSync,
 } from "@/lib/theme";
 
-const THEMES: Array<{ id: UiPreferences["theme"]; label: string; desc: string }> = [
-  { id: "stripe", label: "Stripe 现代浮起（默认）", desc: "蓝灰清透画布、12/16px 柔和圆角与多层投影" },
-  { id: "linear", label: "Linear 精密线框", desc: "锐利 6px 紧凑圆角、纯平细描边、高信噪比" },
-  { id: "warm", label: "Warm 温润手账", desc: "奶油暖沙纸底、陶土橙强调、舒缓大圆角" },
-];
+
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -128,8 +124,6 @@ export default function SettingsPage() {
     );
   }
 
-  const previewDark = prefs.color_mode === "dark";
-
   return (
     <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
@@ -149,7 +143,7 @@ export default function SettingsPage() {
 
       <nav aria-label="设置分区快速跳转" className="sticky top-[58px] z-20 flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-border bg-surface/92 px-3 py-2 backdrop-blur-md">
         {[
-          { href: "#sec-appearance", label: "外观与三主题" },
+          { href: "#sec-appearance", label: "外观与显示" },
           { href: "#sec-general", label: "账本与 AI 配置" },
           { href: "#sec-security", label: "安全与快捷指令" },
           { href: "#sec-categories", label: "记账分类管理" },
@@ -161,57 +155,9 @@ export default function SettingsPage() {
       </nav>
 
       <section id="sec-appearance" data-settings-card className="ol-surface-card scroll-mt-28 p-5 sm:p-6">
-        <h2 className="text-[15.5px] font-bold text-foreground">外观与三主题切换</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {THEMES.map((item) => {
-            const active = prefs.theme === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => void handleThemeChange({ ...prefs, theme: item.id })}
-                className={`rounded-[var(--radius)] border p-3.5 text-left transition-colors ${
-                  active
-                    ? "border-accent-border bg-accent-soft"
-                    : "border-border bg-surface-subtle hover:border-accent-border"
-                }`}
-              >
-                {/* Live Theme Swatch Preview powered by scoped data-theme tokens */}
-                <div
-                  data-theme={item.id}
-                  className={`mb-3 rounded-[var(--radius)] border border-border bg-background p-2.5 ${
-                    previewDark ? "dark" : ""
-                  }`}
-                  aria-hidden="true"
-                >
-                  <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-                      <span className="h-2 w-10 rounded-full bg-foreground/75" />
-                    </div>
-                    <span className="h-3.5 w-8 rounded-[var(--radius-sm)] bg-accent-soft border border-accent-border" />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <p
-                    className={`text-sm font-semibold ${
-                      active ? "text-accent-ink" : "text-foreground"
-                    }`}
-                  >
-                    {item.label}
-                  </p>
-                  {active ? (
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{item.desc}</p>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15.5px] font-bold text-foreground">外观与显示</h2>
+          <span className="ol-badge ol-badge-accent">Liquid Glass · Happy Hues #1</span>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">

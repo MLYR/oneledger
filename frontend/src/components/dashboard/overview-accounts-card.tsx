@@ -54,7 +54,7 @@ export function OverviewAccountsCard({
   }, [structure, accounts.length]);
 
   return (
-    <div ref={wrapRef} className="ol-surface-card p-5" onMouseLeave={hideTooltip}>
+    <div ref={wrapRef} className="ol-surface-card flex h-full flex-col p-5" onMouseLeave={hideTooltip}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[15.5px] font-bold text-foreground">核心账户与负债快照</h2>
         <Link
@@ -125,7 +125,7 @@ export function OverviewAccountsCard({
           <EmptyState icon={Wallet} title="暂无活跃账户" compact />
         </div>
       ) : (
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 flex flex-1 flex-col justify-between gap-2">
           {accounts.slice(0, 6).map((acc) => {
             const isCredit = acc.account_type === "credit_card";
             const totalScaled = parseDecimalScaled(acc.total_value_base) ?? 0n;
