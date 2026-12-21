@@ -160,6 +160,8 @@ class TrendPointOut(BaseModel):
     liability_total: DecimalStr
     daily_pnl: DecimalStr
     daily_expense: DecimalStr
+    daily_income: DecimalStr = Decimal("0.00")
+    net_worth_delta: DecimalStr | None = None
     has_estimated: bool = False
 
     daily_pnl_pct: DecimalStr | None = None

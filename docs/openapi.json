@@ -8786,6 +8786,58 @@
             ],
             "title": "Name"
           },
+          "tx_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tx Type"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "to_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Account Id"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "amount": {
             "anyOf": [
               {
@@ -8800,6 +8852,19 @@
               }
             ],
             "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "cron_expr": {
             "anyOf": [
@@ -9988,6 +10053,22 @@
           "daily_expense": {
             "type": "string",
             "title": "Daily Expense"
+          },
+          "daily_income": {
+            "type": "string",
+            "title": "Daily Income",
+            "default": "0.00"
+          },
+          "net_worth_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Worth Delta"
           },
           "has_estimated": {
             "type": "boolean",

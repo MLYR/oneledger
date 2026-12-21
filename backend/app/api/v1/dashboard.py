@@ -462,31 +462,8 @@ async def _build_investment_trends(
             }
         )
 
-    analytics_bundle = compute_period_analytics(raw_points)
-    points_out = [
-        TrendPointOut(
-            date=p["date"],
-            net_worth=p["net_worth"],
-            cash_total=p["cash_total"],
-            invest_total=p["invest_total"],
-            liability_total=p["liability_total"],
-            daily_pnl=p["daily_pnl"],
-            daily_expense=p["daily_expense"],
-            has_estimated=p["has_estimated"],
-            daily_pnl_pct=p["daily_pnl_pct"],
-            stock_pnl=p["stock_pnl"],
-            fund_pnl=p["fund_pnl"],
-            cumulative_pnl=p["cumulative_pnl"],
-            net_value_index=p["net_value_index"],
-            settlement_status=p["settlement_status"],
-            has_full_net_worth=p["has_full_net_worth"],
-            note=p["note"],
-            items=p["parsed_items"],
-        )
-        for p in analytics_bundle["points"]
-    ]
-
-    # Monthly income for legacy compare field
+    # Aggregate non-investment-link income by local day and month
+    daily_inc: dict[date, Decimal] = {}
     monthly_inc: dict[str, Decimal] = {}
     if start_date is not None:
         inc_start_utc, _ = user_day_bounds_utc(start_date, current_user.timezone)
@@ -504,8 +481,46 @@ async def _build_investment_trends(
     for tx in inc_rows:
         if tx.source == "investment_link":
             continue
-        ym = tx.occurred_at.astimezone(tz).strftime("%Y-%m")
-        monthly_inc[ym] = monthly_inc.get(ym, ZERO) + Decimal(tx.amount)
+        tx_local_d = tx.occurred_at.astimezone(tz).date()
+        amt = Decimal(tx.amount)
+        daily_inc[tx_local_d] = daily_inc.get(tx_local_d, ZERO) + amt
+        ym = tx_local_d.strftime("%Y-%m")
+        monthly_inc[ym] = monthly_inc.get(ym, ZERO) + amt
+
+    analytics_bundle = compute_period_analytics(raw_points)
+    points_out: list[TrendPointOut] = []
+    prev_full_nw: Decimal | None = None
+    for p in analytics_bundle["points"]:
+        nw_val: Decimal = p["net_worth"]
+        has_full = bool(p["has_full_net_worth"])
+        nw_delta: Decimal | None = None
+        if has_full:
+            if prev_full_nw is not None:
+                nw_delta = (nw_val - prev_full_nw).quantize(MONEY_QUANT)
+            prev_full_nw = nw_val
+        points_out.append(
+            TrendPointOut(
+                date=p["date"],
+                net_worth=nw_val,
+                cash_total=p["cash_total"],
+                invest_total=p["invest_total"],
+                liability_total=p["liability_total"],
+                daily_pnl=p["daily_pnl"],
+                daily_expense=p["daily_expense"],
+                daily_income=daily_inc.get(p["date"], ZERO).quantize(MONEY_QUANT),
+                net_worth_delta=nw_delta,
+                has_estimated=p["has_estimated"],
+                daily_pnl_pct=p["daily_pnl_pct"],
+                stock_pnl=p["stock_pnl"],
+                fund_pnl=p["fund_pnl"],
+                cumulative_pnl=p["cumulative_pnl"],
+                net_value_index=p["net_value_index"],
+                settlement_status=p["settlement_status"],
+                has_full_net_worth=has_full,
+                note=p["note"],
+                items=p["parsed_items"],
+            )
+        )
 
     all_months = sorted(set(monthly_pnl.keys()) | set(monthly_exp.keys()) | set(monthly_inc.keys()))
     monthly_compare = [

@@ -2999,8 +2999,18 @@ export interface components {
         RecurringRuleUpdate: {
             /** Name */
             name?: string | null;
+            /** Tx Type */
+            tx_type?: ("expense" | "income" | "transfer") | null;
+            /** Account Id */
+            account_id?: string | null;
+            /** To Account Id */
+            to_account_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
             /** Amount */
             amount?: number | string | null;
+            /** Currency */
+            currency?: string | null;
             /** Cron Expr */
             cron_expr?: string | null;
             /** Is Active */
@@ -3375,6 +3385,13 @@ export interface components {
             daily_pnl: string;
             /** Daily Expense */
             daily_expense: string;
+            /**
+             * Daily Income
+             * @default 0.00
+             */
+            daily_income: string;
+            /** Net Worth Delta */
+            net_worth_delta?: string | null;
             /**
              * Has Estimated
              * @default false
