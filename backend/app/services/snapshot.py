@@ -22,6 +22,7 @@ from app.services.analytics import (
 from app.services.ledger import compute_balance_deltas
 from app.services.market.base import QuoteData
 from app.services.market.fx import FxService
+from app.services.market.quote_cache import is_quote_from_current_day
 from app.services.market.quote_scheduler import get_user_refresh_mode
 from app.services.market.quote_sync import read_portfolio_quotes_swr
 from app.services.market.registry import (
@@ -236,6 +237,7 @@ async def _compute_day_attribution_from_events(
     bars_by_asset: dict[uuid.UUID, dict[date, tuple[Decimal, Decimal | None]]],
     live_quotes_by_asset: dict[uuid.UUID, QuoteData] | None,
     rate_fn: Any,
+    user_tz: ZoneInfo = ZoneInfo("Asia/Shanghai"),
 ) -> tuple[
     Decimal,
     Decimal,
@@ -316,26 +318,30 @@ async def _compute_day_attribution_from_events(
         live_q = live_quotes_by_asset.get(aid) if live_quotes_by_asset else None
         mv_price: Decimal | None = close_p
 
+        is_weekday = target_date.weekday() < 5
         if close_p is not None:
             any_settled_bar = True
         elif target_date == today_local and live_q is not None:
+            same_day_quote = is_quote_from_current_day(live_q, today_local, user_tz)
             if asset.asset_class == "CN_QDII":
-                if live_q.is_estimated:
-                    close_p = live_q.price
-                    prev_p = live_q.prev_close
-                    mv_price = live_q.price
-                    used_live = True
-                    has_estimated = True
-                else:
-                    qdii_pending = True
-            elif asset.asset_class == "CN_FUND":
-                if live_q.nav_date == today_local or live_q.is_estimated:
-                    close_p = live_q.price
-                    prev_p = live_q.prev_close
-                    mv_price = live_q.price
-                    used_live = True
-                    if live_q.is_estimated:
+                if is_weekday:
+                    if live_q.is_estimated and same_day_quote:
+                        close_p = live_q.price
+                        prev_p = live_q.prev_close
+                        mv_price = live_q.price
+                        used_live = True
                         has_estimated = True
+                    else:
+                        qdii_pending = True
+            elif asset.asset_class == "CN_FUND":
+                if is_weekday:
+                    if live_q.nav_date == today_local or (live_q.is_estimated and same_day_quote):
+                        close_p = live_q.price
+                        prev_p = live_q.prev_close
+                        mv_price = live_q.price
+                        used_live = True
+                        if live_q.is_estimated:
+                            has_estimated = True
             else:
                 now_utc = datetime.now(UTC)
                 _st, _pd, has_today_pnl = resolve_equity_live_state(
@@ -343,14 +349,14 @@ async def _compute_day_attribution_from_events(
                     quote=live_q,
                     latest_bar_date=max(bars_map.keys()) if bars_map else None,
                     now_utc=now_utc,
-                    user_tz=ZoneInfo("Asia/Shanghai"),
+                    user_tz=user_tz,
                 )
                 mv_price = live_q.price
                 if has_today_pnl:
                     close_p = live_q.price
                     prev_p = live_q.prev_close
                     used_live = True
-        elif asset.asset_class == "CN_QDII" and target_date.weekday() < 5:
+        elif asset.asset_class == "CN_QDII" and is_weekday:
             if target_date >= today_local - timedelta(days=1):
                 qdii_pending = True
 
@@ -632,6 +638,7 @@ async def capture_net_worth_snapshot(
         bars_by_asset=bars_by_asset,
         live_quotes_by_asset=quotes_by_asset,
         rate_fn=_rate,
+        user_tz=tz,
     )
     daily_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
 
@@ -787,6 +794,7 @@ async def recalculate_daily_snapshot(
         bars_by_asset=bars_by_asset,
         live_quotes_by_asset=None,
         rate_fn=_rate,
+        user_tz=tz,
     )
     daily_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
 
@@ -840,6 +848,122 @@ async def recalculate_daily_snapshot(
 
     await db.flush()
     return True
+
+
+async def sync_daily_snapshots_cash_from_date(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    affected_start_at: datetime,
+) -> int:
+    """Recompute cash_total, liability_total, net_worth, and daily_expense on existing daily
+    snapshots from affected_start_at through today without altering investment P&L or items.
+    """
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if user is None:
+        return 0
+
+    tz = _safe_tz(user.timezone)
+    today_local = datetime.now(UTC).astimezone(tz).date()
+    start_date = affected_start_at.astimezone(tz).date()
+    if start_date > today_local:
+        return 0
+
+    snaps = (
+        await db.execute(
+            select(NetWorthSnapshot)
+            .where(
+                NetWorthSnapshot.user_id == user.id,
+                NetWorthSnapshot.granularity == "daily",
+                NetWorthSnapshot.snapshot_date >= start_date,
+                NetWorthSnapshot.snapshot_date <= today_local,
+            )
+            .order_by(NetWorthSnapshot.snapshot_date.asc())
+        )
+    ).scalars().all()
+
+    editable_snaps = [
+        s
+        for s in snaps
+        if not (
+            isinstance(s.breakdown, dict)
+            and s.breakdown.get("source") == "tzzb_import"
+            and not s.breakdown.get("has_full_net_worth", False)
+        )
+    ]
+    if not editable_snaps:
+        return 0
+
+    accounts = (
+        await db.execute(
+            select(Account).where(Account.user_id == user.id, Account.is_archived.is_(False))
+        )
+    ).scalars().all()
+
+    earliest_start_utc, _ = user_day_bounds_utc(editable_snaps[0].snapshot_date, user.timezone)
+    txs_since_earliest = (
+        await db.execute(
+            select(Transaction).where(
+                Transaction.user_id == user.id,
+                Transaction.occurred_at >= earliest_start_utc,
+            )
+        )
+    ).scalars().all()
+
+    base_ccy = user.base_currency.upper()
+    fx_by_ccy_date: dict[tuple[str, date], Decimal] = {}
+
+    async def _rate(ccy: str, as_of: date) -> Decimal:
+        c = ccy.upper()
+        if c == base_ccy:
+            return FX_ONE
+        key = (c, as_of)
+        if key not in fx_by_ccy_date:
+            fx_by_ccy_date[key] = await get_fx_rate_as_of(db, c, base_ccy, as_of)
+        return fx_by_ccy_date[key]
+
+    now_dt = datetime.now(UTC)
+    for snap in editable_snaps:
+        d = snap.snapshot_date
+        day_start_utc, day_end_utc = user_day_bounds_utc(d, user.timezone)
+
+        bal_by_acc: dict[uuid.UUID, Decimal] = {a.id: Decimal(a.current_balance) for a in accounts}
+        daily_expense = ZERO
+        for tx in txs_since_earliest:
+            if tx.occurred_at >= day_end_utc:
+                src_delta, dst_delta = compute_balance_deltas(
+                    tx.tx_type, tx.amount, tx.to_amount
+                )
+                if tx.account_id in bal_by_acc:
+                    bal_by_acc[tx.account_id] -= src_delta
+                if tx.to_account_id and tx.to_account_id in bal_by_acc:
+                    bal_by_acc[tx.to_account_id] -= dst_delta
+            elif tx.occurred_at >= day_start_utc:
+                if tx.tx_type == "expense" and tx.source != "investment_link":
+                    fx = await _rate(tx.currency, d)
+                    daily_expense += Decimal(tx.amount) * fx
+
+        acc_balances_base: list[tuple[str, Decimal]] = []
+        for acc in accounts:
+            fx = await _rate(acc.currency, d)
+            acc_balances_base.append((acc.account_type, bal_by_acc[acc.id] * fx))
+        cash_total, liability_total = split_cash_and_liability(acc_balances_base)
+        daily_expense_q = daily_expense.quantize(MONEY_QUANT)
+
+        snap.cash_total = cash_total
+        snap.liability_total = liability_total
+        snap.daily_expense = daily_expense_q
+        snap.net_worth = (cash_total + Decimal(snap.invest_total) - liability_total).quantize(
+            MONEY_QUANT
+        )
+        snap.updated_at = now_dt
+
+        bd = dict(snap.breakdown) if isinstance(snap.breakdown, dict) else {}
+        bd["cash"] = str(cash_total)
+        bd["liability"] = str(liability_total)
+        snap.breakdown = bd
+
+    await db.flush()
+    return len(editable_snaps)
 
 
 async def run_hourly_snapshots_for_all_users(db: AsyncSession) -> int:

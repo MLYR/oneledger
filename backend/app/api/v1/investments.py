@@ -584,24 +584,32 @@ async def list_positions(
         price_date: date | None = None
 
         if pos.quantity > ZERO:
+            is_weekday = today_local.weekday() < 5
             same_day_quote = quote is not None and is_quote_from_current_day(quote, today_local, tz)
             if asset.asset_class == "CN_QDII":
                 nav_d = quote.nav_date if quote and quote.nav_date else (
                     latest_bar[0] if latest_bar else None
                 )
-                price_date = today_local if (is_est and same_day_quote) else nav_d
-                if is_est and same_day_quote:
+                price_date = today_local if (is_weekday and is_est and same_day_quote) else nav_d
+                if is_weekday and is_est and same_day_quote:
                     live_status = "estimated"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
                     total_live_pnl += pnl.today_pnl_base
                     today_live_count += 1
-                elif not is_est and nav_d is not None and next_cn_weekday(nav_d) >= today_local:
+                elif (
+                    is_weekday
+                    and not is_est
+                    and nav_d is not None
+                    and next_cn_weekday(nav_d) >= today_local
+                ):
                     live_status = "live"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
                     total_live_pnl += pnl.today_pnl_base
                     today_live_count += 1
+                elif not is_weekday:
+                    live_status = "closed"
                 else:
                     live_status = "pending_nav"
                     pending_nav_count += 1
@@ -609,19 +617,21 @@ async def list_positions(
                 nav_d = quote.nav_date if quote and quote.nav_date else (
                     latest_bar[0] if latest_bar else None
                 )
-                price_date = today_local if (is_est and same_day_quote) else nav_d
-                if is_est and same_day_quote:
+                price_date = today_local if (is_weekday and is_est and same_day_quote) else nav_d
+                if is_weekday and is_est and same_day_quote:
                     live_status = "estimated"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
                     total_live_pnl += pnl.today_pnl_base
                     today_live_count += 1
-                elif not is_est and nav_d == today_local:
+                elif is_weekday and not is_est and nav_d == today_local:
                     live_status = "live"
                     live_pnl_base = pnl.today_pnl_base
                     live_change_pct = quote.change_pct if quote else None
                     total_live_pnl += pnl.today_pnl_base
                     today_live_count += 1
+                elif not is_weekday:
+                    live_status = "closed"
                 else:
                     live_status = "pending_nav"
                     pending_nav_count += 1

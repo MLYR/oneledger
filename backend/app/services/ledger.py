@@ -226,6 +226,10 @@ async def create_transaction_atomic(
         idempotency_key=idempotency_key,
     )
     db.add(tx)
+    await db.flush()
+    from app.services.snapshot import sync_daily_snapshots_cash_from_date
+
+    await sync_daily_snapshots_cash_from_date(db, user_id, tx.occurred_at)
     await db.commit()
     await db.refresh(tx)
     return tx
@@ -246,6 +250,7 @@ async def update_transaction_atomic(
             detail={"code": "TRANSACTION_NOT_FOUND", "message": "流水记录不存在", "details": {}},
         )
 
+    old_occurred_at = tx.occurred_at
     new_type = payload.tx_type or tx.tx_type
     new_acc_id = payload.account_id or tx.account_id
     new_to_id = payload.to_account_id if payload.to_account_id is not None else tx.to_account_id
@@ -308,6 +313,10 @@ async def update_transaction_atomic(
     if payload.tags is not None:
         tx.tags = payload.tags
 
+    await db.flush()
+    from app.services.snapshot import sync_daily_snapshots_cash_from_date
+
+    await sync_daily_snapshots_cash_from_date(db, user_id, min(old_occurred_at, tx.occurred_at))
     await db.commit()
     await db.refresh(tx)
     return tx
@@ -334,7 +343,12 @@ async def delete_transaction_atomic(
         accounts[tx.to_account_id].current_balance = (
             accounts[tx.to_account_id].current_balance - old_dst_d
         ).quantize(Decimal("0.01"))
+    old_occurred_at = tx.occurred_at
     await db.delete(tx)
+    await db.flush()
+    from app.services.snapshot import sync_daily_snapshots_cash_from_date
+
+    await sync_daily_snapshots_cash_from_date(db, user_id, old_occurred_at)
     await db.commit()
 
 
@@ -447,5 +461,11 @@ async def bulk_import_transactions_atomic(
         db.add(tx)
         created_txs.append(tx)
 
+    await db.flush()
+    from app.services.snapshot import sync_daily_snapshots_cash_from_date
+
+    await sync_daily_snapshots_cash_from_date(
+        db, user_id, min(t.occurred_at for t in created_txs)
+    )
     await db.commit()
     return [tx.id for tx in created_txs], skipped_duplicates

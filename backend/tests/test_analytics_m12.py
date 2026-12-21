@@ -460,3 +460,315 @@ async def test_eastmoney_preopen_dash_ignores_heartbeat_date(
     assert q.trade_date is None
     assert q.change_pct is None
     assert q.change_amount is None
+
+
+@pytest.mark.asyncio
+async def test_weekend_and_stale_qdii_quotes_do_not_leak_into_daily_snapshot() -> None:
+    """Weekend snapshots stay non_trading; stale QDII estimates must not count."""
+    uid = uuid.uuid4()
+    acc_id = uuid.uuid4()
+    qdii_id = uuid.uuid4()
+    tz = ZoneInfo("Asia/Shanghai")
+
+    assets_map = {
+        qdii_id: Asset(
+            id=qdii_id,
+            asset_class="CN_QDII",
+            symbol="018036",
+            name="长城新能源车",
+            currency="CNY",
+        ),
+    }
+    t_init = datetime(2026, 12, 16, 8, 0, tzinfo=UTC)
+    inv_rows = [
+        InvestmentTransaction(
+            id=uuid.uuid4(),
+            user_id=uid,
+            account_id=acc_id,
+            asset_id=qdii_id,
+            event_type="INITIAL",
+            quantity_delta=Decimal("1000"),
+            unit_price=Decimal("2.00"),
+            fee=Decimal("0"),
+            currency="CNY",
+            fx_rate_used=Decimal("1"),
+            occurred_at=t_init,
+            created_at=t_init,
+        ),
+    ]
+    bars_by_asset = {
+        qdii_id: {
+            date(2026, 12, 17): (Decimal("2.0788"), Decimal("2.0500")),
+        },
+    }
+
+    async def _rate(_ccy: str) -> Decimal:
+        return Decimal("1")
+
+    # 1. Saturday 2026-12-19 with Saturday 08:59 CST estimate -> non_trading & 0 PnL
+    sat_quote = QuoteData(
+        asset_class="CN_QDII",
+        symbol="018036",
+        name="长城新能源车",
+        currency="CNY",
+        price=Decimal("2.0744"),
+        prev_close=Decimal("2.0788"),
+        change_pct=Decimal("-0.21"),
+        market_status="closed",
+        source="qdii_tier2:top10_holdings",
+        as_of=datetime(2026, 12, 19, 0, 59, tzinfo=UTC),
+        is_estimated=True,
+        nav_date=date(2026, 12, 17),
+    )
+    (
+        _inv_sat,
+        stock_sat,
+        fund_sat,
+        _pct_sat,
+        status_sat,
+        has_est_sat,
+        _by_cls_sat,
+        _items_sat,
+    ) = await _compute_day_attribution_from_events(
+        target_date=date(2026, 12, 19),
+        today_local=date(2026, 12, 19),
+        start_utc=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
+        end_utc=datetime(2026, 12, 19, 16, 0, tzinfo=UTC),
+        inv_rows=inv_rows,
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset={qdii_id: sat_quote},
+        rate_fn=_rate,
+        user_tz=tz,
+    )
+    assert stock_sat == Decimal("0.00")
+    assert fund_sat == Decimal("0.00")
+    assert status_sat == "non_trading"
+    assert has_est_sat is False
+
+    # 2. Monday 2026-12-21 at 00:01 CST with Saturday's stale estimate -> pending_qdii & 0 PnL
+    (
+        _inv_mon,
+        stock_mon,
+        fund_mon,
+        _pct_mon,
+        status_mon,
+        has_est_mon,
+        _by_cls_mon,
+        _items_mon,
+    ) = await _compute_day_attribution_from_events(
+        target_date=date(2026, 12, 21),
+        today_local=date(2026, 12, 21),
+        start_utc=datetime(2026, 12, 20, 16, 0, tzinfo=UTC),
+        end_utc=datetime(2026, 12, 21, 16, 0, tzinfo=UTC),
+        inv_rows=inv_rows,
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset={qdii_id: sat_quote},
+        rate_fn=_rate,
+        user_tz=tz,
+    )
+    assert stock_mon == Decimal("0.00")
+    assert fund_mon == Decimal("0.00")
+    assert status_mon == "pending_qdii"
+    assert has_est_mon is False
+
+    # 3. Monday 2026-12-21 with fresh Monday intraday estimate -> intraday & estimated PnL counted
+    mon_quote = QuoteData(
+        asset_class="CN_QDII",
+        symbol="018036",
+        name="长城新能源车",
+        currency="CNY",
+        price=Decimal("2.0988"),
+        prev_close=Decimal("2.0788"),
+        change_pct=Decimal("0.96"),
+        market_status="open",
+        source="qdii_tier2:top10_holdings",
+        as_of=datetime(2026, 12, 21, 2, 55, tzinfo=UTC),
+        is_estimated=True,
+        nav_date=date(2026, 12, 17),
+    )
+    (
+        _inv_live,
+        _stock_live,
+        fund_live,
+        _pct_live,
+        status_live,
+        has_est_live,
+        _by_cls_live,
+        _items_live,
+    ) = await _compute_day_attribution_from_events(
+        target_date=date(2026, 12, 21),
+        today_local=date(2026, 12, 21),
+        start_utc=datetime(2026, 12, 20, 16, 0, tzinfo=UTC),
+        end_utc=datetime(2026, 12, 21, 16, 0, tzinfo=UTC),
+        inv_rows=inv_rows,
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset={qdii_id: mon_quote},
+        rate_fn=_rate,
+        user_tz=tz,
+    )
+    assert fund_live == Decimal("20.00")
+    assert status_live == "intraday"
+    assert has_est_live is True
+
+
+@pytest.mark.asyncio
+async def test_sync_daily_snapshots_cash_backfills_past_expense_without_touching_invest() -> None:
+    """Backdated expenses sync historical cash/net_worth/expense without touching invest."""
+    from app.db.models.ledger import Account, Transaction
+    from app.db.models.market import NetWorthSnapshot
+    from app.db.models.user import User
+    from app.services.snapshot import sync_daily_snapshots_cash_from_date
+
+    uid = uuid.uuid4()
+    acc_id = uuid.uuid4()
+    user = User(
+        id=uid,
+        email="u@example.com",
+        password_hash="x",
+        base_currency="CNY",
+        timezone="Asia/Shanghai",
+    )
+    acc = Account(
+        id=acc_id,
+        user_id=uid,
+        name="招商银行",
+        account_type="bank",
+        currency="CNY",
+        initial_balance=Decimal("10000.00"),
+        current_balance=Decimal("9900.00"),
+        is_archived=False,
+    )
+
+    # Backdated expense on 2026-12-20 14:00 CST (06:00 UTC)
+    tx_yesterday = Transaction(
+        id=uuid.uuid4(),
+        user_id=uid,
+        tx_type="expense",
+        account_id=acc_id,
+        amount=Decimal("100.00"),
+        currency="CNY",
+        occurred_at=datetime(2026, 12, 20, 6, 0, tzinfo=UTC),
+        source="manual",
+    )
+
+    snap_tzzb = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime(2026, 12, 14, 16, 0, tzinfo=UTC),
+        snapshot_date=date(2026, 12, 15),
+        base_currency="CNY",
+        cash_total=Decimal("0.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("45000.00"),
+        net_worth=Decimal("45000.00"),
+        daily_pnl=Decimal("-100.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={"source": "tzzb_import", "has_full_net_worth": False},
+    )
+    snap_20 = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime(2026, 12, 19, 16, 0, tzinfo=UTC),
+        snapshot_date=date(2026, 12, 20),
+        base_currency="CNY",
+        cash_total=Decimal("10000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("46962.88"),
+        net_worth=Decimal("56962.88"),
+        daily_pnl=Decimal("0.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "source": "oneledger",
+            "settlement_status": "non_trading",
+            "has_full_net_worth": True,
+            "cash": "10000.00",
+            "liability": "0.00",
+        },
+    )
+    snap_21 = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime(2026, 12, 20, 16, 0, tzinfo=UTC),
+        snapshot_date=date(2026, 12, 21),
+        base_currency="CNY",
+        cash_total=Decimal("10000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("46962.88"),
+        net_worth=Decimal("56962.88"),
+        daily_pnl=Decimal("0.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "source": "oneledger",
+            "settlement_status": "pending_qdii",
+            "has_full_net_worth": True,
+            "cash": "10000.00",
+            "liability": "0.00",
+        },
+    )
+
+    class _FakeResult:
+        def __init__(self, rows: list[Any]) -> None:
+            self._rows = rows
+
+        def scalars(self) -> "_FakeResult":
+            return self
+
+        def all(self) -> list[Any]:
+            return self._rows
+
+    class _FakeDb:
+        def __init__(self) -> None:
+            self._exec_calls = 0
+            self.flushed = False
+
+        async def scalar(self, _stmt: Any) -> Any:
+            return user
+
+        async def execute(self, _stmt: Any) -> _FakeResult:
+            self._exec_calls += 1
+            if self._exec_calls == 1:
+                return _FakeResult([snap_tzzb, snap_20, snap_21])
+            if self._exec_calls == 2:
+                return _FakeResult([acc])
+            return _FakeResult([tx_yesterday])
+
+        async def flush(self) -> None:
+            self.flushed = True
+
+    fake_db = _FakeDb()
+    updated = await sync_daily_snapshots_cash_from_date(
+        fake_db,  # type: ignore[arg-type]
+        uid,
+        tx_yesterday.occurred_at,
+    )
+    assert updated == 2
+    assert fake_db.flushed is True
+
+    # tzzb_import snapshot untouched
+    assert snap_tzzb.cash_total == Decimal("0.00")
+    assert snap_tzzb.net_worth == Decimal("45000.00")
+
+    # 2026-12-20 cash, expense, net_worth updated; investment fields untouched
+    assert snap_20.cash_total == Decimal("9900.00")
+    assert snap_20.daily_expense == Decimal("100.00")
+    assert snap_20.net_worth == Decimal("56862.88")
+    assert snap_20.invest_total == Decimal("46962.88")
+    assert snap_20.breakdown["settlement_status"] == "non_trading"
+    assert snap_20.breakdown["cash"] == "9900.00"
+
+    # 2026-12-21 cash & net_worth updated; expense stays 0.00; pending_qdii untouched
+    assert snap_21.cash_total == Decimal("9900.00")
+    assert snap_21.daily_expense == Decimal("0.00")
+    assert snap_21.net_worth == Decimal("56862.88")
+    assert snap_21.breakdown["settlement_status"] == "pending_qdii"
+
+
