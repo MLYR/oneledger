@@ -462,7 +462,10 @@ class QdiiValuationService:
             resolved: dict[tuple[str, str], Decimal] = {}
             for pair, history in fx_history_map.items():
                 if target_nav_date is not None:
-                    hit = next((rate for r_date, rate in history if r_date <= target_nav_date), None)
+                    hit = next(
+                        (rate for r_date, rate in history if r_date <= target_nav_date),
+                        None,
+                    )
                     resolved[pair] = hit if hit is not None else history[0][1]
                 else:
                     resolved[pair] = history[0][1]

@@ -116,7 +116,7 @@ const SORT_OPTS: Array<{ value: PositionSortKey; label: string }> = [
   { value: "default", label: "默认排序" },
   { value: "name", label: "按名称" },
   { value: "latest_price", label: "按最新价" },
-  { value: "yesterday_pnl", label: "按昨日收益" },
+  { value: "yesterday_pnl", label: "按最新结算收益" },
   { value: "live_pnl", label: "按今日实时" },
   { value: "cost_basis", label: "按持仓成本" },
   { value: "market_value", label: "按市值" },

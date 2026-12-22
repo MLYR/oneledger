@@ -264,7 +264,7 @@ export default function InvestmentsPage() {
     <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
       <PageBanner
         title="投资"
-        description="昨日已结算与今日盘中分开统计，点击任意持仓查看成本走势与单标的月历"
+        description="最新已结算与今日盘中分开统计，点击任意持仓查看成本走势与单标的月历"
         actions={
           <>
             {updatedAt ? (

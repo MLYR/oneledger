@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/investments";
 import {
   formatGroupedDecimal,
+  formatLocalDate,
   formatMaskedMoney,
   formatSignedMaskedMoney,
 } from "@/lib/format";
@@ -267,7 +268,10 @@ export function PositionDetailDrawer({
                   </div>
                   <div className="ol-metric-well px-3 py-2">
                     <div className="text-[11px] text-muted-foreground">
-                      昨日结算 ({pos.settled_date ?? "--"})
+                      {pos.settled_date === formatLocalDate(new Date().toISOString())
+                        ? "今日结算"
+                        : "昨日结算"}{" "}
+                      ({pos.settled_date ?? "--"})
                     </div>
                     <div
                       className={`mt-0.5 text-xs font-semibold tabular-nums ${pnlClass(pos.yesterday_pnl_base)}`}
