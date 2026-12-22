@@ -2943,6 +2943,663 @@
         }
       }
     },
+    "/api/v1/exchanges/connections": {
+      "get": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "List Exchange Connections",
+        "operationId": "listExchangeConnections",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExchangeConnectionOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listexchangeconnections"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Create Exchange Connection",
+        "operationId": "createExchangeConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeConnectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeConnectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/exchanges/connections/{connection_id}": {
+      "patch": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Update Exchange Connection",
+        "operationId": "updateExchangeConnection",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeConnectionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeConnectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Delete Exchange Connection",
+        "operationId": "deleteExchangeConnection",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exchanges/connections/test-credentials": {
+      "post": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Test Credentials Endpoint",
+        "operationId": "testExchangeCredentials",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeTestCredentialsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeTestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/exchanges/connections/{connection_id}/test": {
+      "post": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Test Connection Endpoint",
+        "operationId": "testExchangeConnection",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeTestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exchanges/connections/{connection_id}/sync": {
+      "post": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Sync Connection Endpoint",
+        "operationId": "syncExchangeConnection",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeSyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exchanges/sync-all": {
+      "post": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Sync All Exchanges",
+        "operationId": "syncAllExchanges",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExchangeSyncResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Syncallexchanges"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/exchanges/futures": {
+      "get": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "Get Exchange Futures Overview",
+        "operationId": "getExchangeFuturesOverview",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeFuturesOverviewResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/exchanges/futures/trades": {
+      "get": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "List Futures Trades",
+        "operationId": "listFuturesTrades",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Side"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuturesTradePageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exchanges/futures/incomes": {
+      "get": {
+        "tags": [
+          "exchanges"
+        ],
+        "summary": "List Futures Incomes",
+        "operationId": "listFuturesIncomes",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "income_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Income Type"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuturesIncomePageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/today": {
       "get": {
         "tags": [
@@ -5920,6 +6577,916 @@
         ],
         "title": "DashboardTrendsResponse"
       },
+      "ExchangeConnectionCreate": {
+        "properties": {
+          "exchange": {
+            "type": "string",
+            "const": "binance",
+            "title": "Exchange",
+            "default": "binance"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "default": "币安主账户"
+          },
+          "account_mode": {
+            "type": "string",
+            "enum": [
+              "portfolio_margin",
+              "classic"
+            ],
+            "title": "Account Mode",
+            "default": "portfolio_margin"
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Api Key"
+          },
+          "api_secret": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Api Secret"
+          },
+          "spot_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot Account Id"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "sync_spot": {
+            "type": "boolean",
+            "title": "Sync Spot",
+            "default": true
+          },
+          "sync_earn": {
+            "type": "boolean",
+            "title": "Sync Earn",
+            "default": true
+          },
+          "sync_funding": {
+            "type": "boolean",
+            "title": "Sync Funding",
+            "default": true
+          },
+          "sync_futures_um": {
+            "type": "boolean",
+            "title": "Sync Futures Um",
+            "default": true
+          },
+          "sync_futures_cm": {
+            "type": "boolean",
+            "title": "Sync Futures Cm",
+            "default": true
+          },
+          "auto_sync_enabled": {
+            "type": "boolean",
+            "title": "Auto Sync Enabled",
+            "default": true
+          },
+          "dust_threshold_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Dust Threshold Usd",
+            "default": "1.00"
+          },
+          "sync_now": {
+            "type": "boolean",
+            "title": "Sync Now",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "api_key",
+          "api_secret"
+        ],
+        "title": "ExchangeConnectionCreate"
+      },
+      "ExchangeConnectionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "exchange": {
+            "type": "string",
+            "title": "Exchange"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "account_mode": {
+            "type": "string",
+            "enum": [
+              "portfolio_margin",
+              "classic"
+            ],
+            "title": "Account Mode"
+          },
+          "api_key_masked": {
+            "type": "string",
+            "title": "Api Key Masked"
+          },
+          "has_api_secret": {
+            "type": "boolean",
+            "title": "Has Api Secret",
+            "default": true
+          },
+          "spot_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Spot Account Id"
+          },
+          "spot_account_name": {
+            "type": "string",
+            "title": "Spot Account Name"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "sync_spot": {
+            "type": "boolean",
+            "title": "Sync Spot"
+          },
+          "sync_earn": {
+            "type": "boolean",
+            "title": "Sync Earn"
+          },
+          "sync_funding": {
+            "type": "boolean",
+            "title": "Sync Funding"
+          },
+          "sync_futures_um": {
+            "type": "boolean",
+            "title": "Sync Futures Um"
+          },
+          "sync_futures_cm": {
+            "type": "boolean",
+            "title": "Sync Futures Cm"
+          },
+          "auto_sync_enabled": {
+            "type": "boolean",
+            "title": "Auto Sync Enabled"
+          },
+          "dust_threshold_usd": {
+            "type": "string",
+            "title": "Dust Threshold Usd"
+          },
+          "actual_equity_usd": {
+            "type": "string",
+            "title": "Actual Equity Usd"
+          },
+          "account_equity_usd": {
+            "type": "string",
+            "title": "Account Equity Usd"
+          },
+          "uni_mmr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uni Mmr"
+          },
+          "account_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Status"
+          },
+          "futures_unrealized_usd": {
+            "type": "string",
+            "title": "Futures Unrealized Usd"
+          },
+          "wallet_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Wallet Summary"
+          },
+          "api_permissions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Permissions"
+          },
+          "security_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Security Warnings"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "last_sync_status": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ok",
+              "partial",
+              "error"
+            ],
+            "title": "Last Sync Status"
+          },
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "exchange",
+          "label",
+          "account_mode",
+          "api_key_masked",
+          "spot_account_id",
+          "spot_account_name",
+          "sync_spot",
+          "sync_earn",
+          "sync_funding",
+          "sync_futures_um",
+          "sync_futures_cm",
+          "auto_sync_enabled",
+          "dust_threshold_usd",
+          "actual_equity_usd",
+          "account_equity_usd",
+          "futures_unrealized_usd",
+          "last_sync_status",
+          "created_at"
+        ],
+        "title": "ExchangeConnectionOut"
+      },
+      "ExchangeConnectionUpdate": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "account_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "portfolio_margin",
+                  "classic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Mode"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "api_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Secret"
+          },
+          "spot_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot Account Id"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "sync_spot": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Spot"
+          },
+          "sync_earn": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Earn"
+          },
+          "sync_funding": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Funding"
+          },
+          "sync_futures_um": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Futures Um"
+          },
+          "sync_futures_cm": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Futures Cm"
+          },
+          "auto_sync_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Sync Enabled"
+          },
+          "dust_threshold_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dust Threshold Usd"
+          }
+        },
+        "type": "object",
+        "title": "ExchangeConnectionUpdate"
+      },
+      "ExchangeFuturesConnectionSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "account_mode": {
+            "type": "string",
+            "enum": [
+              "portfolio_margin",
+              "classic"
+            ],
+            "title": "Account Mode"
+          },
+          "spot_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Spot Account Id"
+          },
+          "spot_account_name": {
+            "type": "string",
+            "title": "Spot Account Name"
+          },
+          "actual_equity_usd": {
+            "type": "string",
+            "title": "Actual Equity Usd"
+          },
+          "actual_equity_base": {
+            "type": "string",
+            "title": "Actual Equity Base"
+          },
+          "account_equity_usd": {
+            "type": "string",
+            "title": "Account Equity Usd"
+          },
+          "uni_mmr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uni Mmr"
+          },
+          "account_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Status"
+          },
+          "account_initial_margin_usd": {
+            "type": "string",
+            "title": "Account Initial Margin Usd"
+          },
+          "account_maint_margin_usd": {
+            "type": "string",
+            "title": "Account Maint Margin Usd"
+          },
+          "futures_unrealized_usd": {
+            "type": "string",
+            "title": "Futures Unrealized Usd"
+          },
+          "futures_unrealized_base": {
+            "type": "string",
+            "title": "Futures Unrealized Base"
+          },
+          "futures_realized_24h_usd": {
+            "type": "string",
+            "title": "Futures Realized 24H Usd"
+          },
+          "futures_funding_24h_usd": {
+            "type": "string",
+            "title": "Futures Funding 24H Usd"
+          },
+          "futures_commission_24h_usd": {
+            "type": "string",
+            "title": "Futures Commission 24H Usd"
+          },
+          "today_pnl_usd": {
+            "type": "string",
+            "title": "Today Pnl Usd"
+          },
+          "today_pnl_base": {
+            "type": "string",
+            "title": "Today Pnl Base"
+          },
+          "open_position_count": {
+            "type": "integer",
+            "title": "Open Position Count"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "last_sync_status": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ok",
+              "partial",
+              "error"
+            ],
+            "title": "Last Sync Status"
+          },
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "account_mode",
+          "spot_account_id",
+          "spot_account_name",
+          "actual_equity_usd",
+          "actual_equity_base",
+          "account_equity_usd",
+          "account_initial_margin_usd",
+          "account_maint_margin_usd",
+          "futures_unrealized_usd",
+          "futures_unrealized_base",
+          "futures_realized_24h_usd",
+          "futures_funding_24h_usd",
+          "futures_commission_24h_usd",
+          "today_pnl_usd",
+          "today_pnl_base",
+          "open_position_count",
+          "last_sync_status"
+        ],
+        "title": "ExchangeFuturesConnectionSummary"
+      },
+      "ExchangeFuturesOverviewResponse": {
+        "properties": {
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "usd_to_base_fx": {
+            "type": "string",
+            "title": "Usd To Base Fx"
+          },
+          "connections_count": {
+            "type": "integer",
+            "title": "Connections Count"
+          },
+          "total_actual_equity_usd": {
+            "type": "string",
+            "title": "Total Actual Equity Usd"
+          },
+          "total_actual_equity_base": {
+            "type": "string",
+            "title": "Total Actual Equity Base"
+          },
+          "total_unrealized_usd": {
+            "type": "string",
+            "title": "Total Unrealized Usd"
+          },
+          "total_unrealized_base": {
+            "type": "string",
+            "title": "Total Unrealized Base"
+          },
+          "total_today_pnl_usd": {
+            "type": "string",
+            "title": "Total Today Pnl Usd"
+          },
+          "total_today_pnl_base": {
+            "type": "string",
+            "title": "Total Today Pnl Base"
+          },
+          "total_realized_24h_usd": {
+            "type": "string",
+            "title": "Total Realized 24H Usd"
+          },
+          "total_funding_24h_usd": {
+            "type": "string",
+            "title": "Total Funding 24H Usd"
+          },
+          "total_commission_24h_usd": {
+            "type": "string",
+            "title": "Total Commission 24H Usd"
+          },
+          "total_open_positions": {
+            "type": "integer",
+            "title": "Total Open Positions"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ExchangeFuturesConnectionSummary"
+            },
+            "type": "array",
+            "title": "Connections"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/FuturesPositionOut"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "collateral_balances": {
+            "items": {
+              "$ref": "#/components/schemas/PmCollateralBalanceOut"
+            },
+            "type": "array",
+            "title": "Collateral Balances"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_currency",
+          "usd_to_base_fx",
+          "connections_count",
+          "total_actual_equity_usd",
+          "total_actual_equity_base",
+          "total_unrealized_usd",
+          "total_unrealized_base",
+          "total_today_pnl_usd",
+          "total_today_pnl_base",
+          "total_realized_24h_usd",
+          "total_funding_24h_usd",
+          "total_commission_24h_usd",
+          "total_open_positions"
+        ],
+        "title": "ExchangeFuturesOverviewResponse"
+      },
+      "ExchangeSyncResponse": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ok",
+              "partial",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "spot_synced_count": {
+            "type": "integer",
+            "title": "Spot Synced Count",
+            "default": 0
+          },
+          "spot_zeroed_count": {
+            "type": "integer",
+            "title": "Spot Zeroed Count",
+            "default": 0
+          },
+          "stablecoin_usd": {
+            "type": "string",
+            "title": "Stablecoin Usd",
+            "default": "0.00"
+          },
+          "futures_positions_count": {
+            "type": "integer",
+            "title": "Futures Positions Count",
+            "default": 0
+          },
+          "actual_equity_usd": {
+            "type": "string",
+            "title": "Actual Equity Usd",
+            "default": "0.00"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Synced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection_id",
+          "label",
+          "status",
+          "synced_at"
+        ],
+        "title": "ExchangeSyncResponse"
+      },
+      "ExchangeTestCredentialsRequest": {
+        "properties": {
+          "account_mode": {
+            "type": "string",
+            "enum": [
+              "portfolio_margin",
+              "classic"
+            ],
+            "title": "Account Mode",
+            "default": "portfolio_margin"
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Api Key"
+          },
+          "api_secret": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Api Secret"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "api_key",
+          "api_secret"
+        ],
+        "title": "ExchangeTestCredentialsRequest"
+      },
+      "ExchangeTestResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "permissions": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Permissions"
+          },
+          "security_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Security Warnings"
+          },
+          "actual_equity_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Equity Usd"
+          },
+          "account_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "message"
+        ],
+        "title": "ExchangeTestResponse"
+      },
       "ExpenseHabitInsights": {
         "properties": {
           "weekday_avg_expense": {
@@ -5976,6 +7543,597 @@
         },
         "type": "object",
         "title": "ExpenseHabitInsights"
+      },
+      "FuturesIncomeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "connection_label": {
+            "type": "string",
+            "title": "Connection Label"
+          },
+          "market_type": {
+            "type": "string",
+            "enum": [
+              "UM",
+              "CM"
+            ],
+            "title": "Market Type"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "income_type": {
+            "type": "string",
+            "title": "Income Type"
+          },
+          "income": {
+            "type": "string",
+            "title": "Income"
+          },
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "income_usd": {
+            "type": "string",
+            "title": "Income Usd"
+          },
+          "income_base": {
+            "type": "string",
+            "title": "Income Base"
+          },
+          "tran_id": {
+            "type": "string",
+            "title": "Tran Id"
+          },
+          "trade_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Id"
+          },
+          "info": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Info"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "connection_id",
+          "connection_label",
+          "market_type",
+          "symbol",
+          "income_type",
+          "income",
+          "asset",
+          "income_usd",
+          "income_base",
+          "tran_id",
+          "occurred_at"
+        ],
+        "title": "FuturesIncomeOut"
+      },
+      "FuturesIncomePageOut": {
+        "properties": {
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "usd_to_base_fx": {
+            "type": "string",
+            "title": "Usd To Base Fx"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FuturesIncomeOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FuturesIncomeSummaryOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_currency",
+          "usd_to_base_fx",
+          "total",
+          "page",
+          "page_size",
+          "summary"
+        ],
+        "title": "FuturesIncomePageOut"
+      },
+      "FuturesIncomeSummaryOut": {
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count",
+            "default": 0
+          },
+          "realized_pnl_usd": {
+            "type": "string",
+            "title": "Realized Pnl Usd",
+            "default": "0.00"
+          },
+          "realized_pnl_base": {
+            "type": "string",
+            "title": "Realized Pnl Base",
+            "default": "0.00"
+          },
+          "funding_fee_usd": {
+            "type": "string",
+            "title": "Funding Fee Usd",
+            "default": "0.00"
+          },
+          "funding_fee_base": {
+            "type": "string",
+            "title": "Funding Fee Base",
+            "default": "0.00"
+          },
+          "commission_usd": {
+            "type": "string",
+            "title": "Commission Usd",
+            "default": "0.00"
+          },
+          "commission_base": {
+            "type": "string",
+            "title": "Commission Base",
+            "default": "0.00"
+          },
+          "net_pnl_usd": {
+            "type": "string",
+            "title": "Net Pnl Usd",
+            "default": "0.00"
+          },
+          "net_pnl_base": {
+            "type": "string",
+            "title": "Net Pnl Base",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "title": "FuturesIncomeSummaryOut"
+      },
+      "FuturesPositionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "connection_label": {
+            "type": "string",
+            "title": "Connection Label"
+          },
+          "market_type": {
+            "type": "string",
+            "enum": [
+              "UM",
+              "CM"
+            ],
+            "title": "Market Type"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "position_side": {
+            "type": "string",
+            "enum": [
+              "LONG",
+              "SHORT",
+              "BOTH"
+            ],
+            "title": "Position Side"
+          },
+          "position_amt": {
+            "type": "string",
+            "title": "Position Amt"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "mark_price": {
+            "type": "string",
+            "title": "Mark Price"
+          },
+          "liquidation_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Liquidation Price"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage"
+          },
+          "margin_type": {
+            "type": "string",
+            "title": "Margin Type"
+          },
+          "notional_usd": {
+            "type": "string",
+            "title": "Notional Usd"
+          },
+          "unrealized_pnl_usd": {
+            "type": "string",
+            "title": "Unrealized Pnl Usd"
+          },
+          "unrealized_pnl_base": {
+            "type": "string",
+            "title": "Unrealized Pnl Base"
+          },
+          "initial_margin_usd": {
+            "type": "string",
+            "title": "Initial Margin Usd",
+            "default": "0.00"
+          },
+          "maint_margin_usd": {
+            "type": "string",
+            "title": "Maint Margin Usd",
+            "default": "0.00"
+          },
+          "roe_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roe Pct"
+          },
+          "break_even_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Price"
+          },
+          "open_order_initial_margin_usd": {
+            "type": "string",
+            "title": "Open Order Initial Margin Usd",
+            "default": "0.00"
+          },
+          "bid_notional_usd": {
+            "type": "string",
+            "title": "Bid Notional Usd",
+            "default": "0.00"
+          },
+          "ask_notional_usd": {
+            "type": "string",
+            "title": "Ask Notional Usd",
+            "default": "0.00"
+          },
+          "position_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Updated At"
+          },
+          "margin_asset": {
+            "type": "string",
+            "title": "Margin Asset"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "connection_id",
+          "connection_label",
+          "market_type",
+          "symbol",
+          "position_side",
+          "position_amt",
+          "entry_price",
+          "mark_price",
+          "leverage",
+          "margin_type",
+          "notional_usd",
+          "unrealized_pnl_usd",
+          "unrealized_pnl_base",
+          "margin_asset",
+          "updated_at"
+        ],
+        "title": "FuturesPositionOut"
+      },
+      "FuturesTradeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "connection_label": {
+            "type": "string",
+            "title": "Connection Label"
+          },
+          "market_type": {
+            "type": "string",
+            "enum": [
+              "UM",
+              "CM"
+            ],
+            "title": "Market Type"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "trade_id": {
+            "type": "integer",
+            "title": "Trade Id"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "title": "Side"
+          },
+          "position_side": {
+            "type": "string",
+            "enum": [
+              "LONG",
+              "SHORT",
+              "BOTH"
+            ],
+            "title": "Position Side"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "string",
+            "title": "Qty"
+          },
+          "quote_qty_usd": {
+            "type": "string",
+            "title": "Quote Qty Usd"
+          },
+          "realized_pnl_usd": {
+            "type": "string",
+            "title": "Realized Pnl Usd"
+          },
+          "realized_pnl_base": {
+            "type": "string",
+            "title": "Realized Pnl Base"
+          },
+          "commission": {
+            "type": "string",
+            "title": "Commission"
+          },
+          "commission_asset": {
+            "type": "string",
+            "title": "Commission Asset"
+          },
+          "commission_usd": {
+            "type": "string",
+            "title": "Commission Usd"
+          },
+          "commission_base": {
+            "type": "string",
+            "title": "Commission Base"
+          },
+          "is_maker": {
+            "type": "boolean",
+            "title": "Is Maker",
+            "default": false
+          },
+          "traded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Traded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "connection_id",
+          "connection_label",
+          "market_type",
+          "symbol",
+          "trade_id",
+          "side",
+          "position_side",
+          "price",
+          "qty",
+          "quote_qty_usd",
+          "realized_pnl_usd",
+          "realized_pnl_base",
+          "commission",
+          "commission_asset",
+          "commission_usd",
+          "commission_base",
+          "traded_at"
+        ],
+        "title": "FuturesTradeOut"
+      },
+      "FuturesTradePageOut": {
+        "properties": {
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "usd_to_base_fx": {
+            "type": "string",
+            "title": "Usd To Base Fx"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FuturesTradeOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FuturesTradeSummaryOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_currency",
+          "usd_to_base_fx",
+          "total",
+          "page",
+          "page_size",
+          "summary"
+        ],
+        "title": "FuturesTradePageOut"
+      },
+      "FuturesTradeSummaryOut": {
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count",
+            "default": 0
+          },
+          "total_quote_usd": {
+            "type": "string",
+            "title": "Total Quote Usd",
+            "default": "0.00"
+          },
+          "total_quote_base": {
+            "type": "string",
+            "title": "Total Quote Base",
+            "default": "0.00"
+          },
+          "total_realized_pnl_usd": {
+            "type": "string",
+            "title": "Total Realized Pnl Usd",
+            "default": "0.00"
+          },
+          "total_realized_pnl_base": {
+            "type": "string",
+            "title": "Total Realized Pnl Base",
+            "default": "0.00"
+          },
+          "total_commission_usd": {
+            "type": "string",
+            "title": "Total Commission Usd",
+            "default": "0.00"
+          },
+          "total_commission_base": {
+            "type": "string",
+            "title": "Total Commission Base",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "title": "FuturesTradeSummaryOut"
       },
       "FxRateOut": {
         "properties": {
@@ -7012,17 +9170,94 @@
         ],
         "title": "PeriodSummaryItem"
       },
+      "PmCollateralBalanceOut": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "connection_label": {
+            "type": "string",
+            "title": "Connection Label"
+          },
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "total_wallet_balance": {
+            "type": "string",
+            "title": "Total Wallet Balance"
+          },
+          "cross_margin_asset": {
+            "type": "string",
+            "title": "Cross Margin Asset"
+          },
+          "cross_margin_borrowed": {
+            "type": "string",
+            "title": "Cross Margin Borrowed"
+          },
+          "cross_margin_interest": {
+            "type": "string",
+            "title": "Cross Margin Interest"
+          },
+          "um_wallet_balance": {
+            "type": "string",
+            "title": "Um Wallet Balance"
+          },
+          "um_unrealized_pnl": {
+            "type": "string",
+            "title": "Um Unrealized Pnl"
+          },
+          "cm_wallet_balance": {
+            "type": "string",
+            "title": "Cm Wallet Balance"
+          },
+          "cm_unrealized_pnl": {
+            "type": "string",
+            "title": "Cm Unrealized Pnl"
+          },
+          "negative_balance": {
+            "type": "string",
+            "title": "Negative Balance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection_id",
+          "connection_label",
+          "asset",
+          "total_wallet_balance",
+          "cross_margin_asset",
+          "cross_margin_borrowed",
+          "cross_margin_interest",
+          "um_wallet_balance",
+          "um_unrealized_pnl",
+          "cm_wallet_balance",
+          "cm_unrealized_pnl",
+          "negative_balance"
+        ],
+        "title": "PmCollateralBalanceOut"
+      },
       "PositionClassSlice": {
         "properties": {
           "asset_class": {
-            "type": "string",
-            "enum": [
-              "CN_STOCK",
-              "HK_STOCK",
-              "US_STOCK",
-              "CN_FUND",
-              "CN_QDII",
-              "CRYPTO"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CN_STOCK",
+                  "HK_STOCK",
+                  "US_STOCK",
+                  "CN_FUND",
+                  "CN_QDII",
+                  "CRYPTO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "CRYPTO_FUTURES"
+              }
             ],
             "title": "Asset Class"
           },
@@ -7892,6 +10127,26 @@
             "type": "boolean",
             "title": "Has Estimated",
             "default": false
+          },
+          "futures_equity_base": {
+            "type": "string",
+            "title": "Futures Equity Base",
+            "default": "0.00"
+          },
+          "futures_unrealized_pnl_base": {
+            "type": "string",
+            "title": "Futures Unrealized Pnl Base",
+            "default": "0.00"
+          },
+          "futures_today_pnl_base": {
+            "type": "string",
+            "title": "Futures Today Pnl Base",
+            "default": "0.00"
+          },
+          "futures_position_count": {
+            "type": "integer",
+            "title": "Futures Position Count",
+            "default": 0
           },
           "latest_settled_date": {
             "anyOf": [

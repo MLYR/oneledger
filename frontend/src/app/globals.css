@@ -289,6 +289,7 @@
   --chart-3: #d49b35;
   --chart-4: #4f7fd9;
   --chart-5: #8c7a9b;
+  --chart-6: #7c3aed;
   color-scheme: light;
 }
 
@@ -372,6 +373,7 @@
   --chart-3: #e8be5a;
   --chart-4: #78a5f0;
   --chart-5: #a89bb8;
+  --chart-6: #a78bfa;
   color-scheme: dark;
 }
 

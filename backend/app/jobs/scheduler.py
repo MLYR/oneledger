@@ -5,10 +5,12 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import select
 
+from app.db.models.exchange import ExchangeConnection
 from app.db.models.investment import Asset, Position
 from app.db.models.user import User
 from app.db.session import AsyncSessionLocal
 from app.services.backup import run_database_backup
+from app.services.exchange.sync_service import sync_exchange_connection
 from app.services.market.fx import freeze_daily_fx_rates
 from app.services.market.history_backfill import (
     backfill_all_active_asset_bars,
@@ -16,6 +18,7 @@ from app.services.market.history_backfill import (
 )
 from app.services.market.qdii_holdings import refresh_all_qdii_top10_holdings
 from app.services.market.quote_scheduler import (
+    get_user_refresh_mode,
     is_global_manual_only,
     run_background_market_sync,
 )
@@ -141,6 +144,37 @@ async def _run_daily_snapshot_job() -> None:
         logger.exception("Error while capturing daily net worth snapshots")
 
 
+async def _run_exchange_auto_sync_job() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            if await is_global_manual_only(db):
+                return
+            rows = (
+                await db.execute(
+                    select(ExchangeConnection, User)
+                    .join(User, User.id == ExchangeConnection.user_id)
+                    .where(ExchangeConnection.auto_sync_enabled.is_(True))
+                )
+            ).all()
+            for conn, user in rows:
+                if get_user_refresh_mode(user) == "manual_only":
+                    continue
+                try:
+                    res = await sync_exchange_connection(db, conn, user)
+                    logger.info(
+                        "Exchange auto-sync done: conn=%s status=%s spot=%d zeroed=%d fut=%d",
+                        conn.id,
+                        res.status,
+                        res.spot_synced_count,
+                        res.spot_zeroed_count,
+                        res.futures_positions_count,
+                    )
+                except Exception:
+                    logger.exception("Exchange auto-sync failed for conn=%s", conn.id)
+    except Exception:
+        logger.exception("Error while running exchange auto-sync job")
+
+
 async def _run_daily_backup_job() -> None:
     try:
         res = await run_database_backup()
@@ -231,6 +265,16 @@ def start_scheduler() -> None:
             _run_daily_snapshot_job,
             trigger=CronTrigger(minute=1, timezone="UTC"),
             id="daily_net_worth_snapshot",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+    if not scheduler.get_job("exchange_auto_sync"):
+        scheduler.add_job(
+            _run_exchange_auto_sync_job,
+            trigger="interval",
+            minutes=5,
+            id="exchange_auto_sync",
             replace_existing=True,
             max_instances=1,
             coalesce=True,

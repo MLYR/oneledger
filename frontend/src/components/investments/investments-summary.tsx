@@ -15,7 +15,7 @@ import { RollingNumber } from "@/components/ui/rolling-number";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import type { PositionsSummaryOut } from "@/lib/api/investments";
 import { getAssetClassColor } from "@/lib/chart-palette";
-import { formatLocalDate, formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
+import { formatLocalDate, formatMaskedMoney, formatSignedMaskedMoney, isZeroAmount } from "@/lib/format";
 import { animateProgressBars, useGsapStagger } from "@/lib/motion";
 
 interface InvestmentsSummaryProps {
@@ -72,6 +72,11 @@ export function InvestmentsSummary({
           </div>
           <div className="mt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
             持仓总成本 {formatMaskedMoney(summary?.total_cost_basis ?? "0.00", privacyHidden)}
+            {summary?.futures_equity_base && !isZeroAmount(summary.futures_equity_base) ? (
+              <span className="block text-[11px] text-accent-ink">
+                含合约净权益 {formatMaskedMoney(summary.futures_equity_base, privacyHidden)}
+              </span>
+            ) : null}
           </div>
         </SpotlightCard>
 

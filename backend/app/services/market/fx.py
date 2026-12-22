@@ -16,6 +16,15 @@ logger = logging.getLogger(__name__)
 
 FX_TTL_SEC = 300
 MAJOR_CURRENCIES_TO_CNY = ("USD", "HKD", "JPY", "EUR", "GBP", "SGD", "AUD", "CAD")
+STABLECOIN_USD_ALIASES: frozenset[str] = frozenset(
+    {"USDT", "USDC", "FDUSD", "TUSD", "BUSD", "DAI"}
+)
+
+
+def normalize_fx_currency(ccy: str) -> str:
+    """Normalize USD-pegged stablecoins to 'USD' for FX lookups."""
+    up = ccy.strip().upper()
+    return "USD" if up in STABLECOIN_USD_ALIASES else up
 
 EASTMONEY_FX_SECIDS: dict[tuple[str, str], str] = {
     ("USD", "CNY"): "133.USDCNH",
@@ -77,12 +86,14 @@ class FxService:
             self._cache[key] = _FxCacheEntry(data=rate_data, expires_at=exp)
 
     def get_cached_rate(self, base_currency: str, quote_currency: str) -> FxRateData | None:
-        base = base_currency.strip().upper()
-        quote = quote_currency.strip().upper()
+        raw_base = base_currency.strip().upper()
+        raw_quote = quote_currency.strip().upper()
+        base = normalize_fx_currency(raw_base)
+        quote = normalize_fx_currency(raw_quote)
         if base == quote:
             return FxRateData(
-                base_currency=base,
-                quote_currency=quote,
+                base_currency=raw_base,
+                quote_currency=raw_quote,
                 rate=Decimal("1.00000000"),
                 source="identity",
                 stale=False,
@@ -92,10 +103,17 @@ class FxService:
         if cached is None:
             return None
         if time.monotonic() < cached.expires_at:
-            return cached.data
+            return FxRateData(
+                base_currency=raw_base,
+                quote_currency=raw_quote,
+                rate=cached.data.rate,
+                source=cached.data.source,
+                stale=cached.data.stale,
+                as_of=cached.data.as_of,
+            )
         return FxRateData(
-            base_currency=cached.data.base_currency,
-            quote_currency=cached.data.quote_currency,
+            base_currency=raw_base,
+            quote_currency=raw_quote,
             rate=cached.data.rate,
             source=cached.data.source,
             stale=True,
@@ -110,13 +128,15 @@ class FxService:
         force_refresh: bool = False,
         cache_only: bool = False,
     ) -> FxRateData | None:
-        base = base_currency.strip().upper()
-        quote = quote_currency.strip().upper()
+        raw_base = base_currency.strip().upper()
+        raw_quote = quote_currency.strip().upper()
+        base = normalize_fx_currency(raw_base)
+        quote = normalize_fx_currency(raw_quote)
         now_dt = datetime.now(UTC)
         if base == quote:
             return FxRateData(
-                base_currency=base,
-                quote_currency=quote,
+                base_currency=raw_base,
+                quote_currency=raw_quote,
                 rate=Decimal("1.00000000"),
                 source="identity",
                 stale=False,
@@ -124,13 +144,20 @@ class FxService:
             )
 
         if cache_only:
-            return self.get_cached_rate(base, quote)
+            return self.get_cached_rate(raw_base, raw_quote)
 
         key = (base, quote)
         request_started_at = time.monotonic()
         cached = self._cache.get(key)
         if not force_refresh and cached is not None and request_started_at < cached.expires_at:
-            return cached.data
+            return FxRateData(
+                base_currency=raw_base,
+                quote_currency=raw_quote,
+                rate=cached.data.rate,
+                source=cached.data.source,
+                stale=cached.data.stale,
+                as_of=cached.data.as_of,
+            )
 
         async with self._get_lock(key):
             now_mono = time.monotonic()
@@ -139,7 +166,14 @@ class FxService:
                 (not force_refresh and now_mono < cached.expires_at)
                 or (force_refresh and cached.refreshed_at >= request_started_at)
             ):
-                return cached.data
+                return FxRateData(
+                    base_currency=raw_base,
+                    quote_currency=raw_quote,
+                    rate=cached.data.rate,
+                    source=cached.data.source,
+                    stale=cached.data.stale,
+                    as_of=cached.data.as_of,
+                )
 
             for fetcher in (
                 self._fetch_exchangerate_api,
@@ -155,7 +189,14 @@ class FxService:
                             expires_at=finished_at + FX_TTL_SEC,
                             refreshed_at=finished_at,
                         )
-                        return rate_data
+                        return FxRateData(
+                            base_currency=raw_base,
+                            quote_currency=raw_quote,
+                            rate=rate_data.rate,
+                            source=rate_data.source,
+                            stale=rate_data.stale,
+                            as_of=rate_data.as_of,
+                        )
                 except Exception as exc:
                     logger.warning(
                         "FX fetcher %s failed for %s/%s: %s",

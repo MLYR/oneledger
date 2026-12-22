@@ -173,3 +173,14 @@ OneLedger/
 - **快捷记账 Webhook 安全**：面向安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 等自动化工具，使用用户手动生成的独立长效 Bearer Token（仅授予记账写入权限，数据库仅存 SHA-256 哈希，支持随时重置）。
 - **网络暴露**：Docker Compose 默认仅监听本机回环地址（`127.0.0.1`），推荐配合 Caddy / Nginx 反代 HTTPS，或直接挂载 Tailscale / Cloudflare Tunnel 零端口暴露访问。
 - **每日自动加密备份**：APScheduler 每日 `03:30` 执行 `pg_dump --format=custom | gzip` 并可选通过 `age` / `openssl` 对称加密，本地卷保留最近 30 天滚动备份；配置对应环境变量后自动通过 `rclone` / boto3 同步至 S3、Cloudflare R2 或 WebDAV。
+
+---
+
+## 6. 币安只读 API 同步与统一账户 / 合约聚合
+
+- **只读与密钥保护**：`api_key`、`api_secret` 仅通过 `APP_ENCRYPTION_KEY` 以 AES-GCM 加密写入 `exchange_connections`，接口永远只返回脱敏后的 `api_key_masked`；所有签名请求（HMAC-SHA256）日志与错误消息严禁打印明文密钥或签名。连通性测试调用 `/sapi/v1/account/apiRestrictions` 审计权限，发现误开提现/内部划转/现货交易即触发红色安全警告。
+- **四钱包防重算口径**：按 `spot + funding + simple_earn (flexible + locked)` 合并币种数量。当开启理财同步时，自动跳过现货余额中 `LD*`（活期理财占位凭证）以避免资产翻倍。
+- **稳定币与现货归属**：稳定币（`USDT`/`USDC`/`FDUSD`/`TUSD`/`BUSD`/`DAI`）在 `fx.py`/`snapshot.py` 统一归一化为 `USD` 查汇率，并折算校准到绑定的 `exchange_cash` 账户余额；非稳定币按估值 `>= dust_threshold_usd`（默认 `$1.00`）写入绑定账户 `CRYPTO` 持仓（首次 `INITIAL` 按市价建档，后续仅 `ADJUST` 数量且 `unit_price=0` 完整保留手改 `avg_cost`；卖光或低于阈值自动归零，绝不触碰其他账户）。
+- **统一账户 (PM) 与合约净权益**：统一账户模式走 `papi.binance.com`，按官方 `actualEquity`（自动扣借币、不折减抵押率）整体计入「加密合约 / 统一账户 (`CRYPTO_FUTURES`)」；经典模式汇总 `fapi`/`dapi` 保证金余额（COIN-M 按币种现价折算 USD）。`/positions`、`/accounts/summary`、`/dashboard/today` 与 `net_worth_snapshots` 统一经 `services/exchange/aggregation.py` 融合，零重复计算。
+- **划转免疫每日盈亏与历史持久化**：每日合约盈亏从 `/papi/v1/um|cm/income`（或经典 `/fapi`/`/dapi`）仅统计 `REALIZED_PNL`、`FUNDING_FEE`、`COMMISSION`（明确排除 `TRANSFER` / `INTERNAL_TRANSFER`），叠加 `(当日未实现盈亏 - 昨日未实现盈亏)`，并入 `exchange_daily_pnl` 与 `net_worth_snapshots`。历史买卖成交（`exchange_futures_trades`）与资金流水（`exchange_futures_incomes`）采用 7 天切片回溯（首次成交 28 天、流水 30 天）+ 后续基于 `MAX(timestamp) - 5m` 增量 `ON CONFLICT DO NOTHING` 永久落库；CM 币本位 `userTrades` 仅按活跃合约 `symbol` 逐对拉取以避开 `-1102`，任一历史接口失败仅记 warning 不影响主持仓同步。
+- **调度与降级**：APScheduler 每 5 分钟自动同步（受全局 `market_refresh_mode="manual_only"` 及单连接 `auto_sync_enabled` 约束），复用 `MARKET_PROXY_URL`（支持单连接覆盖）；子钱包局部失败记 `partial` 保留成功项，全局失败记 `error` 保留历史持仓不清空。

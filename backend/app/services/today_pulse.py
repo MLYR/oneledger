@@ -75,6 +75,7 @@ async def build_today_pulse_extras(
     today_live_pnl: Decimal | None,
     cat_rows: list[Category],
     rate_fn: Callable[[str], Awaitable[Decimal]],
+    futures_equity_by_acc: dict[Any, Decimal] | None = None,
 ) -> tuple[
     MonthPulseSummary,
     list[AccountSnapshotItem],
@@ -183,6 +184,9 @@ async def build_today_pulse_extras(
         settled_mv = getattr(item, "settled_market_value_base", None)
         mv_val = Decimal(settled_mv if settled_mv is not None else item.market_value_base)
         invest_by_acc[item.account_id] = invest_by_acc.get(item.account_id, ZERO) + mv_val
+    for aid, eq_val in (futures_equity_by_acc or {}).items():
+        if eq_val > ZERO:
+            invest_by_acc[aid] = invest_by_acc.get(aid, ZERO) + eq_val
     acc_snapshots: list[AccountSnapshotItem] = []
     for acc in accounts:
         fx = await rate_fn(acc.currency)

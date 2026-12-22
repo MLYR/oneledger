@@ -105,7 +105,7 @@ class InvestmentTxListResponse(BaseModel):
 
 
 class PositionClassSlice(BaseModel):
-    asset_class: AssetClass
+    asset_class: AssetClass | Literal["CRYPTO_FUTURES"]
     label: str
     market_value_base: DecimalStr
     weight_pct: DecimalStr
@@ -180,6 +180,10 @@ class PositionsSummaryOut(BaseModel):
     total_realized_pnl: DecimalStr
     total_dividend: DecimalStr
     has_estimated: bool = False
+    futures_equity_base: DecimalStr = Decimal("0.00")
+    futures_unrealized_pnl_base: DecimalStr = Decimal("0.00")
+    futures_today_pnl_base: DecimalStr = Decimal("0.00")
+    futures_position_count: int = 0
 
     latest_settled_date: date | None = None
     yesterday_settled_pnl: DecimalStr | None = None

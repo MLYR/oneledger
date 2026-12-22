@@ -268,7 +268,138 @@ CREATE INDEX idx_nw_user_daily ON net_worth_snapshots(user_id, snapshot_date DES
 
 ---
 
-## 5. 数据一致性约束
+## 5. 交易所只读同步与合约域
+
+```sql
+CREATE TABLE exchange_connections (
+    id                           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id                      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    exchange                     VARCHAR(32) NOT NULL DEFAULT 'binance',
+    label                        VARCHAR(100) NOT NULL DEFAULT '币安主账户',
+    account_mode                 VARCHAR(24) NOT NULL DEFAULT 'portfolio_margin'
+                                     CHECK (account_mode IN ('portfolio_margin', 'classic')),
+    api_key_enc                  TEXT NOT NULL,          -- AES-GCM 加密
+    api_secret_enc               TEXT NOT NULL,          -- AES-GCM 加密
+    spot_account_id              UUID NOT NULL REFERENCES accounts(id),
+    proxy_url                    VARCHAR(512),
+    sync_spot                    BOOLEAN NOT NULL DEFAULT TRUE,
+    sync_earn                    BOOLEAN NOT NULL DEFAULT TRUE,
+    sync_funding                 BOOLEAN NOT NULL DEFAULT TRUE,
+    sync_futures_um              BOOLEAN NOT NULL DEFAULT TRUE,
+    sync_futures_cm              BOOLEAN NOT NULL DEFAULT TRUE,
+    auto_sync_enabled            BOOLEAN NOT NULL DEFAULT TRUE,
+    dust_threshold_usd           NUMERIC(18, 2) NOT NULL DEFAULT 1.00,
+    actual_equity_usd            NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    account_equity_usd           NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    uni_mmr                      NUMERIC(18, 6),
+    account_status               VARCHAR(32),
+    account_initial_margin_usd   NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    account_maint_margin_usd     NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    futures_unrealized_usd       NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    futures_realized_24h_usd     NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    futures_funding_24h_usd      NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    futures_commission_24h_usd   NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    collateral_balances          JSONB NOT NULL DEFAULT '[]'::jsonb,
+    wallet_summary               JSONB NOT NULL DEFAULT '{}'::jsonb,
+    api_permissions              JSONB,
+    last_synced_at               TIMESTAMPTZ,
+    last_sync_status             VARCHAR(16) NOT NULL DEFAULT 'never', -- never | ok | partial | error
+    last_sync_error              TEXT,
+    created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, exchange, label)
+);
+CREATE INDEX idx_exchange_conn_user ON exchange_connections(user_id);
+
+CREATE TABLE exchange_futures_positions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    connection_id       UUID NOT NULL REFERENCES exchange_connections(id) ON DELETE CASCADE,
+    user_id             UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    market_type         VARCHAR(16) NOT NULL,            -- UM | CM
+    symbol              VARCHAR(64) NOT NULL,
+    position_side       VARCHAR(16) NOT NULL,            -- LONG | SHORT | BOTH
+    position_amt        NUMERIC(24, 10) NOT NULL,
+    entry_price         NUMERIC(24, 10) NOT NULL,
+    mark_price          NUMERIC(24, 10) NOT NULL,
+    liquidation_price   NUMERIC(24, 10),
+    leverage            INT NOT NULL DEFAULT 1,
+    margin_type         VARCHAR(16) NOT NULL DEFAULT 'cross',
+    notional_usd                  NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    unrealized_pnl_usd            NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    initial_margin_usd            NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    maint_margin_usd              NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    break_even_price              NUMERIC(24, 10),
+    open_order_initial_margin_usd NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    bid_notional_usd              NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    ask_notional_usd              NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    position_updated_at           TIMESTAMPTZ,
+    margin_asset                  VARCHAR(16) NOT NULL DEFAULT 'USDT',
+    updated_at                    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (connection_id, market_type, symbol, position_side)
+);
+CREATE INDEX idx_ex_fut_pos_user ON exchange_futures_positions(user_id);
+
+CREATE TABLE exchange_futures_trades (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    connection_id     UUID NOT NULL REFERENCES exchange_connections(id) ON DELETE CASCADE,
+    user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    market_type       VARCHAR(16) NOT NULL,            -- UM | CM
+    symbol            VARCHAR(64) NOT NULL,
+    trade_id          BIGINT NOT NULL,
+    order_id          BIGINT,
+    side              VARCHAR(16) NOT NULL,            -- BUY | SELL
+    position_side     VARCHAR(16) NOT NULL,            -- LONG | SHORT | BOTH
+    price             NUMERIC(24, 10) NOT NULL,
+    qty               NUMERIC(24, 10) NOT NULL,
+    quote_qty_usd     NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    realized_pnl_usd  NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    commission        NUMERIC(24, 10) NOT NULL DEFAULT 0,
+    commission_asset  VARCHAR(16) NOT NULL DEFAULT 'USDT',
+    commission_usd    NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    is_maker          BOOLEAN NOT NULL DEFAULT FALSE,
+    traded_at         TIMESTAMPTZ NOT NULL,
+    UNIQUE (connection_id, market_type, symbol, trade_id)
+);
+CREATE INDEX idx_ex_fut_trade_user_time ON exchange_futures_trades(user_id, traded_at DESC);
+CREATE INDEX idx_ex_fut_trade_conn_sym ON exchange_futures_trades(connection_id, symbol, traded_at DESC);
+
+CREATE TABLE exchange_futures_incomes (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    connection_id   UUID NOT NULL REFERENCES exchange_connections(id) ON DELETE CASCADE,
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    market_type     VARCHAR(16) NOT NULL,              -- UM | CM
+    symbol          VARCHAR(64) NOT NULL DEFAULT '',
+    income_type     VARCHAR(32) NOT NULL,              -- REALIZED_PNL | FUNDING_FEE | COMMISSION | TRANSFER ...
+    income          NUMERIC(24, 10) NOT NULL,
+    asset           VARCHAR(16) NOT NULL DEFAULT 'USDT',
+    income_usd      NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    tran_id         VARCHAR(64) NOT NULL,
+    trade_id        VARCHAR(64),
+    info            VARCHAR(128),
+    occurred_at     TIMESTAMPTZ NOT NULL,
+    UNIQUE (connection_id, market_type, tran_id, income_type, asset)
+);
+CREATE INDEX idx_ex_fut_inc_user_time ON exchange_futures_incomes(user_id, occurred_at DESC);
+
+CREATE TABLE exchange_daily_pnl (
+    connection_id       UUID NOT NULL REFERENCES exchange_connections(id) ON DELETE CASCADE,
+    trade_date          DATE NOT NULL,
+    user_id             UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actual_equity_usd   NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    unrealized_pnl_usd  NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    realized_pnl_usd    NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    funding_fee_usd     NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    commission_usd      NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    daily_pnl_usd       NUMERIC(18, 2) NOT NULL DEFAULT 0,
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (connection_id, trade_date)
+);
+CREATE INDEX idx_ex_daily_pnl_user_date ON exchange_daily_pnl(user_id, trade_date DESC);
+```
+
+---
+
+## 6. 数据一致性约束
 
 1. **余额原子维护**：每次新增、编辑或删除 `transactions` 记录，必须在同一个数据库事务内同步增减 `accounts.current_balance`（并加 `SELECT ... FOR UPDATE` 行锁）。
 2. **持仓重放可校验**：`positions` 表为当前持仓加速视图；任意修改历史 `investment_transactions` 时，后端按 `occurred_at ASC` 顺序重放该 `(user_id, account_id, asset_id)` 的全部事件，重新计算精确的 `quantity`、`avg_cost`、`avg_cost_fx`、`realized_pnl` 与 `dividend_total`，杜绝账实不符。

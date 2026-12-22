@@ -8,7 +8,7 @@ from app.db.models import *  # noqa: F401, F403
 from app.main import app
 
 
-def test_orm_metadata_contains_all_15_core_tables() -> None:
+def test_orm_metadata_contains_all_20_core_tables() -> None:
     expected = {
         "users",
         "refresh_tokens",
@@ -25,6 +25,11 @@ def test_orm_metadata_contains_all_15_core_tables() -> None:
         "asset_prices_daily",
         "fx_rates_daily",
         "net_worth_snapshots",
+        "exchange_connections",
+        "exchange_futures_positions",
+        "exchange_futures_trades",
+        "exchange_futures_incomes",
+        "exchange_daily_pnl",
     }
     assert expected == set(Base.metadata.tables.keys())
 

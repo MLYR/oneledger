@@ -39,6 +39,7 @@ from app.services.analytics import (
     next_cn_weekday,
     resolve_equity_live_state,
 )
+from app.services.exchange.aggregation import get_user_futures_aggregate
 from app.services.market.base import QuoteData
 from app.services.market.qdii_presets import resolve_qdii_preset
 from app.services.market.quote_cache import is_quote_from_current_day, load_latest_fx_rates
@@ -65,6 +66,7 @@ from app.services.portfolio import (
     update_investment_tx_atomic,
 )
 from app.services.position_detail import build_position_detail
+from app.services.snapshot import get_fx_rate_as_of
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["investments"])
@@ -76,6 +78,7 @@ ASSET_CLASS_LABELS: dict[str, str] = {
     "CN_FUND": "公募基金",
     "CN_QDII": "QDII 基金",
     "CRYPTO": "加密货币",
+    "CRYPTO_FUTURES": "加密合约 / 统一账户",
 }
 
 
@@ -753,6 +756,35 @@ async def list_positions(
             )
         )
 
+    async def _fut_rate(ccy: str) -> Decimal:
+        c = ccy.upper()
+        if c not in fx_cache:
+            val = await get_fx_rate_as_of(db, c, base_ccy, today_local)
+            fx_cache[c] = val
+        return fx_cache[c]
+
+    futures_agg = await get_user_futures_aggregate(db, current_user.id, today_local, _fut_rate)
+    if futures_agg.total_equity_base > ZERO or futures_agg.total_unrealized_base != ZERO:
+        total_mv += futures_agg.total_equity_base
+        total_settled_mv += futures_agg.total_equity_base
+        total_unrealized += futures_agg.total_unrealized_base
+        fut_cost = max(ZERO, futures_agg.total_equity_base - futures_agg.total_unrealized_base)
+        total_cost += fut_cost
+    if futures_agg.total_equity_base > ZERO:
+        mv_by_class["CRYPTO_FUTURES"] = (
+            mv_by_class.get("CRYPTO_FUTURES", ZERO) + futures_agg.total_equity_base
+        )
+        settled_mv_by_class["CRYPTO_FUTURES"] = (
+            settled_mv_by_class.get("CRYPTO_FUTURES", ZERO) + futures_agg.total_equity_base
+        )
+    if futures_agg.connections_count > 0 and (
+        futures_agg.total_equity_base > ZERO
+        or futures_agg.open_position_count > 0
+        or futures_agg.today_pnl_base != ZERO
+    ):
+        total_live_pnl += futures_agg.today_pnl_base
+        today_live_count += 1
+
     # Populate weights after total_mv is computed
     if total_mv > ZERO:
         for item in items:
@@ -812,6 +844,10 @@ async def list_positions(
             total_realized_pnl=total_realized.quantize(Decimal("0.01")),
             total_dividend=total_dividend.quantize(Decimal("0.01")),
             has_estimated=has_estimated,
+            futures_equity_base=futures_agg.total_equity_base,
+            futures_unrealized_pnl_base=futures_agg.total_unrealized_base,
+            futures_today_pnl_base=futures_agg.today_pnl_base,
+            futures_position_count=futures_agg.open_position_count,
             latest_settled_date=latest_settled_date,
             yesterday_settled_pnl=yesterday_settled_pnl,
             yesterday_settled_pct=yesterday_settled_pct,

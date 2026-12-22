@@ -1,3 +1,10 @@
+from app.db.models.exchange import (
+    ExchangeConnection,
+    ExchangeDailyPnl,
+    ExchangeFuturesIncome,
+    ExchangeFuturesPosition,
+    ExchangeFuturesTrade,
+)
 from app.db.models.investment import (
     Asset,
     InvestmentTransaction,
@@ -25,6 +32,11 @@ __all__ = [
     "AssetPriceDaily",
     "Budget",
     "Category",
+    "ExchangeConnection",
+    "ExchangeDailyPnl",
+    "ExchangeFuturesIncome",
+    "ExchangeFuturesPosition",
+    "ExchangeFuturesTrade",
     "FxRateDaily",
     "InvestmentTransaction",
     "MarketQuoteCache",

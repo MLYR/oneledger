@@ -19,9 +19,10 @@ from app.services.analytics import (
     resolve_equity_live_state,
     resolve_settlement_bar_for_day,
 )
+from app.services.exchange.aggregation import get_user_futures_daily_for_date
 from app.services.ledger import compute_balance_deltas
 from app.services.market.base import QuoteData
-from app.services.market.fx import FxService
+from app.services.market.fx import FxService, normalize_fx_currency
 from app.services.market.quote_cache import is_quote_from_current_day
 from app.services.market.quote_scheduler import get_user_refresh_mode
 from app.services.market.quote_sync import read_portfolio_quotes_swr
@@ -93,8 +94,8 @@ async def get_fx_rate_as_of(
     as_of_date: date,
     fx_service: FxService | None = None,
 ) -> Decimal:
-    base = base_currency.strip().upper()
-    quote = quote_currency.strip().upper()
+    base = normalize_fx_currency(base_currency)
+    quote = normalize_fx_currency(quote_currency)
     if base == quote:
         return FX_ONE
 
@@ -640,7 +641,22 @@ async def capture_net_worth_snapshot(
         rate_fn=_rate,
         user_tz=tz,
     )
-    daily_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
+    fut_eq, fut_pnl, fut_items = await get_user_futures_daily_for_date(
+        db, user.id, snap_date, _rate
+    )
+    if fut_eq > ZERO:
+        invest_total = (invest_total + fut_eq).quantize(MONEY_QUANT)
+        by_class["CRYPTO_FUTURES"] = by_class.get("CRYPTO_FUTURES", ZERO) + fut_eq
+    if fut_items:
+        items_out.extend(fut_items)
+    daily_pnl = (stock_pnl + fund_pnl + fut_pnl).quantize(MONEY_QUANT)
+    if fut_eq > ZERO or fut_pnl != ZERO:
+        prev_mv_total = invest_total - daily_pnl
+        daily_pnl_pct = (
+            ((daily_pnl / prev_mv_total) * ONE_HUNDRED).quantize(PCT_QUANT)
+            if prev_mv_total > ZERO
+            else None
+        )
 
     _, _, _, daily_exp = await _compute_day_flows_and_expense(
         db, user=user, target_date=snap_date, fx_cache=fx_cache
@@ -651,6 +667,7 @@ async def capture_net_worth_snapshot(
         "settlement_status": settlement_status,
         "stock_pnl": str(stock_pnl),
         "fund_pnl": str(fund_pnl),
+        "futures_pnl": str(fut_pnl),
         "daily_pnl_pct": str(daily_pnl_pct) if daily_pnl_pct is not None else None,
         "has_full_net_worth": True,
         "cash": str(cash_total),
@@ -767,13 +784,20 @@ async def recalculate_daily_snapshot(
         )
     ).scalars().all()
 
+    fut_eq, fut_pnl, fut_items = await get_user_futures_daily_for_date(
+        db, user.id, target_date, _rate
+    )
     asset_ids = list({r.asset_id for r in inv_rows})
-    if not asset_ids:
+    if not asset_ids and fut_eq <= ZERO and fut_pnl == ZERO:
         return False
 
-    assets = (await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
-    assets_map = {a.id: a for a in assets}
-    bars_by_asset = await _load_bars_by_asset(db, asset_ids, target_date)
+    if asset_ids:
+        assets = (await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
+        assets_map = {a.id: a for a in assets}
+        bars_by_asset = await _load_bars_by_asset(db, asset_ids, target_date)
+    else:
+        assets_map = {}
+        bars_by_asset = {}
 
     (
         invest_total,
@@ -796,7 +820,19 @@ async def recalculate_daily_snapshot(
         rate_fn=_rate,
         user_tz=tz,
     )
-    daily_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
+    if fut_eq > ZERO:
+        invest_total = (invest_total + fut_eq).quantize(MONEY_QUANT)
+        by_class["CRYPTO_FUTURES"] = by_class.get("CRYPTO_FUTURES", ZERO) + fut_eq
+    if fut_items:
+        items_out.extend(fut_items)
+    daily_pnl = (stock_pnl + fund_pnl + fut_pnl).quantize(MONEY_QUANT)
+    if fut_eq > ZERO or fut_pnl != ZERO:
+        prev_mv_total = invest_total - daily_pnl
+        daily_pnl_pct = (
+            ((daily_pnl / prev_mv_total) * ONE_HUNDRED).quantize(PCT_QUANT)
+            if prev_mv_total > ZERO
+            else None
+        )
 
     _, _, _, daily_exp = await _compute_day_flows_and_expense(
         db, user=user, target_date=target_date, fx_cache=fx_cache
@@ -807,6 +843,7 @@ async def recalculate_daily_snapshot(
         "settlement_status": settlement_status,
         "stock_pnl": str(stock_pnl),
         "fund_pnl": str(fund_pnl),
+        "futures_pnl": str(fut_pnl),
         "daily_pnl_pct": str(daily_pnl_pct) if daily_pnl_pct is not None else None,
         "has_full_net_worth": True,
         "cash": str(cash_total),

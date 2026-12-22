@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { animatePanelReveal, animateRefreshSettle, useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
+import { FuturesPositionsPanel } from "@/components/investments/futures-positions-panel";
 import type { InvestmentConfirmState } from "@/components/investments/investment-delete-dialog";
 import { InvestmentHistoryTable } from "@/components/investments/investment-history-table";
 import type { InvestmentDrawerPrefill } from "@/components/investments/investment-tx-drawer";
@@ -25,6 +26,11 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { toast } from "sonner";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError, isNetworkError } from "@/lib/api/client";
+import {
+  type ExchangeFuturesOverviewResponse,
+  fetchExchangeFutures,
+  syncAllExchanges,
+} from "@/lib/api/exchanges";
 import {
   type InvestmentTxOut,
   type PositionItemOut,
@@ -51,6 +57,7 @@ interface InvestmentsCachePayload {
   positionsRes: PositionsResponse;
   txList: InvestmentTxOut[];
   accounts: AccountOut[];
+  futuresData: ExchangeFuturesOverviewResponse | null;
 }
 
 export default function InvestmentsPage() {
@@ -65,6 +72,10 @@ export default function InvestmentsPage() {
   );
   const [txList, setTxList] = useState<InvestmentTxOut[]>(() => initialCache?.txList ?? []);
   const [accounts, setAccounts] = useState<AccountOut[]>(() => initialCache?.accounts ?? []);
+  const [futuresData, setFuturesData] = useState<ExchangeFuturesOverviewResponse | null>(
+    () => initialCache?.futuresData ?? null,
+  );
+  const [syncingBinance, setSyncingBinance] = useState(false);
   const [loading, setLoading] = useState(() => !initialCache);
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -73,7 +84,7 @@ export default function InvestmentsPage() {
   const [groupBy, setGroupBy] = useState<GroupByMode>("market");
   const [includeFundEstimate, setIncludeFundEstimate] = useState(true);
   const [showFxBreakdown, setShowFxBreakdown] = useState(false);
-  const [activeTab, setActiveTab] = useState<"positions" | "history">("positions");
+  const [activeTab, setActiveTab] = useState<"positions" | "futures" | "history">("positions");
 
   const [query, setQuery] = useState("");
   const [marketFilter, setMarketFilter] = useState<PositionMarketFilter>("all");
@@ -101,7 +112,11 @@ export default function InvestmentsPage() {
     async (forceRefresh = false) => {
       const cached = getCached<InvestmentsCachePayload>(cacheKey);
       if (cached && !forceRefresh) {
-        setPositionsRes(cached.positionsRes); setTxList(cached.txList); setAccounts(cached.accounts); setLoading(false);
+        setPositionsRes(cached.positionsRes);
+        setTxList(cached.txList);
+        setAccounts(cached.accounts);
+        setFuturesData(cached.futuresData ?? null);
+        setLoading(false);
       }
       if (forceRefresh) {
         setRefreshing(true);
@@ -109,15 +124,18 @@ export default function InvestmentsPage() {
       }
       setError(null);
       try {
-        const [posData, txData, accData] = await Promise.all([
+        const [posData, txData, accData, futData] = await Promise.all([
           fetchPositions({ includeClosed, forceRefresh }),
           fetchInvestmentTransactions({ page: 1, pageSize: 50 }),
           listAccounts(),
+          fetchExchangeFutures().catch(() => null),
         ]);
         const nextTxs = txData.items ?? [];
         const quoteTime = posData.quotes_updated_at ? new Date(posData.quotes_updated_at) : new Date();
-        setPositionsRes(posData); setTxList(nextTxs); setAccounts(accData); setUpdatedAt(quoteTime);
-        setCached<InvestmentsCachePayload>(cacheKey, { positionsRes: posData, txList: nextTxs, accounts: accData });
+        setPositionsRes(posData); setTxList(nextTxs); setAccounts(accData); setFuturesData(futData); setUpdatedAt(quoteTime);
+        setCached<InvestmentsCachePayload>(cacheKey, {
+          positionsRes: posData, txList: nextTxs, accounts: accData, futuresData: futData,
+        });
         reportMarketHealthFromMeta(posData);
         if (forceRefresh) {
           if (posData.refresh_timed_out) toast.warning("部分行情源超时，已保留本地缓存");
@@ -256,9 +274,25 @@ export default function InvestmentsPage() {
     }
   }
 
+  async function handleSyncBinance() {
+    setSyncingBinance(true);
+    try {
+      const results = await syncAllExchanges();
+      const errs = results.filter((r) => r.status === "error");
+      if (errs.length > 0) toast.error(`部分币安连接同步失败：${errs[0].error_message ?? errs[0].label}`);
+      else toast.success(`已同步 ${results.length} 个币安连接`);
+      await loadAll(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "同步币安失败");
+    } finally {
+      setSyncingBinance(false);
+    }
+  }
+
   const summary = adjustedView.summary;
   const baseCcy = summary?.base_currency ?? "CNY";
   const fundEstimateExcluded = !includeFundEstimate && adjustedView.hasEstimatedFunds;
+  const hasExchangeConn = (futuresData?.connections_count ?? 0) > 0;
 
   return (
     <main ref={mainRef} className="mx-auto max-w-[1220px] space-y-5 px-4 py-6 sm:px-6 sm:py-7">
@@ -271,6 +305,20 @@ export default function InvestmentsPage() {
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                 更新于 {formatLocalClockTime(updatedAt, true)}
               </span>
+            ) : null}
+            {hasExchangeConn ? (
+              <button
+                type="button"
+                disabled={syncingBinance}
+                onClick={() => void handleSyncBinance()}
+                className="ol-tool-btn"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncingBinance ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>同步币安</span>
+              </button>
             ) : null}
             <button
               type="button"
@@ -317,11 +365,12 @@ export default function InvestmentsPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
-          ariaLabel="切换持仓与投资流水视图"
+          ariaLabel="切换持仓、合约与投资流水视图"
           value={activeTab}
           onChange={setActiveTab}
           options={[
             { value: "positions", label: "当前持仓", count: positionsRes?.items?.length ?? 0 },
+            { value: "futures", label: "合约持仓", count: futuresData?.total_open_positions ?? 0 },
             { value: "history", label: "投资流水", count: txList.length },
           ]}
         />
@@ -383,6 +432,13 @@ export default function InvestmentsPage() {
           onInspectHistory={handleInspectHistory}
           onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
         />
+          ) : activeTab === "futures" ? (
+            <FuturesPositionsPanel
+              data={futuresData}
+              privacyHidden={privacyHidden}
+              syncing={syncingBinance}
+              onSyncAll={() => void handleSyncBinance()}
+            />
           ) : (
             <InvestmentHistoryTable
               txList={txList}

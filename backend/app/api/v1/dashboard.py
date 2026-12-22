@@ -33,6 +33,7 @@ from app.schemas.dashboard import (
     TrendRange,
 )
 from app.services.analytics import ONE_HUNDRED, PCT_QUANT, compute_period_analytics
+from app.services.exchange.aggregation import get_user_futures_aggregate
 from app.services.expense_analytics import build_dashboard_expenses_report
 from app.services.market.history_backfill import backfill_all_active_asset_bars
 from app.services.snapshot import (
@@ -56,6 +57,7 @@ ALLOCATION_LABELS: dict[str, str] = {
     "CN_FUND": "公募基金",
     "CN_QDII": "QDII 基金",
     "CRYPTO": "加密货币",
+    "CRYPTO_FUTURES": "加密合约 / 统一账户",
 }
 
 
@@ -149,6 +151,9 @@ async def get_dashboard_today(
         )
         if mv > ZERO:
             bucket_amounts[item.asset_class] = bucket_amounts.get(item.asset_class, ZERO) + mv
+    fut_eq = Decimal(pos_res.summary.futures_equity_base)
+    if fut_eq > ZERO:
+        bucket_amounts["CRYPTO_FUTURES"] = bucket_amounts.get("CRYPTO_FUTURES", ZERO) + fut_eq
 
     allocation: list[AssetAllocationItem] = []
     for cat_key, amt in sorted(bucket_amounts.items(), key=lambda kv: kv[1], reverse=True):
@@ -265,6 +270,10 @@ async def get_dashboard_today(
         elif tx.tx_type == "income":
             today_income += amt_base
 
+    futures_agg = await get_user_futures_aggregate(db, current_user.id, today_local, _rate)
+    futures_equity_by_acc = {
+        aid: bucket.equity_base for aid, bucket in futures_agg.by_account_id.items()
+    }
     (
         month_pulse,
         account_snapshots,
@@ -286,6 +295,7 @@ async def get_dashboard_today(
         ),
         cat_rows=list(cat_rows),
         rate_fn=_rate,
+        futures_equity_by_acc=futures_equity_by_acc,
     )
 
     return DashboardTodayResponse(

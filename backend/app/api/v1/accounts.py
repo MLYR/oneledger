@@ -22,6 +22,7 @@ from app.schemas.ledger import (
     AccountSummaryItem,
     AccountUpdate,
 )
+from app.services.exchange.aggregation import get_user_futures_aggregate
 from app.services.ledger import reconcile_account
 from app.services.snapshot import (
     FX_ONE,
@@ -98,6 +99,15 @@ async def get_accounts_summary(
         pos_count_by_acc[aid] = pos_count_by_acc.get(aid, 0) + 1
         if item.is_estimated:
             pos_est_by_acc[aid] = True
+
+    futures_agg = await get_user_futures_aggregate(db, current_user.id, today_local, _rate)
+    for aid, bucket in futures_agg.by_account_id.items():
+        pos_mv_by_acc[aid] = pos_mv_by_acc.get(aid, ZERO) + bucket.equity_base
+        pos_today_pnl_by_acc[aid] = pos_today_pnl_by_acc.get(aid, ZERO) + bucket.today_pnl_base
+        pos_unrealized_by_acc[aid] = (
+            pos_unrealized_by_acc.get(aid, ZERO) + bucket.unrealized_pnl_base
+        )
+        pos_count_by_acc[aid] = pos_count_by_acc.get(aid, 0) + bucket.position_count
 
     m_start_utc, m_end_utc = _month_bounds(today_local.strftime("%Y-%m"), current_user.timezone)
     month_tx_rows = (

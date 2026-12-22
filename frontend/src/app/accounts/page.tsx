@@ -14,6 +14,7 @@ import { PageBanner } from "@/components/ui/page-banner";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError, isNetworkError } from "@/lib/api/client";
+import { listExchangeConnections, syncAllExchanges } from "@/lib/api/exchanges";
 import {
   type AccountOut,
   type AccountSummaryItem,
@@ -48,6 +49,8 @@ export default function AccountsPage() {
     getCached<AccountsSummaryResponse>("accounts:summary:active"),
   );
   const [categories, setCategories] = useState<CategoryTreeOut[]>([]);
+  const [exchangeCount, setExchangeCount] = useState(0);
+  const [syncingBinance, setSyncingBinance] = useState(false);
   const [loading, setLoading] = useState(() => !getCached<AccountsSummaryResponse>("accounts:summary:active"));
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -76,8 +79,12 @@ export default function AccountsPage() {
     }
     setError(null);
     try {
-      const sumData = await fetchAccountsSummary({ includeArchived, forceRefresh });
+      const [sumData, exConns] = await Promise.all([
+        fetchAccountsSummary({ includeArchived, forceRefresh }),
+        listExchangeConnections().catch(() => null),
+      ]);
       setSummary(sumData);
+      if (exConns) setExchangeCount(exConns.length);
       setUpdatedAt(sumData.quotes_updated_at ? new Date(sumData.quotes_updated_at) : new Date());
       setCached(cacheKey, sumData);
       reportMarketHealthFromMeta(sumData);
@@ -193,6 +200,21 @@ export default function AccountsPage() {
     }
   }
 
+  async function handleSyncBinance() {
+    setSyncingBinance(true);
+    try {
+      const res = await syncAllExchanges();
+      const errs = res.filter((r) => r.status === "error");
+      if (errs.length > 0) toast.error(`部分币安连接同步失败：${errs[0].error_message ?? errs[0].label}`);
+      else toast.success(`已同步 ${res.length} 个币安连接`);
+      await loadAll(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "同步币安失败");
+    } finally {
+      setSyncingBinance(false);
+    }
+  }
+
   const baseCcy = summary?.base_currency ?? "CNY";
   const sectionProps = {
     baseCcy, totalAssetsBase, privacyHidden,
@@ -222,6 +244,21 @@ export default function AccountsPage() {
                 更新于 {formatLocalClockTime(updatedAt, true)}
               </span>
             ) : null}
+            {exchangeCount > 0 ? (
+              <button
+                type="button"
+                disabled={syncingBinance}
+                onClick={() => void handleSyncBinance()}
+                className="ol-tool-btn"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingBinance ? "animate-spin" : ""}`} aria-hidden="true" />
+                <span>同步币安</span>
+              </button>
+            ) : (
+              <Link href="/settings#sec-exchanges" className="ol-tool-btn">
+                绑定币安
+              </Link>
+            )}
             <button type="button" disabled={items.length < 2} onClick={() => openTransfer({})} className="ol-tool-btn">
               <ArrowLeftRight className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
               <span>账户划转</span>

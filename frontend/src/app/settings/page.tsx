@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useGsapStagger } from "@/lib/motion";
 import { LogOut } from "lucide-react";
 import { CategoryManagerSection } from "@/components/settings/category-manager-section";
+import { ExchangeSyncSection } from "@/components/settings/exchange-sync-section";
 import { MarketRefreshModeControl } from "@/components/settings/market-refresh-section";
 import { SecuritySection } from "@/components/settings/security-section";
 import { NoticeBanner } from "@/components/ui/notice-banner";
@@ -145,6 +146,7 @@ export default function SettingsPage() {
         {[
           { href: "#sec-appearance", label: "外观与显示" },
           { href: "#sec-general", label: "账本与 AI 配置" },
+          { href: "#sec-exchanges", label: "交易所同步" },
           { href: "#sec-security", label: "安全与快捷指令" },
           { href: "#sec-categories", label: "记账分类管理" },
         ].map((item) => (
@@ -324,6 +326,10 @@ export default function SettingsPage() {
           {saving ? "保存中..." : "保存配置"}
         </button>
       </form>
+
+      <div data-settings-card>
+        <ExchangeSyncSection />
+      </div>
 
       {data && (
         <div id="sec-security" data-settings-card className="scroll-mt-28">

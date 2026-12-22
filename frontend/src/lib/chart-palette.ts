@@ -9,6 +9,7 @@ export const CHART_SERIES_COLORS = [
   "var(--chart-3)",
   "var(--chart-4)",
   "var(--chart-5)",
+  "var(--chart-6)",
 ] as const;
 
 export const ASSET_STRUCTURE_COLORS = {
@@ -25,6 +26,7 @@ export const ASSET_CLASS_ORDER = [
   "US_STOCK",
   "HK_STOCK",
   "CRYPTO",
+  "CRYPTO_FUTURES",
 ] as const;
 
 export type KnownAssetClass = (typeof ASSET_CLASS_ORDER)[number];
@@ -36,6 +38,7 @@ export const ASSET_CLASS_PALETTE: Record<KnownAssetClass, { label: string; color
   US_STOCK: { label: "美股", color: "var(--chart-4)" },
   HK_STOCK: { label: "港股", color: "var(--chart-5)" },
   CRYPTO: { label: "加密货币", color: "var(--income)" },
+  CRYPTO_FUTURES: { label: "加密合约", color: "var(--chart-6)" },
 };
 
 export function normalizeAssetClass(raw?: string | null, fallbackCategory?: string): KnownAssetClass {
@@ -46,6 +49,7 @@ export function normalizeAssetClass(raw?: string | null, fallbackCategory?: stri
   if (up === "US_STOCK") return "US_STOCK";
   if (up === "HK_STOCK") return "HK_STOCK";
   if (up === "CRYPTO") return "CRYPTO";
+  if (up === "CRYPTO_FUTURES") return "CRYPTO_FUTURES";
   return fallbackCategory === "fund" ? "CN_QDII" : "CN_STOCK";
 }
 

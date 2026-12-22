@@ -104,3 +104,18 @@
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |
+
+### 2.6 交易所同步与合约持仓 (`/exchanges/*`)
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` / `POST` | `/exchanges/connections` | 列出当前用户交易所连接（仅返回脱敏 `api_key_masked`）/ 创建币安连接（支持缺省自动创建 `exchange_cash` 账户与 `sync_now=true`） |
+| `PATCH` / `DELETE` | `/exchanges/connections/{connection_id}` | 修改连接配置（密钥留空不变）/ 删除连接（级联删合约仓位与日收益，保留历史账户与现货流水） |
+| `POST` | `/exchanges/connections/test-credentials` | 保存前直测币安连通性与 `apiRestrictions` 权限体检 |
+| `POST` | `/exchanges/connections/{connection_id}/test` | 复测已存连接权限与连通性并更新 `api_permissions` |
+| `POST` | `/exchanges/connections/{connection_id}/sync` | 立即同步单个连接（四钱包合并去重 + 稳定币校准 + 现货数量校准/清仓 + PM/经典合约与每日盈亏） |
+| `POST` | `/exchanges/sync-all` | 立即同步当前用户全部交易所连接 |
+| `GET` | `/exchanges/futures` | 返回全部统一账户/合约聚合指标、各连接风险率 `uniMMR`/`accountStatus`、抵押与借币明细及 UM/CM 开仓全维度明细（含占用保证金、维持保证金、`roe_pct`、`break_even_price`、挂单占用、委买/委卖名义与仓位更新时间） |
+| `GET` | `/exchanges/futures/trades` | 分页筛选查询持久化合约买卖成交历史（支持 `connection_id`/`symbol`/`side`/`start_date`/`end_date`，返回成交汇总与 `symbols` 筛选项） |
+| `GET` | `/exchanges/futures/incomes` | 分页筛选查询持久化合约资金费率、已实现盈亏、手续费与划转流水（支持 `connection_id`/`symbol`/`income_type`/`start_date`/`end_date`，返回区间净额汇总与 `symbols` 筛选项） |
+
+> **聚合扩展说明**：`/positions` 新增向后兼容汇总字段 `futures_equity_base`、`futures_unrealized_pnl_base`、`futures_today_pnl_base`、`futures_position_count`，并在 `allocation_by_class` 与 `/dashboard/today` 大类占比中增列 `CRYPTO_FUTURES`（`加密合约 / 统一账户`）；`/accounts/summary` 将合约净权益并入对应 `spot_account_id` 账户指标。

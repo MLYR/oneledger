@@ -8,6 +8,7 @@ from app.api.v1 import (
     budgets,
     categories,
     dashboard,
+    exchanges,
     health,
     imports,
     investments,
@@ -30,5 +31,6 @@ api_router.include_router(ai.router)
 api_router.include_router(market.router)
 api_router.include_router(qdii.router)
 api_router.include_router(investments.router)
+api_router.include_router(exchanges.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(admin.router)

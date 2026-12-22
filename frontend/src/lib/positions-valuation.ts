@@ -13,6 +13,7 @@ const CLASS_LABEL_FALLBACK: Record<string, string> = {
   CN_FUND: "公募基金",
   CN_QDII: "QDII 基金",
   CRYPTO: "加密货币",
+  CRYPTO_FUTURES: "加密合约 / 统一账户",
 };
 
 export interface AdjustedPositionsView {
@@ -152,6 +153,24 @@ export function applyFundEstimateMode(
       profit_cushion_pct: newUnr > 0n && newMv > 0n ? divRatioPct(newUnr, newMv) : null,
     };
   });
+
+  const futEq = parseDecimalScaled(res.summary.futures_equity_base) ?? 0n;
+  const futUnr = parseDecimalScaled(res.summary.futures_unrealized_pnl_base) ?? 0n;
+  const futToday = parseDecimalScaled(res.summary.futures_today_pnl_base) ?? 0n;
+  const futCount = res.summary.futures_position_count ?? 0;
+  if (futEq > 0n || futUnr !== 0n) {
+    totalMv += futEq;
+    totalUnrealized += futUnr;
+    const futCost = futEq - futUnr;
+    totalCost += futCost > 0n ? futCost : 0n;
+  }
+  if (futEq > 0n) {
+    mvByClass.set("CRYPTO_FUTURES", (mvByClass.get("CRYPTO_FUTURES") ?? 0n) + futEq);
+  }
+  if (futEq > 0n || futCount > 0 || futToday !== 0n) {
+    totalLivePnl += futToday;
+    liveCount += 1;
+  }
 
   const adjustedItems: PositionItemOut[] = draftItems.map((it) => {
     if (totalMv <= 0n) return it;

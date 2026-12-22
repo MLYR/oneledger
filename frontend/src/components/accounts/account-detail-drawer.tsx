@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { AccountDetailMetrics } from "@/components/accounts/account-detail-metrics";
+import { AccountFuturesList } from "@/components/accounts/account-futures-list";
 import { AccountChannelBadge } from "@/components/accounts/account-icon";
 import { formatSigned, pnlClass, trimTrailingZeros } from "@/components/investments/positions-table";
 import { QdiiEstimateBadge } from "@/components/investments/qdii-estimate-badge";
@@ -20,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ApiError } from "@/lib/api/client";
+import { type FuturesPositionOut, fetchExchangeFutures } from "@/lib/api/exchanges";
 import {
   type InvestmentTxOut,
   type PositionItemOut,
@@ -32,7 +34,7 @@ import {
   listTransactions,
   reconcileAccount,
 } from "@/lib/api/ledger";
-import { isNegativeDecimal } from "@/lib/decimal";
+import { formatScaledDecimal, isNegativeDecimal, parseDecimalScaled } from "@/lib/decimal";
 import {
   formatGroupedDecimal,
   formatInvestmentEventType,
@@ -75,6 +77,8 @@ export function AccountDetailDrawer({
   const { privacyHidden } = useThemePrefs();
   const [tab, setTab] = useState<"positions" | "cash_tx" | "inv_tx">("positions");
   const [positions, setPositions] = useState<PositionItemOut[]>([]);
+  const [futuresPositions, setFuturesPositions] = useState<FuturesPositionOut[]>([]);
+  const [boundFuturesEquityBase, setBoundFuturesEquityBase] = useState<string | null>(null);
   const [cashTxs, setCashTxs] = useState<TransactionOut[]>([]);
   const [invTxs, setInvTxs] = useState<InvestmentTxOut[]>([]);
   const [loading, setLoading] = useState(false);
@@ -85,16 +89,30 @@ export function AccountDetailDrawer({
     setLoading(true);
     setNotice(null);
     try {
-      const [posRes, txRes, invRes] = await Promise.all([
+      const [posRes, txRes, invRes, futRes] = await Promise.all([
         fetchPositions({ includeClosed: false }),
         listTransactions({ account_id: acc.id, page: 1, page_size: 30 }),
         fetchInvestmentTransactions({ accountId: acc.id, page: 1, pageSize: 30 }),
+        fetchExchangeFutures().catch(() => null),
       ]);
       const accPositions = (posRes.items ?? []).filter((p) => p.account_id === acc.id);
+      const boundConns = (futRes?.connections ?? []).filter((c) => c.spot_account_id === acc.id);
+      const boundConnIds = new Set(boundConns.map((c) => c.id));
+      const accFutures = (futRes?.positions ?? []).filter((p) => boundConnIds.has(p.connection_id));
+      const eqScaled = boundConns.reduce(
+        (sum, c) => sum + (parseDecimalScaled(c.actual_equity_base) ?? 0n),
+        0n,
+      );
       setPositions(accPositions);
+      setFuturesPositions(accFutures);
+      setBoundFuturesEquityBase(boundConns.length > 0 ? formatScaledDecimal(eqScaled, 2) : null);
       setCashTxs(txRes.items ?? []);
       setInvTxs(invRes.items ?? []);
-      setTab(accPositions.length > 0 || acc.group === "investment" ? "positions" : "cash_tx");
+      setTab(
+        accPositions.length > 0 || accFutures.length > 0 || acc.group === "investment"
+          ? "positions"
+          : "cash_tx",
+      );
     } catch {
       // ignore transient error
     } finally {
@@ -224,7 +242,7 @@ export function AccountDetailDrawer({
               value={tab}
               onChange={setTab}
               options={[
-                { value: "positions", label: "持仓明细", count: positions.length },
+                { value: "positions", label: "持仓明细", count: positions.length + futuresPositions.length },
                 { value: "cash_tx", label: "资金与转账", count: cashTxs.length },
                 { value: "inv_tx", label: "投资流水", count: invTxs.length },
               ]}
@@ -234,34 +252,47 @@ export function AccountDetailDrawer({
           {loading ? (
             <div className="py-8 text-center text-xs text-muted-foreground">正在加载明细...</div>
           ) : tab === "positions" ? (
-            positions.length === 0 ? (
+            positions.length === 0 && futuresPositions.length === 0 && boundFuturesEquityBase === null ? (
               <EmptyState icon={Briefcase} title="该账户下暂无活跃投资持仓" compact />
             ) : (
-              <div className="divide-y divide-border">
-                {positions.map((p) => (
-                  <div key={p.position_id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-semibold text-foreground">{p.name}</span>
-                        <QdiiEstimateBadge
-                          isEstimated={p.is_estimated}
-                          valuationTier={p.valuation_tier}
-                          valuationDetail={p.valuation_detail}
-                          navDate={p.nav_date}
-                        />
+              <div>
+                {positions.length > 0 ? (
+                  <div className="divide-y divide-border">
+                    {positions.map((p) => (
+                      <div key={p.position_id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-semibold text-foreground">{p.name}</span>
+                            <QdiiEstimateBadge
+                              isEstimated={p.is_estimated}
+                              valuationTier={p.valuation_tier}
+                              valuationDetail={p.valuation_detail}
+                              navDate={p.nav_date}
+                            />
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                            {p.symbol} · {formatMaskedMoney(trimTrailingZeros(p.quantity, 0), privacyHidden)} 股/份 · 现价 {formatGroupedDecimal(trimTrailingZeros(p.latest_price, 2))}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <div className="font-semibold text-foreground">{formatMaskedMoney(p.market_value_base, privacyHidden)}</div>
+                          <div className={`text-[11px] ${pnlClass(p.unrealized_pnl_base)}`}>
+                            {formatMaskedMoney(formatSigned(p.unrealized_pnl_base), privacyHidden)}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {p.symbol} · {formatMaskedMoney(trimTrailingZeros(p.quantity, 0), privacyHidden)} 股/份 · 现价 {formatGroupedDecimal(trimTrailingZeros(p.latest_price, 2))}
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right tabular-nums">
-                      <div className="font-semibold text-foreground">{formatMaskedMoney(p.market_value_base, privacyHidden)}</div>
-                      <div className={`text-[11px] ${pnlClass(p.unrealized_pnl_base)}`}>
-                        {formatMaskedMoney(formatSigned(p.unrealized_pnl_base), privacyHidden)}
-                      </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
+                ) : null}
+                {boundFuturesEquityBase !== null ? (
+                  <AccountFuturesList
+                    equityBase={boundFuturesEquityBase}
+                    positions={futuresPositions}
+                    baseCurrency={baseCurrency}
+                    privacyHidden={privacyHidden}
+                    hasSpotPositions={positions.length > 0}
+                  />
+                ) : null}
               </div>
             )
           ) : tab === "cash_tx" ? (

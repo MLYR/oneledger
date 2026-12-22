@@ -754,6 +754,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exchanges/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Exchange Connections */
+        get: operations["listExchangeConnections"];
+        put?: never;
+        /** Create Exchange Connection */
+        post: operations["createExchangeConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Exchange Connection */
+        delete: operations["deleteExchangeConnection"];
+        options?: never;
+        head?: never;
+        /** Update Exchange Connection */
+        patch: operations["updateExchangeConnection"];
+        trace?: never;
+    };
+    "/api/v1/exchanges/connections/test-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Credentials Endpoint */
+        post: operations["testExchangeCredentials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/connections/{connection_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Connection Endpoint */
+        post: operations["testExchangeConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/connections/{connection_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Connection Endpoint */
+        post: operations["syncExchangeConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/sync-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync All Exchanges */
+        post: operations["syncAllExchanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/futures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Exchange Futures Overview */
+        get: operations["getExchangeFuturesOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/futures/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Futures Trades */
+        get: operations["listFuturesTrades"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchanges/futures/incomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Futures Incomes */
+        get: operations["listFuturesIncomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/today": {
         parameters: {
             query?: never;
@@ -1858,6 +2013,361 @@ export interface components {
             /** Holding Attribution */
             holding_attribution?: components["schemas"]["HoldingCumulativeAttributionItem"][];
         };
+        /** ExchangeConnectionCreate */
+        ExchangeConnectionCreate: {
+            /**
+             * Exchange
+             * @default binance
+             * @constant
+             */
+            exchange: "binance";
+            /**
+             * Label
+             * @default 币安主账户
+             */
+            label: string;
+            /**
+             * Account Mode
+             * @default portfolio_margin
+             * @enum {string}
+             */
+            account_mode: "portfolio_margin" | "classic";
+            /** Api Key */
+            api_key: string;
+            /** Api Secret */
+            api_secret: string;
+            /** Spot Account Id */
+            spot_account_id?: string | null;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /**
+             * Sync Spot
+             * @default true
+             */
+            sync_spot: boolean;
+            /**
+             * Sync Earn
+             * @default true
+             */
+            sync_earn: boolean;
+            /**
+             * Sync Funding
+             * @default true
+             */
+            sync_funding: boolean;
+            /**
+             * Sync Futures Um
+             * @default true
+             */
+            sync_futures_um: boolean;
+            /**
+             * Sync Futures Cm
+             * @default true
+             */
+            sync_futures_cm: boolean;
+            /**
+             * Auto Sync Enabled
+             * @default true
+             */
+            auto_sync_enabled: boolean;
+            /**
+             * Dust Threshold Usd
+             * @default 1.00
+             */
+            dust_threshold_usd: number | string;
+            /**
+             * Sync Now
+             * @default true
+             */
+            sync_now: boolean;
+        };
+        /** ExchangeConnectionOut */
+        ExchangeConnectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Exchange */
+            exchange: string;
+            /** Label */
+            label: string;
+            /**
+             * Account Mode
+             * @enum {string}
+             */
+            account_mode: "portfolio_margin" | "classic";
+            /** Api Key Masked */
+            api_key_masked: string;
+            /**
+             * Has Api Secret
+             * @default true
+             */
+            has_api_secret: boolean;
+            /**
+             * Spot Account Id
+             * Format: uuid
+             */
+            spot_account_id: string;
+            /** Spot Account Name */
+            spot_account_name: string;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /** Sync Spot */
+            sync_spot: boolean;
+            /** Sync Earn */
+            sync_earn: boolean;
+            /** Sync Funding */
+            sync_funding: boolean;
+            /** Sync Futures Um */
+            sync_futures_um: boolean;
+            /** Sync Futures Cm */
+            sync_futures_cm: boolean;
+            /** Auto Sync Enabled */
+            auto_sync_enabled: boolean;
+            /** Dust Threshold Usd */
+            dust_threshold_usd: string;
+            /** Actual Equity Usd */
+            actual_equity_usd: string;
+            /** Account Equity Usd */
+            account_equity_usd: string;
+            /** Uni Mmr */
+            uni_mmr?: string | null;
+            /** Account Status */
+            account_status?: string | null;
+            /** Futures Unrealized Usd */
+            futures_unrealized_usd: string;
+            /** Wallet Summary */
+            wallet_summary?: {
+                [key: string]: unknown;
+            };
+            /** Api Permissions */
+            api_permissions?: {
+                [key: string]: unknown;
+            } | null;
+            /** Security Warnings */
+            security_warnings?: string[];
+            /** Last Synced At */
+            last_synced_at?: string | null;
+            /**
+             * Last Sync Status
+             * @enum {string}
+             */
+            last_sync_status: "never" | "ok" | "partial" | "error";
+            /** Last Sync Error */
+            last_sync_error?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ExchangeConnectionUpdate */
+        ExchangeConnectionUpdate: {
+            /** Label */
+            label?: string | null;
+            /** Account Mode */
+            account_mode?: ("portfolio_margin" | "classic") | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Api Secret */
+            api_secret?: string | null;
+            /** Spot Account Id */
+            spot_account_id?: string | null;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /** Sync Spot */
+            sync_spot?: boolean | null;
+            /** Sync Earn */
+            sync_earn?: boolean | null;
+            /** Sync Funding */
+            sync_funding?: boolean | null;
+            /** Sync Futures Um */
+            sync_futures_um?: boolean | null;
+            /** Sync Futures Cm */
+            sync_futures_cm?: boolean | null;
+            /** Auto Sync Enabled */
+            auto_sync_enabled?: boolean | null;
+            /** Dust Threshold Usd */
+            dust_threshold_usd?: number | string | null;
+        };
+        /** ExchangeFuturesConnectionSummary */
+        ExchangeFuturesConnectionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Account Mode
+             * @enum {string}
+             */
+            account_mode: "portfolio_margin" | "classic";
+            /**
+             * Spot Account Id
+             * Format: uuid
+             */
+            spot_account_id: string;
+            /** Spot Account Name */
+            spot_account_name: string;
+            /** Actual Equity Usd */
+            actual_equity_usd: string;
+            /** Actual Equity Base */
+            actual_equity_base: string;
+            /** Account Equity Usd */
+            account_equity_usd: string;
+            /** Uni Mmr */
+            uni_mmr?: string | null;
+            /** Account Status */
+            account_status?: string | null;
+            /** Account Initial Margin Usd */
+            account_initial_margin_usd: string;
+            /** Account Maint Margin Usd */
+            account_maint_margin_usd: string;
+            /** Futures Unrealized Usd */
+            futures_unrealized_usd: string;
+            /** Futures Unrealized Base */
+            futures_unrealized_base: string;
+            /** Futures Realized 24H Usd */
+            futures_realized_24h_usd: string;
+            /** Futures Funding 24H Usd */
+            futures_funding_24h_usd: string;
+            /** Futures Commission 24H Usd */
+            futures_commission_24h_usd: string;
+            /** Today Pnl Usd */
+            today_pnl_usd: string;
+            /** Today Pnl Base */
+            today_pnl_base: string;
+            /** Open Position Count */
+            open_position_count: number;
+            /** Last Synced At */
+            last_synced_at?: string | null;
+            /**
+             * Last Sync Status
+             * @enum {string}
+             */
+            last_sync_status: "never" | "ok" | "partial" | "error";
+            /** Last Sync Error */
+            last_sync_error?: string | null;
+        };
+        /** ExchangeFuturesOverviewResponse */
+        ExchangeFuturesOverviewResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /** Usd To Base Fx */
+            usd_to_base_fx: string;
+            /** Connections Count */
+            connections_count: number;
+            /** Total Actual Equity Usd */
+            total_actual_equity_usd: string;
+            /** Total Actual Equity Base */
+            total_actual_equity_base: string;
+            /** Total Unrealized Usd */
+            total_unrealized_usd: string;
+            /** Total Unrealized Base */
+            total_unrealized_base: string;
+            /** Total Today Pnl Usd */
+            total_today_pnl_usd: string;
+            /** Total Today Pnl Base */
+            total_today_pnl_base: string;
+            /** Total Realized 24H Usd */
+            total_realized_24h_usd: string;
+            /** Total Funding 24H Usd */
+            total_funding_24h_usd: string;
+            /** Total Commission 24H Usd */
+            total_commission_24h_usd: string;
+            /** Total Open Positions */
+            total_open_positions: number;
+            /** Connections */
+            connections?: components["schemas"]["ExchangeFuturesConnectionSummary"][];
+            /** Positions */
+            positions?: components["schemas"]["FuturesPositionOut"][];
+            /** Collateral Balances */
+            collateral_balances?: components["schemas"]["PmCollateralBalanceOut"][];
+        };
+        /** ExchangeSyncResponse */
+        ExchangeSyncResponse: {
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "never" | "ok" | "partial" | "error";
+            /**
+             * Spot Synced Count
+             * @default 0
+             */
+            spot_synced_count: number;
+            /**
+             * Spot Zeroed Count
+             * @default 0
+             */
+            spot_zeroed_count: number;
+            /**
+             * Stablecoin Usd
+             * @default 0.00
+             */
+            stablecoin_usd: string;
+            /**
+             * Futures Positions Count
+             * @default 0
+             */
+            futures_positions_count: number;
+            /**
+             * Actual Equity Usd
+             * @default 0.00
+             */
+            actual_equity_usd: string;
+            /** Warnings */
+            warnings?: string[];
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Synced At
+             * Format: date-time
+             */
+            synced_at: string;
+        };
+        /** ExchangeTestCredentialsRequest */
+        ExchangeTestCredentialsRequest: {
+            /**
+             * Account Mode
+             * @default portfolio_margin
+             * @enum {string}
+             */
+            account_mode: "portfolio_margin" | "classic";
+            /** Api Key */
+            api_key: string;
+            /** Api Secret */
+            api_secret: string;
+            /** Proxy Url */
+            proxy_url?: string | null;
+        };
+        /** ExchangeTestResponse */
+        ExchangeTestResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
+            /** Permissions */
+            permissions?: {
+                [key: string]: unknown;
+            };
+            /** Security Warnings */
+            security_warnings?: string[];
+            /** Actual Equity Usd */
+            actual_equity_usd?: string | null;
+            /** Account Status */
+            account_status?: string | null;
+        };
         /** ExpenseHabitInsights */
         ExpenseHabitInsights: {
             /**
@@ -1902,6 +2412,318 @@ export interface components {
              * @default 0
              */
             top_frequency_count: number;
+        };
+        /** FuturesIncomeOut */
+        FuturesIncomeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /** Connection Label */
+            connection_label: string;
+            /**
+             * Market Type
+             * @enum {string}
+             */
+            market_type: "UM" | "CM";
+            /** Symbol */
+            symbol: string;
+            /** Income Type */
+            income_type: string;
+            /** Income */
+            income: string;
+            /** Asset */
+            asset: string;
+            /** Income Usd */
+            income_usd: string;
+            /** Income Base */
+            income_base: string;
+            /** Tran Id */
+            tran_id: string;
+            /** Trade Id */
+            trade_id?: string | null;
+            /** Info */
+            info?: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
+        /** FuturesIncomePageOut */
+        FuturesIncomePageOut: {
+            /** Base Currency */
+            base_currency: string;
+            /** Usd To Base Fx */
+            usd_to_base_fx: string;
+            /** Items */
+            items?: components["schemas"]["FuturesIncomeOut"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Symbols */
+            symbols?: string[];
+            summary: components["schemas"]["FuturesIncomeSummaryOut"];
+        };
+        /** FuturesIncomeSummaryOut */
+        FuturesIncomeSummaryOut: {
+            /**
+             * Total Count
+             * @default 0
+             */
+            total_count: number;
+            /**
+             * Realized Pnl Usd
+             * @default 0.00
+             */
+            realized_pnl_usd: string;
+            /**
+             * Realized Pnl Base
+             * @default 0.00
+             */
+            realized_pnl_base: string;
+            /**
+             * Funding Fee Usd
+             * @default 0.00
+             */
+            funding_fee_usd: string;
+            /**
+             * Funding Fee Base
+             * @default 0.00
+             */
+            funding_fee_base: string;
+            /**
+             * Commission Usd
+             * @default 0.00
+             */
+            commission_usd: string;
+            /**
+             * Commission Base
+             * @default 0.00
+             */
+            commission_base: string;
+            /**
+             * Net Pnl Usd
+             * @default 0.00
+             */
+            net_pnl_usd: string;
+            /**
+             * Net Pnl Base
+             * @default 0.00
+             */
+            net_pnl_base: string;
+        };
+        /** FuturesPositionOut */
+        FuturesPositionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /** Connection Label */
+            connection_label: string;
+            /**
+             * Market Type
+             * @enum {string}
+             */
+            market_type: "UM" | "CM";
+            /** Symbol */
+            symbol: string;
+            /**
+             * Position Side
+             * @enum {string}
+             */
+            position_side: "LONG" | "SHORT" | "BOTH";
+            /** Position Amt */
+            position_amt: string;
+            /** Entry Price */
+            entry_price: string;
+            /** Mark Price */
+            mark_price: string;
+            /** Liquidation Price */
+            liquidation_price?: string | null;
+            /** Leverage */
+            leverage: number;
+            /** Margin Type */
+            margin_type: string;
+            /** Notional Usd */
+            notional_usd: string;
+            /** Unrealized Pnl Usd */
+            unrealized_pnl_usd: string;
+            /** Unrealized Pnl Base */
+            unrealized_pnl_base: string;
+            /**
+             * Initial Margin Usd
+             * @default 0.00
+             */
+            initial_margin_usd: string;
+            /**
+             * Maint Margin Usd
+             * @default 0.00
+             */
+            maint_margin_usd: string;
+            /** Roe Pct */
+            roe_pct?: string | null;
+            /** Break Even Price */
+            break_even_price?: string | null;
+            /**
+             * Open Order Initial Margin Usd
+             * @default 0.00
+             */
+            open_order_initial_margin_usd: string;
+            /**
+             * Bid Notional Usd
+             * @default 0.00
+             */
+            bid_notional_usd: string;
+            /**
+             * Ask Notional Usd
+             * @default 0.00
+             */
+            ask_notional_usd: string;
+            /** Position Updated At */
+            position_updated_at?: string | null;
+            /** Margin Asset */
+            margin_asset: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** FuturesTradeOut */
+        FuturesTradeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /** Connection Label */
+            connection_label: string;
+            /**
+             * Market Type
+             * @enum {string}
+             */
+            market_type: "UM" | "CM";
+            /** Symbol */
+            symbol: string;
+            /** Trade Id */
+            trade_id: number;
+            /** Order Id */
+            order_id?: number | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "BUY" | "SELL";
+            /**
+             * Position Side
+             * @enum {string}
+             */
+            position_side: "LONG" | "SHORT" | "BOTH";
+            /** Price */
+            price: string;
+            /** Qty */
+            qty: string;
+            /** Quote Qty Usd */
+            quote_qty_usd: string;
+            /** Realized Pnl Usd */
+            realized_pnl_usd: string;
+            /** Realized Pnl Base */
+            realized_pnl_base: string;
+            /** Commission */
+            commission: string;
+            /** Commission Asset */
+            commission_asset: string;
+            /** Commission Usd */
+            commission_usd: string;
+            /** Commission Base */
+            commission_base: string;
+            /**
+             * Is Maker
+             * @default false
+             */
+            is_maker: boolean;
+            /**
+             * Traded At
+             * Format: date-time
+             */
+            traded_at: string;
+        };
+        /** FuturesTradePageOut */
+        FuturesTradePageOut: {
+            /** Base Currency */
+            base_currency: string;
+            /** Usd To Base Fx */
+            usd_to_base_fx: string;
+            /** Items */
+            items?: components["schemas"]["FuturesTradeOut"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Symbols */
+            symbols?: string[];
+            summary: components["schemas"]["FuturesTradeSummaryOut"];
+        };
+        /** FuturesTradeSummaryOut */
+        FuturesTradeSummaryOut: {
+            /**
+             * Total Count
+             * @default 0
+             */
+            total_count: number;
+            /**
+             * Total Quote Usd
+             * @default 0.00
+             */
+            total_quote_usd: string;
+            /**
+             * Total Quote Base
+             * @default 0.00
+             */
+            total_quote_base: string;
+            /**
+             * Total Realized Pnl Usd
+             * @default 0.00
+             */
+            total_realized_pnl_usd: string;
+            /**
+             * Total Realized Pnl Base
+             * @default 0.00
+             */
+            total_realized_pnl_base: string;
+            /**
+             * Total Commission Usd
+             * @default 0.00
+             */
+            total_commission_usd: string;
+            /**
+             * Total Commission Base
+             * @default 0.00
+             */
+            total_commission_base: string;
         };
         /** FxRateOut */
         FxRateOut: {
@@ -2314,13 +3136,40 @@ export interface components {
             /** Win Rate Pct */
             win_rate_pct?: string | null;
         };
+        /** PmCollateralBalanceOut */
+        PmCollateralBalanceOut: {
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /** Connection Label */
+            connection_label: string;
+            /** Asset */
+            asset: string;
+            /** Total Wallet Balance */
+            total_wallet_balance: string;
+            /** Cross Margin Asset */
+            cross_margin_asset: string;
+            /** Cross Margin Borrowed */
+            cross_margin_borrowed: string;
+            /** Cross Margin Interest */
+            cross_margin_interest: string;
+            /** Um Wallet Balance */
+            um_wallet_balance: string;
+            /** Um Unrealized Pnl */
+            um_unrealized_pnl: string;
+            /** Cm Wallet Balance */
+            cm_wallet_balance: string;
+            /** Cm Unrealized Pnl */
+            cm_unrealized_pnl: string;
+            /** Negative Balance */
+            negative_balance: string;
+        };
         /** PositionClassSlice */
         PositionClassSlice: {
-            /**
-             * Asset Class
-             * @enum {string}
-             */
-            asset_class: "CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO";
+            /** Asset Class */
+            asset_class: ("CN_STOCK" | "HK_STOCK" | "US_STOCK" | "CN_FUND" | "CN_QDII" | "CRYPTO") | "CRYPTO_FUTURES";
             /** Label */
             label: string;
             /** Market Value Base */
@@ -2671,6 +3520,26 @@ export interface components {
              * @default false
              */
             has_estimated: boolean;
+            /**
+             * Futures Equity Base
+             * @default 0.00
+             */
+            futures_equity_base: string;
+            /**
+             * Futures Unrealized Pnl Base
+             * @default 0.00
+             */
+            futures_unrealized_pnl_base: string;
+            /**
+             * Futures Today Pnl Base
+             * @default 0.00
+             */
+            futures_today_pnl_base: string;
+            /**
+             * Futures Position Count
+             * @default 0
+             */
+            futures_position_count: number;
             /** Latest Settled Date */
             latest_settled_date?: string | null;
             /** Yesterday Settled Pnl */
@@ -5312,6 +6181,332 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listExchangeConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeConnectionOut"][];
+                };
+            };
+        };
+    };
+    createExchangeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeConnectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteExchangeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateExchangeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeConnectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    testExchangeCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeTestCredentialsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeTestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    testExchangeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeTestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    syncExchangeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    syncAllExchanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeSyncResponse"][];
+                };
+            };
+        };
+    };
+    getExchangeFuturesOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeFuturesOverviewResponse"];
+                };
+            };
+        };
+    };
+    listFuturesTrades: {
+        parameters: {
+            query?: {
+                connection_id?: string | null;
+                symbol?: string | null;
+                side?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuturesTradePageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listFuturesIncomes: {
+        parameters: {
+            query?: {
+                connection_id?: string | null;
+                symbol?: string | null;
+                income_type?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuturesIncomePageOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -9,6 +10,7 @@ from app.services.market.base import (
     QuoteData,
     build_http_client,
 )
+from app.services.market.fx import STABLECOIN_USD_ALIASES
 
 COINGECKO_ID_MAP: dict[str, str] = {
     "BTC": "bitcoin",
@@ -47,50 +49,88 @@ def normalize_crypto_base(symbol: str) -> str:
 
 class BinanceSpotProvider(BaseQuoteProvider):
     name = "binance_spot"
+    supports_batch = True
+    batch_size = 50
+
+    def _parse_ticker_row(
+        self, sym: str, base: str, data: dict[str, object], now: datetime
+    ) -> QuoteData | None:
+        price = _to_decimal(data.get("lastPrice"))
+        if price is None or price <= Decimal("0"):
+            return None
+        return QuoteData(
+            asset_class="CRYPTO",
+            symbol=sym,
+            name=base,
+            currency="USD",
+            price=price,
+            prev_close=_to_decimal(data.get("prevClosePrice")),
+            change_amount=_to_decimal(data.get("priceChange")),
+            change_pct=_to_decimal(data.get("priceChangePercent")),
+            source=self.name,
+            as_of=now,
+        )
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
         out: dict[str, QuoteData] = {}
         now = datetime.now(UTC)
-        async with build_http_client(use_proxy=True) as client:
-            for raw_sym in symbols:
-                sym = raw_sym.strip().upper()
-                base = normalize_crypto_base(sym)
-                if base in ("USDT", "USDC"):
-                    out[sym] = QuoteData(
-                        asset_class="CRYPTO",
-                        symbol=sym,
-                        name=base,
-                        currency="USD",
-                        price=Decimal("1.0000"),
-                        prev_close=Decimal("1.0000"),
-                        change_amount=Decimal("0.0000"),
-                        change_pct=Decimal("0.00"),
-                        source=self.name,
-                        as_of=now,
-                    )
-                    continue
-                pair = f"{base}USDT"
-                url = "https://api.binance.com/api/v3/ticker/24hr"
-                resp = await client.get(url, params={"symbol": pair})
-                if resp.status_code != 200:
-                    continue
-                data = resp.json()
-                price = _to_decimal(data.get("lastPrice"))
-                prev_close = _to_decimal(data.get("prevClosePrice"))
-                if price is None or price <= Decimal("0"):
-                    continue
+        pair_to_entries: dict[str, list[tuple[str, str]]] = {}
+        for raw_sym in symbols:
+            sym = raw_sym.strip().upper()
+            base = normalize_crypto_base(sym)
+            if base in STABLECOIN_USD_ALIASES or base == "USD":
                 out[sym] = QuoteData(
                     asset_class="CRYPTO",
                     symbol=sym,
                     name=base,
                     currency="USD",
-                    price=price,
-                    prev_close=prev_close,
-                    change_amount=_to_decimal(data.get("priceChange")),
-                    change_pct=_to_decimal(data.get("priceChangePercent")),
+                    price=Decimal("1.0000"),
+                    prev_close=Decimal("1.0000"),
+                    change_amount=Decimal("0.0000"),
+                    change_pct=Decimal("0.00"),
                     source=self.name,
                     as_of=now,
                 )
+                continue
+            pair_to_entries.setdefault(f"{base}USDT", []).append((sym, base))
+
+        if not pair_to_entries:
+            return out
+
+        url = "https://api.binance.com/api/v3/ticker/24hr"
+        pairs = list(pair_to_entries.keys())
+        async with build_http_client(use_proxy=True) as client:
+            if len(pairs) > 1:
+                resp = await client.get(
+                    url, params={"symbols": json.dumps(pairs, separators=(",", ":"))}
+                )
+                if resp.status_code == 200:
+                    rows = resp.json()
+                    if isinstance(rows, list):
+                        for row in rows:
+                            if not isinstance(row, dict):
+                                continue
+                            pair = str(row.get("symbol") or "").upper()
+                            for sym, base in pair_to_entries.get(pair, ()):
+                                quote = self._parse_ticker_row(sym, base, row, now)
+                                if quote is not None:
+                                    out[sym] = quote
+                    return out
+                if resp.status_code != 400:
+                    resp.raise_for_status()
+
+            # Fallback per-symbol when batch returns 400 (unknown trading pair) or single symbol
+            for pair, entries in pair_to_entries.items():
+                resp = await client.get(url, params={"symbol": pair})
+                if resp.status_code != 200:
+                    continue
+                data = resp.json()
+                if not isinstance(data, dict):
+                    continue
+                for sym, base in entries:
+                    quote = self._parse_ticker_row(sym, base, data, now)
+                    if quote is not None:
+                        out[sym] = quote
         return out
 
     async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:

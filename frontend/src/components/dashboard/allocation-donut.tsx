@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { PieChart } from "lucide-react";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
-import { CHART_SERIES_COLORS } from "@/lib/chart-palette";
+import {
+  ASSET_CLASS_PALETTE,
+  ASSET_STRUCTURE_COLORS,
+  CHART_SERIES_COLORS,
+  type KnownAssetClass,
+} from "@/lib/chart-palette";
 import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
 import { animateDonutSweep } from "@/lib/motion";
 
@@ -61,12 +66,21 @@ export function AllocationDonut({
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
 
+  function resolveSliceColor(category: string, idx: number): string {
+    if (category === "cash") return ASSET_STRUCTURE_COLORS.cash;
+    const key = category.toUpperCase() as KnownAssetClass;
+    if (key in ASSET_CLASS_PALETTE) {
+      return ASSET_CLASS_PALETTE[key].color;
+    }
+    return CHART_COLORS[idx % CHART_COLORS.length];
+  }
+
   const segments = items.map((item, idx) => {
     const ratio = Math.min(1, Math.max(0, Number(item.ratio)));
     const dash = ratio * circumference;
     const seg = {
       ...item,
-      color: CHART_COLORS[idx % CHART_COLORS.length],
+      color: resolveSliceColor(item.category, idx),
       dash,
       offset,
       pct: ratio * 100,
