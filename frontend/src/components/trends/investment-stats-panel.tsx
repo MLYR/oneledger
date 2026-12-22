@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, History, RefreshCw, TrendingUp } from "lucide-react";
+import { History, RefreshCw, TrendingUp } from "lucide-react";
 import { pnlClass } from "@/components/investments/positions-table";
 import { DailyLedgerTable } from "@/components/trends/daily-ledger-table";
 import { DaySettlementCard } from "@/components/trends/day-settlement-card";
@@ -9,13 +9,27 @@ import { InvestmentKpiStrip } from "@/components/trends/investment-kpi-strip";
 import { InvestmentPeriodCharts } from "@/components/trends/investment-period-charts";
 import { MonthlyPnlCalendar } from "@/components/trends/monthly-pnl-calendar";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
+import {
+  DATE_RANGE_PRESETS,
+  type DateRangePresetId,
+  DateRangePicker,
+  MonthPicker,
+  formatIsoDate,
+  getPresetRange,
+} from "@/components/ui/date-picker";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { UiSelect } from "@/components/ui/ui-select";
-import type { DashboardTrendsResponse, TrendRange } from "@/lib/api/dashboard";
+import type { DashboardTrendsResponse } from "@/lib/api/dashboard";
 import type { PositionsSummaryOut } from "@/lib/api/investments";
 import { formatSignedMaskedMoney } from "@/lib/format";
 import { animatePanelReveal, animateProgressBars } from "@/lib/motion";
+
+export interface InvestmentDateQuery {
+  preset: "all" | DateRangePresetId | "custom" | "month";
+  startDate: string;
+  endDate: string;
+  month: string;
+}
 
 interface InvestmentStatsPanelProps {
   data: DashboardTrendsResponse | null;
@@ -24,22 +38,14 @@ interface InvestmentStatsPanelProps {
   backfilling: boolean;
   onBackfill30d: () => void;
   onRefresh: () => void;
-  range: TrendRange;
-  onRangeChange: (r: TrendRange) => void;
+  dateQuery: InvestmentDateQuery;
+  onDateQueryChange: (next: InvestmentDateQuery) => void;
   selectedDate: string | null;
   onSelectDate: (d: string) => void;
   onOpenPositionDetail: (positionId: string) => void;
   symbolToPositionId: Record<string, string>;
   privacyHidden: boolean;
 }
-
-const RANGES: Array<{ value: TrendRange; label: string }> = [
-  { value: "7d", label: "7D" },
-  { value: "30d", label: "30D" },
-  { value: "90d", label: "90D" },
-  { value: "ytd", label: "YTD" },
-  { value: "all", label: "ALL" },
-];
 
 export function InvestmentStatsPanel({
   data,
@@ -48,8 +54,8 @@ export function InvestmentStatsPanel({
   backfilling,
   onBackfill30d,
   onRefresh,
-  range,
-  onRangeChange,
+  dateQuery,
+  onDateQueryChange,
   selectedDate,
   onSelectDate,
   onOpenPositionDetail,
@@ -90,25 +96,8 @@ export function InvestmentStatsPanel({
     [points],
   );
 
-  const dateOptions = useMemo(
-    () =>
-      [...points].reverse().map((p) => ({
-        value: p.date,
-        label: `${p.date} (${
-          p.settlement_status === "pending_qdii"
-            ? "待公布"
-            : formatSignedMaskedMoney(p.daily_pnl, privacyHidden)
-        })`,
-      })),
-    [points, privacyHidden],
-  );
-
   const maxAttrAbs = useMemo(
-    () =>
-      Math.max(
-        ...(data?.holding_attribution ?? []).map((h) => Math.abs(Number(h.cumulative_pnl))),
-        1,
-      ),
+    () => Math.max(...(data?.holding_attribution ?? []).map((h) => Math.abs(Number(h.cumulative_pnl))), 1),
     [data],
   );
 
@@ -126,66 +115,93 @@ export function InvestmentStatsPanel({
 
   return (
     <div className="space-y-5">
-      {/* Toolbar: Range + Date Nav + Sync/Refresh Actions */}
+      {/* 与收支统计一致的时间范围工具栏 */}
       <div className="ol-surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <SegmentedControl
-          ariaLabel="选择投资统计时间区间"
-          options={RANGES}
-          value={range}
-          onChange={onRangeChange}
-        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              onDateQueryChange({
+                preset: "all",
+                startDate: "",
+                endDate: "",
+                month: dateQuery.month,
+              })
+            }
+            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+              dateQuery.preset === "all"
+                ? "border-accent-border bg-accent-soft font-semibold text-accent-ink"
+                : "border-border bg-surface-subtle text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            全部
+          </button>
+          {DATE_RANGE_PRESETS.slice(0, 7).map((p) => {
+            const active = dateQuery.preset === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  const r = getPresetRange(p.id);
+                  onDateQueryChange({
+                    preset: p.id,
+                    startDate: r.start,
+                    endDate: r.end,
+                    month: r.end.slice(0, 7),
+                  });
+                }}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? "border-accent-border bg-accent-soft font-semibold text-accent-ink"
+                    : "border-border bg-surface-subtle text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              disabled={selectedIdx <= 0}
-              onClick={() => selectedIdx > 0 && onSelectDate(points[selectedIdx - 1].date)}
-              aria-label="上一交易日"
-              title="上一交易日"
-              className="ol-tool-btn h-8 w-8 px-0"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            <UiSelect
-              ariaLabel="选择交割日期"
-              size="sm"
-              value={selectedPoint?.date ?? ""}
-              onValueChange={onSelectDate}
-              options={dateOptions}
-              className="min-w-[178px]"
-              triggerClassName="font-mono tabular-nums"
-            />
-
-            <button
-              type="button"
-              disabled={selectedIdx < 0 || selectedIdx >= points.length - 1}
-              onClick={() =>
-                selectedIdx >= 0 &&
-                selectedIdx < points.length - 1 &&
-                onSelectDate(points[selectedIdx + 1].date)
+          <DateRangePicker
+            startDate={dateQuery.startDate}
+            endDate={dateQuery.endDate}
+            allowClear
+            ariaLabel="自定义投资统计日期区间"
+            placeholder="全部日期"
+            onChange={(next) => {
+              if (!next.start) {
+                onDateQueryChange({ preset: "all", startDate: "", endDate: "", month: dateQuery.month });
+                return;
               }
-              aria-label="下一交易日"
-              title="下一交易日"
-              className="ol-tool-btn h-8 w-8 px-0"
-            >
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          {settledDate ? (
-            <button
-              type="button"
-              onClick={() => onSelectDate(settledDate)}
-              className="ol-tool-btn h-8 px-2.5 text-accent-ink"
-            >
-              最近已结算 ({String(settledDate).slice(5)})
-            </button>
-          ) : null}
-
+              const endStr = next.end || next.start;
+              onDateQueryChange({
+                preset: "custom",
+                startDate: next.start,
+                endDate: endStr,
+                month: endStr.slice(0, 7),
+              });
+            }}
+          />
+          <MonthPicker
+            value={dateQuery.month}
+            ariaLabel="按整月切换投资统计"
+            onChange={(m) => {
+              const s = `${m}-01`;
+              const [y, mo] = m.split("-").map(Number);
+              const lastDay = new Date(y, mo, 0).getDate();
+              const monthEndStr = `${m}-${String(lastDay).padStart(2, "0")}`;
+              const todayStr = formatIsoDate(new Date());
+              onDateQueryChange({
+                preset: "month",
+                startDate: s,
+                endDate: monthEndStr > todayStr && s <= todayStr ? todayStr : monthEndStr,
+                month: m,
+              });
+            }}
+          />
           <span className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
-
           <button
             type="button"
             disabled={backfilling}
@@ -193,13 +209,9 @@ export function InvestmentStatsPanel({
             title="拉取近 30 日官方净值并重算历史收益快照"
             className="ol-tool-btn h-8"
           >
-            <History
-              className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
+            <History className={`h-3.5 w-3.5 ${backfilling ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>{backfilling ? "重算中..." : "同步重算"}</span>
           </button>
-
           <button
             type="button"
             onClick={onRefresh}
@@ -207,15 +219,11 @@ export function InvestmentStatsPanel({
             title="刷新行情"
             className="ol-tool-btn h-8 w-8 px-0"
           >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* 4-Column Portfolio KPI Strip */}
       <InvestmentKpiStrip
         baseCurrency={ccy}
         latestPoint={latestPoint}
@@ -224,20 +232,28 @@ export function InvestmentStatsPanel({
         privacyHidden={privacyHidden}
       />
 
-      {/* 1.25fr : 1fr Day Settlement Spotlight + Waterfall */}
       {selectedPoint ? (
         <DaySettlementCard
           selectedPoint={selectedPoint}
           recentPoints={points}
+          latestSettledDate={settledDate}
           onSelectDate={onSelectDate}
           baseCurrency={ccy}
           symbolToPositionId={symbolToPositionId}
           onOpenPositionDetail={onOpenPositionDetail}
           privacyHidden={privacyHidden}
         />
-      ) : null}
+      ) : (
+        <div className="ol-surface-card p-8">
+          <EmptyState
+            icon={TrendingUp}
+            title="当前时间范围内暂无投资收益记录"
+            description="可切换「全部」或选择其他月份/区间查看。"
+            compact
+          />
+        </div>
+      )}
 
-      {/* Bottom 4-Tab Analytics Workbench */}
       <section className="ol-surface-card min-w-0 space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <SegmentedControl
@@ -248,11 +264,7 @@ export function InvestmentStatsPanel({
               { value: "charts", label: "走势与周期" },
               { value: "calendar", label: "月度日历" },
               { value: "ledger", label: "每日台账", count: tradingPointsCount },
-              {
-                value: "attribution",
-                label: "按品种累计",
-                count: data?.holding_attribution?.length ?? 0,
-              },
+              { value: "attribution", label: "按品种累计", count: data?.holding_attribution?.length ?? 0 },
             ]}
           />
         </div>
@@ -307,16 +319,8 @@ export function InvestmentStatsPanel({
                             title: h.name,
                             subtitle: `${h.symbol} · ${h.win_days ?? 0}盈 / ${h.loss_days ?? 0}亏`,
                             rows: [
-                              {
-                                label: "区间累计",
-                                value: formatSignedMaskedMoney(h.cumulative_pnl, privacyHidden),
-                                color: col,
-                                emphasis: true,
-                              },
-                              {
-                                label: "最近一日",
-                                value: formatSignedMaskedMoney(h.latest_pnl ?? "0.00", privacyHidden),
-                              },
+                              { label: "区间累计", value: formatSignedMaskedMoney(h.cumulative_pnl, privacyHidden), color: col, emphasis: true },
+                              { label: "最近一日", value: formatSignedMaskedMoney(h.latest_pnl ?? "0.00", privacyHidden) },
                             ],
                             footer: posId ? "点击查看持仓详情" : undefined,
                           },
@@ -332,22 +336,13 @@ export function InvestmentStatsPanel({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-foreground">{h.name}</span>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {h.symbol}
-                          </span>
+                          <span className="font-mono text-[11px] text-muted-foreground">{h.symbol}</span>
                           <span className="text-[11px] text-muted-foreground tabular-nums">
                             {h.win_days ?? 0} 盈 / {h.loss_days ?? 0} 亏
                           </span>
                         </div>
                         <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface">
-                          <div
-                            data-progress-fill
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${Math.max(3, pct)}%`,
-                              backgroundColor: col,
-                            }}
-                          />
+                          <div data-progress-fill className="h-full rounded-full" style={{ width: `${Math.max(3, pct)}%`, backgroundColor: col }} />
                         </div>
                       </div>
                       <div className="shrink-0 text-right tabular-nums">

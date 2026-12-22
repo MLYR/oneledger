@@ -94,9 +94,11 @@
   --border-strong: rgba(24, 24, 24, 0.14);
   --primary: #4fc4cf;
   --primary-foreground: #181818;
-  --chart-1: #2ba8b5;
-  --chart-2: #994ff3;
-  --chart-3: #d9a01c;
+  --chart-1: #2ba8b5; /* 深薄荷青：总资产 / A股 / 主系列 */
+  --chart-2: #7c6ae6; /* 柔和薰衣草紫：投资总资产 / QDII / 辅系列 */
+  --chart-3: #d49b35; /* 暖琥珀金：可用资金 / 公募基金 / 均值线 */
+  --chart-4: #4f7fd9; /* 静谧钢蓝：美股 / 扩展系列 */
+  --chart-5: #8c7a9b; /* 高级雾紫灰：港股 / 扩展系列 */
 }
 
 /* ================= Deep Obsidian Liquid Glass（暗色模式） ================= */
@@ -111,14 +113,16 @@
   --primary: #4fc4cf;
   --primary-foreground: #090a0d;
   --chart-1: #4fc4cf;
-  --chart-2: #b784ff;
-  --chart-3: #fbdd74;
+  --chart-2: #a393f5;
+  --chart-3: #e8be5a;
+  --chart-4: #78a5f0;
+  --chart-5: #a89bb8;
 }
 ```
 
 ### 日历格子与图表浮窗规范
 - **高对比度日历块（全站统一）**：`.ol-nw-cell`（绑定 `--surface-hover` 与 `--border-strong`，解决液态玻璃亮色模式下白色细边与底卡融色）、`.ol-nw-cell-empty`（当月无数据日期灰底，使用 `<div aria-disabled="true" onMouseEnter={hideTooltip}>` 防止禁用按钮吞掉鼠标事件）与 `.ol-nw-cell-blank`（月初/月末占位虚线框），统一复用于「总资产日历」「自然月收益日历」与「消费热力日历」。
-- **全局浮窗 `ChartTooltipProvider`**：`showTooltip`/`hideTooltip` 严禁调用无属性限定的 `gsap.killTweensOf(el)`（会永久销毁 GSAP `quickTo` 内部 Tween），统一使用 `gsap.killTweensOf(el, "opacity,autoAlpha,scale")` 并在瞬移时通过 `quickTo(v, v)` 重置位置。
+- **全局浮窗 `ChartTooltipProvider`**：采用「外层 `posRef` 仅做 GSAP `quickTo(x, y)` 定位 + 内层视觉卡片声明式 CSS `opacity/scale/visibility` 过渡」的双层解耦架构；严禁对 `quickTo` 目标节点混用 `gsap.fromTo` 与属性过滤 `gsap.killTweensOf(el, props)`（会触发 GSAP 3.15.1 永生僵尸 Tween，使浮窗每帧被拍回隐藏）。瞬移校准通过 `quickTo(v, v)` 完成。
 
 ---
 
@@ -152,8 +156,8 @@
    - 持仓与账户等高双栏：左为「持仓异动 Top 5」、右为「核心账户与负债快照」，网格采用 `items-stretch` 与 `h-full flex flex-col` 等高对齐（账户列表自动均衡分布间距）；底部衔接近期日常收支流水。
 2. **每日统计与趋势 (`/trends`)** — 右上角吸顶切换三大视角：
    - **总资产**：月度 4-KPI 摘要 + 「日历视图 / 走势曲线」切换。日历采用 `.ol-nw-cell` 高对比块展示净资产与当日盈亏/收入/支出，悬浮框以独立 3 行精确两位小数展示现金及账户 / 投资总资产 / 负债合计（无「万」缩写）；走势曲线采用 `ResizeObserver` 满宽自适应 `340px` SVG，支持全部对比 / 总资产 / 投资总资产 / 资金账户切换与点击日期联动底部 `NetWorthDayDetail`。
-   - **投资统计**：交割卡、股/基对比、近 20 日每日盈亏、双图走势与周期统计、自然月收益日历（统一 `.ol-nw-cell` 样式）、每日台账（自动过滤 `non_trading` 休市日且 Tab 计数仅统计交易日）与按品种累计。
-   - **收支统计**：区间收支趋势、分类支出占比环形图（标题旁单一 `可下钻` 徽标 + 二级下钻）、消费热力日历（与总资产日历样式对齐）与单日消费明细、预算与支付渠道分布、消费习惯与大额 Top 10。
+   - **投资统计**：顶部时间范围工具栏与「收支统计」统一（`全部` + 预设胶囊 + `DateRangePicker` + `MonthPicker`）；当日收益交割卡移除「股票 vs 基金」横向条，改为固定左 Y 轴、支持左右滑动的**多持仓种类分色双向堆叠柱状图 (`DayStackedPnlChart`)** 并与时间范围完全联动（内置上/下交易日与最近结算快捷切换）；全站所有柱状图统一配备整列全高透明悬停热区（鼠标落在该列任意高度即触发列底高亮与悬浮框）；其余保留双图走势与周期统计、自然月收益日历（统一 `.ol-nw-cell` 样式）、每日台账（自动过滤 `non_trading` 休市日且 Tab 计数仅统计交易日）与按品种累计。
+   - **收支统计**：区间收支趋势、分类支出占比环形图（标题旁单一 `可下钻` 徽标 + 二级下钻）、消费热力日历（与总资产日历样式对齐）与单日消费明细、预算与支付渠道分布、消费习惯与大额 Top 10；全站统计图配色统一收口于 `lib/chart-palette.ts`（剔除撞车涨跌红绿的高饱和色，同概念全站同色）；`Calendar` 与 `DateRangePicker` 采用 `.ol-cal-*` 无缝连续区间胶囊带、2-click 草稿流（首点不重载页面）与悬停实时区间预览，修复左右切月层级并高亮命中预设。
 3. **投资持仓 (`/investments`)**
    - 顶部汇总条：总市值、最新结算（当 `latest_settled_date` 为今日时显示「今日已结算」，否则「昨日已结算」；首页同步动态显示「今日/昨日已完整结算」）、今日实时/估算（已结算的 Tier 3 QDII 官方净值不再重复计入）、总浮动盈亏（可一键展开拆看**标的涨跌 vs 汇率损益**）、累计已实现盈亏与分红。
    - 分组切换（按市场 / 按账户）+ 持仓数据表（名称代码、最新价/估徽标、最新已结算、今日实时、持仓均价、市值、浮动盈亏）；股票收盘后显示 `MM-DD 收盘` 并保留当日收盘盈亏，盘前/周末无当日成交显示 `待开盘`；QDII 官方净值落库后在未达 `50%` 新鲜权重前保持官方净值与 `待开盘`。

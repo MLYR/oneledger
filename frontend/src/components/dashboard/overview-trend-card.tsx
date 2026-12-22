@@ -140,7 +140,46 @@ export function OverviewTrendCard({
               !(idx > 0 && idx < activePoints.length - 1 && activePoints.length - 1 - idx < labelStep * 0.55);
 
             return (
-              <g key={p.date}>
+              <g
+                key={p.date}
+                className="cursor-pointer"
+                onMouseEnter={(e) => {
+                  setHoverIdx(idx);
+                  showTooltip(
+                    {
+                      title: p.date,
+                      subtitle: `主币种 ${baseCurrency}`,
+                      rows: [
+                        {
+                          label: "当日盈亏",
+                          value: formatSignedMaskedMoney(p.daily_pnl, privacyHidden),
+                          color: fill,
+                          emphasis: true,
+                        },
+                        { label: "累计收益", value: formatSignedMaskedMoney(p.cumulative_pnl, privacyHidden) },
+                        { label: "总净资产", value: formatMaskedMoney(p.net_worth, privacyHidden) },
+                      ],
+                    },
+                    e.clientX,
+                    e.clientY,
+                  );
+                }}
+                onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
+                onMouseLeave={() => {
+                  setHoverIdx(null);
+                  hideTooltip();
+                }}
+              >
+                <rect
+                  x={padL + slotW * idx}
+                  y={padT}
+                  width={slotW}
+                  height={plotH}
+                  rx="3"
+                  pointerEvents="all"
+                  fill={hoverIdx === idx ? "var(--accent-soft)" : "transparent"}
+                  opacity={hoverIdx === idx ? 0.45 : 0}
+                />
                 <rect
                   data-ov-bar
                   x={cx - barW / 2}
@@ -151,33 +190,7 @@ export function OverviewTrendCard({
                   fill={fill}
                   opacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.45}
                   style={{ transformOrigin: `${cx}px ${zeroY}px` }}
-                  className="cursor-pointer transition-opacity"
-                  onMouseEnter={(e) => {
-                    setHoverIdx(idx);
-                    showTooltip(
-                      {
-                        title: p.date,
-                        subtitle: `主币种 ${baseCurrency}`,
-                        rows: [
-                          {
-                            label: "当日盈亏",
-                            value: formatSignedMaskedMoney(p.daily_pnl, privacyHidden),
-                            color: fill,
-                            emphasis: true,
-                          },
-                          { label: "累计收益", value: formatSignedMaskedMoney(p.cumulative_pnl, privacyHidden) },
-                          { label: "总净资产", value: formatMaskedMoney(p.net_worth, privacyHidden) },
-                        ],
-                      },
-                      e.clientX,
-                      e.clientY,
-                    );
-                  }}
-                  onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
-                  onMouseLeave={() => {
-                    setHoverIdx(null);
-                    hideTooltip();
-                  }}
+                  className="pointer-events-none transition-opacity"
                 />
                 {showLbl ? (
                   <text
@@ -186,7 +199,7 @@ export function OverviewTrendCard({
                     textAnchor="middle"
                     fill="var(--muted-foreground)"
                     fontSize="11"
-                    className="font-mono tabular-nums"
+                    className="pointer-events-none font-mono tabular-nums"
                   >
                     {p.date.slice(5)}
                   </text>

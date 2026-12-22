@@ -137,7 +137,66 @@ export function InvestmentDailyBarChart({
           !(i > 0 && i < points.length - 1 && points.length - 1 - i < stepLabel * 0.55);
 
         return (
-          <g key={d.date}>
+          <g
+            key={d.date}
+            className="cursor-pointer"
+            onClick={() => {
+              hideTooltip();
+              onSelectDate(d.date);
+            }}
+            onMouseEnter={(e) => {
+              setHoverIdx(i);
+              showTooltip(
+                {
+                  title: d.date,
+                  subtitle:
+                    d.settlement_status === "pending_qdii"
+                      ? "QDII 待公布"
+                      : d.settlement_status === "intraday"
+                        ? "盘中估算"
+                        : "已结算交易日",
+                  rows: [
+                    {
+                      label: "总盈亏",
+                      value: `${formatSignedMaskedMoney(d.daily_pnl, privacyHidden)}${
+                        d.daily_pnl_pct ? ` (${formatSigned(d.daily_pnl_pct)}%)` : ""
+                      }`,
+                      color,
+                      emphasis: true,
+                    },
+                    {
+                      label: "A股/股票",
+                      value: formatSignedMaskedMoney(d.stock_pnl, privacyHidden),
+                      color: "var(--chart-1)",
+                    },
+                    {
+                      label: "QDII/基金",
+                      value: formatSignedMaskedMoney(d.fund_pnl, privacyHidden),
+                      color: "var(--chart-3)",
+                    },
+                  ],
+                  footer: "点击选中该交易日",
+                },
+                e.clientX,
+                e.clientY,
+              );
+            }}
+            onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
+            onMouseLeave={() => {
+              setHoverIdx(null);
+              hideTooltip();
+            }}
+          >
+            <rect
+              x={padL + slotW * i}
+              y={padT}
+              width={slotW}
+              height={plotH}
+              rx={4}
+              pointerEvents="all"
+              fill={isHover || isSel ? "var(--accent-soft)" : "transparent"}
+              opacity={isHover ? 0.5 : isSel ? 0.3 : 0}
+            />
             <rect
               data-daily-bar
               data-dir={isGain ? "up" : "down"}
@@ -150,53 +209,7 @@ export function InvestmentDailyBarChart({
               opacity={hoverIdx === null || isHover || isSel ? 1 : 0.45}
               stroke={isSel ? "var(--primary)" : "none"}
               strokeWidth={isSel ? 2 : 0}
-              className="cursor-pointer transition-opacity"
-              onClick={() => {
-                hideTooltip();
-                onSelectDate(d.date);
-              }}
-              onMouseEnter={(e) => {
-                setHoverIdx(i);
-                showTooltip(
-                  {
-                    title: d.date,
-                    subtitle:
-                      d.settlement_status === "pending_qdii"
-                        ? "QDII 待公布"
-                        : d.settlement_status === "intraday"
-                          ? "盘中估算"
-                          : "已结算交易日",
-                    rows: [
-                      {
-                        label: "总盈亏",
-                        value: `${formatSignedMaskedMoney(d.daily_pnl, privacyHidden)}${
-                          d.daily_pnl_pct ? ` (${formatSigned(d.daily_pnl_pct)}%)` : ""
-                        }`,
-                        color,
-                        emphasis: true,
-                      },
-                      {
-                        label: "A股/股票",
-                        value: formatSignedMaskedMoney(d.stock_pnl, privacyHidden),
-                        color: "var(--chart-1)",
-                      },
-                      {
-                        label: "QDII/基金",
-                        value: formatSignedMaskedMoney(d.fund_pnl, privacyHidden),
-                        color: "var(--chart-3)",
-                      },
-                    ],
-                    footer: "点击选中该交易日",
-                  },
-                  e.clientX,
-                  e.clientY,
-                );
-              }}
-              onMouseMove={(e) => moveTooltip(e.clientX, e.clientY)}
-              onMouseLeave={() => {
-                setHoverIdx(null);
-                hideTooltip();
-              }}
+              className="pointer-events-none transition-opacity"
             />
             {showLabel ? (
               <text
@@ -206,7 +219,7 @@ export function InvestmentDailyBarChart({
                 fill={isSel ? "var(--accent-ink)" : "var(--muted-foreground)"}
                 fontWeight={isSel ? 700 : 500}
                 fontSize="11"
-                className="font-mono tabular-nums"
+                className="pointer-events-none font-mono tabular-nums"
               >
                 {d.date.slice(5)}
               </text>

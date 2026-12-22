@@ -74,7 +74,7 @@ export function InvestmentGroupedPeriodBarChart({
     series: [
       { name: "总盈亏", val: Number(b.total_pnl), raw: b.total_pnl, color: "var(--foreground)" },
       { name: "A股", val: Number(b.stock_pnl), raw: b.stock_pnl, color: "var(--chart-1)" },
-      { name: "QDII", val: Number(b.fund_pnl), raw: b.fund_pnl, color: "var(--chart-3)" },
+      { name: "QDII", val: Number(b.fund_pnl), raw: b.fund_pnl, color: "var(--chart-2)" },
     ],
   }));
 
@@ -162,12 +162,13 @@ export function InvestmentGroupedPeriodBarChart({
             }}
           >
             <rect
-              x={cx - slotW / 2 + 2}
+              x={padL + slotW * gi}
               y={padT}
-              width={Math.max(10, slotW - 4)}
+              width={slotW}
               height={plotH}
+              pointerEvents="all"
               fill="var(--accent-soft)"
-              opacity={isHover ? 0.25 : 0}
+              opacity={isHover ? 0.35 : 0}
               rx={4}
             />
             {g.series.map((s, si) => {
@@ -187,6 +188,7 @@ export function InvestmentGroupedPeriodBarChart({
                   rx={3}
                   fill={s.color}
                   opacity={hoverGroup === null || isHover ? 1 : 0.45}
+                  className="pointer-events-none"
                 />
               );
             })}
@@ -197,7 +199,7 @@ export function InvestmentGroupedPeriodBarChart({
               fill="var(--secondary-foreground)"
               fontSize="11"
               fontWeight="600"
-              className="tabular-nums"
+              className="pointer-events-none tabular-nums"
             >
               {g.period}
             </text>

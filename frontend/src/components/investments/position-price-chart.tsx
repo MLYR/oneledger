@@ -366,26 +366,16 @@ export function PositionPriceChart({
           {dailyPnlSeries.map((pt, idx) => {
             const val = Number(pt.daily_pnl);
             const h = (Math.abs(val) / maxAbs) * (plotH / 2 - 4);
-            const x =
-              dailyPnlSeries.length === 1
-                ? padLeft + plotW / 2 - barW / 2
-                : padLeft + (idx / (dailyPnlSeries.length - 1)) * (plotW - barW);
+            const slotW = plotW / Math.max(dailyPnlSeries.length, 1);
+            const slotX = padLeft + idx * slotW;
+            const x = slotX + (slotW - barW) / 2;
             const y = val >= 0 ? zeroY - h : zeroY;
             const fill = val >= 0 ? "var(--pnl-up)" : "var(--pnl-down)";
             const isHovered = hoverIdx === idx;
             return (
-              <rect
+              <g
                 key={pt.date}
-                data-pos-pnl-bar
-                x={x}
-                y={y}
-                width={barW}
-                height={Math.max(2, h)}
-                rx="2"
-                fill={fill}
-                opacity={hoverIdx === null || isHovered ? 1 : 0.45}
-                style={{ transformOrigin: `${x + barW / 2}px ${zeroY}px` }}
-                className="cursor-pointer transition-opacity"
+                className="cursor-pointer"
                 onMouseEnter={(e) => {
                   setHoverIdx(idx);
                   showTooltip(
@@ -414,7 +404,30 @@ export function PositionPriceChart({
                   setHoverIdx(null);
                   hideTooltip();
                 }}
-              />
+              >
+                <rect
+                  x={slotX}
+                  y={padTop}
+                  width={slotW}
+                  height={plotH}
+                  rx="2"
+                  pointerEvents="all"
+                  fill={isHovered ? "var(--accent-soft)" : "transparent"}
+                  opacity={isHovered ? 0.45 : 0}
+                />
+                <rect
+                  data-pos-pnl-bar
+                  x={x}
+                  y={y}
+                  width={barW}
+                  height={Math.max(2, h)}
+                  rx="2"
+                  fill={fill}
+                  opacity={hoverIdx === null || isHovered ? 1 : 0.45}
+                  style={{ transformOrigin: `${x + barW / 2}px ${zeroY}px` }}
+                  className="pointer-events-none transition-opacity"
+                />
+              </g>
             );
           })}
 

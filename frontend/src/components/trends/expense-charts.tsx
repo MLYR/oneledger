@@ -206,7 +206,7 @@ export function ExpenseTrendChart({
             y1={avgY}
             x2={W - padR}
             y2={avgY}
-            stroke="var(--warning)"
+            stroke="var(--chart-3)"
             strokeWidth="1.35"
             strokeDasharray="5 4"
             className="pointer-events-none"
@@ -238,13 +238,13 @@ export function ExpenseTrendChart({
                       {
                         label: "支出",
                         value: formatMaskedMoney(b.rawExpense, privacyHidden),
-                        color: "var(--primary)",
+                        color: "var(--chart-1)",
                         emphasis: true,
                       },
                       {
                         label: "收入",
                         value: formatMaskedMoney(b.rawIncome, privacyHidden),
-                        color: "var(--success)",
+                        color: "var(--income)",
                       },
                       {
                         label: "净结余",
@@ -268,6 +268,7 @@ export function ExpenseTrendChart({
                 y={padT}
                 width={slotW}
                 height={plotH}
+                pointerEvents="all"
                 fill={isHover || isSel ? "var(--accent-soft)" : "transparent"}
                 opacity={isHover || isSel ? 0.35 : 0}
                 rx="3"
@@ -280,9 +281,10 @@ export function ExpenseTrendChart({
                   width={barW}
                   height={Math.max(2, expH)}
                   rx="2.5"
-                  fill="var(--primary)"
+                  fill="var(--chart-1)"
                   opacity={hoverIdx === null || isHover || isSel ? 1 : 0.45}
                   style={{ transformOrigin: `${cx}px ${baselineY}px` }}
+                  className="pointer-events-none"
                 />
               ) : null}
               {b.income > 0 ? (
@@ -293,9 +295,10 @@ export function ExpenseTrendChart({
                   width={barW}
                   height={Math.max(2, incH)}
                   rx="2.5"
-                  fill="var(--success)"
+                  fill="var(--income)"
                   opacity={hoverIdx === null || isHover || isSel ? 1 : 0.45}
                   style={{ transformOrigin: `${cx}px ${baselineY}px` }}
+                  className="pointer-events-none"
                 />
               ) : null}
               {showLbl ? (
@@ -306,7 +309,7 @@ export function ExpenseTrendChart({
                   fill={isSel ? "var(--accent-ink)" : "var(--muted-foreground)"}
                   fontWeight={isSel ? 700 : 500}
                   fontSize="10.5"
-                  className="font-mono tabular-nums"
+                  className="pointer-events-none font-mono tabular-nums"
                 >
                   {b.label}
                 </text>
@@ -320,17 +323,17 @@ export function ExpenseTrendChart({
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-primary" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "var(--chart-1)" }} aria-hidden="true" />
             <span>日常支出</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-success" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "var(--income)" }} aria-hidden="true" />
             <span>日常收入</span>
           </span>
         </div>
         {granularity === "day" && avgNum > 0 ? (
           <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span className="inline-block w-3.5 border-t-2 border-dashed border-warning" aria-hidden="true" />
+            <span className="inline-block w-3.5 border-t-2 border-dashed" style={{ borderColor: "var(--chart-3)" }} aria-hidden="true" />
             <span>日均支出 {formatMaskedMoney(avgDailyExpense, privacyHidden)}</span>
           </span>
         ) : null}

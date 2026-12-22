@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import { PositionDetailDrawer } from "@/components/investments/position-detail-drawer";
 import { DATA_CHANGED_EVENT } from "@/components/layout/app-shell";
 import { ExpenseStatsPanel } from "@/components/trends/expense-stats-panel";
-import { InvestmentStatsPanel } from "@/components/trends/investment-stats-panel";
+import {
+  type InvestmentDateQuery,
+  InvestmentStatsPanel,
+} from "@/components/trends/investment-stats-panel";
 import { NetWorthCalendarPanel } from "@/components/trends/net-worth-calendar-panel";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
@@ -14,7 +17,6 @@ import { getCached, setCached } from "@/lib/api/cache";
 import { ApiError, isNetworkError } from "@/lib/api/client";
 import {
   type DashboardTrendsResponse,
-  type TrendRange,
   backfillSnapshots,
   fetchInvestmentStats,
 } from "@/lib/api/dashboard";
@@ -34,11 +36,20 @@ import { animatePanelReveal, animateRefreshSettle } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
 
 const POSITIONS_META_CACHE_KEY = "dashboard:positions-meta:active";
+const ALL_STATS_KEY = "dashboard:investment-stats:all";
 
 function isoDateDaysAgo(days: number): string {
   const dt = new Date();
   dt.setDate(dt.getDate() - days);
-  return dt.toISOString().slice(0, 10);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function localMonthStr(): string {
+  const dt = new Date();
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function buildSymMap(posRes: PositionsResponse | null): Record<string, string> {
@@ -52,15 +63,24 @@ function buildSymMap(posRes: PositionsResponse | null): Record<string, string> {
 export default function TrendsPage() {
   const { privacyHidden } = useThemePrefs();
   const [section, setSection] = useState<"net_worth" | "investment" | "expense">("net_worth");
-  const [range, setRange] = useState<TrendRange>("all");
-  const [data, setData] = useState<DashboardTrendsResponse | null>(() =>
-    getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
+  const [invQuery, setInvQuery] = useState<InvestmentDateQuery>(() => ({
+    preset: "all",
+    startDate: "",
+    endDate: "",
+    month: localMonthStr(),
+  }));
+
+  const [netWorthData, setNetWorthData] = useState<DashboardTrendsResponse | null>(() =>
+    getCached<DashboardTrendsResponse>(ALL_STATS_KEY),
+  );
+  const [invData, setInvData] = useState<DashboardTrendsResponse | null>(() =>
+    getCached<DashboardTrendsResponse>(ALL_STATS_KEY),
   );
   const [positionsSummary, setPositionsSummary] = useState<PositionsSummaryOut | null>(
     () => getCached<PositionsResponse>(POSITIONS_META_CACHE_KEY)?.summary ?? null,
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(() => {
-    const cached = getCached<DashboardTrendsResponse>("dashboard:investment-stats:all");
+    const cached = getCached<DashboardTrendsResponse>(ALL_STATS_KEY);
     if (cached?.latest_settled_date) return cached.latest_settled_date;
     const pts = cached?.points ?? [];
     return pts.length > 0 ? pts[pts.length - 1].date : null;
@@ -69,9 +89,7 @@ export default function TrendsPage() {
     buildSymMap(getCached<PositionsResponse>(POSITIONS_META_CACHE_KEY)),
   );
   const [detailPositionId, setDetailPositionId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(
-    () => !getCached<DashboardTrendsResponse>("dashboard:investment-stats:all"),
-  );
+  const [loading, setLoading] = useState(() => !getCached<DashboardTrendsResponse>(ALL_STATS_KEY));
   const [refreshing, setRefreshing] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,12 +119,26 @@ export default function TrendsPage() {
     }
   }, []);
 
+  const loadNetWorthAll = useCallback(async () => {
+    try {
+      const res = await fetchInvestmentStats({ range: "all" });
+      setNetWorthData(res);
+      setCached(ALL_STATS_KEY, res);
+    } catch {
+      // keep existing cached snapshot
+    }
+  }, []);
+
   const loadInvestmentStats = useCallback(
-    async (r: TrendRange, forceRefreshPositions = false) => {
-      const key = `dashboard:investment-stats:${r}`;
+    async (query: InvestmentDateQuery, forceRefreshPositions = false) => {
+      const isAll = query.preset === "all" || (!query.startDate && !query.endDate);
+      const key = isAll
+        ? ALL_STATS_KEY
+        : `dashboard:investment-stats:${query.startDate}:${query.endDate}`;
       const cached = getCached<DashboardTrendsResponse>(key);
       if (cached) {
-        setData(cached);
+        setInvData(cached);
+        if (isAll) setNetWorthData(cached);
         const pts = cached.points ?? [];
         setSelectedDate(
           cached.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null),
@@ -121,13 +153,18 @@ export default function TrendsPage() {
       }
       setError(null);
 
-      // Decoupled: fetch pure-DB investment stats without waiting on live position quotes
       void loadPositionsMeta(forceRefreshPositions);
+      if (!isAll) void loadNetWorthAll();
 
       try {
-        const res = await fetchInvestmentStats(r);
-        setData(res);
+        const res = await fetchInvestmentStats(
+          isAll
+            ? { range: "all" }
+            : { start_date: query.startDate, end_date: query.endDate },
+        );
+        setInvData(res);
         setCached(key, res);
+        if (isAll) setNetWorthData(res);
         const pts = res.points ?? [];
         setSelectedDate(
           res.latest_settled_date ?? (pts.length > 0 ? pts[pts.length - 1].date : null),
@@ -137,9 +174,7 @@ export default function TrendsPage() {
           toast.success("统计数据已刷新");
         }
       } catch (err: unknown) {
-        if (isNetworkError(err) && cached) {
-          return;
-        }
+        if (isNetworkError(err) && cached) return;
         const msg =
           err instanceof ApiError && err.status === 401
             ? "请先登录后查看统计。"
@@ -157,23 +192,23 @@ export default function TrendsPage() {
         }
       }
     },
-    [loadPositionsMeta],
+    [loadPositionsMeta, loadNetWorthAll],
   );
 
   useEffect(() => {
-    void loadInvestmentStats(range, false);
-  }, [loadInvestmentStats, range]);
+    void loadInvestmentStats(invQuery, false);
+  }, [loadInvestmentStats, invQuery]);
 
   useEffect(() => {
-    const onDataChanged = () => void loadInvestmentStats(range, false);
-    const onGlobalRefresh = () => void loadInvestmentStats(range, true);
+    const onDataChanged = () => void loadInvestmentStats(invQuery, false);
+    const onGlobalRefresh = () => void loadInvestmentStats(invQuery, true);
     window.addEventListener(DATA_CHANGED_EVENT, onDataChanged);
     window.addEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
     return () => {
       window.removeEventListener(DATA_CHANGED_EVENT, onDataChanged);
       window.removeEventListener(GLOBAL_REFRESH_EVENT, onGlobalRefresh);
     };
-  }, [loadInvestmentStats, range]);
+  }, [loadInvestmentStats, invQuery]);
 
   useEffect(() => {
     animatePanelReveal(panelRef.current);
@@ -197,7 +232,7 @@ export default function TrendsPage() {
           `已重算 ${res.snapshots_recalculated} 天历史快照（同步多市场行情 ${res.nav_bars_upserted} 条）`,
         );
       }
-      await loadInvestmentStats(range, false);
+      await loadInvestmentStats(invQuery, false);
     } catch (err: unknown) {
       const msg =
         err instanceof ApiError || isNetworkError(err) ? err.message : "回补历史行情与快照失败";
@@ -242,7 +277,7 @@ export default function TrendsPage() {
       >
         {section === "net_worth" ? (
           <NetWorthCalendarPanel
-            data={data}
+            data={netWorthData}
             loading={loading}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
@@ -252,14 +287,14 @@ export default function TrendsPage() {
           />
         ) : section === "investment" ? (
           <InvestmentStatsPanel
-            data={data}
+            data={invData}
             positionsSummary={positionsSummary}
             loading={loading}
             backfilling={backfilling}
             onBackfill30d={() => void handleBackfill30d()}
-            onRefresh={() => void loadInvestmentStats(range, true)}
-            range={range}
-            onRangeChange={setRange}
+            onRefresh={() => void loadInvestmentStats(invQuery, true)}
+            dateQuery={invQuery}
+            onDateQueryChange={setInvQuery}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
             onOpenPositionDetail={(pid) => setDetailPositionId(pid)}
