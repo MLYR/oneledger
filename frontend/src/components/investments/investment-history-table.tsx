@@ -4,7 +4,11 @@ import { History, Pencil, Trash2 } from "lucide-react";
 import { trimTrailingZeros } from "@/components/investments/positions-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { InvestmentTxOut } from "@/lib/api/investments";
-import { formatGroupedDecimal, formatMaskedMoney } from "@/lib/format";
+import {
+  formatGroupedDecimal,
+  formatInvestmentEventType,
+  formatMaskedMoney,
+} from "@/lib/format";
 
 interface HistoryFilter {
   accountId: string;
@@ -98,7 +102,7 @@ export function InvestmentHistoryTable({
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="rounded-[var(--radius-sm)] border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-foreground">
-                      {tx.event_type}
+                      {formatInvestmentEventType(tx.event_type)}
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">

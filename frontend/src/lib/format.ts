@@ -138,3 +138,20 @@ export function formatTxSource(source?: string | null): string | null {
   }
   return source;
 }
+
+const INVESTMENT_EVENT_LABEL_MAP: Record<string, string> = {
+  INITIAL: "快速建档",
+  BUY: "买入",
+  SELL: "卖出",
+  DIVIDEND_CASH: "现金分红",
+  DIVIDEND_REINVEST: "红利再投",
+  SPLIT: "拆/合股",
+  AIRDROP: "空投",
+  ADJUST: "手工调整",
+};
+
+export function formatInvestmentEventType(eventType?: string | null): string {
+  if (!eventType) return "";
+  const key = eventType.trim().toUpperCase();
+  return INVESTMENT_EVENT_LABEL_MAP[key] ?? eventType;
+}

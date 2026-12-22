@@ -35,6 +35,7 @@ import {
 import { isNegativeDecimal } from "@/lib/decimal";
 import {
   formatGroupedDecimal,
+  formatInvestmentEventType,
   formatLocalDate,
   formatLocalMonthDayTime,
   formatMaskedMoney,
@@ -313,7 +314,7 @@ export function AccountDetailDrawer({
                   <div className="min-w-0">
                     <div className="truncate font-medium text-foreground">
                       <span className="mr-1.5 rounded-[var(--radius-sm)] border border-border bg-background px-1.5 py-0.5 text-[11px]">
-                        {tx.event_type}
+                        {formatInvestmentEventType(tx.event_type)}
                       </span>
                       {tx.asset_name} ({tx.symbol})
                     </div>

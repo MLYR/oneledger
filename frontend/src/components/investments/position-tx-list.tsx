@@ -3,7 +3,11 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { trimTrailingZeros } from "@/components/investments/positions-table";
 import type { InvestmentTxOut } from "@/lib/api/investments";
-import { formatGroupedDecimal, formatMaskedMoney } from "@/lib/format";
+import {
+  formatGroupedDecimal,
+  formatInvestmentEventType,
+  formatMaskedMoney,
+} from "@/lib/format";
 
 interface PositionTxListProps {
   transactions: InvestmentTxOut[];
@@ -30,7 +34,7 @@ export function PositionTxList({
           <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="ol-badge">{tx.event_type}</span>
+                <span className="ol-badge">{formatInvestmentEventType(tx.event_type)}</span>
                 <span className="text-muted-foreground tabular-nums">
                   {new Date(tx.occurred_at).toLocaleString("zh-CN", {
                     year: "numeric",

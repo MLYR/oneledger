@@ -2,6 +2,7 @@
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { InvestmentTxOut, PositionItemOut } from "@/lib/api/investments";
+import { formatInvestmentEventType } from "@/lib/format";
 
 export type InvestmentConfirmState =
   | { kind: "position"; item: PositionItemOut }
@@ -44,7 +45,7 @@ export function InvestmentDeleteDialog({
             ]
           : confirmState?.kind === "tx"
             ? [
-                `标的：${confirmState.tx.asset_name} (${confirmState.tx.symbol}) · 事件：${confirmState.tx.event_type}`,
+                `标的：${confirmState.tx.asset_name} (${confirmState.tx.symbol}) · 事件：${formatInvestmentEventType(confirmState.tx.event_type)}`,
                 confirmState.tx.linked_tx_id
                   ? "该笔流水已关联资金账户，删除将同步回滚账户余额"
                   : "该笔流水未联动资金账户，不影响现金余额",
