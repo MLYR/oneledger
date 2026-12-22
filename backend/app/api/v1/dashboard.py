@@ -334,31 +334,48 @@ async def _build_investment_trends(
     *,
     current_user: User,
     range_key: TrendRange,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> DashboardTrendsResponse:
     tz = _user_tz(current_user.timezone)
     today_local = datetime.now(UTC).astimezone(tz).date()
 
-    start_date: date | None = None
-    if range_key == "7d":
-        start_date = today_local - timedelta(days=6)
+    win_start: date | None = None
+    win_end: date = today_local
+    if start_date is not None or end_date is not None:
+        raw_start = start_date or end_date or today_local
+        raw_end = end_date or start_date or today_local
+        if raw_end < raw_start:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_DATE_RANGE",
+                    "message": "end_date 不能早于 start_date",
+                    "details": {},
+                },
+            )
+        win_start = raw_start
+        win_end = min(raw_end, today_local)
+    elif range_key == "7d":
+        win_start = today_local - timedelta(days=6)
     elif range_key == "30d":
-        start_date = today_local - timedelta(days=29)
+        win_start = today_local - timedelta(days=29)
     elif range_key == "90d":
-        start_date = today_local - timedelta(days=89)
+        win_start = today_local - timedelta(days=89)
     elif range_key == "ytd":
-        start_date = date(today_local.year, 1, 1)
+        win_start = date(today_local.year, 1, 1)
 
     stmt = (
         select(NetWorthSnapshot)
         .where(
             NetWorthSnapshot.user_id == current_user.id,
             NetWorthSnapshot.granularity == "daily",
-            NetWorthSnapshot.snapshot_date <= today_local,
+            NetWorthSnapshot.snapshot_date <= win_end,
         )
         .order_by(NetWorthSnapshot.snapshot_date.asc())
     )
-    if start_date is not None:
-        stmt = stmt.where(NetWorthSnapshot.snapshot_date >= start_date)
+    if win_start is not None:
+        stmt = stmt.where(NetWorthSnapshot.snapshot_date >= win_start)
 
     snapshots = (await db.execute(stmt)).scalars().all()
 
@@ -466,18 +483,16 @@ async def _build_investment_trends(
     # Aggregate non-investment-link income by local day and month
     daily_inc: dict[date, Decimal] = {}
     monthly_inc: dict[str, Decimal] = {}
-    if start_date is not None:
-        inc_start_utc, _ = user_day_bounds_utc(start_date, current_user.timezone)
-        inc_stmt = select(Transaction).where(
-            Transaction.user_id == current_user.id,
-            Transaction.tx_type == "income",
-            Transaction.occurred_at >= inc_start_utc,
-        )
-    else:
-        inc_stmt = select(Transaction).where(
-            Transaction.user_id == current_user.id,
-            Transaction.tx_type == "income",
-        )
+    _, inc_end_utc = user_day_bounds_utc(win_end, current_user.timezone)
+    inc_filters = [
+        Transaction.user_id == current_user.id,
+        Transaction.tx_type == "income",
+        Transaction.occurred_at < inc_end_utc,
+    ]
+    if win_start is not None:
+        inc_start_utc, _ = user_day_bounds_utc(win_start, current_user.timezone)
+        inc_filters.append(Transaction.occurred_at >= inc_start_utc)
+    inc_stmt = select(Transaction).where(*inc_filters)
     inc_rows = (await db.execute(inc_stmt)).scalars().all()
     for tx in inc_rows:
         if tx.source == "investment_link":
@@ -576,10 +591,18 @@ async def _build_investment_trends(
 )
 async def get_dashboard_trends(
     range_key: TrendRange = Query(default="30d", alias="range"),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardTrendsResponse:
-    return await _build_investment_trends(db, current_user=current_user, range_key=range_key)
+    return await _build_investment_trends(
+        db,
+        current_user=current_user,
+        range_key=range_key,
+        start_date=start_date,
+        end_date=end_date,
+    )
 
 
 @router.get(
@@ -589,10 +612,18 @@ async def get_dashboard_trends(
 )
 async def get_investment_stats(
     range_key: TrendRange = Query(default="all", alias="range"),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardTrendsResponse:
-    return await _build_investment_trends(db, current_user=current_user, range_key=range_key)
+    return await _build_investment_trends(
+        db,
+        current_user=current_user,
+        range_key=range_key,
+        start_date=start_date,
+        end_date=end_date,
+    )
 
 
 @router.get(

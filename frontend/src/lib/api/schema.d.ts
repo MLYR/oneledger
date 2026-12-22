@@ -5360,6 +5360,8 @@ export interface operations {
         parameters: {
             query?: {
                 range?: "7d" | "30d" | "90d" | "ytd" | "all";
+                start_date?: string | null;
+                end_date?: string | null;
             };
             header?: never;
             path?: never;
@@ -5391,6 +5393,8 @@ export interface operations {
         parameters: {
             query?: {
                 range?: "7d" | "30d" | "90d" | "ytd" | "all";
+                start_date?: string | null;
+                end_date?: string | null;
             };
             header?: never;
             path?: never;

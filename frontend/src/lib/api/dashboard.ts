@@ -37,8 +37,21 @@ export function fetchDashboardTrends(range: TrendRange = "30d"): Promise<Dashboa
   return authedFetch<DashboardTrendsResponse>(`/dashboard/trends?range=${range}`);
 }
 
-export function fetchInvestmentStats(range: TrendRange = "all"): Promise<DashboardTrendsResponse> {
-  return authedFetch<DashboardTrendsResponse>(`/dashboard/investment-stats?range=${range}`);
+export function fetchInvestmentStats(
+  opts: TrendRange | { range?: TrendRange; start_date?: string; end_date?: string } = "all",
+): Promise<DashboardTrendsResponse> {
+  const sp = new URLSearchParams();
+  if (typeof opts === "string") {
+    sp.set("range", opts);
+  } else {
+    if (opts.range) sp.set("range", opts.range);
+    if (opts.start_date) sp.set("start_date", opts.start_date);
+    if (opts.end_date) sp.set("end_date", opts.end_date);
+  }
+  const qs = sp.toString();
+  return authedFetch<DashboardTrendsResponse>(
+    qs ? `/dashboard/investment-stats?${qs}` : "/dashboard/investment-stats",
+  );
 }
 
 export function fetchDashboardExpenses(
