@@ -86,7 +86,7 @@ export function InvestmentKpiStrip({
 
   const segments = [
     { key: "stock", label: "股票/加密", amount: mix.stockStr, pct: mix.stockPct, color: "var(--chart-1)" },
-    { key: "fund", label: "QDII/基金", amount: mix.fundStr, pct: mix.fundPct, color: "var(--chart-3)" },
+    { key: "fund", label: "QDII/基金", amount: mix.fundStr, pct: mix.fundPct, color: "var(--chart-2)" },
   ];
 
   return (

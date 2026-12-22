@@ -14,6 +14,7 @@ import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import type { PositionsSummaryOut } from "@/lib/api/investments";
+import { getAssetClassColor } from "@/lib/chart-palette";
 import { formatLocalDate, formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
 import { animateProgressBars, useGsapStagger } from "@/lib/motion";
 
@@ -25,14 +26,6 @@ interface InvestmentsSummaryProps {
   fundEstimateExcluded?: boolean;
   onToggleFxBreakdown: () => void;
 }
-
-const BAR_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-];
 
 export function InvestmentsSummary({
   summary,
@@ -229,14 +222,14 @@ export function InvestmentsSummary({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-foreground">持仓资产结构分布</span>
             <div className="flex flex-wrap items-center gap-3">
-              {slices.map((sl, idx) => (
+              {slices.map((sl) => (
                 <span
                   key={sl.asset_class}
                   className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground tabular-nums"
                 >
                   <span
                     className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: BAR_COLORS[idx % BAR_COLORS.length] }}
+                    style={{ backgroundColor: getAssetClassColor(sl.asset_class) }}
                     aria-hidden="true"
                   />
                   <span className="font-medium text-foreground">{sl.label}</span>
@@ -248,8 +241,8 @@ export function InvestmentsSummary({
             </div>
           </div>
           <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-            {slices.map((sl, idx) => {
-              const col = BAR_COLORS[idx % BAR_COLORS.length];
+            {slices.map((sl) => {
+              const col = getAssetClassColor(sl.asset_class);
               return (
                 <div
                   key={sl.asset_class}

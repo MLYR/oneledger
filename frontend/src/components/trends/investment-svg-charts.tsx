@@ -249,7 +249,7 @@ export function InvestmentSvgCurve({
             data-dash="3 3"
             d={buildPath((p) => p.fund)}
             fill="none"
-            stroke="var(--chart-3)"
+            stroke="var(--chart-2)"
             strokeWidth="1.75"
             strokeDasharray="3 3"
           />

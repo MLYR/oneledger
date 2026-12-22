@@ -6,6 +6,7 @@ import { ArrowUpRight, CreditCard, Wallet } from "lucide-react";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AccountSnapshotItem } from "@/lib/api/dashboard";
+import { ASSET_STRUCTURE_COLORS } from "@/lib/chart-palette";
 import { divRatioPct, formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
 import { formatMaskedMoney } from "@/lib/format";
 import { animateProgressBars } from "@/lib/motion";
@@ -70,9 +71,9 @@ export function OverviewAccountsCard({
       <div className="mt-3 space-y-1.5">
         <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle">
           {[
-            { key: "cash", label: "现金流动性", val: structure.cashStr, pct: structure.cashPct, col: "var(--chart-3)" },
-            { key: "inv", label: "投资持仓", val: structure.invStr, pct: structure.invPct, col: "var(--chart-1)" },
-            { key: "liab", label: "待还负债", val: structure.liabStr, pct: structure.liabPct, col: "var(--warning)" },
+            { key: "cash", label: "现金流动性", val: structure.cashStr, pct: structure.cashPct, col: ASSET_STRUCTURE_COLORS.cash },
+            { key: "inv", label: "投资持仓", val: structure.invStr, pct: structure.invPct, col: ASSET_STRUCTURE_COLORS.invest },
+            { key: "liab", label: "待还负债", val: structure.liabStr, pct: structure.liabPct, col: ASSET_STRUCTURE_COLORS.liability },
           ].map((seg) =>
             seg.pct > 0 ? (
               <div
@@ -106,15 +107,15 @@ export function OverviewAccountsCard({
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--chart-3)" }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ASSET_STRUCTURE_COLORS.cash }} />
             流动性 {structure.cashPct.toFixed(1)}%
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--chart-1)" }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ASSET_STRUCTURE_COLORS.invest }} />
             持仓 {structure.invPct.toFixed(1)}%
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--warning)" }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ASSET_STRUCTURE_COLORS.liability }} />
             负债 {structure.liabPct.toFixed(1)}%
           </span>
         </div>

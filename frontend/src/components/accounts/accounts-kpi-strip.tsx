@@ -7,6 +7,7 @@ import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import type { AccountsSummaryResponse } from "@/lib/api/ledger";
+import { ASSET_STRUCTURE_COLORS } from "@/lib/chart-palette";
 import { divRatioPct, formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
 import { formatMaskedMoney, formatSignedMaskedMoney } from "@/lib/format";
 import { animateProgressBars, useGsapStagger } from "@/lib/motion";
@@ -95,21 +96,21 @@ export function AccountsKpiStrip({
       label: "可用资金",
       value: summary?.total_cash_base ?? "0.00",
       pct: metrics.cashBarPct,
-      color: "var(--chart-3)",
+      color: ASSET_STRUCTURE_COLORS.cash,
     },
     {
       key: "invest",
       label: "投资持仓",
       value: summary?.total_invest_base ?? "0.00",
       pct: metrics.invBarPct,
-      color: "var(--chart-1)",
+      color: ASSET_STRUCTURE_COLORS.invest,
     },
     {
       key: "liability",
       label: "待还负债",
       value: summary?.total_liability_base ?? "0.00",
       pct: metrics.liabBarPct,
-      color: "var(--warning)",
+      color: ASSET_STRUCTURE_COLORS.liability,
     },
   ];
 

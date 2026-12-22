@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PieChart } from "lucide-react";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CHART_SERIES_COLORS } from "@/lib/chart-palette";
 import { formatMaskedMoney, isZeroAmount } from "@/lib/format";
 import { animateDonutSweep } from "@/lib/motion";
 
@@ -22,13 +23,7 @@ interface AllocationDonutProps {
   privacyHidden: boolean;
 }
 
-const CHART_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-];
+const CHART_COLORS = CHART_SERIES_COLORS;
 
 /**
  * Theme-aware SVG Donut Chart bound dynamically to --chart-1..5 CSS variables,

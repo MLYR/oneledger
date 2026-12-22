@@ -226,9 +226,9 @@
   );
   --dialog-glass-bg: linear-gradient(
     145deg,
-    rgba(255, 255, 254, 0.94) 0%,
-    rgba(246, 239, 239, 0.88) 54%,
-    rgba(242, 238, 245, 0.92) 100%
+    rgba(255, 255, 254, 0.97) 0%,
+    rgba(246, 239, 239, 0.95) 54%,
+    rgba(242, 238, 245, 0.96) 100%
   );
   --input-bg: rgba(255, 255, 254, 0.92);
 
@@ -285,10 +285,10 @@
   --banner-grid-color: rgba(24, 24, 24, 0.035);
 
   --chart-1: #2ba8b5;
-  --chart-2: #994ff3;
-  --chart-3: #d9a01c;
-  --chart-4: #15803d;
-  --chart-5: #e11d48;
+  --chart-2: #7c6ae6;
+  --chart-3: #d49b35;
+  --chart-4: #4f7fd9;
+  --chart-5: #8c7a9b;
   color-scheme: light;
 }
 
@@ -368,10 +368,10 @@
   --banner-grid-color: rgba(255, 255, 255, 0.03);
 
   --chart-1: #4fc4cf;
-  --chart-2: #b784ff;
-  --chart-3: #fbdd74;
-  --chart-4: #4ade80;
-  --chart-5: #fb7185;
+  --chart-2: #a393f5;
+  --chart-3: #e8be5a;
+  --chart-4: #78a5f0;
+  --chart-5: #a89bb8;
   color-scheme: dark;
 }
 
@@ -1125,6 +1125,117 @@
   }
 
   /* Subtle Radix Popover/Dialog/Tooltip entrance */
+  /* ── Smooth Connected Calendar Range Pills (react-day-picker v9) ── */
+  .ol-cal-day {
+    position: relative;
+    display: flex;
+    height: 2rem;
+    width: 2.25rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .ol-cal-btn {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    height: 2rem;
+    width: 2rem;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+  }
+
+  .ol-cal-btn:hover {
+    background-color: var(--surface-hover);
+  }
+
+  .ol-cal-btn:active {
+    transform: scale(0.94);
+  }
+
+  .ol-cal-range-middle {
+    background-color: var(--accent-soft);
+    border-radius: 0;
+  }
+
+  .ol-cal-range-middle:first-child {
+    border-top-left-radius: var(--radius-sm);
+    border-bottom-left-radius: var(--radius-sm);
+  }
+
+  .ol-cal-range-middle:last-child {
+    border-top-right-radius: var(--radius-sm);
+    border-bottom-right-radius: var(--radius-sm);
+  }
+
+  .ol-cal-range-middle .ol-cal-btn {
+    width: 100%;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--accent-ink);
+  }
+
+  .ol-cal-range-middle .ol-cal-btn:hover {
+    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
+    border-radius: var(--radius-sm);
+  }
+
+  .ol-cal-range-start:not(.ol-cal-range-end) {
+    background: linear-gradient(90deg, transparent 50%, var(--accent-soft) 50%);
+  }
+
+  .ol-cal-range-end:not(.ol-cal-range-start) {
+    background: linear-gradient(90deg, var(--accent-soft) 50%, transparent 50%);
+  }
+
+  .ol-cal-range-start .ol-cal-btn,
+  .ol-cal-range-end .ol-cal-btn,
+  .ol-cal-selected:not(.ol-cal-range-middle) .ol-cal-btn {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 34%, transparent);
+  }
+
+  .ol-cal-range-start .ol-cal-btn:hover,
+  .ol-cal-range-end .ol-cal-btn:hover,
+  .ol-cal-selected:not(.ol-cal-range-middle) .ol-cal-btn:hover {
+    background-color: var(--primary);
+    filter: brightness(1.04);
+  }
+
+  .ol-cal-preview:not(.ol-cal-range-start):not(.ol-cal-range-end) {
+    background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+    border-radius: 0;
+  }
+
+  .ol-cal-preview:not(.ol-cal-range-start):not(.ol-cal-range-end) .ol-cal-btn {
+    color: var(--accent-ink);
+  }
+
+  .ol-cal-today:not(.ol-cal-selected):not(.ol-cal-range-start):not(.ol-cal-range-end) .ol-cal-btn {
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+    font-weight: 600;
+    color: var(--accent-ink);
+  }
+
+  .ol-cal-outside .ol-cal-btn {
+    color: color-mix(in srgb, var(--muted-foreground) 48%, transparent);
+  }
+
+  .ol-cal-disabled .ol-cal-btn {
+    pointer-events: none;
+    opacity: 0.35;
+  }
+
   .ol-radix-pop[data-state="open"] {
     animation: ol-pop-in 0.18s var(--ease-out-expo);
   }

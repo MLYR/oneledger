@@ -16,6 +16,7 @@ import { AccountChannelBadge } from "@/components/accounts/account-icon";
 import { formatSigned, pnlClass, trimTrailingZeros } from "@/components/investments/positions-table";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import type { AccountSummaryItem } from "@/lib/api/ledger";
+import { ASSET_STRUCTURE_COLORS } from "@/lib/chart-palette";
 import {
   divRatioPct,
   formatScaledDecimal,
@@ -88,10 +89,10 @@ export function AccountCard({
     kind === "liability" && usedPctNum >= 80
       ? "var(--danger)"
       : kind === "liability"
-        ? "var(--warning)"
+        ? ASSET_STRUCTURE_COLORS.liability
         : kind === "investment"
-          ? "var(--chart-1)"
-          : "var(--chart-3)";
+          ? ASSET_STRUCTURE_COLORS.invest
+          : ASSET_STRUCTURE_COLORS.cash;
 
   return (
     <div

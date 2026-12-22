@@ -6,17 +6,11 @@ import { CategoryIcon } from "@/components/ui/category-icon";
 import { useChartTooltip } from "@/components/ui/chart-tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { AccountExpenseItem, CategoryExpenseItem } from "@/lib/api/dashboard";
+import { CHART_SERIES_COLORS } from "@/lib/chart-palette";
 import { formatMaskedMoney } from "@/lib/format";
 import { animateDonutSweep, animatePanelReveal, animateProgressBars } from "@/lib/motion";
 
-const DONUT_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--primary)",
-];
+const DONUT_COLORS = CHART_SERIES_COLORS;
 
 interface CategoryExpenseDonutProps {
   categories: CategoryExpenseItem[];

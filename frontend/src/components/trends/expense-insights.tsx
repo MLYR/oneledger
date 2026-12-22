@@ -213,7 +213,7 @@ export function ExpenseHabitsCard({
               label: `周末日均 (${habits?.weekend_days ?? 0} 天)`,
               value: habits?.weekend_avg_expense ?? "0.00",
               num: weekendAvg,
-              color: "var(--chart-4)",
+              color: "var(--chart-2)",
             },
           ].map((row) => {
             const pct = Math.min(100, Math.max(4, (row.num / habitMax) * 100));
