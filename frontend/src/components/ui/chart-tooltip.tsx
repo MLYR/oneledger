@@ -53,9 +53,10 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [payload, setPayload] = useState<ChartTooltipPayload | null>(null);
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  // Outer wrapper handles ONLY GSAP quickTo(x/y); inner card handles visibility via CSS.
+  // Mixing gsap.fromTo + partial killTweensOf on a quickTo target triggers GSAP 3.15.1 zombie tweens.
+  const posRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(false);
-  const hasAnimatedInRef = useRef(false);
   const quickXRef = useRef<((val: number, start?: number) => void) | null>(null);
   const quickYRef = useRef<((val: number, start?: number) => void) | null>(null);
   const lastCoordsRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -69,7 +70,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const computeCoords = useCallback((clientX: number, clientY: number) => {
-    const el = tooltipRef.current;
+    const el = posRef.current;
     const width = el?.offsetWidth || 220;
     const height = el?.offsetHeight || 110;
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
@@ -87,7 +88,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const el = tooltipRef.current;
+    const el = posRef.current;
     if (!el || !mounted) return;
     if (prefersReducedMotion()) {
       quickXRef.current = (v: number) => {
@@ -114,10 +115,10 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
       lastPointerRef.current = { clientX, clientY };
       const { x, y } = computeCoords(clientX, clientY);
       lastCoordsRef.current = { x, y };
-      const el = tooltipRef.current;
+      const el = posRef.current;
       if (!el) return;
       if (prefersReducedMotion() || !quickXRef.current || !quickYRef.current) {
-        gsap.set(el, { x, y });
+        el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       } else if (snap) {
         quickXRef.current(x, x);
         quickYRef.current(y, y);
@@ -134,26 +135,9 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
       const wasVisible = visibleRef.current;
       visibleRef.current = true;
       lastPointerRef.current = { clientX, clientY };
+      positionTooltip(clientX, clientY, !wasVisible);
       setPayload(nextPayload);
       setVisible(true);
-
-      const el = tooltipRef.current;
-      if (!el) return;
-      positionTooltip(clientX, clientY, !wasVisible);
-      const curOpacity = Number(gsap.getProperty(el, "opacity"));
-      if (!wasVisible || (!gsap.isTweening(el) && (!Number.isFinite(curOpacity) || curOpacity < 0.99))) {
-        hasAnimatedInRef.current = true;
-        gsap.killTweensOf(el, "opacity,autoAlpha,scale");
-        if (prefersReducedMotion()) {
-          gsap.set(el, { autoAlpha: 1, scale: 1 });
-        } else {
-          gsap.fromTo(
-            el,
-            { autoAlpha: 0, scale: 0.96 },
-            { autoAlpha: 1, scale: 1, duration: 0.14, ease: "power2.out" },
-          );
-        }
-      }
     },
     [positionTooltip],
   );
@@ -168,14 +152,8 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
   const hideTooltip = useCallback(() => {
     if (!visibleRef.current) return;
     visibleRef.current = false;
-    hasAnimatedInRef.current = false;
     setVisible(false);
     setPayload(null);
-    const el = tooltipRef.current;
-    if (el) {
-      gsap.killTweensOf(el, "opacity,autoAlpha,scale");
-      gsap.set(el, { autoAlpha: 0, scale: 0.96 });
-    }
   }, []);
 
   const isTooltipVisible = useCallback(() => visibleRef.current, []);
@@ -205,7 +183,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
 
   // Re-align after new payload commits so dynamic tooltip dimensions respect viewport bounds
   useLayoutEffect(() => {
-    const el = tooltipRef.current;
+    const el = posRef.current;
     if (!visible || !payload || !el) return;
     const { clientX, clientY } = lastPointerRef.current;
     const nextCoords = computeCoords(clientX, clientY);
@@ -214,18 +192,6 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
       Math.abs(nextCoords.y - lastCoordsRef.current.y) > 1
     ) {
       positionTooltip(clientX, clientY, true);
-    }
-    if (!hasAnimatedInRef.current) {
-      hasAnimatedInRef.current = true;
-      if (prefersReducedMotion()) {
-        gsap.set(el, { autoAlpha: 1, scale: 1 });
-      } else {
-        gsap.fromTo(
-          el,
-          { autoAlpha: 0, scale: 0.96 },
-          { autoAlpha: 1, scale: 1, duration: 0.14, ease: "power2.out" },
-        );
-      }
     }
   }, [payload, visible, computeCoords, positionTooltip]);
 
@@ -240,59 +206,69 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
       {mounted && typeof document !== "undefined"
         ? createPortal(
             <div
-              ref={tooltipRef}
-              role="status"
+              ref={posRef}
               aria-hidden={!visible}
-              className="ol-dialog-panel pointer-events-none fixed top-0 left-0 z-[95] min-w-[186px] max-w-[270px] px-3 py-2.5 text-xs opacity-0 tabular-nums"
-              style={visible ? { willChange: "transform, opacity" } : undefined}
+              className="pointer-events-none fixed top-0 left-0 z-[95]"
+              style={visible ? { willChange: "transform" } : undefined}
             >
-              {payload ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-start justify-between gap-2 border-b border-border pb-1.5">
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-foreground">{payload.title}</div>
-                      {payload.subtitle ? (
-                        <div className="truncate text-[11px] text-muted-foreground">
-                          {payload.subtitle}
+              <div
+                role="status"
+                className={`ol-dialog-panel min-w-[186px] max-w-[270px] px-3 py-2.5 text-xs tabular-nums transition-[opacity,transform,visibility] duration-150 ease-out motion-reduce:transition-none ${
+                  visible
+                    ? "visible scale-100 opacity-100"
+                    : "invisible scale-[0.96] opacity-0"
+                }`}
+              >
+                {payload ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2 border-b border-border pb-1.5">
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-foreground">
+                          {payload.title}
                         </div>
+                        {payload.subtitle ? (
+                          <div className="truncate text-[11px] text-muted-foreground">
+                            {payload.subtitle}
+                          </div>
+                        ) : null}
+                      </div>
+                      {payload.badge ? (
+                        <span className="ol-badge ol-badge-accent shrink-0 px-1.5 py-0 text-[11px]">
+                          {payload.badge}
+                        </span>
                       ) : null}
                     </div>
-                    {payload.badge ? (
-                      <span className="ol-badge ol-badge-accent shrink-0 px-1.5 py-0 text-[11px]">
-                        {payload.badge}
-                      </span>
+                    <div className="space-y-1">
+                      {payload.rows.map((r) => (
+                        <div key={r.label} className="flex items-center justify-between gap-3">
+                          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            {r.color ? (
+                              <span
+                                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: r.color }}
+                              />
+                            ) : null}
+                            <span className="truncate">{r.label}</span>
+                          </span>
+                          <span
+                            className={`font-mono text-[11.5px] ${
+                              r.emphasis ? "font-bold text-foreground" : "font-medium text-foreground"
+                            }`}
+                            style={r.color && r.emphasis ? { color: r.color } : undefined}
+                          >
+                            {r.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    {payload.footer ? (
+                      <div className="border-t border-border pt-1 text-[11px] text-muted-foreground">
+                        {payload.footer}
+                      </div>
                     ) : null}
                   </div>
-                  <div className="space-y-1">
-                    {payload.rows.map((r) => (
-                      <div key={r.label} className="flex items-center justify-between gap-3">
-                        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                          {r.color ? (
-                            <span
-                              className="inline-block h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: r.color }}
-                            />
-                          ) : null}
-                          <span className="truncate">{r.label}</span>
-                        </span>
-                        <span
-                          className={`font-mono text-[11.5px] ${
-                            r.emphasis ? "font-bold text-foreground" : "font-medium text-foreground"
-                          }`}
-                          style={r.color && r.emphasis ? { color: r.color } : undefined}
-                        >
-                          {r.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  {payload.footer ? (
-                    <div className="border-t border-border pt-1 text-[11px] text-muted-foreground">
-                      {payload.footer}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>,
             document.body,
           )
