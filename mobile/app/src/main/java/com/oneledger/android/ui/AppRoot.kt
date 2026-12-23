@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,15 +17,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Visibility
@@ -37,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -52,15 +48,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.oneledger.android.core.decimal.MoneyFormatter
-import com.oneledger.android.core.designsystem.GlassCard
 import com.oneledger.android.core.designsystem.GlassPillBar
 import com.oneledger.android.core.designsystem.OneLedgerThemeTokens
 import com.oneledger.android.core.designsystem.PnlColorScheme
@@ -73,9 +67,7 @@ import com.oneledger.android.feature.auth.SecuritySettingsSheetContent
 import com.oneledger.android.ui.navigation.AppDestination
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import java.math.BigDecimal
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot(
     darkTheme: Boolean,
@@ -85,12 +77,16 @@ fun AppRoot(
     biometricLockEnabled: Boolean,
     sessionState: AuthSessionState,
     loginUiState: LoginUiState,
+    snapshotState: SyncSnapshotUiState,
+    isSyncing: Boolean,
+    syncMessage: String?,
     isLocked: Boolean,
     lockError: String?,
     currentServerUrl: String,
     onToggleDarkMode: () -> Unit,
     onTogglePnlScheme: () -> Unit,
     onTogglePrivacy: () -> Unit,
+    onRefreshAll: () -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onPromptBiometricUnlock: () -> Unit,
     onServerUrlChange: (String) -> Unit,
@@ -129,6 +125,9 @@ fun AppRoot(
             )
             is AuthSessionState.Authenticated -> AuthenticatedShell(
                 session = sessionState.session,
+                snapshot = snapshotState,
+                isSyncing = isSyncing,
+                syncMessage = syncMessage,
                 hazeState = hazeState,
                 darkTheme = darkTheme,
                 pnlScheme = pnlScheme,
@@ -139,6 +138,7 @@ fun AppRoot(
                 onToggleDarkMode = onToggleDarkMode,
                 onTogglePnlScheme = onTogglePnlScheme,
                 onTogglePrivacy = onTogglePrivacy,
+                onRefreshAll = onRefreshAll,
                 onToggleBiometricLock = onToggleBiometricLock,
                 onLogout = onLogout,
             )
@@ -179,6 +179,9 @@ private fun AtmosphereBackdrop(hazeState: HazeState) {
 @Composable
 private fun AuthenticatedShell(
     session: StoredSession,
+    snapshot: SyncSnapshotUiState,
+    isSyncing: Boolean,
+    syncMessage: String?,
     hazeState: HazeState,
     darkTheme: Boolean,
     pnlScheme: PnlColorScheme,
@@ -189,6 +192,7 @@ private fun AuthenticatedShell(
     onToggleDarkMode: () -> Unit,
     onTogglePnlScheme: () -> Unit,
     onTogglePrivacy: () -> Unit,
+    onRefreshAll: () -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -202,11 +206,18 @@ private fun AuthenticatedShell(
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("OneLedger", style = MaterialTheme.typography.titleLarge, color = palette.foreground)
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = onRefreshAll, enabled = !isSyncing) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.primary)
+                    } else {
+                        Icon(Icons.Outlined.Refresh, "刷新数据", tint = palette.foreground)
+                    }
+                }
                 IconButton(onClick = onTogglePnlScheme) {
                     Icon(Icons.Outlined.SwapHoriz, if (pnlScheme == PnlColorScheme.CN) "切换绿涨红跌" else "切换红涨绿跌", tint = palette.foreground)
                 }
@@ -227,7 +238,7 @@ private fun AuthenticatedShell(
             ) {
                 AppDestination.entries.forEach { dest ->
                     composable(dest.route) {
-                        TabPlaceholder(dest, session, hazeState, pnlScheme, privacyHidden, currentServerUrl)
+                        SyncedTabPlaceholder(dest, session, snapshot, syncMessage, hazeState, pnlScheme, privacyHidden, currentServerUrl)
                     }
                 }
             }
@@ -262,8 +273,8 @@ private fun AuthenticatedShell(
         if (showQuickEntry) {
             ModalBottomSheet(onDismissRequest = { showQuickEntry = false }, sheetState = rememberModalBottomSheetState(true), containerColor = sheetBg, contentColor = palette.foreground) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("极速记一笔（占位）", style = MaterialTheme.typography.titleMedium, color = palette.foreground)
-                    Text("后续迭代接入自绘计算器数字键盘、两级级联分类面板与 Room 离线入队。", style = MaterialTheme.typography.bodyMedium, color = palette.mutedForeground)
+                    Text("极速记一笔（P2-4 接入计算器键盘）", style = MaterialTheme.typography.titleMedium, color = palette.foreground)
+                    Text("底层 OfflineDataRepository.enqueueOfflineTransaction 与 WorkManager 补传队列已就绪。", style = MaterialTheme.typography.bodyMedium, color = palette.mutedForeground)
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -283,62 +294,11 @@ private fun AuthenticatedShell(
     }
 }
 
-private fun androidx.navigation.NavHostController.navigateTab(route: String) {
+private fun NavHostController.navigateTab(route: String) {
     navigate(route) {
         popUpTo(AppDestination.OVERVIEW.route) { saveState = true }
         launchSingleTop = true
         restoreState = true
-    }
-}
-
-@Composable
-private fun TabPlaceholder(
-    destination: AppDestination,
-    session: StoredSession,
-    hazeState: HazeState,
-    pnlScheme: PnlColorScheme,
-    privacyHidden: Boolean,
-    serverUrl: String,
-) {
-    val palette = OneLedgerThemeTokens.palette
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(destination.emptyTitle, style = MaterialTheme.typography.titleMedium, color = palette.foreground)
-                    Spacer(Modifier.height(6.dp))
-                    Text(destination.emptyDescription, style = MaterialTheme.typography.bodyMedium, color = palette.mutedForeground)
-                    Spacer(Modifier.height(14.dp))
-                    Text(MoneyFormatter.formatMoney(BigDecimal.ZERO, session.baseCurrency, privacyHidden = privacyHidden), style = MaterialTheme.typography.displaySmall, color = palette.foreground)
-                    Spacer(Modifier.height(4.dp))
-                    Text("${session.email}  ·  $serverUrl", style = MaterialTheme.typography.labelMedium, color = palette.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        item {
-            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("语义色令牌预览", style = MaterialTheme.typography.titleMedium, color = palette.foreground)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TokenPill("收入", palette.income)
-                        TokenPill("危险", palette.danger)
-                        TokenPill(if (pnlScheme == PnlColorScheme.CN) "涨(红)" else "涨(绿)", palette.pnlUp)
-                        TokenPill(if (pnlScheme == PnlColorScheme.CN) "跌(绿)" else "跌(红)", palette.pnlDown)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TokenPill(label: String, color: Color) {
-    Surface(color = color.copy(alpha = 0.14f), shape = RoundedCornerShape(99.dp)) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 

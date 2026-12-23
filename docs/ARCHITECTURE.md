@@ -203,7 +203,7 @@ OneLedger/
 - **核心库矩阵**：
   - UI 与视觉：**Kotlin + Jetpack Compose** + `androidx.compose.material3` 交互底座 + 自建 `OneLedgerTheme`（1:1 映射桌面端语义 Token）+ **`Haze`**（Android 12+ `RenderEffect` 实时背景模糊，低版本自动降级半透明）+ **`Vico`** 与 Compose `Canvas` 图表。
   - 架构与网络：MVVM/MVI + **Hilt** + **Navigation Compose** + **Retrofit / OkHttp / Kotlinx Serialization**（自定义 `BigDecimal` 序列化器对接十进制字符串，严格遵守金融零 `float` 红线；写请求默认自动注入 `Idempotency-Key`）。
-  - 离线与系统能力：**Room (SQLite)**（`outbox_transactions` 离线记账队列 + 看板/持仓/账户/分类只读缓存 + `auto_bookkeeping_dedup` 15 秒滑动去重表）+ **WorkManager**（断网恢复自动补传 + 小组件定时刷新）+ **Jetpack Glance** 桌面小组件 + **`TileService`** 下拉快捷磁贴 + **AndroidX Biometric**（`BiometricPrompt` 指纹/面容锁）+ **DataStore + Android Keystore (Tink)** 加密存储凭据。
+  - 离线与系统能力：**Room (SQLite, schema v2 + `MIGRATION_1_2`)**（`outbox_transactions` 离线记账队列 + `snapshot_cache` 看板/持仓/合约/账户/分类只读缓存 + `auto_bookkeeping_dedup` 15 秒滑动去重表）+ **WorkManager**（`OutboxSyncProcessor` / `OutboxSyncWorker` / `OutboxSyncScheduler`，断网恢复自动带原 `Idempotency-Key` 补传，4xx 校验失败转 `permanent_error` 防死循环；`OfflineDataRepository` 统一管理 8 项核心数据的并行拉取、缓存观测与登出清空）+ **Jetpack Glance** 桌面小组件 + **`TileService`** 下拉快捷磁贴 + **AndroidX Biometric**（`BiometricPrompt` 指纹/面容锁）+ **DataStore + Android Keystore (Tink)** 加密存储凭据。
 - **支付成功全自动静默记账**：
   - **双监听捕获**：`NotificationListenerService`（微信/支付宝/云闪付/银行推送）+ 白名单 `AccessibilityService`（仅监听支付包名读取支付成功页，省电且降低银行 App 风控检测）。
   - **防重记与可撤回**：Room `auto_bookkeeping_dedup` 维护 15 秒滑动窗口（按渠道 + 金额生成 `SHA-256` 确定性指纹去重，并直接复用为后端 `Idempotency-Key`）；优先本地正则与商户分类映射表直接离线入队同步 `POST /api/v1/transactions`，未命中时走 `POST /api/v1/transactions/shortcut`（`raw_text` + `auto_commit: true`，不突破 `/api/v1/ai/parse-text` 不直写红线）。每笔自动入账均发送带「一键撤回 / 改分类」按钮的状态栏通知（撤回调 `DELETE /transactions/{id}`）。

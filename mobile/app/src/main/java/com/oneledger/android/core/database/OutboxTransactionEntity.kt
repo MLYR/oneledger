@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 import java.math.BigDecimal
 
 /**
- * Offline bookkeeping queue synced by WorkManager with `Idempotency-Key`.
+ * Offline bookkeeping queue synced by WorkManager with deterministic `Idempotency-Key`.
  */
 @Entity(tableName = "outbox_transactions")
 data class OutboxTransactionEntity(
@@ -19,21 +19,30 @@ data class OutboxTransactionEntity(
     val currency: String,
     @ColumnInfo(name = "account_id")
     val accountId: String? = null,
+    @ColumnInfo(name = "to_account_id")
+    val toAccountId: String? = null,
     @ColumnInfo(name = "category_id")
     val categoryId: String? = null,
     val note: String? = null,
+    @ColumnInfo(name = "tags_json")
+    val tagsJson: String = "[]",
     @ColumnInfo(name = "occurred_at_iso")
     val occurredAtIso: String,
     val source: String,
     val status: String = STATUS_PENDING,
     @ColumnInfo(name = "retry_count")
     val retryCount: Int = 0,
+    @ColumnInfo(name = "last_error")
+    val lastError: String? = null,
     @ColumnInfo(name = "created_at_epoch_ms")
     val createdAtEpochMs: Long,
+    @ColumnInfo(name = "updated_at_epoch_ms")
+    val updatedAtEpochMs: Long = createdAtEpochMs,
 ) {
     companion object {
         const val STATUS_PENDING = "pending"
         const val STATUS_SYNCING = "syncing"
         const val STATUS_FAILED = "failed"
+        const val STATUS_PERMANENT_ERROR = "permanent_error"
     }
 }

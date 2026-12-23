@@ -17,6 +17,7 @@ import com.oneledger.android.core.preferences.UserPreferencesStore
 import com.oneledger.android.core.security.BiometricLockHelper
 import com.oneledger.android.feature.auth.AuthViewModel
 import com.oneledger.android.ui.AppRoot
+import com.oneledger.android.ui.MainSyncViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ class MainActivity : FragmentActivity() {
     lateinit var preferencesStore: UserPreferencesStore
 
     private val authViewModel: AuthViewModel by viewModels()
+    private val syncViewModel: MainSyncViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +44,9 @@ class MainActivity : FragmentActivity() {
             val loginUiState by authViewModel.loginUiState.collectAsStateWithLifecycle()
             val isLocked by authViewModel.isLocked.collectAsStateWithLifecycle()
             val lockError by authViewModel.lockError.collectAsStateWithLifecycle()
+            val snapshotState by syncViewModel.snapshotState.collectAsStateWithLifecycle()
+            val isSyncing by syncViewModel.isSyncing.collectAsStateWithLifecycle()
+            val syncMessage by syncViewModel.syncMessage.collectAsStateWithLifecycle()
             val biometricAvailable = BiometricLockHelper.canAuthenticate(this)
 
             val systemDark = isSystemInDarkTheme()
@@ -64,6 +69,9 @@ class MainActivity : FragmentActivity() {
                     biometricLockEnabled = prefs.biometricLockEnabled,
                     sessionState = sessionState,
                     loginUiState = loginUiState,
+                    snapshotState = snapshotState,
+                    isSyncing = isSyncing,
+                    syncMessage = syncMessage,
                     isLocked = isLocked,
                     lockError = lockError,
                     currentServerUrl = authViewModel.currentServerUrl().ifBlank { prefs.serverBaseUrl },
@@ -82,6 +90,7 @@ class MainActivity : FragmentActivity() {
                     onTogglePrivacy = {
                         lifecycleScope.launch { preferencesStore.setPrivacyHidden(!prefs.privacyHidden) }
                     },
+                    onRefreshAll = { syncViewModel.refreshAll(forceRefresh = true) },
                     onToggleBiometricLock = { enabled ->
                         if (enabled && !biometricAvailable) {
                             authViewModel.setLockError("当前设备未启用指纹或面容验证")

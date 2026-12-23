@@ -20,8 +20,14 @@ object DatabaseModule {
             context,
             OneLedgerDatabase::class.java,
             "oneledger.db",
-        ).build()
+        )
+            .addMigrations(OneLedgerDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideOutboxDao(database: OneLedgerDatabase): OutboxDao = database.outboxDao()
+
+    @Provides
+    fun provideSnapshotCacheDao(database: OneLedgerDatabase): SnapshotCacheDao =
+        database.snapshotCacheDao()
 }

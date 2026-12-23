@@ -9,6 +9,7 @@ import com.oneledger.android.core.network.ServerUrlNormalizer
 import com.oneledger.android.core.network.TotpVerifyRequestDto
 import com.oneledger.android.core.security.SecureSessionStore
 import com.oneledger.android.core.security.StoredSession
+import com.oneledger.android.core.sync.OfflineDataRepository
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -33,6 +34,7 @@ class AuthRepository @Inject constructor(
     private val healthApi: HealthApi,
     private val authApi: AuthApi,
     private val sessionStore: SecureSessionStore,
+    private val offlineDataRepository: OfflineDataRepository,
     private val json: Json,
 ) {
     suspend fun testServer(rawUrl: String): Result<ServerCheckResult> {
@@ -93,6 +95,7 @@ class AuthRepository @Inject constructor(
         if (!refresh.isNullOrBlank()) {
             runCatching { authApi.logout(RefreshTokenRequestDto(refreshToken = refresh)) }
         }
+        offlineDataRepository.clearLocalUserData()
         sessionStore.clearSession()
     }
 

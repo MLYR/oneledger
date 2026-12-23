@@ -1,6 +1,7 @@
 package com.oneledger.android.core.network
 
 import com.oneledger.android.BuildConfig
+import com.oneledger.android.core.network.api.OneLedgerApi
 import com.oneledger.android.core.security.SecureSessionStore
 import dagger.Module
 import dagger.Provides
@@ -114,4 +115,8 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideOneLedgerApi(retrofit: Retrofit): OneLedgerApi = retrofit.create(OneLedgerApi::class.java)
 }
