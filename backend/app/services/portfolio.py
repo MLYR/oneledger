@@ -252,6 +252,84 @@ def compute_pnl_breakdown(
     )
 
 
+def compute_flow_adjusted_today_pnl(
+    *,
+    ending_qty: Decimal,
+    latest_price: Decimal,
+    prev_close: Decimal | None,
+    current_fx: Decimal,
+    today_events: Sequence[ReplayEvent],
+) -> tuple[Decimal, Decimal | None]:
+    """Compute same-day flow-adjusted P&L (and effective % return) for a position.
+
+    - Opening shares held before today (including today's INITIAL) earn `(latest - prev_close)`.
+    - Same-day BUY shares earn `(latest - unit_price) - fee`.
+    - Same-day SELL shares earn `(unit_price - prev_close) - fee`, algebraically applied as
+      `opening_qty * (latest - prev_close) + sell_qty * (unit_price - latest) - fee`.
+    - Same-day DIVIDEND_CASH adds net dividend.
+    """
+    has_flow = any(
+        ev.event_type in ("BUY", "SELL", "DIVIDEND_CASH", "DIVIDEND_REINVEST", "AIRDROP", "ADJUST")
+        for ev in today_events
+    )
+    if not has_flow:
+        if prev_close is not None and prev_close > ZERO:
+            raw = ending_qty * (latest_price - prev_close) * current_fx
+            return raw.quantize(MONEY_QUANT), None
+        return ZERO.quantize(MONEY_QUANT), None
+
+    # Reconstruct opening_qty (pre-day shares + today's INITIAL) from ending_qty in reverse order
+    opening_qty = Decimal(ending_qty)
+    for ev in reversed(today_events):
+        etype = ev.event_type
+        q_delta = Decimal(ev.quantity_delta)
+        if etype in ("BUY", "DIVIDEND_REINVEST", "AIRDROP"):
+            opening_qty -= abs(q_delta)
+        elif etype == "SELL":
+            opening_qty += abs(q_delta)
+        elif etype == "ADJUST":
+            opening_qty -= q_delta
+        elif etype == "SPLIT" and q_delta > ZERO:
+            opening_qty = opening_qty / q_delta
+    if opening_qty < ZERO:
+        opening_qty = ZERO
+
+    pnl_native = ZERO
+    denom_native = ZERO
+    if opening_qty > ZERO and prev_close is not None and prev_close > ZERO:
+        pnl_native += opening_qty * (latest_price - prev_close)
+        denom_native += opening_qty * prev_close
+
+    for ev in today_events:
+        etype = ev.event_type
+        qty_abs = abs(Decimal(ev.quantity_delta))
+        unit_p = Decimal(ev.unit_price)
+        fee = Decimal(ev.fee)
+        if etype == "BUY":
+            pnl_native += qty_abs * (latest_price - unit_p) - fee
+            denom_native += qty_abs * unit_p + fee
+        elif etype == "SELL":
+            if prev_close is not None and prev_close > ZERO:
+                pnl_native += qty_abs * (unit_p - latest_price) - fee
+            else:
+                pnl_native -= fee
+        elif etype == "DIVIDEND_CASH":
+            raw_div = (
+                ev.quantity_delta * unit_p - fee
+                if (ev.quantity_delta > ZERO and unit_p > ZERO)
+                else unit_p - fee
+            )
+            pnl_native += raw_div
+
+    pnl_base = (pnl_native * current_fx).quantize(MONEY_QUANT)
+    eff_pct = (
+        ((pnl_native / denom_native) * Decimal("100")).quantize(PCT_QUANT)
+        if denom_native > ZERO
+        else None
+    )
+    return pnl_base, eff_pct
+
+
 def _default_currency_for_class(asset_class: str) -> str:
     return {
         "CN_STOCK": "CNY",

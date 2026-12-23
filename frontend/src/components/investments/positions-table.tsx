@@ -60,9 +60,26 @@ export function formatSigned(value: string): string {
   return `+${trimmed}`;
 }
 
-export function trimTrailingZeros(value: string, minDecimals = 2): string {
+export function trimTrailingZeros(value: string, minDecimals = 2, maxDecimals?: number): string {
   if (!value.includes(".")) return value;
-  const [intPart, fracPart] = value.split(".");
+  const [intPart, rawFrac] = value.split(".");
+  let fracPart = rawFrac;
+  if (maxDecimals !== undefined && fracPart.length > maxDecimals) {
+    // Pure string half-up rounding to avoid JS float precision issues
+    const keep = fracPart.slice(0, maxDecimals);
+    const roundUp = Number(fracPart[maxDecimals]) >= 5;
+    if (roundUp) {
+      const sign = intPart.startsWith("-") ? "-" : "";
+      const absInt = intPart.replace(/^[+-]/, "");
+      const scaled = BigInt(`${absInt}${keep}`) + 1n;
+      const padded = scaled.toString().padStart(maxDecimals + 1, "0");
+      const newInt = `${sign}${padded.slice(0, padded.length - maxDecimals)}`;
+      let trimmed = padded.slice(padded.length - maxDecimals).replace(/0+$/, "");
+      if (trimmed.length < minDecimals) trimmed = trimmed.padEnd(minDecimals, "0");
+      return trimmed.length > 0 ? `${newInt}.${trimmed}` : newInt;
+    }
+    fracPart = keep;
+  }
   let trimmed = fracPart.replace(/0+$/, "");
   if (trimmed.length < minDecimals) {
     trimmed = trimmed.padEnd(minDecimals, "0");
@@ -326,7 +343,7 @@ export function PositionsTable({
                           {formatMaskedMoney(trimTrailingZeros(row.quantity, 0), privacyHidden)}
                         </div>
                         <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          均 {formatGroupedDecimal(trimTrailingZeros(row.avg_cost, 2))} · 本{" "}
+                          均 {formatGroupedDecimal(trimTrailingZeros(row.avg_cost, 2, 4))} · 本{" "}
                           {formatMaskedMoney(row.cost_basis_base, privacyHidden)}
                         </div>
                       </td>

@@ -151,6 +151,65 @@ def test_fx_and_asset_pnl_decomposition_identity() -> None:
     assert pnl.dividend_total_base == Decimal("73.00")
 
 
+def test_flow_adjusted_today_pnl_same_day_buy_and_partial_sell() -> None:
+    from app.services.portfolio import compute_flow_adjusted_today_pnl
+
+    t0 = datetime(2026, 12, 23, 2, 28, tzinfo=UTC)
+    # 1. Held 1000 @ prev_close 2.64, bought 300 @ 2.60 (fee 0) -> latest 2.59
+    #    1000*(2.59-2.64) + 300*(2.59-2.60) = -50 - 3 = -53.00; pct = -53 / 3420 = -1.55%
+    pnl_no_fee, pct_no_fee = compute_flow_adjusted_today_pnl(
+        ending_qty=Decimal("1300"),
+        latest_price=Decimal("2.59"),
+        prev_close=Decimal("2.64"),
+        current_fx=Decimal("1"),
+        today_events=[
+            ReplayEvent("BUY", Decimal("300"), Decimal("2.60"), Decimal("0"), Decimal("1"), t0)
+        ],
+    )
+    assert pnl_no_fee == Decimal("-53.00")
+    assert pct_no_fee == Decimal("-1.55")
+
+    # 2. Same trade with fee 5.00 -> -58.00; pct = -58 / 3425 = -1.69%
+    pnl_with_fee, pct_with_fee = compute_flow_adjusted_today_pnl(
+        ending_qty=Decimal("1300"),
+        latest_price=Decimal("2.59"),
+        prev_close=Decimal("2.64"),
+        current_fx=Decimal("1"),
+        today_events=[
+            ReplayEvent("BUY", Decimal("300"), Decimal("2.60"), Decimal("5"), Decimal("1"), t0)
+        ],
+    )
+    assert pnl_with_fee == Decimal("-58.00")
+    assert pct_with_fee == Decimal("-1.69")
+
+    # 3. Partial SELL: held 1000 @ prev_close 10, sold 400 @ 12 (fee 5), close 9 -> ending 600
+    #    Remaining 600 * (9-10) = -600; sold 400 * (12-10) - 5 = +795 -> total +195.00
+    pnl_sell, pct_sell = compute_flow_adjusted_today_pnl(
+        ending_qty=Decimal("600"),
+        latest_price=Decimal("9.00"),
+        prev_close=Decimal("10.00"),
+        current_fx=Decimal("1"),
+        today_events=[
+            ReplayEvent("SELL", Decimal("-400"), Decimal("12.00"), Decimal("5"), Decimal("1"), t0)
+        ],
+    )
+    assert pnl_sell == Decimal("195.00")
+    assert pct_sell == Decimal("1.95")
+
+    # 4. Brand-new same-day BUY (opening_qty = 0): bought 300 @ 2.60, latest 2.59, fee 0 -> -3.00
+    pnl_new, pct_new = compute_flow_adjusted_today_pnl(
+        ending_qty=Decimal("300"),
+        latest_price=Decimal("2.59"),
+        prev_close=Decimal("2.64"),
+        current_fx=Decimal("1"),
+        today_events=[
+            ReplayEvent("BUY", Decimal("300"), Decimal("2.60"), Decimal("0"), Decimal("1"), t0)
+        ],
+    )
+    assert pnl_new == Decimal("-3.00")
+    assert pct_new == Decimal("-0.38")
+
+
 class _FakeScalars:
     def __init__(self, rows: list[Any]) -> None:
         self._rows = rows

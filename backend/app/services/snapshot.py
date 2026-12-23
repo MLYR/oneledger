@@ -400,7 +400,7 @@ async def _compute_day_attribution_from_events(
                 if dr.event_type == "BUY":
                     day_pnl_native += abs(dr.quantity_delta) * (close_p - dr.unit_price) - dr.fee
                 elif dr.event_type == "SELL":
-                    day_pnl_native += abs(dr.quantity_delta) * (dr.unit_price - prev_p) - dr.fee
+                    day_pnl_native += abs(dr.quantity_delta) * (dr.unit_price - close_p) - dr.fee
             chg_pct = (((close_p - prev_p) / prev_p) * ONE_HUNDRED).quantize(PCT_QUANT)
 
         for dr in day_rows:

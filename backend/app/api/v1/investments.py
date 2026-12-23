@@ -58,6 +58,8 @@ from app.services.market.registry import (
 )
 from app.services.portfolio import (
     ZERO,
+    ReplayEvent,
+    compute_flow_adjusted_today_pnl,
     compute_pnl_breakdown,
     create_investment_tx_atomic,
     delete_investment_tx_atomic,
@@ -66,7 +68,7 @@ from app.services.portfolio import (
     update_investment_tx_atomic,
 )
 from app.services.position_detail import build_position_detail
-from app.services.snapshot import get_fx_rate_as_of
+from app.services.snapshot import get_fx_rate_as_of, user_day_bounds_utc
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["investments"])
@@ -479,6 +481,35 @@ async def list_positions(
                 Decimal(b.prev_close) if b.prev_close is not None else None,
             )
 
+    day_start_utc, day_end_utc = user_day_bounds_utc(today_local, current_user.timezone)
+    today_inv_rows = (
+        await db.execute(
+            select(InvestmentTransaction)
+            .where(
+                InvestmentTransaction.user_id == current_user.id,
+                InvestmentTransaction.occurred_at >= day_start_utc,
+                InvestmentTransaction.occurred_at < day_end_utc,
+            )
+            .order_by(
+                InvestmentTransaction.occurred_at.asc(),
+                InvestmentTransaction.created_at.asc(),
+                InvestmentTransaction.id.asc(),
+            )
+        )
+    ).scalars().all()
+    today_events_by_pos: dict[tuple[uuid.UUID, uuid.UUID], list[ReplayEvent]] = {}
+    for inv_r in today_inv_rows:
+        today_events_by_pos.setdefault((inv_r.account_id, inv_r.asset_id), []).append(
+            ReplayEvent(
+                event_type=inv_r.event_type,
+                quantity_delta=inv_r.quantity_delta,
+                unit_price=inv_r.unit_price,
+                fee=inv_r.fee,
+                fx_rate_used=inv_r.fx_rate_used,
+                occurred_at=inv_r.occurred_at,
+            )
+        )
+
     recent_snaps = (
         await db.execute(
             select(NetWorthSnapshot)
@@ -576,6 +607,17 @@ async def list_positions(
             realized_pnl_native=pos.realized_pnl,
             dividend_total_native=pos.dividend_total,
         )
+        pos_today_events = today_events_by_pos.get((pos.account_id, pos.asset_id), [])
+        flow_today_pnl = pnl.today_pnl_base
+        flow_today_pct: Decimal | None = None
+        if pos_today_events and asset.asset_class not in ("CN_QDII", "CN_FUND"):
+            flow_today_pnl, flow_today_pct = compute_flow_adjusted_today_pnl(
+                ending_qty=pos.quantity,
+                latest_price=latest_price,
+                prev_close=prev_close,
+                current_fx=current_fx,
+                today_events=pos_today_events,
+            )
 
         is_est = quote.is_estimated if quote is not None else False
         has_estimated = has_estimated or is_est
@@ -658,9 +700,11 @@ async def list_positions(
                 live_status = eq_status  # type: ignore[assignment]
                 price_date = eq_date or today_local
                 if has_today_pnl and quote is not None:
-                    live_pnl_base = pnl.today_pnl_base
-                    live_change_pct = quote.change_pct
-                    total_live_pnl += pnl.today_pnl_base
+                    live_pnl_base = flow_today_pnl
+                    live_change_pct = (
+                        flow_today_pct if flow_today_pct is not None else quote.change_pct
+                    )
+                    total_live_pnl += flow_today_pnl
                     today_live_count += 1
 
         sym_u = asset.symbol.upper()
