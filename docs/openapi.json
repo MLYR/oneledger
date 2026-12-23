@@ -54,33 +54,15 @@
         ],
         "summary": "Setup Admin",
         "operationId": "setupAdmin",
-        "parameters": [
-          {
-            "name": "X-Client-Type",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Client-Type"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SetupRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "201": {
@@ -114,22 +96,6 @@
         "summary": "Login",
         "operationId": "login",
         "parameters": [
-          {
-            "name": "X-Client-Type",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Client-Type"
-            }
-          },
           {
             "name": "oneledger_totp_trust",
             "in": "cookie",
@@ -188,33 +154,15 @@
         ],
         "summary": "Verify Totp Login",
         "operationId": "verifyTotpLogin",
-        "parameters": [
-          {
-            "name": "X-Client-Type",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Client-Type"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TotpVerifyRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -295,38 +243,6 @@
         "operationId": "refreshToken",
         "parameters": [
           {
-            "name": "X-Refresh-Token",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Refresh-Token"
-            }
-          },
-          {
-            "name": "X-Client-Type",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Client-Type"
-            }
-          },
-          {
             "name": "oneledger_refresh_token",
             "in": "cookie",
             "required": false,
@@ -359,23 +275,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/RefreshTokenRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -409,22 +308,6 @@
         "operationId": "logout",
         "parameters": [
           {
-            "name": "X-Refresh-Token",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Refresh-Token"
-            }
-          },
-          {
             "name": "oneledger_refresh_token",
             "in": "cookie",
             "required": false,
@@ -441,23 +324,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/RefreshTokenRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5120,17 +4986,6 @@
               }
             ],
             "title": "Access Token"
-          },
-          "refresh_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Refresh Token"
           },
           "token_type": {
             "type": "string",
@@ -11423,25 +11278,6 @@
         },
         "type": "object",
         "title": "RecurringRuleUpdate"
-      },
-      "RefreshTokenRequest": {
-        "properties": {
-          "refresh_token": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 256,
-                "minLength": 8
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Refresh Token"
-          }
-        },
-        "type": "object",
-        "title": "RefreshTokenRequest"
       },
       "SettingsResponse": {
         "properties": {

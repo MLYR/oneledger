@@ -2,7 +2,7 @@
 
 > 基于 `ui-foundry`、`brand`、`banner-design`、`design` 与 `design-system` 规范协同定稿（2026-12-21 `UI-5` 升级至 **Happy Hues #1 × Liquid Glass** 统一液态玻璃主题）  
 > 品牌规范主文档参见 [`docs/brand-guidelines.md`](./brand-guidelines.md)  
-> 适用范围：Next.js 15 (App Router, TypeScript) + Tailwind CSS v4（桌面端 Web，保留 `1040px` 分屏窄窗适配）；二期 Android 原生端基于 Jetpack Compose + Material 3 底座 + `OneLedgerTheme` + `Haze` 液态玻璃承袭同一套语义 Token
+> 适用范围：Next.js 15 (App Router, TypeScript) + Tailwind CSS v4（桌面端 Web，保留 `1040px` 分屏窄窗适配；独立手机端延后至二期采用独立技术栈复用后端 OpenAPI）
 
 ---
 
@@ -197,12 +197,3 @@ npx shadcn@latest add https://paceui.com/r/gsap-ai-suggestions.json
 # 4. 安装 React Bits 纯 CSS 微交互主卡
 npx shadcn@latest add https://reactbits.dev/r/SpotlightCard-TS-TW.json
 ```
-
----
-
-## 6. 二期 Android 移动端 UI 规范（Jetpack Compose）
-
-- **导航骨架**：底部悬浮 `Haze` 液态玻璃胶囊栏采用 **4 Tab + 居中「+」记一笔**（`总览 / 投资 / [+] / 账本 / 统计`）；「账户」融入总览首屏与下钻二级页，「设置」置于顶栏；点击「+」唤起 Material 3 `ModalBottomSheet` 极速记账层。
-- **组件底座与语义 Token**：使用 `androidx.compose.material3` 承接弹窗、BottomSheet、下拉刷新与无障碍原语；外观由 `CompositionLocal` 驱动的 `OneLedgerTheme` 1:1 映射 `frontend/src/app/globals.css`（Happy Hues #1 × Liquid Glass 亮/暗双模式、CN/Global 涨跌色、`--income` / `--danger` / `--success` 独立解耦、全局隐私 `****` 模式）；所有金额与涨跌幅启用等宽数字（`fontFeatureSettings = "tnum"`）及纯 `BigDecimal` 千分位分组格式化。
-- **液态玻璃分级降级**：Android 12+（API 31+）经 `Haze`（`dev.chrisbanes.haze`）调用原生 `RenderEffect` 渲染实时背景模糊与顶缘高光描边；Android 11 及以下自动降级为高通透半透明玻璃表面 + 细描边高光。
-- **图表与高频交互控件**：净资产曲线与每日盈亏双向柱图采用 **`Vico`**，收益日历网格、资产大类环形图与 14 日 Sparkline 采用 Compose **`Canvas`** 自绘；图标统一使用 Lucide `VectorDrawable`（`1.75dp` 线宽对齐 Web）；后续迭代补齐自绘底部计算器数字键盘 Sheet、两级级联分类面板与 QDII `估` 徽标。

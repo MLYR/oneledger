@@ -18,7 +18,6 @@
 - **后端**：Python 3.12 + FastAPI + SQLAlchemy (Async) + Alembic + APScheduler
 - **数据库**：PostgreSQL 16
 - **部署**：Docker Compose（`postgres` + `api` + `web` 三容器，默认仅监听本机回环地址）
-- **移动端（二期，Android 纯原生）**：Kotlin + Jetpack Compose + Material 3 + `OneLedgerTheme` + `Haze` 液态玻璃 + `Vico` / `Canvas` + Hilt + Navigation Compose + Retrofit/OkHttp/Kotlinx Serialization + Room + WorkManager + Glance + `TileService` + Biometric + DataStore/Keystore (Tink)
 
 ---
 
@@ -140,9 +139,6 @@ cd ../frontend && npm run api:gen
 
 # 前端类型检查、Lint 与生产构建
 cd frontend && npm run typecheck && npm run lint && npm run build
-
-# Android 移动端（二期，本机需显式使用 JDK 17）
-cd mobile && JAVA_HOME=/Users/zreo/Library/Java/JavaVirtualMachines/ms-17.0.19/Contents/Home ./gradlew testDebugUnitTest assembleDebug
 ```
 
 ## 文档索引

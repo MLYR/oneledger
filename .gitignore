@@ -45,14 +45,3 @@ frontend/.eslintcache
 # Logs
 *.log
 npm-debug.log*
-
-# Android / Mobile
-mobile/.gradle/
-mobile/.kotlin/
-mobile/local.properties
-mobile/**/build/
-mobile/captures/
-*.keystore
-*.jks
-*.apk
-*.aab

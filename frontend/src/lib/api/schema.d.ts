@@ -1418,8 +1418,6 @@ export interface components {
         AuthTokenResponse: {
             /** Access Token */
             access_token?: string | null;
-            /** Refresh Token */
-            refresh_token?: string | null;
             /**
              * Token Type
              * @default bearer
@@ -3924,11 +3922,6 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
         };
-        /** RefreshTokenRequest */
-        RefreshTokenRequest: {
-            /** Refresh Token */
-            refresh_token?: string | null;
-        };
         /** SettingsResponse */
         SettingsResponse: {
             /** Email */
@@ -4508,9 +4501,7 @@ export interface operations {
     setupAdmin: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Client-Type"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -4543,9 +4534,7 @@ export interface operations {
     login: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Client-Type"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: {
                 oneledger_totp_trust?: string | null;
@@ -4580,9 +4569,7 @@ export interface operations {
     verifyTotpLogin: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Client-Type"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -4648,21 +4635,14 @@ export interface operations {
     refreshToken: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Refresh-Token"?: string | null;
-                "X-Client-Type"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: {
                 oneledger_refresh_token?: string | null;
                 oneledger_totp_trust?: string | null;
             };
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -4687,19 +4667,13 @@ export interface operations {
     logout: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Refresh-Token"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: {
                 oneledger_refresh_token?: string | null;
             };
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
