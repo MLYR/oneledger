@@ -197,11 +197,14 @@
 
 ---
 
-## 二期预留（暂不排期）
+## 二期 Android 移动端（Kotlin + Jetpack Compose）
 
-- [-] **P2-1** 确定手机端技术栈（React Native / Flutter / 原生）并初始化移动端工程（直接复用一期 OpenAPI 契约）
-- [-] **P2-2** 实现手机端在线优先 + 离线记账队列（复用 `Idempotency-Key`）+ 看板本地缓存
-- [-] **P2-3** 桌面小组件、推送提醒、组合基准指数跑赢对比与目标仓位再平衡提醒
+- [x] **P2-1** 确定手机端技术栈（**Android 纯原生 Kotlin + Jetpack Compose + Material 3 + `OneLedgerTheme` + `Haze` + `Vico`**）并初始化 `mobile/` 工程骨架（`com.oneledger.android`、`minSdk 26` / `targetSdk 35` / `compileSdk 36`、Gradle 8.13 Wrapper、`BigDecimal` 序列化/格式化、Room 离线队列与去重表、Hilt + Retrofit/OkHttp、DataStore 偏好与 4 Tab + 居中「+」液态玻璃导航骨架） *(2026-12-23 完成，JDK 17 `./gradlew testDebugUnitTest assembleDebug` 通过：`BigDecimalSerializerTest` 3/3、`MoneyFormatterTest` 3/3，生成 `app-debug.apk` 23.0M，Room schema `1.json` 已导出)*
+- [ ] **P2-2** 扩展后端 `/auth/login` 与 `/auth/refresh` 支持移动端 Body/Header 传递 `refresh_token`，并在 Android 端完成登录、Keystore (Tink) 加密存储与 `BiometricPrompt` 指纹/面容应用锁
+- [ ] **P2-3** 接入 OpenAPI 业务接口与离线优先同步引擎（`WorkManager` 补传 `outbox_transactions` 携带 `Idempotency-Key` + Room 看板/持仓/账户/分类只读缓存）
+- [ ] **P2-4** 完成四大核心视图（总览/投资含 QDII `估` 与币安合约/账本/统计 `Vico`+`Canvas`）、自绘计算器数字键盘记账 Sheet 与两级级联分类面板
+- [ ] **P2-5** 实现支付成功全自动静默记账（`NotificationListenerService` + 白名单 `AccessibilityService` 双监听、15s `SHA-256` 滑动去重、本地正则/商户规则直写与 `/transactions/shortcut` 兜底、通知一键撤回与国产 ROM 3 步权限引导）
+- [ ] **P2-6** 实现 `Jetpack Glance` 桌面小组件、`TileService` 下拉快捷磁贴与组合基准对比/再平衡提醒
 
 ---
 
@@ -310,3 +313,4 @@
 | 2026-12-23 | `BUG-20` | 修复总资产曲线 `12-21`/`12-23` 两处假深坑：`snapshot.py` 禁止未通过 `same_day_quote` 的 `CN_QDII`/`CN_FUND` 估算价回退写入 `mv_price`（改回退官方 `bars_map`），并新增 `_account_active_on_date` 在历史重算与流水回溯中保留归档日之前已存在的归档账户余额；补齐 2 组回归单测，重算实库 `12-21`/`12-23` 日快照并同步 `docs/TASKS.md` |
 | 2026-12-23 | `FEAT-8` | 投资统计全链路补齐「加密资产」独立分项（统一涵盖加密现货 `CRYPTO` 与合约 `CRYPTO_FUTURES`）：`classify_holding_category` 独立归类 `crypto`，`snapshot.py` 汇总 `crypto_pnl = crypto_spot_pnl + fut_pnl`（不与 `stock_pnl` 混算），`TrendPointOut`/`PeriodSummaryItem` 透出 `crypto_pnl`、`DailyHoldingPnlItem.category` 扩展 `crypto` 并重导 OpenAPI 与 `schema.d.ts`；`DailyLedgerTable`、`InvestmentPeriodSummary`、`InvestmentSvgCurve`（四线）、`InvestmentGroupedPeriodBarChart`（四柱）、`InvestmentDailyBarChart` 浮窗及 `DayHoldingWaterfall`（`加密`/`币`）全部接入（统一 `--chart-1`/`--chart-2`/`--chart-6`），堆叠图与占比环仍保留现货与合约细粒度切片；同步 `docs/API_SPEC.md`、`docs/UI_SPEC.md`、`docs/TASKS.md` |
 | 2026-12-23 | `BUG-21` | 修复当日加仓/减仓后持仓页「今日实时」虚增盈亏的问题：`portfolio.py` 新增 `compute_flow_adjusted_today_pnl` 按期初股数 × `(现价 - 昨收)` + 当日买入 × `(现价 - 买入价) - 费` + 当日卖出修正项核算并重算有效当日收益率，`investments.py` 接入当日交易流水并顺手修正 `snapshot.py` 盘中部分卖出双算公式；`positions-table.tsx` 持仓均价显示纯字符串四舍五入至最多 4 位小数防折行；补充回归单测并同步 `docs/TASKS.md` |
+| 2026-12-23 | `P2-1` | 敲定二期 Android 纯原生技术栈（Kotlin + Jetpack Compose + Material 3 底座 + `OneLedgerTheme` + `Haze` + `Vico` + Hilt + Room + WorkManager + Glance + `TileService` + Biometric + 双监听全自动静默记账），同步 `docs/PRD.md`、`docs/ARCHITECTURE.md`、`docs/UI_SPEC.md`、`README.md`、`.gitignore`；完成 `mobile/` 工程初始化并生成 Gradle 8.13 Wrapper（`com.oneledger.android`、`minSdk 26` / `targetSdk 35` / `compileSdk 36`），JDK 17 `./gradlew testDebugUnitTest assembleDebug` 一次通过（6/6 单测、导出 Room `1.json`、生成 `app-debug.apk` 23.0M） |

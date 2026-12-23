@@ -13,7 +13,7 @@ flowchart TB
     subgraph Client["客户端层"]
         web["Next.js Web (桌面端)"]
         shortcuts["安卓自动化 / 快捷记账 Webhook"]
-        mobile["二期手机 App (技术栈待定)"]
+        mobile["Android App (Kotlin + Jetpack Compose)"]
     end
 
     subgraph API["FastAPI 后端服务"]
@@ -78,6 +78,16 @@ OneLedger/
     │   ├── components/          # UI 组件（响应式桌面 + 移动竖屏）
     │   └── lib/api/             # 由 openapi.json 自动生成的 TS 类型与客户端
     └── package.json
+└── mobile/                      # 二期 Android 纯原生 (Kotlin + Jetpack Compose)
+    ├── gradle/libs.versions.toml
+    └── app/src/main/java/com/oneledger/android/
+        ├── core/
+        │   ├── designsystem/    # OneLedgerColors / OneLedgerTheme / GlassSurface (Haze)
+        │   ├── decimal/         # BigDecimalSerializer / MoneyFormatter (零 float)
+        │   ├── network/         # Retrofit + OkHttp + IdempotencyInterceptor
+        │   ├── database/        # Room (outbox_transactions / auto_bookkeeping_dedup)
+        │   └── preferences/     # DataStore 主题、涨跌色与隐私偏好
+        └── ui/                  # Navigation Compose / AppRoot 骨架
 ```
 
 ---
@@ -184,3 +194,17 @@ OneLedger/
 - **统一账户 (PM) 与合约净权益**：统一账户模式走 `papi.binance.com`，按官方 `actualEquity`（自动扣借币、不折减抵押率）整体计入「加密合约 / 统一账户 (`CRYPTO_FUTURES`)」；经典模式汇总 `fapi`/`dapi` 保证金余额（COIN-M 按币种现价折算 USD）。`/positions`、`/accounts/summary`、`/dashboard/today` 与 `net_worth_snapshots` 统一经 `services/exchange/aggregation.py` 融合，零重复计算。
 - **划转免疫每日盈亏与历史持久化**：每日合约盈亏从 `/papi/v1/um|cm/income`（或经典 `/fapi`/`/dapi`）仅统计 `REALIZED_PNL`、`FUNDING_FEE`、`COMMISSION`（明确排除 `TRANSFER` / `INTERNAL_TRANSFER`），叠加 `(当日未实现盈亏 - 昨日未实现盈亏)`，并入 `exchange_daily_pnl` 与 `net_worth_snapshots`。历史买卖成交（`exchange_futures_trades`）与资金流水（`exchange_futures_incomes`）采用 7 天切片回溯（首次成交 28 天、流水 30 天）+ 后续基于 `MAX(timestamp) - 5m` 增量 `ON CONFLICT DO NOTHING` 永久落库；CM 币本位 `userTrades` 仅按活跃合约 `symbol` 逐对拉取以避开 `-1102`，任一历史接口失败仅记 warning 不影响主持仓同步。
 - **调度与降级**：APScheduler 每 5 分钟自动同步（受全局 `market_refresh_mode="manual_only"` 及单连接 `auto_sync_enabled` 约束），复用 `MARKET_PROXY_URL`（支持单连接覆盖）；子钱包局部失败记 `partial` 保留成功项，全局失败记 `error` 保留历史持仓不清空。
+
+---
+
+## 7. 二期移动端架构（Android 纯原生 Kotlin + Jetpack Compose）
+
+- **平台与工程定位**：一期专注桌面端 Web，二期移动端锁定 **仅 Android 纯原生**，置于同仓 `mobile/` 目录（包名 `com.oneledger.android`，`minSdk = 26`、`targetSdk = 35`、`compileSdk = 36`），本地 Gradle 直出 APK 安装，直接复用 `docs/openapi.json` 单一事实来源（SSOT）。
+- **核心库矩阵**：
+  - UI 与视觉：**Kotlin + Jetpack Compose** + `androidx.compose.material3` 交互底座 + 自建 `OneLedgerTheme`（1:1 映射桌面端语义 Token）+ **`Haze`**（Android 12+ `RenderEffect` 实时背景模糊，低版本自动降级半透明）+ **`Vico`** 与 Compose `Canvas` 图表。
+  - 架构与网络：MVVM/MVI + **Hilt** + **Navigation Compose** + **Retrofit / OkHttp / Kotlinx Serialization**（自定义 `BigDecimal` 序列化器对接十进制字符串，严格遵守金融零 `float` 红线；写请求默认自动注入 `Idempotency-Key`）。
+  - 离线与系统能力：**Room (SQLite)**（`outbox_transactions` 离线记账队列 + 看板/持仓/账户/分类只读缓存 + `auto_bookkeeping_dedup` 15 秒滑动去重表）+ **WorkManager**（断网恢复自动补传 + 小组件定时刷新）+ **Jetpack Glance** 桌面小组件 + **`TileService`** 下拉快捷磁贴 + **AndroidX Biometric**（`BiometricPrompt` 指纹/面容锁）+ **DataStore + Android Keystore (Tink)** 加密存储凭据。
+- **支付成功全自动静默记账**：
+  - **双监听捕获**：`NotificationListenerService`（微信/支付宝/云闪付/银行推送）+ 白名单 `AccessibilityService`（仅监听支付包名读取支付成功页，省电且降低银行 App 风控检测）。
+  - **防重记与可撤回**：Room `auto_bookkeeping_dedup` 维护 15 秒滑动窗口（按渠道 + 金额生成 `SHA-256` 确定性指纹去重，并直接复用为后端 `Idempotency-Key`）；优先本地正则与商户分类映射表直接离线入队同步 `POST /api/v1/transactions`，未命中时走 `POST /api/v1/transactions/shortcut`（`raw_text` + `auto_commit: true`，不突破 `/api/v1/ai/parse-text` 不直写红线）。每笔自动入账均发送带「一键撤回 / 改分类」按钮的状态栏通知（撤回调 `DELETE /transactions/{id}`）。
+- **后端后续适配（鉴权模块开工时同步）**：`/api/v1/auth/login` 与 `/api/v1/auth/refresh` 需扩展支持移动端通过 Body/Header 传递 `refresh_token`（客户端加密存入 Android Keystore），不依赖 Web `HttpOnly Cookie`。
