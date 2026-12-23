@@ -101,7 +101,7 @@ export function InvestmentSvgCurve({
   for (const p of pts) {
     seriesVals.push(p.total);
     if (metric === "money") {
-      seriesVals.push(p.stock, p.fund);
+      seriesVals.push(p.stock, p.fund, p.crypto);
     }
   }
 
@@ -252,6 +252,15 @@ export function InvestmentSvgCurve({
             stroke="var(--chart-2)"
             strokeWidth="1.75"
             strokeDasharray="3 3"
+          />
+          <path
+            data-curve-line
+            data-dash="2 3"
+            d={buildPath((p) => p.crypto)}
+            fill="none"
+            stroke="var(--chart-6)"
+            strokeWidth="1.75"
+            strokeDasharray="2 3"
           />
         </>
       ) : null}

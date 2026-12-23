@@ -5966,7 +5966,8 @@
             "type": "string",
             "enum": [
               "stock",
-              "fund"
+              "fund",
+              "crypto"
             ],
             "title": "Category"
           },
@@ -9142,6 +9143,11 @@
           "fund_pnl": {
             "type": "string",
             "title": "Fund Pnl"
+          },
+          "crypto_pnl": {
+            "type": "string",
+            "title": "Crypto Pnl",
+            "default": "0.00"
           },
           "total_pnl": {
             "type": "string",
@@ -12511,6 +12517,11 @@
           "fund_pnl": {
             "type": "string",
             "title": "Fund Pnl",
+            "default": "0.00"
+          },
+          "crypto_pnl": {
+            "type": "string",
+            "title": "Crypto Pnl",
             "default": "0.00"
           },
           "cumulative_pnl": {

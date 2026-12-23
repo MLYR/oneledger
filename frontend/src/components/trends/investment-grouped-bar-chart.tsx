@@ -75,13 +75,19 @@ export function InvestmentGroupedPeriodBarChart({
       { name: "总盈亏", val: Number(b.total_pnl), raw: b.total_pnl, color: "var(--foreground)" },
       { name: "A股", val: Number(b.stock_pnl), raw: b.stock_pnl, color: "var(--chart-1)" },
       { name: "QDII", val: Number(b.fund_pnl), raw: b.fund_pnl, color: "var(--chart-2)" },
+      {
+        name: "加密资产",
+        val: Number(b.crypto_pnl ?? "0"),
+        raw: b.crypto_pnl ?? "0.00",
+        color: "var(--chart-6)",
+      },
     ],
   }));
 
   const allVals = groups.flatMap((g) => g.series.map((s) => Math.abs(s.val)));
   const maxAbs = niceHalfStep(Math.max(...allVals, 200) * 1.15);
   const slotW = plotW / Math.max(groups.length, 1);
-  const barW = Math.min(26, Math.max(8, (slotW - 24) / 3));
+  const barW = Math.min(20, Math.max(6, (slotW - 26) / 4));
 
   return (
     <svg
@@ -129,8 +135,8 @@ export function InvestmentGroupedPeriodBarChart({
 
       {groups.map((g, gi) => {
         const cx = padL + slotW * (gi + 0.5);
-        const gap = 4;
-        const totalW = barW * 3 + gap * 2;
+        const gap = 3;
+        const totalW = barW * g.series.length + gap * (g.series.length - 1);
         const startX = cx - totalW / 2;
         const isHover = hoverGroup === gi;
 

@@ -147,7 +147,7 @@ class DailyHoldingPnlItem(BaseModel):
     symbol: str
     name: str
     asset_class: AssetClass | str
-    category: Literal["stock", "fund"]
+    category: Literal["stock", "fund", "crypto"]
     pnl_base: DecimalStr
     change_pct: DecimalStr | None = None
     market_value_base: DecimalStr | None = None
@@ -168,6 +168,7 @@ class TrendPointOut(BaseModel):
     daily_pnl_pct: DecimalStr | None = None
     stock_pnl: DecimalStr = Decimal("0.00")
     fund_pnl: DecimalStr = Decimal("0.00")
+    crypto_pnl: DecimalStr = Decimal("0.00")
     cumulative_pnl: DecimalStr = Decimal("0.00")
     net_value_index: DecimalStr | None = None
     settlement_status: SettlementStatus = "settled"
@@ -207,6 +208,7 @@ class PeriodSummaryItem(BaseModel):
     win_days: int
     stock_pnl: DecimalStr
     fund_pnl: DecimalStr
+    crypto_pnl: DecimalStr = Decimal("0.00")
     total_pnl: DecimalStr
     win_rate_pct: DecimalStr | None = None
 

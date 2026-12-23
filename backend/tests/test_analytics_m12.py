@@ -222,7 +222,8 @@ def test_compute_period_analytics_win_rate_drawdown_and_ranking() -> None:
             "daily_pnl": Decimal("200.00"),
             "daily_pnl_pct": Decimal("2.00"),
             "stock_pnl": Decimal("50.00"),
-            "fund_pnl": Decimal("150.00"),
+            "fund_pnl": Decimal("120.00"),
+            "crypto_pnl": Decimal("30.00"),
             "invest_total": Decimal("10200.00"),
             "settlement_status": "settled",
             "items": [{"symbol": "600666", "name": "奥瑞德", "pnl_base": "50.00"}],
@@ -232,7 +233,8 @@ def test_compute_period_analytics_win_rate_drawdown_and_ranking() -> None:
             "daily_pnl": Decimal("-102.00"),
             "daily_pnl_pct": Decimal("-1.00"),
             "stock_pnl": Decimal("-22.00"),
-            "fund_pnl": Decimal("-80.00"),
+            "fund_pnl": Decimal("-70.00"),
+            "crypto_pnl": Decimal("-10.00"),
             "invest_total": Decimal("10098.00"),
             "settlement_status": "settled",
             "items": [{"symbol": "600666", "name": "奥瑞德", "pnl_base": "-22.00"}],
@@ -248,6 +250,9 @@ def test_compute_period_analytics_win_rate_drawdown_and_ranking() -> None:
     assert a["best_day_date"] == date(2026, 12, 14)
     assert a["worst_day_date"] == date(2026, 12, 15)
     assert len(res["monthly_summaries"]) == 1
+    assert res["monthly_summaries"][0]["crypto_pnl"] == Decimal("20.00")
+    assert res["monthly_summaries"][0]["stock_pnl"] == Decimal("28.00")
+    assert res["monthly_summaries"][0]["fund_pnl"] == Decimal("50.00")
     assert res["holding_attribution"][0]["cumulative_pnl"] == Decimal("28.00")
 
 
@@ -1008,5 +1013,192 @@ async def test_build_position_detail_does_not_leak_pending_qdii_to_cn_stock() ->
     assert detail.metrics.win_rate_pct == Decimal("50.00")
     assert detail.price_series[-1].trade_date == today_local
     assert detail.price_series[-1].close_price == Decimal("2.75")
+
+
+@pytest.mark.asyncio
+async def test_pending_qdii_does_not_leak_stale_estimated_price_into_mv() -> None:
+    """When a cross-day QDII estimate fails same_day_quote, daily snapshot mv_price must fall back
+    to the latest official bar instead of leaking the stale estimate while marking has_estimated=F.
+    """
+    uid = uuid.uuid4()
+    acc_id = uuid.uuid4()
+    qdii_id = uuid.uuid4()
+    assets_map = {
+        qdii_id: Asset(
+            id=qdii_id,
+            asset_class="CN_QDII",
+            symbol="012922",
+            name="易方达全球成长",
+            currency="CNY",
+        )
+    }
+    t_init = datetime(2026, 12, 16, 8, 0, tzinfo=UTC)
+    inv_rows = [
+        InvestmentTransaction(
+            id=uuid.uuid4(),
+            user_id=uid,
+            account_id=acc_id,
+            asset_id=qdii_id,
+            event_type="INITIAL",
+            quantity_delta=Decimal("1000"),
+            unit_price=Decimal("2.00"),
+            fee=Decimal("0"),
+            currency="CNY",
+            fx_rate_used=Decimal("1"),
+            occurred_at=t_init,
+            created_at=t_init,
+        )
+    ]
+    bars_by_asset = {
+        qdii_id: {
+            date(2026, 12, 21): (Decimal("3.1072"), Decimal("3.0946")),
+        }
+    }
+    # Stale estimate captured late night 2026-12-22 CST (15:58 UTC)
+    stale_est = QuoteData(
+        asset_class="CN_QDII",
+        symbol="012922",
+        name="易方达全球成长",
+        currency="CNY",
+        price=Decimal("2.9186"),
+        prev_close=Decimal("3.1072"),
+        is_estimated=True,
+        source="qdii_tier2:top10_holdings",
+        as_of=datetime(2026, 12, 22, 15, 58, tzinfo=UTC),
+    )
+
+    async def _rate(_ccy: str) -> Decimal:
+        return Decimal("1")
+
+    (
+        inv_tot,
+        _stock_pnl,
+        fund_pnl,
+        _pct,
+        status_str,
+        has_est,
+        by_cls,
+        _items,
+    ) = await _compute_day_attribution_from_events(
+        target_date=date(2026, 12, 23),
+        today_local=date(2026, 12, 23),
+        start_utc=datetime(2026, 12, 22, 16, 0, tzinfo=UTC),
+        end_utc=datetime(2026, 12, 23, 16, 0, tzinfo=UTC),
+        inv_rows=inv_rows,
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset={qdii_id: stale_est},
+        rate_fn=_rate,
+        user_tz=ZoneInfo("Asia/Shanghai"),
+    )
+    assert status_str == "pending_qdii"
+    assert has_est is False
+    assert fund_pnl == Decimal("0.00")
+    assert inv_tot == Decimal("3107.20")
+    assert by_cls["CN_QDII"] == Decimal("3107.20")
+
+
+def test_account_active_on_date_preserves_archived_before_archive_day() -> None:
+    from app.db.models.ledger import Account
+    from app.services.snapshot import _account_active_on_date
+
+    tz = ZoneInfo("Asia/Shanghai")
+    # Archived on 2026-12-22 17:57 CST (09:57 UTC)
+    archived = Account(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        name="币安",
+        account_type="exchange_cash",
+        currency="CNY",
+        current_balance=Decimal("4000.00"),
+        is_archived=True,
+        updated_at=datetime(2026, 12, 22, 9, 57, tzinfo=UTC),
+    )
+    active = Account(
+        id=uuid.uuid4(),
+        user_id=archived.user_id,
+        name="招商银行",
+        account_type="bank",
+        currency="CNY",
+        current_balance=Decimal("5000.00"),
+        is_archived=False,
+    )
+    assert _account_active_on_date(archived, date(2026, 12, 21), tz) is True
+    assert _account_active_on_date(archived, date(2026, 12, 22), tz) is False
+    assert _account_active_on_date(archived, date(2026, 12, 23), tz) is False
+    assert _account_active_on_date(active, date(2026, 12, 22), tz) is True
+
+
+@pytest.mark.asyncio
+async def test_crypto_spot_classified_as_crypto_not_stock() -> None:
+    from app.services.analytics import classify_holding_category
+
+    assert classify_holding_category("CRYPTO") == "crypto"
+    assert classify_holding_category("CRYPTO_FUTURES") == "crypto"
+    assert classify_holding_category("CN_STOCK") == "stock"
+    assert classify_holding_category("CN_QDII") == "fund"
+
+    uid = uuid.uuid4()
+    acc_id = uuid.uuid4()
+    btc_id = uuid.uuid4()
+    assets_map = {
+        btc_id: Asset(
+            id=btc_id,
+            asset_class="CRYPTO",
+            symbol="BTC",
+            name="Bitcoin",
+            currency="USD",
+        )
+    }
+    t_init = datetime(2026, 12, 20, 8, 0, tzinfo=UTC)
+    inv_rows = [
+        InvestmentTransaction(
+            id=uuid.uuid4(),
+            user_id=uid,
+            account_id=acc_id,
+            asset_id=btc_id,
+            event_type="INITIAL",
+            quantity_delta=Decimal("0.1"),
+            unit_price=Decimal("90000"),
+            fee=Decimal("0"),
+            currency="USD",
+            fx_rate_used=Decimal("7.0"),
+            occurred_at=t_init,
+            created_at=t_init,
+        )
+    ]
+    bars_by_asset = {
+        btc_id: {date(2026, 12, 22): (Decimal("95000"), Decimal("90000"))},
+    }
+
+    async def _rate(_ccy: str) -> Decimal:
+        return Decimal("7.0")
+
+    (
+        inv_tot,
+        stock_pnl,
+        fund_pnl,
+        _pct,
+        _status,
+        _est,
+        _by_cls,
+        items,
+    ) = await _compute_day_attribution_from_events(
+        target_date=date(2026, 12, 22),
+        today_local=date(2026, 12, 23),
+        start_utc=datetime(2026, 12, 21, 16, 0, tzinfo=UTC),
+        end_utc=datetime(2026, 12, 22, 16, 0, tzinfo=UTC),
+        inv_rows=inv_rows,
+        assets_map=assets_map,
+        bars_by_asset=bars_by_asset,
+        live_quotes_by_asset=None,
+        rate_fn=_rate,
+        user_tz=ZoneInfo("Asia/Shanghai"),
+    )
+    assert stock_pnl == Decimal("0.00")
+    assert fund_pnl == Decimal("0.00")
+    assert inv_tot == Decimal("66500.00")
+    assert items[0]["category"] == "crypto"
+    assert items[0]["pnl_base"] == "3500.00"
 
 

@@ -15,9 +15,11 @@ export interface CurvePlotPoint {
   total: number;
   stock: number;
   fund: number;
+  crypto: number;
   rawTotal: string;
   rawStock: string;
   rawFund: string;
+  rawCrypto: string;
   dayRef: TrendPointOut | null;
 }
 
@@ -45,9 +47,11 @@ export function buildCurvePlotPoints(
       total: Number(d.net_worth),
       stock: 0,
       fund: 0,
+      crypto: 0,
       rawTotal: d.net_worth,
       rawStock: "0.00",
       rawFund: "0.00",
+      rawCrypto: "0.00",
       dayRef: d,
     }));
   }
@@ -58,9 +62,11 @@ export function buildCurvePlotPoints(
     total: 0,
     stock: 0,
     fund: 0,
+    crypto: 0,
     rawTotal: "0.00",
     rawStock: "0.00",
     rawFund: "0.00",
+    rawCrypto: "0.00",
     dayRef: null,
   };
 
@@ -76,9 +82,11 @@ export function buildCurvePlotPoints(
           total: pct,
           stock: 0,
           fund: 0,
+          crypto: 0,
           rawTotal: pct.toFixed(2),
           rawStock: "0.00",
           rawFund: "0.00",
+          rawCrypto: "0.00",
           dayRef: d,
         };
       }),
@@ -88,24 +96,29 @@ export function buildCurvePlotPoints(
   let cTot = 0n;
   let cStk = 0n;
   let cFnd = 0n;
+  let cCry = 0n;
   return [
     basePt,
     ...curvePoints.map((d) => {
       cTot += parseDecimalScaled(d.daily_pnl) ?? 0n;
       cStk += parseDecimalScaled(d.stock_pnl) ?? 0n;
       cFnd += parseDecimalScaled(d.fund_pnl) ?? 0n;
+      cCry += parseDecimalScaled(d.crypto_pnl) ?? 0n;
       const totStr = formatScaledDecimal(cTot, 2);
       const stkStr = formatScaledDecimal(cStk, 2);
       const fndStr = formatScaledDecimal(cFnd, 2);
+      const cryStr = formatScaledDecimal(cCry, 2);
       return {
         label: d.date.slice(5),
         date: d.date,
         total: Number(totStr),
         stock: Number(stkStr),
         fund: Number(fndStr),
+        crypto: Number(cryStr),
         rawTotal: totStr,
         rawStock: stkStr,
         rawFund: fndStr,
+        rawCrypto: cryStr,
         dayRef: d,
       };
     }),
@@ -154,7 +167,12 @@ export function buildCurveTooltipPayload(
         {
           label: "QDII累计",
           value: formatSignedMaskedMoney(pt.rawFund, privacyHidden),
-          color: "var(--chart-3)",
+          color: "var(--chart-2)",
+        },
+        {
+          label: "加密累计",
+          value: formatSignedMaskedMoney(pt.rawCrypto, privacyHidden),
+          color: "var(--chart-6)",
         },
         {
           label: "当日盈亏",

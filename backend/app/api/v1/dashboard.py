@@ -426,6 +426,10 @@ async def _build_investment_trends(
 
         stock_pnl = Decimal(str(bd.get("stock_pnl", "0"))).quantize(MONEY_QUANT)
         fund_pnl = Decimal(str(bd.get("fund_pnl", "0"))).quantize(MONEY_QUANT)
+        raw_crypto_pnl = (
+            bd["crypto_pnl"] if bd.get("crypto_pnl") is not None else bd.get("futures_pnl", "0")
+        )
+        crypto_pnl = Decimal(str(raw_crypto_pnl)).quantize(MONEY_QUANT)
         raw_pct = bd.get("daily_pnl_pct")
         d_pct = Decimal(str(raw_pct)).quantize(PCT_QUANT) if raw_pct is not None else None
         raw_nvi = bd.get("net_value_index")
@@ -447,10 +451,18 @@ async def _build_investment_trends(
             else:
                 c_pct = None
             raw_cat = str(raw_it.get("category") or raw_it.get("type") or "stock")
-            cat_norm = "fund" if raw_cat == "fund" else "stock"
             raw_cls = str(
-                raw_it.get("asset_class") or ("CN_QDII" if cat_norm == "fund" else "CN_STOCK")
+                raw_it.get("asset_class") or ("CN_QDII" if raw_cat == "fund" else "CN_STOCK")
             )
+            if (
+                raw_cls.upper() in ("CRYPTO", "CRYPTO_FUTURES")
+                or raw_cat in ("crypto", "futures")
+            ):
+                cat_norm = "crypto"
+            elif raw_cat == "fund":
+                cat_norm = "fund"
+            else:
+                cat_norm = "stock"
             mv_val = (
                 Decimal(str(raw_it["market_value_base"])).quantize(MONEY_QUANT)
                 if raw_it.get("market_value_base") is not None
@@ -481,6 +493,7 @@ async def _build_investment_trends(
                 "daily_pnl_pct": d_pct,
                 "stock_pnl": stock_pnl,
                 "fund_pnl": fund_pnl,
+                "crypto_pnl": crypto_pnl,
                 "net_value_index": raw_nvi,
                 "settlement_status": settlement_status,
                 "has_full_net_worth": has_full_nw,
@@ -539,6 +552,7 @@ async def _build_investment_trends(
                 daily_pnl_pct=p["daily_pnl_pct"],
                 stock_pnl=p["stock_pnl"],
                 fund_pnl=p["fund_pnl"],
+                crypto_pnl=p["crypto_pnl"],
                 cumulative_pnl=p["cumulative_pnl"],
                 net_value_index=p["net_value_index"],
                 settlement_status=p["settlement_status"],

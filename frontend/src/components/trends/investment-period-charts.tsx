@@ -198,6 +198,13 @@ export function InvestmentPeriodCharts({
                     />
                     QDII累计
                   </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-[3px] w-3.5 rounded-full"
+                      style={{ backgroundColor: "var(--chart-6)" }}
+                    />
+                    加密累计
+                  </span>
                 </>
               ) : (
                 <span className="inline-flex items-center gap-1.5">
@@ -257,6 +264,13 @@ export function InvestmentPeriodCharts({
                       style={{ backgroundColor: "var(--chart-2)" }}
                     />
                     QDII
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                      style={{ backgroundColor: "var(--chart-6)" }}
+                    />
+                    加密资产
                   </span>
                 </>
               )}

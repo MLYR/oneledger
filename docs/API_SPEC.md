@@ -98,7 +98,7 @@
 | :--- | :--- | :--- |
 | `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
 | `GET` | `/dashboard/today` | **今日总览**：默认零外网阻塞直读本地缓存与数据库，返回全资产汇总、昨日已结算与今日实时/待公布盈亏、`top_movers`（含 `live_pnl_base` 区分当日已收盘与待开盘）、近 30 日走势 `recent_points`、本月财务脉搏 `month_pulse`、核心账户快照、近期收支、周期账单与预算预警、资产大类占比及行情缓存状态元信息 |
-| `GET` | `/dashboard/trends?range=30d` | **每日统计（总资产 / 投资向）**：支持 `range` 或自定义 `start_date`/`end_date`（`end_date` 按主时区截断至 `today_local`）；`TrendPointOut` 含 `daily_income`（当日非投资联动收入）与 `net_worth_delta`（较前完整净资产日变动），支撑交易日交割、A 股/QDII 归因分项、逐品种盈亏明细、总资产日历与三维度资产走势曲线（总资产 / 投资总资产 / 资金账户总资产） |
+| `GET` | `/dashboard/trends?range=30d` | **每日统计（总资产 / 投资向）**：支持 `range` 或自定义 `start_date`/`end_date`（`end_date` 按主时区截断至 `today_local`）；`TrendPointOut` 含 `daily_income`（当日非投资联动收入）、`net_worth_delta`（较前完整净资产日变动）与 `crypto_pnl`（当日加密现货 + 合约合计盈亏），`PeriodSummaryItem` 含 `crypto_pnl`，`DailyHoldingPnlItem.category` 支持 `stock` / `fund` / `crypto`，支撑交易日交割、股票/基金/加密三类归因分项、逐品种盈亏明细、总资产日历与三维度资产走势曲线（总资产 / 投资总资产 / 资金账户总资产） |
 | `GET` | `/dashboard/investment-stats?range=all` | **每日统计 · 投资统计专口**：支持 `range`（`7d` / `30d` / `90d` / `ytd` / `all`）或自定义 `start_date`/`end_date`（按主时区截断至 `today_local`，`end_date < start_date` 返回 `400`），完整返回交易日交割点（含 `daily_income`/`net_worth_delta`）、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行 |
 | `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |

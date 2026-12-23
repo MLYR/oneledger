@@ -166,7 +166,7 @@ async def get_user_futures_daily_for_date(
                     if conn.account_mode == "portfolio_margin"
                     else f"{conn.label}（合约）",
                     "asset_class": "CRYPTO_FUTURES",
-                    "category": "stock",
+                    "category": "crypto",
                     "pnl_base": str(pnl_b),
                     "change_pct": None,
                     "market_value_base": str(eq_b),

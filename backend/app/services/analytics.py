@@ -108,7 +108,11 @@ class DayAttributionResult:
 
 
 def classify_holding_category(asset_class: str) -> str:
-    return "fund" if asset_class in ("CN_FUND", "CN_QDII") else "stock"
+    if asset_class in ("CN_FUND", "CN_QDII"):
+        return "fund"
+    if asset_class in ("CRYPTO", "CRYPTO_FUTURES"):
+        return "crypto"
+    return "stock"
 
 
 def resolve_equity_live_state(
@@ -212,6 +216,7 @@ def compute_period_analytics(
         d_rate_pct: Decimal | None = pt.get("daily_pnl_pct")
         s_pnl: Decimal = pt.get("stock_pnl", ZERO)
         f_pnl: Decimal = pt.get("fund_pnl", ZERO)
+        c_pnl: Decimal = pt.get("crypto_pnl", ZERO)
         status_str: str = pt.get("settlement_status", "settled")
         inv_total: Decimal = pt.get("invest_total", ZERO)
 
@@ -219,7 +224,11 @@ def compute_period_analytics(
             invest_base_for_rate = inv_total
 
         is_active_day = status_str != "non_trading" and (
-            d_pnl != ZERO or s_pnl != ZERO or f_pnl != ZERO or status_str == "settled"
+            d_pnl != ZERO
+            or s_pnl != ZERO
+            or f_pnl != ZERO
+            or c_pnl != ZERO
+            or status_str == "settled"
         )
         cumulative_pnl = (cumulative_pnl + d_pnl).quantize(MONEY_QUANT)
 
@@ -274,6 +283,7 @@ def compute_period_analytics(
                         "win_days": 0,
                         "stock_pnl": ZERO,
                         "fund_pnl": ZERO,
+                        "crypto_pnl": ZERO,
                         "total_pnl": ZERO,
                     },
                 )
@@ -282,6 +292,7 @@ def compute_period_analytics(
                     b["win_days"] += 1
                 b["stock_pnl"] = (b["stock_pnl"] + s_pnl).quantize(MONEY_QUANT)
                 b["fund_pnl"] = (b["fund_pnl"] + f_pnl).quantize(MONEY_QUANT)
+                b["crypto_pnl"] = (b["crypto_pnl"] + c_pnl).quantize(MONEY_QUANT)
                 b["total_pnl"] = (b["total_pnl"] + d_pnl).quantize(MONEY_QUANT)
 
         for item in pt.get("items") or []:

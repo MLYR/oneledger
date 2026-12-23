@@ -87,6 +87,15 @@ def split_cash_and_liability(
     return cash_total.quantize(MONEY_QUANT), liability_total.quantize(MONEY_QUANT)
 
 
+def _account_active_on_date(acc: Account, target_date: date, tz: ZoneInfo) -> bool:
+    """Keep archived accounts in historical balance replays strictly before their archive date."""
+    if not acc.is_archived:
+        return True
+    if acc.updated_at is None:
+        return False
+    return target_date < acc.updated_at.astimezone(tz).date()
+
+
 async def get_fx_rate_as_of(
     db: AsyncSession,
     base_currency: str,
@@ -258,6 +267,7 @@ async def _compute_day_attribution_from_events(
     invest_total = ZERO
     stock_pnl = ZERO
     fund_pnl = ZERO
+    crypto_spot_pnl = ZERO
     has_estimated = False
     qdii_pending = False
     used_live = False
@@ -361,8 +371,13 @@ async def _compute_day_attribution_from_events(
             if target_date >= today_local - timedelta(days=1):
                 qdii_pending = True
 
+        allow_live_mv_fallback = not (
+            asset.asset_class in ("CN_QDII", "CN_FUND")
+            and live_q is not None
+            and live_q.is_estimated
+        )
         if mv_price is None:
-            if live_q is not None and live_q.price > ZERO:
+            if allow_live_mv_fallback and live_q is not None and live_q.price > ZERO:
                 mv_price = live_q.price
             elif bars_map:
                 latest_d = max(bars_map.keys())
@@ -401,8 +416,10 @@ async def _compute_day_attribution_from_events(
         cat = classify_holding_category(asset.asset_class)
         if cat == "stock":
             stock_pnl += day_pnl_base
-        else:
+        elif cat == "fund":
             fund_pnl += day_pnl_base
+        else:
+            crypto_spot_pnl += day_pnl_base
 
         if end_state.quantity > ZERO or day_pnl_base != ZERO:
             sym = asset.symbol.upper()
@@ -428,7 +445,8 @@ async def _compute_day_attribution_from_events(
     invest_total = invest_total.quantize(MONEY_QUANT)
     stock_pnl = stock_pnl.quantize(MONEY_QUANT)
     fund_pnl = fund_pnl.quantize(MONEY_QUANT)
-    total_pnl = (stock_pnl + fund_pnl).quantize(MONEY_QUANT)
+    crypto_spot_pnl = crypto_spot_pnl.quantize(MONEY_QUANT)
+    total_pnl = (stock_pnl + fund_pnl + crypto_spot_pnl).quantize(MONEY_QUANT)
 
     prev_mv = invest_total - total_pnl
     daily_pnl_pct = (
@@ -649,7 +667,16 @@ async def capture_net_worth_snapshot(
         by_class["CRYPTO_FUTURES"] = by_class.get("CRYPTO_FUTURES", ZERO) + fut_eq
     if fut_items:
         items_out.extend(fut_items)
-    daily_pnl = (stock_pnl + fund_pnl + fut_pnl).quantize(MONEY_QUANT)
+    crypto_spot_pnl = sum(
+        (
+            Decimal(str(it["pnl_base"]))
+            for it in items_out
+            if it.get("category") == "crypto" and it.get("asset_class") != "CRYPTO_FUTURES"
+        ),
+        ZERO,
+    ).quantize(MONEY_QUANT)
+    crypto_pnl = (crypto_spot_pnl + fut_pnl).quantize(MONEY_QUANT)
+    daily_pnl = (stock_pnl + fund_pnl + crypto_pnl).quantize(MONEY_QUANT)
     if fut_eq > ZERO or fut_pnl != ZERO:
         prev_mv_total = invest_total - daily_pnl
         daily_pnl_pct = (
@@ -667,6 +694,7 @@ async def capture_net_worth_snapshot(
         "settlement_status": settlement_status,
         "stock_pnl": str(stock_pnl),
         "fund_pnl": str(fund_pnl),
+        "crypto_pnl": str(crypto_pnl),
         "futures_pnl": str(fut_pnl),
         "daily_pnl_pct": str(daily_pnl_pct) if daily_pnl_pct is not None else None,
         "has_full_net_worth": True,
@@ -740,11 +768,11 @@ async def recalculate_daily_snapshot(
         return fx_cache[c]
 
     # 1. Reconstruct account balances at end_utc by rolling back transactions after end_utc
-    accounts = (
-        await db.execute(
-            select(Account).where(Account.user_id == user.id, Account.is_archived.is_(False))
-        )
+    # Include archived accounts for dates strictly before their archive date to avoid cliffs.
+    all_accounts = (
+        await db.execute(select(Account).where(Account.user_id == user.id))
     ).scalars().all()
+    accounts = [a for a in all_accounts if _account_active_on_date(a, target_date, tz)]
     bal_by_acc: dict[uuid.UUID, Decimal] = {a.id: Decimal(a.current_balance) for a in accounts}
 
     later_txs = (
@@ -825,7 +853,16 @@ async def recalculate_daily_snapshot(
         by_class["CRYPTO_FUTURES"] = by_class.get("CRYPTO_FUTURES", ZERO) + fut_eq
     if fut_items:
         items_out.extend(fut_items)
-    daily_pnl = (stock_pnl + fund_pnl + fut_pnl).quantize(MONEY_QUANT)
+    crypto_spot_pnl = sum(
+        (
+            Decimal(str(it["pnl_base"]))
+            for it in items_out
+            if it.get("category") == "crypto" and it.get("asset_class") != "CRYPTO_FUTURES"
+        ),
+        ZERO,
+    ).quantize(MONEY_QUANT)
+    crypto_pnl = (crypto_spot_pnl + fut_pnl).quantize(MONEY_QUANT)
+    daily_pnl = (stock_pnl + fund_pnl + crypto_pnl).quantize(MONEY_QUANT)
     if fut_eq > ZERO or fut_pnl != ZERO:
         prev_mv_total = invest_total - daily_pnl
         daily_pnl_pct = (
@@ -843,6 +880,7 @@ async def recalculate_daily_snapshot(
         "settlement_status": settlement_status,
         "stock_pnl": str(stock_pnl),
         "fund_pnl": str(fund_pnl),
+        "crypto_pnl": str(crypto_pnl),
         "futures_pnl": str(fut_pnl),
         "daily_pnl_pct": str(daily_pnl_pct) if daily_pnl_pct is not None else None,
         "has_full_net_worth": True,
@@ -930,10 +968,8 @@ async def sync_daily_snapshots_cash_from_date(
     if not editable_snaps:
         return 0
 
-    accounts = (
-        await db.execute(
-            select(Account).where(Account.user_id == user.id, Account.is_archived.is_(False))
-        )
+    all_accounts = (
+        await db.execute(select(Account).where(Account.user_id == user.id))
     ).scalars().all()
 
     earliest_start_utc, _ = user_day_bounds_utc(editable_snaps[0].snapshot_date, user.timezone)
@@ -961,6 +997,7 @@ async def sync_daily_snapshots_cash_from_date(
     now_dt = datetime.now(UTC)
     for snap in editable_snaps:
         d = snap.snapshot_date
+        accounts = [a for a in all_accounts if _account_active_on_date(a, d, tz)]
         day_start_utc, day_end_utc = user_day_bounds_utc(d, user.timezone)
 
         bal_by_acc: dict[uuid.UUID, Decimal] = {a.id: Decimal(a.current_balance) for a in accounts}

@@ -1793,7 +1793,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "stock" | "fund";
+            category: "stock" | "fund" | "crypto";
             /** Pnl Base */
             pnl_base: string;
             /** Change Pct */
@@ -3131,6 +3131,11 @@ export interface components {
             stock_pnl: string;
             /** Fund Pnl */
             fund_pnl: string;
+            /**
+             * Crypto Pnl
+             * @default 0.00
+             */
+            crypto_pnl: string;
             /** Total Pnl */
             total_pnl: string;
             /** Win Rate Pct */
@@ -4334,6 +4339,11 @@ export interface components {
              * @default 0.00
              */
             fund_pnl: string;
+            /**
+             * Crypto Pnl
+             * @default 0.00
+             */
+            crypto_pnl: string;
             /**
              * Cumulative Pnl
              * @default 0.00

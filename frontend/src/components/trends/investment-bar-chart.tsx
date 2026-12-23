@@ -172,7 +172,12 @@ export function InvestmentDailyBarChart({
                     {
                       label: "QDII/基金",
                       value: formatSignedMaskedMoney(d.fund_pnl, privacyHidden),
-                      color: "var(--chart-3)",
+                      color: "var(--chart-2)",
+                    },
+                    {
+                      label: "加密资产",
+                      value: formatSignedMaskedMoney(d.crypto_pnl ?? "0.00", privacyHidden),
+                      color: "var(--chart-6)",
                     },
                   ],
                   footer: "点击选中该交易日",

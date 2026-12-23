@@ -16,6 +16,7 @@ export type PeriodSortCol =
   | "total_pnl"
   | "stock_pnl"
   | "fund_pnl"
+  | "crypto_pnl"
   | "win_rate";
 
 interface DayStripStats {
@@ -47,7 +48,11 @@ export function InvestmentPeriodKpiStrip({
   privacyHidden: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[var(--radius)] border border-border bg-surface-subtle/50 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+    <div
+      className={`grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[var(--radius)] border border-border bg-surface-subtle/50 sm:grid-cols-2 sm:divide-y-0 lg:divide-x ${
+        period === "day" ? "lg:grid-cols-4" : "lg:grid-cols-5"
+      }`}
+    >
       {period === "day" ? (
         <>
           <div className="space-y-1 px-4 py-3">
@@ -125,6 +130,18 @@ export function InvestmentPeriodKpiStrip({
           </div>
 
           <div className="space-y-1 px-4 py-3">
+            <div className="text-[11px] text-muted-foreground">{dimName} 加密资产</div>
+            <div
+              className={`text-base font-bold tabular-nums ${pnlClass(latestBucket?.crypto_pnl)}`}
+            >
+              {latestBucket
+                ? formatSignedMaskedMoney(latestBucket.crypto_pnl ?? "0.00", privacyHidden)
+                : "--"}
+            </div>
+            <div className="text-[11px] text-muted-foreground">现货 + 合约 7×24 实时</div>
+          </div>
+
+          <div className="space-y-1 px-4 py-3">
             <div className="text-[11px] text-muted-foreground">{dimName}日胜率与盈亏</div>
             <div className="text-base font-bold text-foreground tabular-nums">
               {latestBucket?.win_rate_pct ? `${latestBucket.win_rate_pct}%` : "--"}
@@ -160,7 +177,7 @@ export function InvestmentPeriodSummaryTable({
 
   return (
     <div className="overflow-x-auto rounded-[var(--radius)] border border-border">
-      <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+      <table className="w-full min-w-[640px] border-collapse text-left text-xs">
         <thead>
           <tr className="border-b border-border bg-surface-subtle text-[11px] font-semibold text-muted-foreground">
             {(
@@ -170,6 +187,7 @@ export function InvestmentPeriodSummaryTable({
                 { key: "win_rate", label: "胜率", right: true },
                 { key: "stock_pnl", label: "A股盈亏", right: true },
                 { key: "fund_pnl", label: "QDII/基金盈亏", right: true },
+                { key: "crypto_pnl", label: "加密资产盈亏", right: true },
                 { key: "total_pnl", label: "周期总盈亏", right: true },
               ] as const
             ).map((col) => (
@@ -213,7 +231,12 @@ export function InvestmentPeriodSummaryTable({
                       {
                         label: "QDII/基金",
                         value: formatSignedMaskedMoney(s.fund_pnl, privacyHidden),
-                        color: "var(--chart-3)",
+                        color: "var(--chart-2)",
+                      },
+                      {
+                        label: "加密资产",
+                        value: formatSignedMaskedMoney(s.crypto_pnl ?? "0.00", privacyHidden),
+                        color: "var(--chart-6)",
                       },
                       { label: "日胜率", value: s.win_rate_pct ? `${s.win_rate_pct}%` : "--" },
                     ],
@@ -236,6 +259,9 @@ export function InvestmentPeriodSummaryTable({
               </td>
               <td className={`px-3.5 py-2 text-right tabular-nums ${pnlClass(s.fund_pnl)}`}>
                 {formatSignedMaskedMoney(s.fund_pnl, privacyHidden)}
+              </td>
+              <td className={`px-3.5 py-2 text-right tabular-nums ${pnlClass(s.crypto_pnl)}`}>
+                {formatSignedMaskedMoney(s.crypto_pnl ?? "0.00", privacyHidden)}
               </td>
               <td className={`px-3.5 py-2 text-right font-bold tabular-nums ${pnlClass(s.total_pnl)}`}>
                 {formatSignedMaskedMoney(s.total_pnl, privacyHidden)}

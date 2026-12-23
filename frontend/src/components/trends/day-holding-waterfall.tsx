@@ -19,7 +19,7 @@ interface DayHoldingWaterfallProps {
   privacyHidden: boolean;
 }
 
-type FilterKey = "all" | "stock" | "fund";
+type FilterKey = "all" | "stock" | "fund" | "crypto";
 type SortKey = "pnl" | "pct" | "symbol";
 
 export function DayHoldingWaterfall({
@@ -83,6 +83,7 @@ export function DayHoldingWaterfall({
                 { value: "all", label: "全部" },
                 { value: "stock", label: "股票" },
                 { value: "fund", label: "基金" },
+                { value: "crypto", label: "加密" },
               ]}
             />
             <button
@@ -135,8 +136,23 @@ export function DayHoldingWaterfall({
                     showTooltip(
                       {
                         title: it.name,
-                        subtitle: `${it.symbol} · ${it.category === "fund" ? "QDII/基金" : "股票"}`,
-                        badge: it.category === "fund" ? "基金" : "股票",
+                        subtitle: `${it.symbol} · ${
+                          it.category === "fund"
+                            ? "QDII/基金"
+                            : it.category === "crypto"
+                              ? it.asset_class === "CRYPTO_FUTURES"
+                                ? "加密合约"
+                                : "加密现货"
+                              : "股票"
+                        }`,
+                        badge:
+                          it.category === "fund"
+                            ? "基金"
+                            : it.category === "crypto"
+                              ? it.asset_class === "CRYPTO_FUTURES"
+                                ? "合约"
+                                : "现货"
+                              : "股票",
                         rows: [
                           {
                             label: "当日盈亏",
@@ -164,7 +180,13 @@ export function DayHoldingWaterfall({
                     <div className="flex items-center gap-1.5">
                       <span className="truncate font-semibold text-foreground">{it.name}</span>
                       <span className="ol-badge px-1.5 py-0">
-                        {it.category === "fund" ? "基" : "股"}
+                        {it.category === "fund"
+                          ? "基"
+                          : it.category === "crypto"
+                            ? it.asset_class === "CRYPTO_FUTURES"
+                              ? "合"
+                              : "币"
+                            : "股"}
                       </span>
                     </div>
                     <div className="font-mono text-[11px] text-muted-foreground">{it.symbol}</div>
