@@ -27,9 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +64,12 @@ import com.oneledger.android.core.designsystem.GlassCard
 import com.oneledger.android.core.designsystem.GlassPillBar
 import com.oneledger.android.core.designsystem.OneLedgerThemeTokens
 import com.oneledger.android.core.designsystem.PnlColorScheme
+import com.oneledger.android.core.security.AuthSessionState
+import com.oneledger.android.core.security.StoredSession
+import com.oneledger.android.feature.auth.BiometricLockOverlay
+import com.oneledger.android.feature.auth.LoginScreen
+import com.oneledger.android.feature.auth.LoginUiState
+import com.oneledger.android.feature.auth.SecuritySettingsSheetContent
 import com.oneledger.android.ui.navigation.AppDestination
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -73,196 +81,224 @@ fun AppRoot(
     darkTheme: Boolean,
     pnlScheme: PnlColorScheme,
     privacyHidden: Boolean,
-    serverBaseUrl: String,
+    biometricAvailable: Boolean,
+    biometricLockEnabled: Boolean,
+    sessionState: AuthSessionState,
+    loginUiState: LoginUiState,
+    isLocked: Boolean,
+    lockError: String?,
+    currentServerUrl: String,
     onToggleDarkMode: () -> Unit,
     onTogglePnlScheme: () -> Unit,
     onTogglePrivacy: () -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit,
+    onPromptBiometricUnlock: () -> Unit,
+    onServerUrlChange: (String) -> Unit,
+    onTestServer: () -> Unit,
+    onEmailChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onTotpCodeChange: (String) -> Unit,
+    onSubmitLogin: () -> Unit,
+    onSubmitTotp: () -> Unit,
+    onCancelTotp: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val palette = OneLedgerThemeTokens.palette
     val hazeState = remember { HazeState() }
-    val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: AppDestination.OVERVIEW.route
-    var showQuickEntrySheet by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background),
-    ) {
-        // Atmosphere canvas marked as Haze blur source for floating liquid-glass chrome
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeSource(state = hazeState),
-        ) {
-            drawRect(color = palette.background)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.atmosphereTopLeft, Color.Transparent),
-                    center = Offset(size.width * 0.14f, size.height * 0.08f),
-                    radius = size.width * 0.9f,
-                ),
-                center = Offset(size.width * 0.14f, size.height * 0.08f),
-                radius = size.width * 0.9f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.atmosphereTopRight, Color.Transparent),
-                    center = Offset(size.width * 0.88f, size.height * 0.16f),
-                    radius = size.width * 0.85f,
-                ),
-                center = Offset(size.width * 0.88f, size.height * 0.16f),
-                radius = size.width * 0.85f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.atmosphereBottom, Color.Transparent),
-                    center = Offset(size.width * 0.52f, size.height * 0.92f),
-                    radius = size.width * 0.95f,
-                ),
-                center = Offset(size.width * 0.52f, size.height * 0.92f),
-                radius = size.width * 0.95f,
-            )
-        }
+    Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
+        AtmosphereBackdrop(hazeState = hazeState)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars),
-        ) {
-            TopChromeBar(
+        when (sessionState) {
+            AuthSessionState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                CircularProgressIndicator(color = palette.primary)
+            }
+            AuthSessionState.Unauthenticated -> LoginScreen(
+                uiState = loginUiState,
+                hazeState = hazeState,
+                darkTheme = darkTheme,
+                onToggleDarkMode = onToggleDarkMode,
+                onServerUrlChange = onServerUrlChange,
+                onTestServer = onTestServer,
+                onEmailChange = onEmailChange,
+                onPasswordChange = onPasswordChange,
+                onTotpCodeChange = onTotpCodeChange,
+                onSubmitLogin = onSubmitLogin,
+                onSubmitTotp = onSubmitTotp,
+                onCancelTotp = onCancelTotp,
+            )
+            is AuthSessionState.Authenticated -> AuthenticatedShell(
+                session = sessionState.session,
+                hazeState = hazeState,
                 darkTheme = darkTheme,
                 pnlScheme = pnlScheme,
                 privacyHidden = privacyHidden,
+                biometricAvailable = biometricAvailable,
+                biometricLockEnabled = biometricLockEnabled,
+                currentServerUrl = currentServerUrl,
                 onToggleDarkMode = onToggleDarkMode,
                 onTogglePnlScheme = onTogglePnlScheme,
                 onTogglePrivacy = onTogglePrivacy,
+                onToggleBiometricLock = onToggleBiometricLock,
+                onLogout = onLogout,
             )
+        }
 
+        if (isLocked && sessionState is AuthSessionState.Authenticated) {
+            BiometricLockOverlay(
+                hazeState = hazeState,
+                errorMessage = lockError,
+                onUnlockClick = onPromptBiometricUnlock,
+                onLogoutClick = onLogout,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AtmosphereBackdrop(hazeState: HazeState) {
+    val palette = OneLedgerThemeTokens.palette
+    Canvas(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState)) {
+        drawRect(color = palette.background)
+        val spots = listOf(
+            Triple(Offset(size.width * 0.14f, size.height * 0.08f), size.width * 0.9f, palette.atmosphereTopLeft),
+            Triple(Offset(size.width * 0.88f, size.height * 0.16f), size.width * 0.85f, palette.atmosphereTopRight),
+            Triple(Offset(size.width * 0.52f, size.height * 0.92f), size.width * 0.95f, palette.atmosphereBottom),
+        )
+        spots.forEach { (center, radius, color) ->
+            drawCircle(
+                brush = Brush.radialGradient(listOf(color, Color.Transparent), center, radius),
+                center = center,
+                radius = radius,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthenticatedShell(
+    session: StoredSession,
+    hazeState: HazeState,
+    darkTheme: Boolean,
+    pnlScheme: PnlColorScheme,
+    privacyHidden: Boolean,
+    biometricAvailable: Boolean,
+    biometricLockEnabled: Boolean,
+    currentServerUrl: String,
+    onToggleDarkMode: () -> Unit,
+    onTogglePnlScheme: () -> Unit,
+    onTogglePrivacy: () -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit,
+    onLogout: () -> Unit,
+) {
+    val palette = OneLedgerThemeTokens.palette
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: AppDestination.OVERVIEW.route
+    var showQuickEntry by remember { mutableStateOf(false) }
+    var showSecuritySheet by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("OneLedger", style = MaterialTheme.typography.titleLarge, color = palette.foreground)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onTogglePnlScheme) {
+                    Icon(Icons.Outlined.SwapHoriz, if (pnlScheme == PnlColorScheme.CN) "切换绿涨红跌" else "切换红涨绿跌", tint = palette.foreground)
+                }
+                IconButton(onClick = onTogglePrivacy) {
+                    Icon(if (privacyHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (privacyHidden) "显示金额" else "隐藏金额", tint = palette.foreground)
+                }
+                IconButton(onClick = onToggleDarkMode) {
+                    Icon(if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (darkTheme) "切换亮色" else "切换暗色", tint = palette.foreground)
+                }
+                IconButton(onClick = { showSecuritySheet = true }) {
+                    Icon(Icons.Outlined.Shield, "账号与安全", tint = palette.foreground)
+                }
+            }
             NavHost(
                 navController = navController,
                 startDestination = AppDestination.OVERVIEW.route,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                AppDestination.entries.forEach { destination ->
-                    composable(destination.route) {
-                        PlaceholderTabScreen(
-                            destination = destination,
-                            hazeState = hazeState,
-                            pnlScheme = pnlScheme,
-                            privacyHidden = privacyHidden,
-                            serverBaseUrl = serverBaseUrl,
-                        )
+                AppDestination.entries.forEach { dest ->
+                    composable(dest.route) {
+                        TabPlaceholder(dest, session, hazeState, pnlScheme, privacyHidden, currentServerUrl)
                     }
                 }
             }
         }
 
-        // Floating 4 Tab + Center "+" liquid-glass bottom navigation capsule
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
+            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            BottomGlassNavBar(
-                hazeState = hazeState,
-                currentRoute = currentRoute,
-                onSelect = { dest ->
-                    navController.navigate(dest.route) {
-                        popUpTo(AppDestination.OVERVIEW.route) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+            GlassPillBar(hazeState = hazeState, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NavTabItem(AppDestination.OVERVIEW, currentRoute, { navController.navigateTab(it.route) }, Modifier.weight(1f))
+                    NavTabItem(AppDestination.INVESTMENTS, currentRoute, { navController.navigateTab(it.route) }, Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier.size(46.dp).clip(CircleShape).background(palette.primary)
+                            .clickable { showQuickEntry = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Add, "极速记一笔", tint = palette.primaryForeground, modifier = Modifier.size(26.dp))
                     }
-                },
-                onQuickAdd = { showQuickEntrySheet = true },
-            )
+                    NavTabItem(AppDestination.LEDGER, currentRoute, { navController.navigateTab(it.route) }, Modifier.weight(1f))
+                    NavTabItem(AppDestination.TRENDS, currentRoute, { navController.navigateTab(it.route) }, Modifier.weight(1f))
+                }
+            }
         }
 
-        if (showQuickEntrySheet) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showQuickEntrySheet = false },
-                sheetState = sheetState,
-                containerColor = if (palette.isDark) Color(0xFF141720) else Color(0xFFFFFEFE),
-                contentColor = palette.foreground,
-            ) {
-                QuickEntryPlaceholderContent(
-                    onClose = { showQuickEntrySheet = false },
+        val sheetBg = if (palette.isDark) Color(0xFF141720) else Color(0xFFFFFEFE)
+        if (showQuickEntry) {
+            ModalBottomSheet(onDismissRequest = { showQuickEntry = false }, sheetState = rememberModalBottomSheetState(true), containerColor = sheetBg, contentColor = palette.foreground) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("极速记一笔（占位）", style = MaterialTheme.typography.titleMedium, color = palette.foreground)
+                    Text("后续迭代接入自绘计算器数字键盘、两级级联分类面板与 Room 离线入队。", style = MaterialTheme.typography.bodyMedium, color = palette.mutedForeground)
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        }
+        if (showSecuritySheet) {
+            ModalBottomSheet(onDismissRequest = { showSecuritySheet = false }, sheetState = rememberModalBottomSheetState(true), containerColor = sheetBg, contentColor = palette.foreground) {
+                SecuritySettingsSheetContent(
+                    session = session,
+                    serverUrl = currentServerUrl,
+                    biometricAvailable = biometricAvailable,
+                    biometricLockEnabled = biometricLockEnabled,
+                    onToggleBiometricLock = onToggleBiometricLock,
+                    onLogout = { showSecuritySheet = false; onLogout() },
                 )
             }
         }
     }
 }
 
-@Composable
-private fun TopChromeBar(
-    darkTheme: Boolean,
-    pnlScheme: PnlColorScheme,
-    privacyHidden: Boolean,
-    onToggleDarkMode: () -> Unit,
-    onTogglePnlScheme: () -> Unit,
-    onTogglePrivacy: () -> Unit,
-) {
-    val palette = OneLedgerThemeTokens.palette
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "OneLedger",
-            style = MaterialTheme.typography.titleLarge,
-            color = palette.foreground,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Surface(
-            color = palette.accentSoft,
-            shape = RoundedCornerShape(99.dp),
-        ) {
-            Text(
-                text = "Android",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accentInk,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        IconButton(onClick = onTogglePnlScheme) {
-            Icon(
-                imageVector = Icons.Outlined.SwapHoriz,
-                contentDescription = if (pnlScheme == PnlColorScheme.CN) "切换为绿涨红跌" else "切换为红涨绿跌",
-                tint = palette.foreground,
-            )
-        }
-        IconButton(onClick = onTogglePrivacy) {
-            Icon(
-                imageVector = if (privacyHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                contentDescription = if (privacyHidden) "显示金额" else "隐藏金额",
-                tint = palette.foreground,
-            )
-        }
-        IconButton(onClick = onToggleDarkMode) {
-            Icon(
-                imageVector = if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                contentDescription = if (darkTheme) "切换亮色" else "切换暗色",
-                tint = palette.foreground,
-            )
-        }
+private fun androidx.navigation.NavHostController.navigateTab(route: String) {
+    navigate(route) {
+        popUpTo(AppDestination.OVERVIEW.route) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 
 @Composable
-private fun PlaceholderTabScreen(
+private fun TabPlaceholder(
     destination: AppDestination,
+    session: StoredSession,
     hazeState: HazeState,
     pnlScheme: PnlColorScheme,
     privacyHidden: Boolean,
-    serverBaseUrl: String,
+    serverUrl: String,
 ) {
     val palette = OneLedgerThemeTokens.palette
     LazyColumn(
@@ -271,69 +307,28 @@ private fun PlaceholderTabScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            GlassCard(
-                hazeState = hazeState,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = destination.emptyTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.foreground,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = destination.emptyDescription,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.mutedForeground,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    val zeroDisplay = MoneyFormatter.formatMoney(
-                        value = BigDecimal.ZERO,
-                        currency = "CNY",
-                        privacyHidden = privacyHidden,
-                    )
-                    Text(
-                        text = zeroDisplay,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = palette.foreground,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (serverBaseUrl.isBlank()) "服务器：未配置" else "服务器：$serverBaseUrl",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.mutedForeground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(destination.emptyTitle, style = MaterialTheme.typography.titleMedium, color = palette.foreground)
+                    Spacer(Modifier.height(6.dp))
+                    Text(destination.emptyDescription, style = MaterialTheme.typography.bodyMedium, color = palette.mutedForeground)
+                    Spacer(Modifier.height(14.dp))
+                    Text(MoneyFormatter.formatMoney(BigDecimal.ZERO, session.baseCurrency, privacyHidden = privacyHidden), style = MaterialTheme.typography.displaySmall, color = palette.foreground)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${session.email}  ·  $serverUrl", style = MaterialTheme.typography.labelMedium, color = palette.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         item {
-            GlassCard(
-                hazeState = hazeState,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "语义色令牌预览",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.foreground,
-                    )
+            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("语义色令牌预览", style = MaterialTheme.typography.titleMedium, color = palette.foreground)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TokenBadge("收入", palette.income)
-                        TokenBadge("危险", palette.danger)
-                        TokenBadge(if (pnlScheme == PnlColorScheme.CN) "涨(红)" else "涨(绿)", palette.pnlUp)
-                        TokenBadge(if (pnlScheme == PnlColorScheme.CN) "跌(绿)" else "跌(红)", palette.pnlDown)
+                        TokenPill("收入", palette.income)
+                        TokenPill("危险", palette.danger)
+                        TokenPill(if (pnlScheme == PnlColorScheme.CN) "涨(红)" else "涨(绿)", palette.pnlUp)
+                        TokenPill(if (pnlScheme == PnlColorScheme.CN) "跌(绿)" else "跌(红)", palette.pnlDown)
                     }
-                    Text(
-                        text = "日常收入与系统危险色始终独立于涨跌色方案；切换右上角按钮可实时核验亮/暗与 CN/Global 对比度。",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.mutedForeground,
-                    )
                 }
             }
         }
@@ -341,141 +336,23 @@ private fun PlaceholderTabScreen(
 }
 
 @Composable
-private fun TokenBadge(label: String, color: Color) {
-    Surface(
-        color = color.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(99.dp),
-    ) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+private fun TokenPill(label: String, color: Color) {
+    Surface(color = color.copy(alpha = 0.14f), shape = RoundedCornerShape(99.dp)) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 
 @Composable
-private fun BottomGlassNavBar(
-    hazeState: HazeState,
-    currentRoute: String,
-    onSelect: (AppDestination) -> Unit,
-    onQuickAdd: () -> Unit,
-) {
+private fun NavTabItem(dest: AppDestination, currentRoute: String, onSelect: (AppDestination) -> Unit, modifier: Modifier = Modifier) {
     val palette = OneLedgerThemeTokens.palette
-    GlassPillBar(
-        hazeState = hazeState,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NavTabItem(AppDestination.OVERVIEW, currentRoute, onSelect, Modifier.weight(1f))
-            NavTabItem(AppDestination.INVESTMENTS, currentRoute, onSelect, Modifier.weight(1f))
-
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(palette.primary)
-                    .clickable(onClick = onQuickAdd),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = "极速记一笔",
-                    tint = palette.primaryForeground,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-
-            NavTabItem(AppDestination.LEDGER, currentRoute, onSelect, Modifier.weight(1f))
-            NavTabItem(AppDestination.TRENDS, currentRoute, onSelect, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun NavTabItem(
-    destination: AppDestination,
-    currentRoute: String,
-    onSelect: (AppDestination) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = OneLedgerThemeTokens.palette
-    val selected = currentRoute == destination.route
+    val selected = currentRoute == dest.route
     val tint = if (selected) palette.accentInk else palette.mutedForeground
-
     Column(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { onSelect(destination) },
-            )
-            .padding(vertical = 6.dp),
+        modifier = modifier.clickable(remember { MutableInteractionSource() }, null) { onSelect(dest) }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Icon(
-            imageVector = destination.icon,
-            contentDescription = destination.label,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = destination.label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = tint,
-        )
-    }
-}
-
-@Composable
-private fun QuickEntryPlaceholderContent(onClose: () -> Unit) {
-    val palette = OneLedgerThemeTokens.palette
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = "极速记一笔（占位）",
-            style = MaterialTheme.typography.titleMedium,
-            color = palette.foreground,
-        )
-        Text(
-            text = "后续迭代接入自绘计算器数字键盘、两级级联分类面板、AI 一句话/截图草稿确认与 Room 离线入队。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.mutedForeground,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Surface(
-            color = palette.primary,
-            shape = RoundedCornerShape(99.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .clickable(onClick = onClose),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = "知道了",
-                    color = palette.primaryForeground,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
+        Icon(dest.icon, dest.label, tint = tint, modifier = Modifier.size(20.dp))
+        Text(dest.label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = tint)
     }
 }

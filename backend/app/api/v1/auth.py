@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,7 @@ from app.schemas.auth import (
     AuthTokenResponse,
     LoginRequest,
     MessageResponse,
+    RefreshTokenRequest,
     SetupRequest,
     TotpCodeRequest,
     TotpSetupResponse,
@@ -41,6 +42,28 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_COOKIE_NAME = "oneledger_refresh_token"
 TOTP_TRUST_COOKIE_NAME = "oneledger_totp_trust"
+CLIENT_TYPE_HEADER = "X-Client-Type"
+REFRESH_TOKEN_HEADER = "X-Refresh-Token"
+
+
+def _is_mobile_client(client_type: str | None) -> bool:
+    return (client_type or "").strip().lower() == "mobile"
+
+
+def _resolve_refresh_token(
+    payload: RefreshTokenRequest | None,
+    header_token: str | None,
+    cookie_token: str | None,
+) -> tuple[str | None, bool]:
+    """Return `(token, from_non_cookie)` preferring JSON body -> header -> cookie."""
+    body_token = payload.refresh_token.strip() if payload and payload.refresh_token else None
+    if body_token:
+        return body_token, True
+    if header_token and header_token.strip():
+        return header_token.strip(), True
+    if cookie_token:
+        return cookie_token, False
+    return None, False
 
 
 def _get_totp_idle_timeout(user: User) -> int:
@@ -88,7 +111,11 @@ def _user_brief(user: User) -> UserBrief:
 
 
 async def _issue_session(
-    user: User, response: Response, db: AsyncSession
+    user: User,
+    response: Response,
+    db: AsyncSession,
+    *,
+    include_refresh_token: bool = False,
 ) -> AuthTokenResponse:
     settings = get_settings()
     access_token, expires_in = create_access_token(str(user.id))
@@ -104,17 +131,19 @@ async def _issue_session(
     )
     await db.commit()
 
-    response.set_cookie(
-        key=REFRESH_COOKIE_NAME,
-        value=raw_refresh,
-        httponly=True,
-        secure=settings.app_env == "production",
-        samesite="lax",
-        max_age=settings.jwt_refresh_token_expire_days * 86400,
-        path="/api/v1/auth",
-    )
+    if not include_refresh_token:
+        response.set_cookie(
+            key=REFRESH_COOKIE_NAME,
+            value=raw_refresh,
+            httponly=True,
+            secure=settings.app_env == "production",
+            samesite="lax",
+            max_age=settings.jwt_refresh_token_expire_days * 86400,
+            path="/api/v1/auth",
+        )
     return AuthTokenResponse(
         access_token=access_token,
+        refresh_token=raw_refresh if include_refresh_token else None,
         expires_in=expires_in,
         totp_required=False,
         user=_user_brief(user),
@@ -136,6 +165,7 @@ async def get_auth_status(db: AsyncSession = Depends(get_db)) -> AuthStatusRespo
 async def setup_admin(
     payload: SetupRequest,
     response: Response,
+    x_client_type: str | None = Header(default=None, alias=CLIENT_TYPE_HEADER),
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
     count = await db.scalar(select(func.count(User.id)))
@@ -154,7 +184,9 @@ async def setup_admin(
     db.add(user)
     await db.flush()
     await seed_default_categories(db, user.id)
-    return await _issue_session(user, response, db)
+    return await _issue_session(
+        user, response, db, include_refresh_token=_is_mobile_client(x_client_type)
+    )
 
 
 @router.post("/login", response_model=AuthTokenResponse, operation_id="login")
@@ -162,6 +194,7 @@ async def login(
     payload: LoginRequest,
     response: Response,
     totp_trust_cookie: str | None = Cookie(default=None, alias=TOTP_TRUST_COOKIE_NAME),
+    x_client_type: str | None = Header(default=None, alias=CLIENT_TYPE_HEADER),
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
     email = payload.email.strip().lower()
@@ -173,22 +206,24 @@ async def login(
             detail={"code": "INVALID_CREDENTIALS", "message": "邮箱或密码错误", "details": {}},
         )
 
+    is_mobile = _is_mobile_client(x_client_type)
     if user.totp_enabled and user.totp_secret_enc:
-        if _has_valid_totp_trust(totp_trust_cookie, user):
+        if not is_mobile and _has_valid_totp_trust(totp_trust_cookie, user):
             _set_totp_trust_cookie(response, user)
-            return await _issue_session(user, response, db)
+            return await _issue_session(user, response, db, include_refresh_token=False)
         return AuthTokenResponse(
             totp_required=True,
             pending_token=create_totp_pending_token(str(user.id)),
         )
 
-    return await _issue_session(user, response, db)
+    return await _issue_session(user, response, db, include_refresh_token=is_mobile)
 
 
 @router.post("/totp/verify", response_model=AuthTokenResponse, operation_id="verifyTotpLogin")
 async def verify_totp_login(
     payload: TotpVerifyRequest,
     response: Response,
+    x_client_type: str | None = Header(default=None, alias=CLIENT_TYPE_HEADER),
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
     sub = decode_token(payload.pending_token, expected_type="totp_pending")
@@ -213,8 +248,10 @@ async def verify_totp_login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
         )
-    _set_totp_trust_cookie(response, user)
-    return await _issue_session(user, response, db)
+    is_mobile = _is_mobile_client(x_client_type)
+    if not is_mobile:
+        _set_totp_trust_cookie(response, user)
+    return await _issue_session(user, response, db, include_refresh_token=is_mobile)
 
 
 @router.post("/totp/unlock", response_model=MessageResponse, operation_id="unlockTotpSession")
@@ -238,17 +275,21 @@ async def unlock_totp_session(
 @router.post("/refresh", response_model=AuthTokenResponse, operation_id="refreshToken")
 async def refresh_token(
     response: Response,
+    payload: RefreshTokenRequest | None = Body(default=None),
+    x_refresh_token: str | None = Header(default=None, alias=REFRESH_TOKEN_HEADER),
+    x_client_type: str | None = Header(default=None, alias=CLIENT_TYPE_HEADER),
     refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
     totp_trust_cookie: str | None = Cookie(default=None, alias=TOTP_TRUST_COOKIE_NAME),
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
-    if not refresh_cookie:
+    raw_token, from_non_cookie = _resolve_refresh_token(payload, x_refresh_token, refresh_cookie)
+    if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "MISSING_REFRESH_TOKEN", "message": "缺少刷新令牌", "details": {}},
         )
 
-    token_hash = sha256_hex(refresh_cookie)
+    token_hash = sha256_hex(raw_token)
     result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
     stored = result.scalar_one_or_none()
     now = datetime.now(UTC)
@@ -269,20 +310,26 @@ async def refresh_token(
             detail={"code": "USER_NOT_FOUND", "message": "用户不存在", "details": {}},
         )
 
+    include_refresh_token = _is_mobile_client(x_client_type) or from_non_cookie
     stored.revoked_at = now
-    if user.totp_enabled and _has_valid_totp_trust(totp_trust_cookie, user):
+    if not include_refresh_token and user.totp_enabled and _has_valid_totp_trust(
+        totp_trust_cookie, user
+    ):
         _set_totp_trust_cookie(response, user)
-    return await _issue_session(user, response, db)
+    return await _issue_session(user, response, db, include_refresh_token=include_refresh_token)
 
 
 @router.post("/logout", response_model=MessageResponse, operation_id="logout")
 async def logout(
     response: Response,
+    payload: RefreshTokenRequest | None = Body(default=None),
+    x_refresh_token: str | None = Header(default=None, alias=REFRESH_TOKEN_HEADER),
     refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    if refresh_cookie:
-        token_hash = sha256_hex(refresh_cookie)
+    raw_token, _ = _resolve_refresh_token(payload, x_refresh_token, refresh_cookie)
+    if raw_token:
+        token_hash = sha256_hex(raw_token)
         result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
         stored = result.scalar_one_or_none()
         if stored and stored.revoked_at is None:

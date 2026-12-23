@@ -1,6 +1,7 @@
 package com.oneledger.android.core.network
 
 import com.oneledger.android.BuildConfig
+import com.oneledger.android.core.security.SecureSessionStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,6 +15,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 
 /**
@@ -53,13 +55,13 @@ object NetworkModule {
         encodeDefaults = true
     }
 
-    @Provides
-    @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    private fun baseOkHttpBuilder(sessionStore: SecureSessionStore): OkHttpClient.Builder {
         val builder = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor(DynamicBaseUrlInterceptor { sessionStore.currentServerBaseUrl() })
+            .addInterceptor(AuthHeaderInterceptor { sessionStore.currentAccessToken() })
             .addInterceptor(IdempotencyInterceptor())
 
         if (BuildConfig.DEBUG) {
@@ -68,11 +70,34 @@ object NetworkModule {
                     level = HttpLoggingInterceptor.Level.BASIC
                     redactHeader("Authorization")
                     redactHeader("Cookie")
+                    redactHeader("X-Refresh-Token")
                 },
             )
         }
-        return builder.build()
+        return builder
     }
+
+    @Provides
+    @Singleton
+    @Named("authRefresh")
+    fun provideRefreshAuthApi(sessionStore: SecureSessionStore, json: Json): AuthApi {
+        val refreshClient = baseOkHttpBuilder(sessionStore).build()
+        val retrofit = Retrofit.Builder()
+            .baseUrl(PLACEHOLDER_BASE_URL)
+            .client(refreshClient)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        return retrofit.create(AuthApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(
+        sessionStore: SecureSessionStore,
+        tokenAuthenticator: TokenAuthenticator,
+    ): OkHttpClient = baseOkHttpBuilder(sessionStore)
+        .authenticator(tokenAuthenticator)
+        .build()
 
     @Provides
     @Singleton
@@ -85,4 +110,8 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideHealthApi(retrofit: Retrofit): HealthApi = retrofit.create(HealthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
 }

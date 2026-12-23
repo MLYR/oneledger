@@ -24,6 +24,7 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val pnlColorScheme: PnlColorScheme = PnlColorScheme.CN,
     val privacyHidden: Boolean = false,
+    val biometricLockEnabled: Boolean = false,
     val serverBaseUrl: String = "",
 )
 
@@ -39,6 +40,7 @@ class UserPreferencesStore @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PNL_SCHEME = stringPreferencesKey("pnl_scheme")
         val PRIVACY_HIDDEN = booleanPreferencesKey("privacy_hidden")
+        val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
         val SERVER_BASE_URL = stringPreferencesKey("server_base_url")
     }
 
@@ -53,6 +55,7 @@ class UserPreferencesStore @Inject constructor(
             themeMode = themeMode,
             pnlColorScheme = pnlScheme,
             privacyHidden = prefs[Keys.PRIVACY_HIDDEN] ?: false,
+            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
             serverBaseUrl = prefs[Keys.SERVER_BASE_URL] ?: "",
         )
     }
@@ -67,6 +70,10 @@ class UserPreferencesStore @Inject constructor(
 
     suspend fun setPrivacyHidden(hidden: Boolean) {
         context.userPrefsDataStore.edit { it[Keys.PRIVACY_HIDDEN] = hidden }
+    }
+
+    suspend fun setBiometricLockEnabled(enabled: Boolean) {
+        context.userPrefsDataStore.edit { it[Keys.BIOMETRIC_LOCK_ENABLED] = enabled }
     }
 
     suspend fun setServerBaseUrl(url: String) {

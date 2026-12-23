@@ -1,6 +1,5 @@
 package com.oneledger.android.core.network
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import retrofit2.http.GET
 
@@ -8,8 +7,7 @@ import retrofit2.http.GET
 data class HealthResponse(
     val status: String,
     val database: String? = null,
-    @SerialName("scheduler_running")
-    val schedulerRunning: Boolean? = null,
+    val scheduler: String? = null,
 )
 
 interface HealthApi {

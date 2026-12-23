@@ -8,7 +8,7 @@
 ## 1. 通用约定
 
 - **认证方式**：
-  - Web / 移动端常规请求：`Authorization: Bearer <access_token>`（Refresh Token 存 HTTP-only Cookie 或安全存储）。
+  - Web / 移动端常规请求：`Authorization: Bearer <access_token>`（Web 端 Refresh Token 存 HTTP-only Cookie；原生移动端请求携带 `X-Client-Type: mobile` 请求头时，`/auth/setup`、`/auth/login`、`/auth/totp/verify`、`/auth/refresh` 在响应 JSON 中返回 `refresh_token`，由客户端加密存入 Android Keystore/Tink；Web 浏览器保持 `refresh_token: null`）。
   - 快捷记账 Webhook 专用入口：`Authorization: Bearer <shortcut_token>`（仅允许访问 `/transactions/shortcut`，适配安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 等）。
 - **金额与数值格式**：JSON 响应中所有高精度金额、数量、价格、汇率统一以**十进制字符串**（如 `"12345.67"`、`"0.00452100"`）序列化，避免 JS `Number` 精度丢失。
 - **幂等写入**：`POST /transactions`、`POST /transactions/shortcut`、`POST /investments/transactions` 均支持 `Idempotency-Key: <uuid>` 请求头；同一 key 重复提交直接返回首次成功创建的资源（HTTP `200` / `201`），绝不重复入账。
@@ -33,8 +33,8 @@
 | `POST` | `/auth/setup` | 首次启动初始化管理员账号（仅当 `users` 表为空时可用） |
 | `POST` | `/auth/login` | 邮箱 + 密码登录（若启用 2FA 则返回 `totp_required`） |
 | `POST` | `/auth/totp/verify` | 提交 6 位 TOTP 验证码换取正式 Token |
-| `POST` | `/auth/refresh` | 刷新 Access Token |
-| `POST` | `/auth/logout` | 吊销当前 Refresh Token |
+| `POST` | `/auth/refresh` | 刷新 Access Token（同时兼容 Web `HttpOnly Cookie` 与移动端请求体 `{"refresh_token": "..."}` / `X-Refresh-Token` 请求头；轮换旧令牌） |
+| `POST` | `/auth/logout` | 吊销当前 Refresh Token（同时兼容 Web `HttpOnly Cookie` 与移动端请求体 `{"refresh_token": "..."}` / `X-Refresh-Token` 请求头） |
 | `POST` | `/auth/totp/setup` | 生成 TOTP 二维码密钥并校验开启 |
 | `GET` / `PATCH` | `/settings` | 读取/更新主币种、主时区、AI 接口配置（密钥脱敏）、UI 与行情刷新偏好（`linear`/`stripe`/`warm`、明暗、涨跌色、`market_refresh_mode`: `auto` \| `manual_only`） |
 | `POST` | `/settings/shortcut-token` | 生成或重置快捷记账 Webhook 专用 Token（仅返回明文一次） |

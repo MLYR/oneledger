@@ -30,11 +30,16 @@ class UserBrief(BaseModel):
 
 class AuthTokenResponse(BaseModel):
     access_token: str | None = None
+    refresh_token: str | None = None
     token_type: str = "bearer"
     expires_in: int = 0
     totp_required: bool = False
     pending_token: str | None = None
     user: UserBrief | None = None
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str | None = Field(default=None, min_length=8, max_length=256)
 
 
 class TotpVerifyRequest(BaseModel):
