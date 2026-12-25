@@ -1,0 +1,119 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import '../glass/prism_controls.dart';
+import '../theme/optical_tokens.dart';
+import 'optical_surface_card.dart';
+
+/// OneLedger 通用光学玻璃页头。
+class OpticalPageBar extends StatelessWidget {
+  const OpticalPageBar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onBack,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final titleInk = OpticalSurfaceCard.inkOnPlane(context, theme.text);
+    final subtitleInk = OpticalSurfaceCard.inkOnPlane(context, theme.textDim);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Row(
+        children: [
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: 10),
+          ] else if (onBack != null) ...[
+            OpticalCircleButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: '返回',
+              onPressed: onBack!,
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        color: titleInk,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: subtitleInk,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 10),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Circular optical glass icon button backed by Prism's [ControlGlass].
+class OpticalCircleButton extends StatelessWidget {
+  const OpticalCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    return ControlGlass(
+      color: active ? theme.activeFill : null,
+      child: prism.IconButton(
+        tooltip: tooltip,
+        isSelected: active,
+        onPressed: onPressed,
+        style: prism.ButtonStyle.from(
+          padding: EdgeInsets.zero,
+          fixedSize: const Size.square(44),
+          minimumSize: const Size.square(44),
+          backgroundColor: Colors.transparent,
+          foregroundColor: active ? theme.activeInk : theme.text,
+        ),
+        icon: Icon(icon, size: 20),
+      ),
+    );
+  }
+}

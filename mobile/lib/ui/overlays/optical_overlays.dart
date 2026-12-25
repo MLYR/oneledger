@@ -1,0 +1,174 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import '../surfaces/optical_surface_card.dart';
+import '../theme/optical_tokens.dart';
+
+/// Shows a modal dialog wrapped in [OpticalTheme] with Escape dismissal and
+/// clean focus restoration to the triggering control on close.
+Future<T?> showOpticalDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) async {
+  final optical = OpticalTheme.of(context);
+  final plain = OpticalTheme.plainSurfacesOf(context);
+  final plates = OpticalTheme.platesOf(context);
+  final frosted = OpticalTheme.frostedOf(context);
+  final motionOff = OpticalTheme.motionOff(context);
+  final triggerFocus = FocusManager.instance.primaryFocus;
+  final result = await showDialog<T>(
+    context: context,
+    builder: (dialogCtx) => OpticalTheme(
+      data: optical,
+      preferPlainSurfaces: plain,
+      plateTransmission: plates,
+      frosted: frosted,
+      reduceMotion: motionOff,
+      child: OpticalDialogShell(child: builder(dialogCtx)),
+    ),
+  );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (triggerFocus != null &&
+        triggerFocus.context != null &&
+        triggerFocus.canRequestFocus) {
+      triggerFocus.requestFocus();
+    }
+  });
+  return result;
+}
+
+class OpticalDialogShell extends StatelessWidget {
+  const OpticalDialogShell({super.key, required this.child, this.onDismiss});
+
+  final Widget child;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Shortcuts(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          DismissIntent: CallbackAction<DismissIntent>(
+            onInvoke: (_) {
+              if (onDismiss != null) {
+                onDismiss!();
+              } else {
+                Navigator.of(context).maybePop();
+              }
+              return null;
+            },
+          ),
+        },
+        child: FocusScope(autofocus: true, child: child),
+      ),
+    );
+  }
+}
+
+/// 高对比度光学玻璃确认对话框。
+class OpticalConfirmDialog extends StatelessWidget {
+  const OpticalConfirmDialog({
+    super.key,
+    required this.title,
+    required this.message,
+    this.confirmLabel = '确认',
+    this.cancelLabel = '取消',
+    this.destructive = false,
+  });
+
+  final String title;
+  final String message;
+  final String confirmLabel;
+  final String cancelLabel;
+  final bool destructive;
+
+  static Future<String?> show(
+    BuildContext context, {
+    required String title,
+    required String message,
+    String confirmLabel = '确认',
+    String cancelLabel = '取消',
+    bool destructive = false,
+  }) {
+    return showOpticalDialog<String>(
+      context: context,
+      builder: (_) => OpticalConfirmDialog(
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        cancelLabel: cancelLabel,
+        destructive: destructive,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: OpticalSurfaceCard(
+          heroHighlight: true,
+          emphasized: true,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: theme.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: OpticalSurfaceCard.inkOnCard(
+                        context,
+                        theme.textDim,
+                        hero: true,
+                      ),
+                    ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  prism.TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: prism.ButtonStyle.from(
+                      foregroundColor: theme.textDim,
+                      minimumSize: const Size(64, 44),
+                    ),
+                    child: Text(cancelLabel),
+                  ),
+                  const SizedBox(width: 8),
+                  prism.FilledButton(
+                    onPressed: () => Navigator.of(context).pop('confirmed'),
+                    style: prism.ButtonStyle.from(
+                      backgroundColor:
+                          destructive ? theme.statusError : theme.primary,
+                      foregroundColor: theme.onPrimary,
+                      minimumSize: const Size(72, 44),
+                    ),
+                    child: Text(confirmLabel),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
