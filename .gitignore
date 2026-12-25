@@ -8,6 +8,9 @@ Thumbs.db
 *.swo
 *.bak
 
+# Flutter / Mobile local config
+mobile/env.local.json
+
 # Environment & Secrets (NEVER commit real credentials)
 .env
 .env.local
