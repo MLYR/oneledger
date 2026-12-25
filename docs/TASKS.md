@@ -197,11 +197,15 @@
 
 ---
 
-## 二期预留（暂不排期）
+## 二期：Flutter 移动端（`mobile/`，详见 `docs/MOBILE_SPEC.md`）
 
-- [-] **P2-1** 确定手机端技术栈（React Native / Flutter / 原生）并初始化移动端工程（直接复用一期 OpenAPI 契约）
-- [-] **P2-2** 实现手机端在线优先 + 离线记账队列（复用 `Idempotency-Key`）+ 看板本地缓存
-- [-] **P2-3** 桌面小组件、推送提醒、组合基准指数跑赢对比与目标仓位再平衡提醒
+- [x] **P2-M0** 环境、后端移动端 Refresh Token 契约扩展与 `mobile/` Flutter 工程骨架（含代码配置注入后端地址，登录页不暴露 URL） *(2026-12-24 完成：Flutter 升级至 3.50.4 / Dart 3.14.4、配置 JDK 17 + Gradle 9.3.1 + AGP 9.1.1；后端恢复移动端 Refresh Token 契约并通过 `ruff` / `pytest` 107 passed + OpenAPI/TS 同步；落地 `mobile/lib/core/config/app_config.dart` 与 `env.example.json`)*
+- [x] **P2-M1** 视觉底座与「外观与材质」（保留 `prism_ui` GPU 折射引擎并移植方案 C `prism.NavigationDock` 真实滑动放大折射底栏；去外部项目残留，落地 `OneLedgerBrandMark`、8 组 16 套原创金融双生主题与顶部预览 3-Tab 外观页） *(2026-12-25 收口完成：补齐 `prism_ui` GPL 许可声明；清理全部外部命名/42 套终端色盘/彩虹轨道/假交互控件；默认旗舰「瓷白薄荷」对齐 Web `docs/brand-guidelines.md`；5 槽自研矢量 `Glyph`（`总览` / `账本` / `记一笔` / `账户` / `设置`）+ 中央弹性回弹与无侵入长按；全部非生成 Dart 文件 `<= 400` 行)*
+- [x] **P2-M2** 网络层（`Dio` 自动续期 + 弱网保会话 + `Idempotency-Key`）、`Drift` 本地读缓存与 Outbox 崩溃恢复、`decimal` 工具、登录/2FA、指纹解锁与隐私遮罩 *(2026-12-25 收口修复：401 刷新遇断网/超时/5xx 保留本地令牌与只读缓存；Outbox 补发前自动恢复滞留 `syncing` 条目且计数含 `syncing`、回前台自动静默补发、登出前若有待发账单弹确认框；新增多任务切换隐私遮罩、登录邮箱异步回填、Android 应用名改为 `OneLedger`、仅 `debug/AndroidManifest.xml` 放行明文 HTTP、设置页 Release 隐藏 `API_BASE_URL`；清理壳层过时 M1/M2 文案并固化 `AGENTS.md` / `mobile/AGENTS.md`)*
+- [ ] **P2-M3** 总览（今日总览 / 投资统计 + 自研收益日历热力图 / 收支统计）、记账全功能（时间轴/预算/周期规则）与中央 `+` 手动记一笔
+- [ ] **P2-M4** 投资持仓与 QDII 映射配置、币安合约全维度明细与历史、多账户全功能与支付宝/微信 CSV 导入
+- [ ] **P2-M5** Android 屏幕监控自动记账原生引擎（`pigeon` + Kotlin 无障碍服务 + 通知栏监听 + 本地规则引擎 + 悬浮窗 1 秒确认，首批微信/支付宝/银行云闪付）
+- [ ] **P2-M6** 设置与运维全对等（交易所连接管理、快照回补、加密备份）、亮/暗/OLED/壁纸/CN-Global 全回归与 Release APK 真机验收
 
 ---
 
@@ -310,3 +314,8 @@
 | 2026-12-23 | `BUG-20` | 修复总资产曲线 `12-21`/`12-23` 两处假深坑：`snapshot.py` 禁止未通过 `same_day_quote` 的 `CN_QDII`/`CN_FUND` 估算价回退写入 `mv_price`（改回退官方 `bars_map`），并新增 `_account_active_on_date` 在历史重算与流水回溯中保留归档日之前已存在的归档账户余额；补齐 2 组回归单测，重算实库 `12-21`/`12-23` 日快照并同步 `docs/TASKS.md` |
 | 2026-12-23 | `FEAT-8` | 投资统计全链路补齐「加密资产」独立分项（统一涵盖加密现货 `CRYPTO` 与合约 `CRYPTO_FUTURES`）：`classify_holding_category` 独立归类 `crypto`，`snapshot.py` 汇总 `crypto_pnl = crypto_spot_pnl + fut_pnl`（不与 `stock_pnl` 混算），`TrendPointOut`/`PeriodSummaryItem` 透出 `crypto_pnl`、`DailyHoldingPnlItem.category` 扩展 `crypto` 并重导 OpenAPI 与 `schema.d.ts`；`DailyLedgerTable`、`InvestmentPeriodSummary`、`InvestmentSvgCurve`（四线）、`InvestmentGroupedPeriodBarChart`（四柱）、`InvestmentDailyBarChart` 浮窗及 `DayHoldingWaterfall`（`加密`/`币`）全部接入（统一 `--chart-1`/`--chart-2`/`--chart-6`），堆叠图与占比环仍保留现货与合约细粒度切片；同步 `docs/API_SPEC.md`、`docs/UI_SPEC.md`、`docs/TASKS.md` |
 | 2026-12-23 | `BUG-21` | 修复当日加仓/减仓后持仓页「今日实时」虚增盈亏的问题：`portfolio.py` 新增 `compute_flow_adjusted_today_pnl` 按期初股数 × `(现价 - 昨收)` + 当日买入 × `(现价 - 买入价) - 费` + 当日卖出修正项核算并重算有效当日收益率，`investments.py` 接入当日交易流水并顺手修正 `snapshot.py` 盘中部分卖出双算公式；`positions-table.tsx` 持仓均价显示纯字符串四舍五入至最多 4 位小数防折行；补充回归单测并同步 `docs/TASKS.md` |
+| 2026-12-24 | `P2-M0 ~ P2-M1` | 启动二期 Flutter 移动端（`mobile/`）：编写 `docs/MOBILE_SPEC.md` 并同步 `AGENTS.md`/`docs/API_SPEC.md`/`docs/TASKS.md`；升级本机 Flutter 至 3.50.4（JDK 17 + Gradle 9.3.1 + AGP 9.1.1），恢复后端移动端 Refresh Token 契约（`ruff` 0 报错、`pytest` 107 passed，重导 `docs/openapi.json` 与 `schema.d.ts`）；搭建 `mobile/` 视觉底座（`prism_ui` + `material_ui` + `JetBrains Mono` + `lucide_icons_flutter` + 8 组 16 套亮暗双生预设 + OLED 纯黑 + 独立金融语义色 + 4 Tab「主题与材质工作室」+ 悬浮 4-Tab 与中央 `+` 底栏）；并将底栏重构为 `总览` / `账本[记账·投资]` / `+` / `账户` / `设置`（顶栏仅保留隐私脱敏眼）；`flutter analyze` 0 问题、`flutter test` 2/2 通过、`flutter build apk --debug` 构建成功 |
+| 2026-12-24 | `P2-M2` | 完成移动端网络层、本地库与登录安全：`MoneyUtils` 纯 `Decimal` 金融精度与格式化工具、`flutter_secure_storage` 加密会话存储、`local_auth` + `FlutterFragmentActivity` 生物识别锁、`Dio` 单飞 401 续期与 `Idempotency-Key` 拦截器、`Drift` 本地 SQLite（读缓存/离线 Outbox/自动记账规则三表）与 `OutboxSyncService` 静默补发、登录/首次初始化/TOTP 2FA 页（无服务器地址输入框）、指纹锁屏与 `go_router` 全局守卫、顶栏待同步胶囊及设置页安全/缓存/退出登录联动；`flutter analyze` 0 问题、`flutter test` 12/12 通过、`flutter build apk --debug` 构建成功 |
+| 2026-12-25 | `P2-M1/M2 收口` | 保留 `prism_ui` 折射引擎（补齐 GPL 许可声明）并移植方案 C `prism.NavigationDock` 真实滑动放大折射底栏（4 导航槽自研 `Glyph` + 中央独立主色高光 `+` 圆章 `CenterQuickEntryButton` 与长按自动记账入口）；移除设置页与「外观与材质」重复的「涨跌色语义」卡片；壁纸遮罩与卡片表面不透明度范围均放开至 `0%–100%`（默认均为 `25%`）并移除底层隐性下限夹取；修复低不透明度（<20%）+ 壁纸下卡片文字极性翻转变白/变黑缺陷；移除主题配色页强调色 Hex 输入框与「应用」按钮（仅保留色相圆环、色块与「跟随主题」）；彻底清理外部参考项目命名/注释/42 套终端色盘/彩虹轨道/假控件，落地 `OneLedgerBrandMark`、8 组 16 套原创金融双生主题（默认旗舰「瓷白薄荷」）、顶部实时预览 + 3-Tab「外观与材质」页；修复弱网/5xx 刷新误踢登录、Outbox `syncing` 崩溃恢复与前台自动补发、登出前待同步确认、多任务隐私遮罩、登录邮箱异步回填、Android `OneLedger` 应用名与 Debug-only 明文 HTTP、Release 隐藏 `API_BASE_URL`；全部非生成 Dart 文件拆分至 `<= 400` 行；新建 `mobile/AGENTS.md` 并同步 `AGENTS.md` / `docs/MOBILE_SPEC.md` / `docs/TASKS.md` |
+| 2026-12-25 | `DOCS` | 新增 `mobile/README.md` 面向新手的 Flutter 开发与调试指南（环境检查、后端启动与重建、`env.local.json` 按模拟器/真机切换后端地址、`adb reverse` 真机调试与无线调试、常用命令速查、请求超时/旧原生包残留/移动端刷新令牌等常见问题排查），并在根 `README.md` 文档索引补充入口 |
+| 2026-12-25 | `DOCS` | 在 `mobile/README.md` 增补「6.1 改了代码怎么更新到手机（热部署）」小节：区分热重载 / 热重启 / 必须重新安装（依赖、资源、dart-define、原生代码）的场景与命令 |

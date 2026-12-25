@@ -13,7 +13,8 @@
    - `docs/ARCHITECTURE.md` — 系统架构、行情、离线缓存、快照与 QDII 算法
    - `docs/DATABASE.md` — PostgreSQL 16 表结构与约束（当前 15 张核心表）
    - `docs/API_SPEC.md` — `/api/v1` OpenAPI 契约
-   - `docs/UI_SPEC.md` — 统一液态玻璃主题 Token、组件选型、四大视图与关键弹窗规范
+   - `docs/UI_SPEC.md` — 桌面端 Web 统一液态玻璃主题 Token、组件选型、四大视图与关键弹窗规范
+   - `docs/MOBILE_SPEC.md` — 二期 Flutter 移动端产品边界、光学玻璃与主题工作室规范、逐页布局、自动记账架构与 `P2-M0 ~ P2-M6` 里程碑
    - `docs/brand-guidelines.md` — 品牌标识、色彩对比度与视觉准则
    - 若实现中确需调整表字段、接口或架构，**必须先更新对应文档，再改代码**，保持文档与代码 100% 一致。
    - **每次代码改动（功能、UI/布局、架构/调度、接口/Schema、Bug 修复）在汇报完成或执行 `git commit` 前，必须按下方映射同步更新所有受影响文档，严禁“只改代码不改文档”**：
@@ -40,6 +41,9 @@
   - 严禁未经用户明确批准引入 Redis、Celery、Kafka 等重型中间件。
   - 严禁引入第二套主 JS 动效引擎（本项目唯一主 JS 动效引擎为 **GSAP**，禁止再装 `framer-motion` / `motion` / `three` / `ogl`）。
   - 严禁引入第二套 UI 组件库（如 `antd`、`mui`、`chakra-ui`）、`next-themes`（主题直接走 `@/lib/theme`）、`moment.js` 或未经批准的重型图表库（当前图表均为纯 SVG + 语义 CSS 变量）。
+- **二期 Flutter 移动端锁定栈（`mobile/`，详见 `mobile/AGENTS.md` 与 `docs/MOBILE_SPEC.md`）**：
+  - Flutter（Dart `^3.11`，本机已验证 3.50.4 / JDK 17 / Gradle 9.3.1 / AGP 9.1.1）+ `prism_ui`（GPL-3.0，仅个人自用并保留 `assets/licenses/prism_ui-*.txt`）+ `material_ui` + `flutter_riverpod` + `go_router` + `dio` + `drift`（SQLite）+ `flutter_secure_storage` + `local_auth` + `decimal` + `lucide_icons_flutter` + `JetBrains Mono`
+  - **反照搬红线**：严禁直接拷贝外部参考项目的主题目录、类名、注释、文案、本机绝对路径或终端/工控色盘（`terminalBg`、`ansiArgb` 等）；所有品牌标识、主题名称与底栏矢量 `Glyph` 必须为 OneLedger 原创。
 - **前后端契约零漂移**：后端修改任何 Pydantic Request/Response Schema 后，必须执行 `cd backend && PYTHONPATH=. .venv/bin/python scripts/export_openapi.py` 与 `cd frontend && npm run api:gen`，同步更新 `docs/openapi.json` 和 `frontend/src/lib/api/schema.d.ts`；**严禁前端手动编写平行的业务 interface**。
 
 ---
@@ -76,16 +80,24 @@
    - 全站分类选择统一复用 `CategoryCascader`（禁止再写扁平 `UiSelect` 分类列表）；表单下拉、日期、月份与时间选择统一复用 Radix 自定义组件（`UiSelect`、`DatePicker`、`DateTimePicker`、`MonthPicker`），禁止回退原生 `<select>` / `date` / `datetime-local`。
    - 顶栏保持三段式液态玻璃胶囊导航（总览 / 统计 / 投资 / 账户 / 记账）与弹性 GSAP 镜头指示器，禁止加回左侧边栏。
 4. **桌面端优先与无障碍**：一期前端专注**桌面端 Web（兼容 `1040px` 分屏窄窗）**，不再维护 `<640px` 手机端专用分支（独立手机 App 归二期复用 OpenAPI 契约）；所有动画必须尊重 `prefers-reduced-motion: reduce`；纯图标按钮必须补齐 `aria-label`；弹窗与浮层支持键盘 `Esc` 与清晰 `:focus-visible`。
+5. **移动端（Flutter）视觉与去同质化红线（详见 `mobile/AGENTS.md`）**：
+   - 底栏锁定方案 C：基于 **`prism.NavigationDock`** 实现真实滑动放大折射液态玻璃底栏，4 个导航槽采用自研矢量 `Glyph`（`总览` / `账本` / `账户` / `设置`），中央槽位留空并叠加独立 `CenterQuickEntryButton`（主色高光 `+` 圆章，无底部小字，与导航键拉开层级），短按弹出抽屉、长按直达自动记账中心，侧边拖过槽位 2 松手保持同一 Key 弹性回弹。
+   - 默认旗舰主题「**瓷白薄荷**」（对齐 Web `docs/brand-guidelines.md`：暖瓷白 `#f6efef` / 深黑曜石 `#090a0d` / 薄荷青 `#4fc4cf`），共 **8 组 16 套原创金融双生主题**；顶部/登录/锁屏/隐私遮罩统一使用 `OneLedgerBrandMark`；金融涨跌语义色（CN/Global）独立于强调色锁定。
+   - 「外观与材质」页固定顶部实时资产卡 + 真实底栏预览，下方为 3-Tab（`主题配色` / `背景壁纸` / `玻璃材质`）；禁止放回外部参考项目的假控件演示区、彩虹频谱轨道或默认开启的霓虹呼吸边。
+   - 登录页不暴露服务器地址；设置页仅 `kDebugMode` 展示 `API_BASE_URL`，Release 版隐藏；Android 明文 HTTP 仅允许配置在 `android/app/src/debug/AndroidManifest.xml`。
 
 ---
 
 ## 5. 代码卫生、组件防坑与结构规范
 
-- **单文件体积上限**：单个业务模块或前端页面文件原则上不超过 **400 行**；超过时必须按组件/领域服务拆分为清晰子模块，禁止堆砌巨型 `page.tsx` 或 `services.py`。
-- **已知前端组件防坑**：
+- **单文件体积上限**：单个业务模块或前端/移动端源码文件（含 `mobile/lib/**/*.dart`，排除 `*.g.dart` 生成文件）原则上不超过 **400 行**；超过时必须按组件/领域服务拆分为清晰子模块，禁止堆砌巨型 `page.tsx`、`services.py` 或 `screen.dart`。
+- **已知组件与移动端防坑**：
   - Radix `SelectItem` 禁止传空字符串 `value=""`，统一经 `UiSelect` 透明映射 `"" ↔ "__OL_EMPTY__"`。
   - `Dialog` / `Sheet` 内的 `Popover` 可滚动区域须加 `onWheel={(e) => e.stopPropagation()}`，防止滚轮被外层锁死。
   - `ChartTooltipProvider` 严禁调用无属性限定的 `gsap.killTweensOf(el)`（会永久销毁 `quickTo` 内部 Tween），须限定为 `gsap.killTweensOf(el, "opacity,autoAlpha,scale")`。
+  - Flutter `AuthRefreshInterceptor` 仅在服务端明确返回 `401`/`403` 时清理会话，断网/超时/`5xx` 必须保留本地令牌与只读缓存。
+  - Flutter `OutboxSyncService.flushPending()` 必须先调用 `recoverStuckSyncingOutbox()` 复位滞留 `syncing` 记录，退出登录前若有待发账单须弹确认框提醒。
+  - Flutter `FloatingGlassDock` 中央 `+` 由 `CenterQuickEntryButton`（原生 `onLongPress` + 震动）叠加于 `prism.NavigationDock` 空占位槽位 2，侧边滑过回弹严禁替换 Widget `Key`，确保折射透镜弹簧动画连续。
 - **零垃圾残留**：严禁在仓库中遗留未使用的导入/组件、大段注释死代码、临时调试脚本、`.bak` 文件或测试产物。
 - **配置外置**：所有端口、数据库连接串、加密主密钥、备份目标均通过环境变量注入，并提供同步更新的 `.env.example`。
 
@@ -102,6 +114,11 @@
 - **前端验收**：
   1. `cd frontend && npm run typecheck && npm run lint && npm run build` 全部通过；
   2. 涉及 UI 改动时，核对 **Happy Hues #1 × Liquid Glass 亮/暗双模式**、**CN/Global 涨跌色**及**桌面宽屏与 `1040px` 分屏窄窗**排版。
+- **移动端验收（`mobile/`）**：
+  1. `cd mobile && flutter analyze` 0 问题；
+  2. `cd mobile && flutter test` 全部通过；
+  3. `cd mobile && flutter build apk --debug` 构建成功；
+  4. `mobile/lib` 非生成 Dart 文件全部 `<= 400` 行，且无外部参考项目命名/文案/终端色盘残留。
 - **容器生效验证**：Docker Compose 的 `api` / `web` 为镜像构建模式，涉及运行代码改动需本地生效时重建对应容器（`docker compose up -d --build api` / `web`）并确认 `/api/v1/health` 与相关路由返回 HTTP `200`。
 - **文档同步门禁（每次必检）**：
   1. 收尾汇报及执行 `git commit` 前，必须对照 `git diff --stat` 与第 1.3 节「变更类型 → 必同步文档」映射表逐项核对并更新全部受影响文档；

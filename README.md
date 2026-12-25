@@ -150,4 +150,5 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 - [OpenAPI 接口规范](./docs/API_SPEC.md)
 - [UI 与视觉设计规范](./docs/UI_SPEC.md)
 - [安卓快捷记账配置指南](./docs/ANDROID_SHORTCUTS.md)
+- [移动端（Flutter）开发与调试指南](./mobile/README.md)
 - [模块化任务拆解与进度追踪](./docs/TASKS.md)
