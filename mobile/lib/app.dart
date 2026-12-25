@@ -1,0 +1,279 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import 'app_support_widgets.dart';
+import 'core/config/app_config.dart';
+import 'core/providers/core_providers.dart';
+import 'features/auth/auth_controller.dart';
+import 'features/auth/auth_models.dart';
+import 'features/auth/biometric_lock_screen.dart';
+import 'features/auth/login_screen.dart';
+import 'features/shell/app_shell.dart';
+import 'features/shell/settings_screen.dart';
+import 'features/shell/shell_tabs.dart';
+import 'features/theme_studio/theme_studio_screen.dart';
+import 'ui/glass/optical_glass_host.dart';
+import 'ui/theme/optical_theme.dart';
+import 'ui/theme/theme_controller.dart';
+
+final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+/// 是否在生物识别锁屏挂载时自动弹出系统认证弹窗（组件测试可 override 为 false）。
+final biometricAutoPromptProvider = Provider<bool>((ref) => true);
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refreshListenable = ref.watch(authRouterRefreshProvider);
+  final autoPrompt = ref.watch(biometricAutoPromptProvider);
+
+  return GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: '/overview',
+    refreshListenable: refreshListenable,
+    redirect: (context, state) {
+      final authStatus = ref.read(authControllerProvider).status;
+      final loc = state.matchedLocation;
+
+      if (authStatus == AuthStatus.loading) {
+        return loc == '/splash' ? null : '/splash';
+      }
+      if (authStatus == AuthStatus.unauthenticated ||
+          authStatus == AuthStatus.needsSetup ||
+          authStatus == AuthStatus.totpPending) {
+        return loc == '/login' ? null : '/login';
+      }
+      if (authStatus == AuthStatus.locked) {
+        return loc == '/lock' ? null : '/lock';
+      }
+      if (loc == '/splash' || loc == '/login' || loc == '/lock') {
+        return '/overview';
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/splash',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const AuthSplashScreen(),
+      ),
+      GoRoute(
+        path: '/login',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/lock',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => BiometricLockScreen(autoPromptOnMount: autoPrompt),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AppShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/overview', builder: (_, _) => const OverviewTab()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ledger-invest',
+                builder: (_, _) => const LedgerInvestTab(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/accounts', builder: (_, _) => const AccountsTab()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/settings', builder: (_, _) => const SettingsTab()),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/settings/theme-studio',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const ThemeStudioScreen(),
+      ),
+      GoRoute(
+        path: '/settings/auto-bookkeeping',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const AutoBookkeepingPlaceholderScreen(),
+      ),
+    ],
+  );
+});
+
+class OneLedgerApp extends ConsumerStatefulWidget {
+  const OneLedgerApp({super.key});
+
+  @override
+  ConsumerState<OneLedgerApp> createState() => _OneLedgerAppState();
+}
+
+class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
+    with WidgetsBindingObserver {
+  DateTime? _pausedAt;
+  bool _obscuredInSwitcher = false;
+  late final OpticalGlassHostController _glassController =
+      OpticalGlassHostController(
+        requestedTier: ref.read(themeControllerProvider).glassTier,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _glassController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final auth = ref.read(authControllerProvider);
+    final privacy = ref.read(themeControllerProvider).privacyMode;
+    final shouldObscure =
+        auth.status == AuthStatus.authenticated &&
+        (privacy || auth.biometricLockEnabled);
+
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (state == AppLifecycleState.paused) {
+        _pausedAt = DateTime.now();
+      }
+      if (shouldObscure && !_obscuredInSwitcher) {
+        setState(() => _obscuredInSwitcher = true);
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_obscuredInSwitcher) {
+        setState(() => _obscuredInSwitcher = false);
+      }
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (pausedAt != null &&
+          DateTime.now().difference(pausedAt) >= const Duration(seconds: 60)) {
+        ref.read(authControllerProvider.notifier).lockIfEnabled();
+      } else if (auth.status == AuthStatus.authenticated) {
+        unawaited(ref.read(outboxSyncServiceProvider).flushPending());
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(themeControllerProvider);
+    final router = ref.watch(appRouterProvider);
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final opticalTheme = settings.resolve(platformBrightness);
+    final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final reduceMotion =
+        settings.reduceMotion ||
+        !settings.elasticMotionEnabled ||
+        disableAnimations;
+
+    if (_glassController.requestedTier != settings.glassTier) {
+      _glassController.setRequestedTier(settings.glassTier);
+    }
+
+    final plateTransmission =
+        settings.glassTier != OpticalGlassTier.solid && !highContrast;
+    final frosted = settings.glassTier == OpticalGlassTier.light;
+    final artworkVisible =
+        settings.backdropMode == OpticalBackdropMode.wallpaper &&
+        settings.wallpaperPath != null &&
+        settings.wallpaperPath!.isNotEmpty;
+
+    return OpticalTheme(
+      data: opticalTheme,
+      reduceMotion: reduceMotion,
+      preferPlainSurfaces: highContrast,
+      plateTransmission: plateTransmission,
+      frosted: frosted,
+      artworkVisible: artworkVisible,
+      backdropMode: settings.backdropMode,
+      wallpaperBlurSigma: settings.wallpaperBlurSigma,
+      child: PrismGlassStage(
+        controller: _glassController,
+        autoAttachFrameMetrics: !kDebugMode,
+        reduceTransparency: false,
+        highContrast: highContrast,
+        lowRamDevice: false,
+        refractionEnabled: settings.gpuRefractionEnabled,
+        appBuilder: (quality, home) => MaterialApp.router(
+          title: AppConfig.appName,
+          debugShowCheckedModeBanner: false,
+          themeMode: settings.themeMode,
+          theme: settings.resolve(Brightness.light).toMaterialTheme(),
+          darkTheme: settings.resolve(Brightness.dark).toMaterialTheme(),
+          themeAnimationDuration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          localizationsDelegates: const [
+            PrismStringsDelegate(),
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          routerConfig: router,
+          builder: (context, child) {
+            final factor = MediaQuery.textScalerOf(context).scale(1.0);
+            final size = MediaQuery.sizeOf(context);
+            final prismTheme = opticalTheme.prismTheme;
+            final liquidEnabled = quality != null;
+            return prism.Theme(
+              data: prismTheme,
+              child: prism.MeasureScope(
+                measure: prism.Measure.of(context, factor),
+                child: prism.LiquidGlassScope(
+                  enabled: liquidEnabled,
+                  quality: quality ?? prism.LiquidGlassQuality.standard,
+                  child: prism.LiquidGlassHost(
+                    enabled: liquidEnabled,
+                    child: OpticalThemeCrossFade(
+                      theme: prismTheme,
+                      animationsDisabled: reduceMotion,
+                      child: prism.ViewScope(
+                        size: size,
+                        isMobile: size.width < 780,
+                        child: prism.ButtonTheme(
+                          data: opticalTheme.prismButtons,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              child ?? const SizedBox.shrink(),
+                              if (_obscuredInSwitcher)
+                                const PrivacySwitcherCurtain(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        child: const SizedBox.shrink(),
+      ),
+    );
+  }
+}

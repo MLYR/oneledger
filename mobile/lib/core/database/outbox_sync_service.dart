@@ -1,0 +1,80 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import '../network/api_client.dart';
+import '../network/api_exception.dart';
+import 'app_database.dart';
+
+/// 离线 Outbox 队列补发结果。
+class OutboxFlushResult {
+  const OutboxFlushResult({
+    required this.succeeded,
+    required this.failed,
+  });
+
+  final int succeeded;
+  final int failed;
+}
+
+/// 离线记账 Outbox 静默补发服务（保留原始 `Idempotency-Key` 防止重复入账）。
+class OutboxSyncService {
+  OutboxSyncService({
+    required AppDatabase database,
+    required Dio dio,
+  })  : _database = database,
+        _dio = dio;
+
+  final AppDatabase _database;
+  final Dio _dio;
+  bool _isFlushing = false;
+
+  Future<OutboxFlushResult> flushPending() async {
+    if (_isFlushing) {
+      return const OutboxFlushResult(succeeded: 0, failed: 0);
+    }
+    _isFlushing = true;
+    var succeeded = 0;
+    var failed = 0;
+
+    try {
+      await _database.recoverStuckSyncingOutbox();
+      final pending = await _database.listPendingOutbox();
+      for (final item in pending) {
+        await _database.markOutboxSyncing(item.id);
+        try {
+          final body = jsonDecode(item.payloadJson);
+          await _dio.request<dynamic>(
+            item.endpoint,
+            data: body,
+            options: Options(
+              method: item.method,
+              headers: <String, dynamic>{
+                ApiHeaders.idempotencyKey: item.idempotencyKey,
+              },
+            ),
+          );
+          await _database.markOutboxSynced(item.id);
+          succeeded += 1;
+        } on DioException catch (e) {
+          final apiError = ApiException.fromDio(e);
+          await _database.markOutboxFailed(item.id, apiError.message);
+          failed += 1;
+          if (apiError.isNetworkError) {
+            break;
+          }
+        } catch (e) {
+          await _database.markOutboxFailed(item.id, e.toString());
+          failed += 1;
+        }
+      }
+      if (succeeded > 0) {
+        await _database.purgeSyncedOutbox();
+      }
+    } finally {
+      _isFlushing = false;
+    }
+
+    return OutboxFlushResult(succeeded: succeeded, failed: failed);
+  }
+}
