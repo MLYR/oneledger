@@ -402,4 +402,57 @@ async def sync_exchange_connection(
         conn.last_sync_error = "；".join(summary.warnings) if summary.warnings else None
         summary.status = conn.last_sync_status
     await db.commit()
+    if any_wallet_ok or fut_ok:
+        try:
+            await _sync_crypto_daily_snapshots(db, user.id, conn.id, today_local)
+        except Exception as exc:
+            logger.debug("Post-exchange daily snapshot sync skipped: %s", exc)
     return summary
+
+
+async def _sync_crypto_daily_snapshots(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    conn_id: uuid.UUID,
+    today_local: Any,
+) -> None:
+    """Keep today's daily snapshot live for 7x24 crypto and seal yesterday's final close."""
+    from app.db.models.market import NetWorthSnapshot
+    from app.services.snapshot import recalculate_daily_snapshot
+
+    yesterday = today_local - timedelta(days=1)
+    y_exch_upd = await db.scalar(
+        select(ExchangeDailyPnl.updated_at).where(
+            ExchangeDailyPnl.connection_id == conn_id,
+            ExchangeDailyPnl.trade_date == yesterday,
+        )
+    )
+    need_yesterday = False
+    if y_exch_upd is not None:
+        y_snap = await db.scalar(
+            select(NetWorthSnapshot).where(
+                NetWorthSnapshot.user_id == user_id,
+                NetWorthSnapshot.granularity == "daily",
+                NetWorthSnapshot.snapshot_date == yesterday,
+            )
+        )
+        y_bd = (
+            y_snap.breakdown
+            if (y_snap is not None and isinstance(y_snap.breakdown, dict))
+            else {}
+        )
+        if (
+            y_snap is None
+            or y_snap.updated_at < y_exch_upd
+            or y_bd.get("settlement_status") == "intraday"
+        ):
+            need_yesterday = True
+
+    changed = False
+    if need_yesterday:
+        if await recalculate_daily_snapshot(db, user_id, yesterday, cascade_next_day=False):
+            changed = True
+    if await recalculate_daily_snapshot(db, user_id, today_local, cascade_next_day=False):
+        changed = True
+    if changed:
+        await db.commit()

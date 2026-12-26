@@ -96,6 +96,25 @@ def _account_active_on_date(acc: Account, target_date: date, tz: ZoneInfo) -> bo
     return target_date < acc.updated_at.astimezone(tz).date()
 
 
+def resolve_weekend_crypto_settlement_status(
+    *,
+    settlement_status: str,
+    target_date: date,
+    today_local: date,
+    fut_eq: Decimal,
+    fut_pnl: Decimal,
+    crypto_pnl: Decimal,
+) -> str:
+    """Promote weekend non_trading to intraday/settled when 7x24 crypto is active."""
+    if (
+        settlement_status == "non_trading"
+        and target_date.weekday() >= 5
+        and (fut_eq > ZERO or fut_pnl != ZERO or crypto_pnl != ZERO)
+    ):
+        return "intraday" if target_date == today_local else "settled"
+    return settlement_status
+
+
 async def get_fx_rate_as_of(
     db: AsyncSession,
     base_currency: str,
@@ -677,6 +696,14 @@ async def capture_net_worth_snapshot(
     ).quantize(MONEY_QUANT)
     crypto_pnl = (crypto_spot_pnl + fut_pnl).quantize(MONEY_QUANT)
     daily_pnl = (stock_pnl + fund_pnl + crypto_pnl).quantize(MONEY_QUANT)
+    settlement_status = resolve_weekend_crypto_settlement_status(
+        settlement_status=settlement_status,
+        target_date=snap_date,
+        today_local=today_local,
+        fut_eq=fut_eq,
+        fut_pnl=fut_pnl,
+        crypto_pnl=crypto_pnl,
+    )
     if fut_eq > ZERO or fut_pnl != ZERO:
         prev_mv_total = invest_total - daily_pnl
         daily_pnl_pct = (
@@ -863,6 +890,14 @@ async def recalculate_daily_snapshot(
     ).quantize(MONEY_QUANT)
     crypto_pnl = (crypto_spot_pnl + fut_pnl).quantize(MONEY_QUANT)
     daily_pnl = (stock_pnl + fund_pnl + crypto_pnl).quantize(MONEY_QUANT)
+    settlement_status = resolve_weekend_crypto_settlement_status(
+        settlement_status=settlement_status,
+        target_date=target_date,
+        today_local=today_local,
+        fut_eq=fut_eq,
+        fut_pnl=fut_pnl,
+        crypto_pnl=crypto_pnl,
+    )
     if fut_eq > ZERO or fut_pnl != ZERO:
         prev_mv_total = invest_total - daily_pnl
         daily_pnl_pct = (
@@ -1064,6 +1099,8 @@ async def run_daily_snapshots_for_due_users(
         if not force_all and local_now.hour != 0:
             continue
         try:
+            yesterday = local_now.date() - timedelta(days=1)
+            await recalculate_daily_snapshot(db, user.id, yesterday, cascade_next_day=False)
             await capture_net_worth_snapshot(db, user, granularity="daily", snapshot_at=now_utc)
             count += 1
         except Exception as exc:

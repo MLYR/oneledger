@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -34,6 +35,7 @@ async def backfill_all_active_asset_bars(
     *,
     days: int = 35,
     asset_ids: list[uuid.UUID] | None = None,
+    asset_classes: Sequence[str] | None = None,
 ) -> MultiMarketBackfillSummary:
     """Fetch and upsert daily close bars into `asset_prices_daily` across all asset classes."""
     if asset_ids is not None:
@@ -45,6 +47,8 @@ async def backfill_all_active_asset_bars(
             .where(Position.quantity > Decimal("0"))
             .distinct()
         )
+    if asset_classes is not None:
+        stmt = stmt.where(Asset.asset_class.in_(tuple(asset_classes)))
     assets = list((await db.execute(stmt)).scalars().all())
     if not assets:
         return MultiMarketBackfillSummary(0, 0, 0, 0, set())

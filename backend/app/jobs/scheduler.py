@@ -114,6 +114,32 @@ async def _run_official_nav_backfill_job() -> None:
         logger.exception("Error while backfilling multi-market daily bars")
 
 
+async def _run_crypto_daily_bar_backfill_job() -> None:
+    """Backfill 7x24 CRYPTO spot daily klines right after UTC 00:00 (08:10 CST) without touching
+    closed traditional markets on weekends."""
+    try:
+        async with AsyncSessionLocal() as db:
+            if await is_global_manual_only(db):
+                return
+            summary = await backfill_all_active_asset_bars(
+                db, days=7, asset_classes=("CRYPTO",)
+            )
+            if summary.assets_scanned == 0:
+                return
+            snapshots = await trigger_snapshot_recalc_for_bars(
+                db, affected_dates=summary.affected_dates
+            )
+            await db.commit()
+            logger.info(
+                "Crypto daily kline backfill done: assets=%d bars=%d snaps=%d",
+                summary.assets_scanned,
+                summary.bars_upserted,
+                snapshots,
+            )
+    except Exception:
+        logger.exception("Error while backfilling CRYPTO daily klines")
+
+
 async def _run_weekly_qdii_top10_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -242,6 +268,15 @@ def start_scheduler() -> None:
                 max_instances=1,
                 coalesce=True,
             )
+    if not scheduler.get_job("crypto_daily_bar_backfill"):
+        scheduler.add_job(
+            _run_crypto_daily_bar_backfill_job,
+            trigger=CronTrigger(day_of_week="mon-sun", hour=8, minute=10, timezone="Asia/Shanghai"),
+            id="crypto_daily_bar_backfill",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
     if not scheduler.get_job("weekly_qdii_top10_refresh"):
         scheduler.add_job(
             _run_weekly_qdii_top10_job,

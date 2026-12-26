@@ -191,6 +191,8 @@ async def build_position_detail(
         raw_status = str(bd.get("settlement_status") or "settled")
         if raw_status == "non_trading":
             asset_status = "non_trading"
+        elif asset.asset_class != "CRYPTO" and snap.snapshot_date.weekday() >= 5:
+            asset_status = "settled" if snap.snapshot_date in bar_dates_set else "non_trading"
         elif asset.asset_class == "CN_QDII":
             asset_status = (
                 "settled"

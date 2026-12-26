@@ -1202,3 +1202,229 @@ async def test_crypto_spot_classified_as_crypto_not_stock() -> None:
     assert items[0]["pnl_base"] == "3500.00"
 
 
+def test_weekend_crypto_settlement_status_promotion_and_non_crypto_guard() -> None:
+    from app.services.snapshot import resolve_weekend_crypto_settlement_status
+
+    sat = date(2026, 12, 26)
+    sun = date(2026, 12, 27)
+    # 1. Weekend today with active crypto equity/pnl -> intraday (not hidden as non_trading)
+    assert (
+        resolve_weekend_crypto_settlement_status(
+            settlement_status="non_trading",
+            target_date=sat,
+            today_local=sat,
+            fut_eq=Decimal("5480.00"),
+            fut_pnl=Decimal("132.60"),
+            crypto_pnl=Decimal("132.60"),
+        )
+        == "intraday"
+    )
+    # 2. Past weekend day with active crypto -> settled
+    assert (
+        resolve_weekend_crypto_settlement_status(
+            settlement_status="non_trading",
+            target_date=sat,
+            today_local=sun,
+            fut_eq=Decimal("5480.00"),
+            fut_pnl=Decimal("132.60"),
+            crypto_pnl=Decimal("132.60"),
+        )
+        == "settled"
+    )
+    # 3. Weekend without any crypto -> remains non_trading
+    assert (
+        resolve_weekend_crypto_settlement_status(
+            settlement_status="non_trading",
+            target_date=sat,
+            today_local=sat,
+            fut_eq=Decimal("0"),
+            fut_pnl=Decimal("0"),
+            crypto_pnl=Decimal("0"),
+        )
+        == "non_trading"
+    )
+
+
+@pytest.mark.asyncio
+async def test_position_detail_keeps_stock_non_trading_on_crypto_active_weekend() -> None:
+    """When portfolio Saturday snapshot is active (intraday/settled) due to 7x24 crypto,
+    an individual A-share holding must still treat Saturday as non_trading (no win-rate dilution).
+    """
+    from app.db.models.investment import Position
+    from app.db.models.ledger import Account
+    from app.db.models.market import AssetPriceDaily, NetWorthSnapshot
+    from app.db.models.user import User
+    from app.schemas.investments import PositionItemOut
+    from app.services.position_detail import build_position_detail
+
+    uid = uuid.uuid4()
+    acc_id = uuid.uuid4()
+    asset_id = uuid.uuid4()
+    pos_id = uuid.uuid4()
+    fri = date(2026, 12, 25)
+    sat = date(2026, 12, 26)
+
+    user = User(
+        id=uid,
+        email="wk@example.com",
+        password_hash="x",
+        base_currency="CNY",
+        timezone="Asia/Shanghai",
+    )
+    acc = Account(
+        id=acc_id,
+        user_id=uid,
+        name="同花顺",
+        account_type="brokerage_cash",
+        currency="CNY",
+        current_balance=Decimal("1000.00"),
+        is_archived=False,
+    )
+    asset = Asset(
+        id=asset_id,
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+    )
+    pos = Position(
+        id=pos_id,
+        user_id=uid,
+        account_id=acc_id,
+        asset_id=asset_id,
+        quantity=Decimal("1000"),
+        avg_cost=Decimal("4.33"),
+        avg_cost_fx=Decimal("1.0"),
+        realized_pnl=Decimal("0"),
+        dividend_total=Decimal("0"),
+    )
+    bar_fri = AssetPriceDaily(
+        asset_id=asset_id,
+        trade_date=fri,
+        close_price=Decimal("2.60"),
+        prev_close=Decimal("2.50"),
+        is_estimated=False,
+        source="sina_cn",
+    )
+    snap_fri = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime(2026, 12, 24, 16, 0, tzinfo=UTC),
+        snapshot_date=fri,
+        base_currency="CNY",
+        cash_total=Decimal("1000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("2600.00"),
+        net_worth=Decimal("3600.00"),
+        daily_pnl=Decimal("100.00"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "settlement_status": "settled",
+            "items": [{"symbol": "600666", "pnl_base": "100.00", "change_pct": "4.00"}],
+        },
+    )
+    snap_sat = NetWorthSnapshot(
+        id=uuid.uuid4(),
+        user_id=uid,
+        granularity="daily",
+        snapshot_at=datetime(2026, 12, 25, 16, 0, tzinfo=UTC),
+        snapshot_date=sat,
+        base_currency="CNY",
+        cash_total=Decimal("1000.00"),
+        liability_total=Decimal("0.00"),
+        invest_total=Decimal("8080.00"),
+        net_worth=Decimal("9080.00"),
+        daily_pnl=Decimal("132.60"),
+        daily_expense=Decimal("0.00"),
+        has_estimated=False,
+        breakdown={
+            "settlement_status": "settled",  # promoted due to 7x24 crypto
+            "items": [
+                {"symbol": "600666", "pnl_base": "0.00", "change_pct": None},
+                {"symbol": "BINANCE_PORTFOLIO_MARGIN", "pnl_base": "132.60", "change_pct": None},
+            ],
+        },
+    )
+    live_item = PositionItemOut(
+        position_id=pos_id,
+        account_id=acc_id,
+        account_name="同花顺",
+        asset_id=asset_id,
+        asset_class="CN_STOCK",
+        symbol="600666",
+        name="奥瑞德",
+        currency="CNY",
+        quantity=Decimal("1000"),
+        avg_cost=Decimal("4.33"),
+        avg_cost_fx=Decimal("1.0"),
+        realized_pnl=Decimal("0"),
+        dividend_total=Decimal("0"),
+        latest_price=Decimal("2.60"),
+        prev_close=Decimal("2.50"),
+        change_pct=Decimal("4.00"),
+        price_date=fri,
+        is_estimated=False,
+        stale=False,
+        quote_source="sina_cn",
+        base_currency="CNY",
+        current_fx_rate=Decimal("1.0"),
+        cost_basis_base=Decimal("4330.00"),
+        market_value_native=Decimal("2600.00"),
+        market_value_base=Decimal("2600.00"),
+        unrealized_pnl_base=Decimal("-1730.00"),
+        asset_pnl_base=Decimal("-1730.00"),
+        fx_pnl_base=Decimal("0.00"),
+        today_pnl_base=Decimal("0.00"),
+        realized_pnl_base=Decimal("0.00"),
+        dividend_total_base=Decimal("0.00"),
+        live_pnl_base=None,
+        live_change_pct=None,
+        live_status="closed",
+    )
+
+    class _FakeRes:
+        def __init__(self, rows: list[Any]) -> None:
+            self._rows = rows
+
+        def scalars(self) -> "_FakeRes":
+            return self
+
+        def all(self) -> list[Any]:
+            return self._rows
+
+    class _FakeDb:
+        def __init__(self) -> None:
+            self._s = 0
+            self._e = 0
+
+        async def scalar(self, _stmt: Any) -> Any:
+            val = [pos, asset, acc][self._s]
+            self._s += 1
+            return val
+
+        async def execute(self, _stmt: Any) -> _FakeRes:
+            self._e += 1
+            if self._e == 1:
+                return _FakeRes([acc])
+            if self._e == 2:
+                return _FakeRes([])
+            if self._e == 3:
+                return _FakeRes([bar_fri])
+            return _FakeRes([snap_fri, snap_sat])
+
+    detail = await build_position_detail(
+        _FakeDb(),  # type: ignore[arg-type]
+        current_user=user,
+        position_id=pos_id,
+        live_position_item=live_item,
+        total_portfolio_mv=Decimal("8080.00"),
+    )
+    by_date = {p.date: p for p in detail.daily_pnl_series}
+    assert by_date[sat].settlement_status == "non_trading"
+    assert detail.metrics.win_days == 1
+    assert detail.metrics.flat_days == 0
+    assert detail.metrics.win_rate_pct == Decimal("100.00")
+
+
