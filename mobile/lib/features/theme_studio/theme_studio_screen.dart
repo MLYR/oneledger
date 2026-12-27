@@ -42,7 +42,9 @@ class _ThemeStudioScreenState extends ConsumerState<ThemeStudioScreen> {
           content: Text(
             message,
             style: TextStyle(
-              color: isError ? Colors.white : theme.text,
+              color: isError
+                  ? Color(OpticalColorMath.onColorArgb(theme.statusError.toARGB32()))
+                  : theme.text,
               fontWeight: FontWeight.w500,
             ),
           ),

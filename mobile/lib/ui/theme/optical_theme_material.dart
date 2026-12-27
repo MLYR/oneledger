@@ -111,6 +111,73 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
       scaffoldBackgroundColor: background,
       fontFamily: fontFamily,
       focusColor: focusRing.withValues(alpha: .22),
+      dividerTheme: DividerThemeData(
+        color: divider,
+        thickness: 0.8,
+        space: 1,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surfaceRaised,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 11,
+        ),
+        labelStyle: _type(textDim, 13, FontWeight.w500, 1.3),
+        hintStyle: _type(textDim, 13.5, FontWeight.w400, 1.35),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(cornerRadius),
+          borderSide: BorderSide(color: rimBorder, width: 0.9),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(cornerRadius),
+          borderSide: BorderSide(color: rimBorder, width: 0.9),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(cornerRadius),
+          borderSide: BorderSide(color: signal, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(cornerRadius),
+          borderSide: BorderSide(color: statusError, width: 1.1),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(cornerRadius),
+          borderSide: BorderSide(color: statusError, width: 1.5),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: surfaceFloating,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: rimBorder, width: 0.8),
+        ),
+        contentTextStyle: _type(text, 13.5, FontWeight.w500, 1.35),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        showCheckmark: false,
+        backgroundColor: bubble,
+        selectedColor: primaryContainer,
+        side: BorderSide(color: rimBorder, width: 0.8),
+        labelStyle: _type(textDim, 12, FontWeight.w500, 1.2),
+        secondaryLabelStyle: _type(primaryOnContainer, 12, FontWeight.w600, 1.2),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? signalInk : textDim,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? signal : surfaceRaised,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Colors.transparent : rimBorder,
+        ),
+      ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           backgroundColor: tonalAction,
