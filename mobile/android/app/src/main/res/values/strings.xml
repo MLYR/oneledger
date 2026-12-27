@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">本地识别微信支付与支付宝动账结果页以生成记账草稿，自动过滤敏感信息且不上传原始屏幕文本。</string>
+</resources>
