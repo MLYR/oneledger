@@ -136,9 +136,22 @@ async def get_dashboard_today(
         ),
         ZERO,
     )
-    prev_live_base = live_mv - today_pnl
+    fut_eq_for_live = Decimal(pos_res.summary.futures_equity_base)
+    fut_today_pnl = Decimal(pos_res.summary.futures_today_pnl_base)
+    if (
+        fut_eq_for_live > ZERO
+        or pos_res.summary.futures_position_count > 0
+        or fut_today_pnl != ZERO
+    ):
+        live_mv += fut_eq_for_live
+    live_pnl_val = (
+        Decimal(pos_res.summary.today_live_pnl)
+        if pos_res.summary.today_live_pnl is not None
+        else today_pnl
+    )
+    prev_live_base = live_mv - live_pnl_val
     today_pnl_pct = (
-        ((today_pnl / prev_live_base) * ONE_HUNDRED).quantize(PCT_QUANT)
+        ((live_pnl_val / prev_live_base) * ONE_HUNDRED).quantize(PCT_QUANT)
         if prev_live_base > ZERO and pos_res.summary.today_live_count > 0
         else None
     )
@@ -180,6 +193,7 @@ async def get_dashboard_today(
     top_movers = [
         TopMoverItem(
             asset_id=item.asset_id,
+            position_id=item.position_id,
             symbol=item.symbol,
             name=item.name,
             asset_class=item.asset_class,

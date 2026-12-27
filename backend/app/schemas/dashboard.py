@@ -27,6 +27,7 @@ class AssetAllocationItem(BaseModel):
 
 class TopMoverItem(BaseModel):
     asset_id: uuid.UUID
+    position_id: uuid.UUID | None = None
     symbol: str
     name: str
     asset_class: AssetClass
@@ -85,6 +86,9 @@ class AccountSnapshotItem(BaseModel):
 class RecentTxItem(BaseModel):
     id: uuid.UUID
     tx_type: str
+    account_id: uuid.UUID | None = None
+    to_account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
     account_name: str
     category_name: str | None = None
     category_icon: str | None = None

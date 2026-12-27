@@ -3900,6 +3900,12 @@ export interface components {
             id: string;
             /** Tx Type */
             tx_type: string;
+            /** Account Id */
+            account_id?: string | null;
+            /** To Account Id */
+            to_account_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
             /** Account Name */
             account_name: string;
             /** Category Name */
@@ -4204,6 +4210,8 @@ export interface components {
              * Format: uuid
              */
             asset_id: string;
+            /** Position Id */
+            position_id?: string | null;
             /** Symbol */
             symbol: string;
             /** Name */

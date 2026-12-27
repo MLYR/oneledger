@@ -232,6 +232,9 @@ async def build_today_pulse_extras(
             RecentTxItem(
                 id=tx.id,
                 tx_type=tx.tx_type,
+                account_id=tx.account_id,
+                to_account_id=tx.to_account_id,
+                category_id=tx.category_id,
                 account_name=acc_map[tx.account_id].name if tx.account_id in acc_map else "账户",
                 category_name=cat.name if cat else None,
                 category_icon=cat.icon if cat else None,
