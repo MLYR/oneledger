@@ -118,6 +118,7 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
 
   Future<void> _save() async {
     final ratio = MoneyUtils.tryParse(_ratioCtrl.text);
+    // 股票仓位系数限定在 (0, 1.5]（兼容适度杠杆 ETF，阻断异常负值或过大系数）。
     if (ratio == null ||
         ratio <= Decimal.zero ||
         ratio > Decimal.parse('1.5')) {
@@ -153,6 +154,7 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
     final bottom = MediaQuery.viewInsetsOf(context).bottom +
         MediaQuery.paddingOf(context).bottom;
     final presets = _config?.presets ?? const <QdiiPresetItem>[];
+    // 三级估值模式映射：auto 智能回退 / proxy_index 代理指数 / top10_holdings 季报重仓。
     final modeIdx = switch (_mode) {
       'proxy_index' => 1,
       'top10_holdings' => 2,
@@ -236,6 +238,7 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
                             maxFractionDigits: 4,
                           );
                           _fxCtrl.text = p.fxPair;
+                          // 仅在原为 auto 智能模式时随预设切为 proxy_index，保留用户显式重仓模式。
                           if (_mode == 'auto') _mode = 'proxy_index';
                         }),
                       );

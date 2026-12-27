@@ -1,3 +1,5 @@
+"""行情服务公共导出（基础模型、聚合器与交易时段工具）。"""
+
 from app.services.market.base import (
     AssetSearchResult,
     BaseQuoteProvider,

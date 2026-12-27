@@ -33,7 +33,7 @@ class DailyHoldingPnlData {
   final String symbol;
   final String name;
   final String assetClass;
-  final String category; // stock | fund | crypto
+  final String category; // 持仓品类：stock（股票）| fund（基金）| crypto（加密）
   final Decimal pnlBase;
   final Decimal? changePct;
   final Decimal? marketValueBase;
@@ -92,8 +92,11 @@ class TrendPointData {
   final Decimal fundPnl;
   final Decimal cryptoPnl;
   final Decimal cumulativePnl;
+  /// 累计净值指数（基准 1000.0，用于跨周期净值走势对比）。
   final Decimal? netValueIndex;
+  /// 公布日结算状态（settled / intraday / non_trading / pending）。
   final String settlementStatus;
+  /// 是否包含完整净资产快照（false 时仅具部分指标，不可直接计入净值增量）。
   final bool hasFullNetWorth;
   final String? note;
   final List<DailyHoldingPnlData> items;

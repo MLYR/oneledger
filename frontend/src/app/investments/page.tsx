@@ -1,4 +1,5 @@
 "use client";
+// 投资持仓工作台：聚合当前持仓、币安合约仓位与投资流水，支持盘中估值开关及 60s 自动刷新。
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -175,6 +176,7 @@ export default function InvestmentsPage() {
     };
   }, [loadAll]);
 
+  // 离线/仅手动刷新模式下跳过 60s 静默轮询，保证 0 后台外网请求
   useEffect(() => {
     if (isManualOnly) return;
     const timer = window.setInterval(() => {
@@ -183,6 +185,7 @@ export default function InvestmentsPage() {
     return () => window.clearInterval(timer);
   }, [loadAll, isManualOnly]);
 
+  // 前端通过 BigInt 动态切换基金盘中估值口径，避免原地污染缓存数据
   const adjustedView = useMemo(
     () => applyFundEstimateMode(positionsRes, includeFundEstimate),
     [positionsRes, includeFundEstimate],

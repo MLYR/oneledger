@@ -1,4 +1,4 @@
-"""Read-only daily history builder for a single account (cash, liability, or investment)."""
+"""单账户每日历史余额与资产走势构建器（纯离线读取，涵盖现金、负债与投资账户）。"""
 
 import uuid
 from collections import defaultdict
@@ -61,7 +61,7 @@ async def _load_fx_rates_offline(
     base_currency: str,
     end_date: date,
 ) -> dict[str, list[tuple[date, Decimal]]]:
-    """Load persisted FxRateDaily history offline (never blocks on external HTTP)."""
+    """离线读取已落库的 FxRateDaily 历史汇率序列，绝不阻塞等待外网请求。"""
     base_norm = normalize_fx_currency(base_currency)
     needed = {
         normalize_fx_currency(c) for c in currencies if normalize_fx_currency(c) != base_norm
@@ -134,7 +134,7 @@ async def _compute_investment_mv_by_day(
     base_currency: str,
     fx_history: dict[str, list[tuple[date, Decimal]]],
 ) -> tuple[dict[date, Decimal], set[str]]:
-    """Replay holdings & persisted exchange futures equity offline for each requested date."""
+    """按请求日期序列增量离线重放持仓事件，并叠加交易所合约历史权益。"""
     end_date = days[-1]
     _, end_utc = user_day_bounds_utc(end_date, str(tz))
     inv_rows = (
@@ -222,7 +222,7 @@ async def _compute_investment_mv_by_day(
         for conn_id, trade_date, equity_usd in pnl_rows:
             pnl_by_conn[conn_id].append((trade_date, Decimal(equity_usd)))
 
-    # If extra currencies were discovered, reload FX once offline.
+    # 若持仓或合约账户引入了未预加载的新币种，补充一次离线汇率查询。
     missing_fx = {
         normalize_fx_currency(c)
         for c in currencies
@@ -233,7 +233,7 @@ async def _compute_investment_mv_by_day(
         extra = await _load_fx_rates_offline(db, missing_fx, base_currency, end_date)
         fx_history.update(extra)
 
-    # Incremental chronological replay across all dates up to end_date.
+    # 沿日期升序增量推进游标重放持仓事件，避免对每一天从头全量重放。
     mv_by_day: dict[date, Decimal] = {}
     cursor_idx: dict[uuid.UUID, int] = {aid: 0 for aid in asset_map}
     accum_events: dict[uuid.UUID, list[ReplayEvent]] = defaultdict(list)
@@ -272,6 +272,7 @@ async def _compute_investment_mv_by_day(
                         chosen_eq = eq_usd
                     else:
                         break
+    # 若当日尚无 ExchangeDailyPnl 但不早于连接创建日，用连接快照权益兜底。
                 if chosen_eq is None and d >= conn.created_at.astimezone(tz).date():
                     chosen_eq = Decimal(conn.actual_equity_usd)
                 if chosen_eq is not None and chosen_eq > ZERO:
@@ -318,6 +319,7 @@ async def build_account_daily_history(
             },
         )
 
+    # 截断至 today_local，避免未来日期污染账户历史曲线与资产差额。
     eff_end = min(raw_end, today_local)
     if eff_start > eff_end:
         return AccountDailyHistoryResponse(
@@ -381,7 +383,7 @@ async def build_account_daily_history(
         days.append(cur)
         cur += timedelta(days=1)
 
-    # Walk backwards from current_balance - delta_after_end to get closing balance per day.
+    # 从当前余额减去结束日之后的净变动，再逐日逆推每日收盘现金余额与区间基期余额。
     closing_by_day: dict[date, Decimal] = {}
     running = (Decimal(account.current_balance) - delta_after_end).quantize(MONEY_QUANT)
     for d in reversed(days):

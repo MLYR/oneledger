@@ -105,6 +105,7 @@ class OverviewHomeView extends ConsumerWidget {
     );
   }
 
+  /// 资产分布与涨跌榜统一跳路由：现金跳账户 Tab，其余跳「投资」对应子页。
   void _jumpToAllocation(WidgetRef ref, String assetClass) {
     final upper = assetClass.toUpperCase();
     if (upper == 'CASH') {
@@ -149,6 +150,7 @@ class _MonthPulseDualCards extends StatelessWidget {
     final budgetLimit = pulse?.monthBudgetLimit;
     final budgetUsed = pulse?.monthBudgetUsed ?? Decimal.zero;
     final ratio = pulse?.monthBudgetRatio;
+    // 进度条占比先经 Decimal 四舍五入为整数百分比并钳制 0..100，避免 double 误差。
     final progressInt = ratio != null
         ? MoneyUtils.roundHalfUp(ratio * Decimal.fromInt(100), 0)
             .toBigInt()

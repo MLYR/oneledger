@@ -1,3 +1,4 @@
+// 双层只读 API 缓存：内存 Map + 7 天 localStorage 快照，按用户作用域隔离供离线秒开兜底。
 interface CacheEntry<T> {
   data: T;
   updatedAt: number;
@@ -6,7 +7,7 @@ interface CacheEntry<T> {
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const STORAGE_PREFIX = "ol_api_cache_v1:";
 const USER_SCOPE_KEY = "oneledger_cache_user_scope";
-const DEFAULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days read-only snapshot fallback
+const DEFAULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 天只读离线快照兜底期限
 
 function getActiveUserScope(): string {
   if (typeof window === "undefined") return "default";
@@ -24,7 +25,7 @@ export function setApiCacheUserScope(scope: string | null | undefined): void {
   try {
     localStorage.setItem(USER_SCOPE_KEY, cleaned);
   } catch {
-    // ignore storage quota / privacy errors
+    // 忽略存储配额或隐私模式异常
   }
 }
 
@@ -33,7 +34,7 @@ export function clearApiCacheUserScope(): void {
   try {
     localStorage.removeItem(USER_SCOPE_KEY);
   } catch {
-    // ignore storage errors
+    // 忽略 localStorage 访问异常
   }
 }
 
@@ -77,7 +78,7 @@ export function hydrateMemoryCacheFromStorage(maxAgeMs = DEFAULT_MAX_AGE_MS): nu
       localStorage.removeItem(k);
     }
   } catch {
-    // ignore storage access errors
+    // 忽略 localStorage 访问异常
   }
   return loaded;
 }
@@ -111,7 +112,7 @@ export function setCached<T>(key: string, data: T): void {
   try {
     localStorage.setItem(storageKeyFor(key), JSON.stringify(entry));
   } catch {
-    // ignore storage quota errors; memory cache still holds the entry
+    // 存储配额满时仅跳过持久化，内存缓存仍保持有效
   }
 }
 
@@ -130,6 +131,6 @@ export function clearApiCache(options?: { includeStorage?: boolean }): void {
       localStorage.removeItem(k);
     }
   } catch {
-    // ignore storage errors
+    // 忽略 localStorage 访问异常
   }
 }

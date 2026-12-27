@@ -1,4 +1,5 @@
 "use client";
+// 账户详情抽屉顶部的四宫格指标区：按投资、负债（中性待还语义）和日常资金三类视图切换。
 
 import { pnlClass } from "@/components/investments/positions-table";
 import type { AccountSummaryItem } from "@/lib/api/ledger";
@@ -63,6 +64,7 @@ export function AccountDetailMetrics({
     );
   }
 
+  // 负债账户欠款保留中性前景色与负号前缀，避免误读为投资亏损色
   if (account.group === "liability") {
     return (
       <div className="grid grid-cols-2 gap-2.5 text-xs">

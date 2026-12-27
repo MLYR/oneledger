@@ -1,4 +1,5 @@
 "use client";
+// 合约历史买卖成交与资金流水（已实现盈亏/资金费率/手续费）筛选分页及汇总面板。
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, History, ReceiptText } from "lucide-react";
@@ -23,6 +24,7 @@ import {
   formatSignedMaskedMoney,
 } from "@/lib/format";
 
+// 使用哨兵值代替空字符串，规避 Radix SelectItem 禁止传 value="" 的限制
 const ALL_SENTINEL = "__ALL__";
 const PAGE_SIZE = 20;
 
@@ -51,6 +53,7 @@ export function FuturesHistoryPanel({
   const [incomesPage, setIncomesPage] = useState<FuturesIncomePageOut | null>(null);
 
   useEffect(() => {
+    // 在成交历史与资金流水间切换时重置子类型筛选与页码，避免携带跨模式无效参数
     setFilterKey(ALL_SENTINEL);
     setPage(1);
   }, [mode]);

@@ -1,4 +1,5 @@
 "use client";
+// AI 一句话/截图记账面板：解析结果仅作为可编辑草稿返回（严格不直写库），须经用户确认后入账。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
@@ -52,7 +53,7 @@ export function AiEntryPanel({ accounts, categories, onCommitted }: AiEntryPanel
   const suggestionRef = useRef<HTMLButtonElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // GSAP AI suggestions ticker (respects prefers-reduced-motion)
+  // GSAP 示例提示词轮播动画（尊重 prefers-reduced-motion 降级）
   useEffect(() => {
     const reduced =
       typeof window !== "undefined" &&

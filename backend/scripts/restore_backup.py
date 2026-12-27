@@ -1,6 +1,6 @@
-"""Restore a OneLedger backup (.dump.gz or .dump.gz.enc) into PostgreSQL.
+"""将 OneLedger 备份文件（.dump.gz 或 .dump.gz.enc）解密校验并恢复至 PostgreSQL。
 
-Usage:
+用法：
   PYTHONPATH=. uv run python scripts/restore_backup.py --file ../backups/oneledger_xxx.dump.gz.enc
   PYTHONPATH=. uv run python scripts/restore_backup.py --file <path> --dry-run
 """
@@ -28,6 +28,7 @@ def restore_backup(
         raise FileNotFoundError(f"Backup file not found: {backup_file}")
 
     raw = backup_file.read_bytes()
+    # 加密备份（.enc）需提供 --passphrase 或环境变量 BACKUP_ENCRYPTION_PASSPHRASE。
     if backup_file.name.endswith(".enc"):
         secret = (passphrase or get_settings().backup_encryption_passphrase or "").strip()
         if not secret:
@@ -38,6 +39,7 @@ def restore_backup(
     else:
         gz_data = raw
 
+    # dry-run 模式仅完成解密与 gzip 解压校验，不连接或写入目标数据库。
     dump_bytes = gzip.decompress(gz_data)
     if dry_run:
         print(f"[DRY-RUN OK] Verified backup integrity: {len(dump_bytes)} raw dump bytes")
@@ -47,6 +49,7 @@ def restore_backup(
     pg_env = os.environ.copy()
     pg_env.update(parse_pg_connection_env(db_url))
 
+    # 写入自动清理的临时文件，调用 pg_restore --clean --if-exists 覆盖恢复目标库。
     with tempfile.NamedTemporaryFile(suffix=".dump", delete=True) as tmp:
         tmp.write(dump_bytes)
         tmp.flush()

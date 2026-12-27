@@ -1,3 +1,4 @@
+// 会话令牌加密存储封装（基于 Keystore / Keychain，含测试内存实现）。
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -40,6 +41,7 @@ class SecureTokenStorage implements TokenStorage {
 
   final FlutterSecureStorage _storage;
 
+  /// 键名统一以 `oneledger.auth.` 命名空间隔离，避免与其他插件冲突。
   static const _kAccessToken = 'oneledger.auth.access_token';
   static const _kRefreshToken = 'oneledger.auth.refresh_token';
   static const _kUserJson = 'oneledger.auth.user_json';

@@ -1,4 +1,5 @@
 "use client";
+// 单笔交易流水详情抽屉：展示完整字段、跨币种汇率、标签筛选及联动编辑/删除/复制入口。
 
 import Link from "next/link";
 import { useMemo } from "react";
@@ -196,6 +197,7 @@ export function LedgerTxDetailDrawer({
                 )}
               </div>
 
+              {/* 投资联动流水禁止行内改删金额账户，引导前往投资页通过交易事件重放维护 */}
               {isInvLinked ? (
                 <div className="ol-metric-well space-y-2 border-accent-border bg-accent-soft/50 p-3.5 text-xs">
                   <p className="leading-relaxed text-foreground">

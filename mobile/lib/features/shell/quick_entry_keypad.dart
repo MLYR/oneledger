@@ -45,6 +45,7 @@ class QuickEntryKeypad extends StatelessWidget {
       var raw = token.toString();
       token.clear();
       hasDot = false;
+      // 容错处理末尾小数点（如 "12." → "12"），避免编辑过程中表达式求值失败。
       if (raw.endsWith('.')) {
         raw = raw.substring(0, raw.length - 1);
       }
@@ -156,6 +157,7 @@ class QuickEntryKeypad extends StatelessWidget {
       child: Material(
         color: theme.surfaceRaised,
         borderRadius: BorderRadius.circular(14),
+        // 严禁改动键盘 ValueKey，供自动化测试稳定定位按键。
         child: InkWell(
           key: ValueKey('keypad_key_$label'),
           borderRadius: BorderRadius.circular(14),

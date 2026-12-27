@@ -1,4 +1,5 @@
 "use client";
+// GSAP 数字滚动动画组件：过渡期使用代理浮点插值，落定后还原后端精确十进制字符串。
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
@@ -27,9 +28,8 @@ function formatFinal(raw: string, signed: boolean): string {
 }
 
 /**
- * GSAP-powered rolling number.
- * Rolls cleanly from 0 -> target on mount when `animateOnMount` is enabled,
- * and always settles on the exact backend decimal string with thousands grouping.
+ * GSAP 驱动的滚动数字组件。
+ * 开启 animateOnMount 时挂载从 0 滚动至目标值，动画结束始终落回后端精确十进制字符串（带千分位）。
  */
 export function RollingNumber({
   value,

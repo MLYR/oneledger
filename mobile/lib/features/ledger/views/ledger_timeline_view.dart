@@ -51,6 +51,7 @@ class LedgerTimelineView extends ConsumerWidget {
         if (pendingCount > 0) ...[
           _OfflineOutboxBanner(
             pendingCount: pendingCount,
+            // 补发完成后立刻失效流水/统计缓存，确保离线写入与远端视图一致。
             onSync: () async {
               final result =
                   await ref.read(outboxSyncServiceProvider).flushPending();
@@ -134,6 +135,7 @@ class LedgerTimelineView extends ConsumerWidget {
                       },
                     ),
                   ],
+                // 仅展示最新页时提示缩小日期范围，避免前端静默遗漏历史记录。
                 if (page.total > page.items.length) ...[
                   const SizedBox(height: 10),
                   Center(

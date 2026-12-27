@@ -9,8 +9,7 @@ import '../../../ui/glass/optical_glass_host.dart';
 import '../../../ui/glass/prism_controls.dart';
 import '../../../ui/theme/optical_tokens.dart';
 
-/// Drag previews stay within the wheel. Only a finished gesture writes
-/// to Android, so an interrupted drag leaves the saved palette untouched.
+/// 拖动预览仅留在色轮内，手势结束时才提交外层保存，避免中断拖动污染已保存色板。
 class AccentWheel extends StatefulWidget {
   const AccentWheel({
     super.key,
@@ -42,8 +41,7 @@ class _AccentWheelState extends State<AccentWheel> {
   int? _pointer;
   bool _focused = false;
 
-  // Only hue and text change during a drag. Retain the spectrum display
-  // list and the two Prism button subtrees until the base color changes.
+  // 拖动时仅色相角度与十六进制文案变化，底色不变前复用色环与两个 prism 按钮子树。
   late HSLColor _base = HSLColor.fromColor(widget.color);
   late Widget _ring = _buildRing();
   late final Widget _steps = Row(
@@ -86,8 +84,7 @@ class _AccentWheelState extends State<AccentWheel> {
     }
   }
 
-  // Converting a 5-degree step back from 8-bit RGB can lose a degree.
-  // Keep the exact angle only while Android confirms that specific color.
+  // 5° 步进经 8 位 RGB 往返换算可能损失 1°，仅在外部仍回传该色值时保留精确角度。
   (int, double)? _lastChoice;
   double get _hue {
     if (_preview != null) return _preview!;
@@ -109,7 +106,7 @@ class _AccentWheelState extends State<AccentWheel> {
 
   Color _fromHue(double hue) {
     final hsl = _base;
-    // Give greys a visible starting chroma when the user turns the dial.
+    // 旋转中性灰时赋予初始饱和度，避免色轮指针移动却看不出色相变化。
     return HSLColor.fromAHSL(
       1,
       hue % 360,
@@ -169,8 +166,7 @@ class _AccentWheelState extends State<AccentWheel> {
             },
           ),
         },
-        // A vertical movement on the rim belongs to the wheel. The centre
-        // stays available to the studio scroll view.
+        // 圆环边缘的纵向拖动归色轮接管；中心区域留给外层页面纵向滚动。
         child: Listener(
           onPointerDown: (d) {
             if (_pointer != null || !_RimGesture.onRim(d.localPosition)) return;
@@ -295,6 +291,7 @@ class _AccentWheelState extends State<AccentWheel> {
   }
 }
 
+/// 仅在色环边缘区域抢占手势，中心区域透传给外层滚动容器。
 class _RimGesture extends EagerGestureRecognizer {
   static bool onRim(Offset local) {
     final distance = (local - _AccentWheelState._center).distance;
@@ -306,11 +303,13 @@ class _RimGesture extends EagerGestureRecognizer {
       onRim(event.localPosition) && super.isPointerAllowed(event);
 }
 
+/// 键盘方向键微调色相的 Intent。
 class _HueStep extends Intent {
   const _HueStep(this.degrees);
   final int degrees;
 }
 
+/// 色轮滑块中心的预览色点。
 class _Swatch extends StatelessWidget {
   const _Swatch(this.color);
   final Color color;

@@ -1,3 +1,5 @@
+"""健康检查接口：返回服务版本、PostgreSQL 连通性与后台调度器运行状态。"""
+
 from typing import Literal
 
 from fastapi import APIRouter
@@ -17,6 +19,7 @@ class HealthResponse(BaseModel):
     version: str
 
 
+# 数据库或调度器任一异常即降级返回 status="degraded"，供容器探针与监控轮询。
 @router.get("/health", response_model=HealthResponse, operation_id="getHealth")
 async def get_health() -> HealthResponse:
     settings = get_settings()

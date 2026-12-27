@@ -1,3 +1,5 @@
+"""今日脉冲看板辅助服务：预算使用率计算、当月收支汇总、账户快照、近期流水与即将到期规则。"""
+
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -28,6 +30,7 @@ def compute_budget_list(
     cat_map: dict[Any, Category],
     children_by_parent: dict[Any, list[Any]],
 ) -> tuple[list[BudgetOut], int]:
+    """计算预算执行列表与预警数（使用率 >= 85% 计入预警；父分类预算汇总全部子分类支出）。"""
     budgets_out: list[BudgetOut] = []
     over_count = 0
     for b in budgets_rows:
@@ -94,6 +97,7 @@ async def build_today_pulse_extras(
             children_by_parent.setdefault(c.parent_id, []).append(c.id)
     acc_map = {a.id: a for a in accounts}
 
+    # 当月投资盈亏累加：若今日快照尚未 settled 且已有实时盈亏，以实时盈亏替换防双计。
     month_invest_pnl = ZERO
     today_snap_settled = False
     for s in recent_snaps:
@@ -122,6 +126,7 @@ async def build_today_pulse_extras(
         )
     ).scalars().all()
 
+    # 统计当月日常收支，排除 investment_link 投资联动流水以免虚增消费与收入。
     month_exp = ZERO
     month_inc = ZERO
     spent_by_cat: dict[Any, Decimal] = {}
@@ -179,6 +184,7 @@ async def build_today_pulse_extras(
         month_budget_ratio=budget_ratio,
     )
 
+    # 账户总资产视图：持仓市值优先采用已结算口径 settled_market_value_base，并叠加合约权益。
     invest_by_acc: dict[Any, Decimal] = {}
     for item in pos_items:
         settled_mv = getattr(item, "settled_market_value_base", None)
@@ -238,6 +244,7 @@ async def build_today_pulse_extras(
             )
         )
 
+    # 仅展示未来 7 天内待触发的前 5 条启用的周期记账规则。
     horizon = now_utc + timedelta(days=7)
     rec_rows = (
         await db.execute(

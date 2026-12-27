@@ -1,3 +1,4 @@
+// 移动端 Dio 客户端封装：自动注入 `X-Client-Type`、`Idempotency-Key` 与单飞 401 令牌续期。
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -63,6 +64,7 @@ class AuthRefreshInterceptor extends Interceptor {
 
   static const _kAuthRetried = '_authRetried';
 
+  /// 判断是否为无需携带 Bearer Token 或不应触发 401 续期的公开鉴权接口。
   static bool _isPublicAuthEndpoint(String path) {
     return path == '/auth/status' ||
         path == '/auth/setup' ||
@@ -95,6 +97,7 @@ class AuthRefreshInterceptor extends Interceptor {
     final requestOptions = err.requestOptions;
     final alreadyRetried = requestOptions.extra[_kAuthRetried] == true;
 
+    // 仅对非公开鉴权接口且未重试过的 401 响应尝试单飞续期，防止死循环。
     if (statusCode != 401 ||
         alreadyRetried ||
         _isPublicAuthEndpoint(requestOptions.path)) {
@@ -119,6 +122,7 @@ class AuthRefreshInterceptor extends Interceptor {
     }
   }
 
+  /// 使用独立的 `_refreshDio` 执行单飞续期，避免拦截器递归触发。
   Future<String?> _refreshAccessTokenSingleFlight() async {
     final existing = _refreshCompleter;
     if (existing != null) {
@@ -185,6 +189,7 @@ class AuthRefreshInterceptor extends Interceptor {
     }
   }
 
+  /// 清理本地令牌并通知上层路由跳转登录页。
   Future<void> _handleExpired() async {
     await _tokenStorage.clearSession();
     if (onSessionExpired != null) {

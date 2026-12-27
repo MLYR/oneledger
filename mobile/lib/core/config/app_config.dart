@@ -5,14 +5,21 @@
 class AppConfig {
   const AppConfig._();
 
+  /// 后端 `/api/v1` 根地址（默认指向 Android 模拟器宿主机回环地址）。
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:8000/api/v1',
   );
 
+  /// 应用展示名称。
   static const String appName = 'OneLedger';
 
+  /// 建连超时时间。
   static const Duration connectTimeout = Duration(seconds: 10);
+
+  /// 常规接口读取超时时间。
   static const Duration receiveTimeout = Duration(seconds: 15);
+
+  /// 交易所同步等长耗时接口专用读取超时时间。
   static const Duration exchangeSyncTimeout = Duration(seconds: 45);
 }

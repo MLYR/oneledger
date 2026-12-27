@@ -1,7 +1,10 @@
+"""用户设置 Schema：定义界面偏好、行情刷新模式、脱敏 AI 配置及快捷记账令牌模型。"""
+
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+# manual_only 开启后跳过全部后台自动联网与前端定时轮询。
 MarketRefreshMode = Literal["auto", "manual_only"]
 
 
@@ -12,6 +15,7 @@ class UiPreferences(BaseModel):
     market_refresh_mode: MarketRefreshMode = "auto"
 
 
+# 对外仅返回脱敏后的 API Key（api_key_masked）与是否已配置标志。
 class AiConfigPublic(BaseModel):
     base_url: str = ""
     text_model: str = ""
@@ -39,6 +43,7 @@ class SettingsResponse(BaseModel):
     ai_config: AiConfigPublic
 
 
+# 设置更新请求：totp_idle_timeout_minutes 为 0~10080 分钟（0 表示每次登录强制校验）。
 class SettingsUpdateRequest(BaseModel):
     base_currency: str | None = Field(default=None, min_length=3, max_length=10)
     timezone: str | None = Field(default=None, min_length=2, max_length=64)

@@ -1,4 +1,5 @@
 "use client";
+// 业务统一单选下拉组件：透明映射 "" ↔ "__OL_EMPTY__"，规避 Radix SelectItem 禁止空字符串的限制。
 
 import * as React from "react";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
+// Radix SelectItem 禁止传空字符串 value=""，通过占位符常量双向映射保证筛选“全部”可用
 export const EMPTY_SELECT_VALUE = "__OL_EMPTY__";
 
 export interface UiSelectOption {

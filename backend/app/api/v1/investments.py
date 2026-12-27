@@ -1,3 +1,5 @@
+"""投资与持仓接口：管理投资流水、仓位迁移删除、SWR/强刷持仓估值及单标的详情下钻。"""
+
 import asyncio
 import logging
 import uuid
@@ -118,7 +120,7 @@ def _serialize_inv_tx(
 async def _resolve_fx_rate_to_base(
     db: AsyncSession, currency: str, base_currency: str, explicit_fx: Decimal | None
 ) -> Decimal:
-    """Offline-safe FX lookup for writes: explicit -> memory cache -> DB -> 2s network -> 1.0."""
+    """写入场景的离线安全汇率查询：显式值 -> 内存缓存 -> 数据库 -> 2s 外网 -> 1.0 兜底。"""
     if explicit_fx is not None and explicit_fx > ZERO:
         return explicit_fx
     ccy = currency.strip().upper()
@@ -198,6 +200,7 @@ async def list_investment_transactions(
     return InvestmentTxListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
+# 写入投资流水：若为新建且未配置预设的 QDII 基金，后台异步自举前十大重仓股。
 @router.post(
     "/investments/transactions",
     response_model=InvestmentTxOut,
@@ -256,6 +259,7 @@ async def create_investment_transaction(
     return _serialize_inv_tx(inv_tx, asset, account)
 
 
+# 修改或删除投资流水后，服务层会按 occurred_at 升序重放持仓并回溯同步关联资金账户。
 @router.patch(
     "/investments/transactions/{tx_id}",
     response_model=InvestmentTxOut,
@@ -339,6 +343,8 @@ async def delete_position(
     )
 
 
+# 查询持仓列表：默认走 SWR 非阻塞读缓存，force_refresh=True 时在总预算内强刷外网行情；
+# 同步隔离“昨日已结算盈亏”与“今日盘中实时/待公布盈亏”，并叠加交易所合约权益。
 @router.get("/positions", response_model=PositionsResponse, operation_id="listPositions")
 async def list_positions(
     include_closed: bool = Query(default=False),
@@ -380,6 +386,7 @@ async def list_positions(
     refresh_timed_out = False
     fx_cache: dict[str, Decimal] = {base_ccy: Decimal("1.00000000")}
 
+    # 优先走持久化缓存 + SWR 调度路径；非缓存实现（测试替身）回落至直接并发拉取。
     if hasattr(aggregator, "get_cached_quotes") and hasattr(fx_service, "get_cached_rate"):
         assets_list = list(seen_assets.values())
         if force_refresh:
@@ -456,7 +463,7 @@ async def list_positions(
             (q.as_of for q in quotes_by_asset_id.values()), default=None
         )
 
-    # Fetch recent official daily bars (for sparklines & fallback dates) + latest settled snapshot
+    # 读取近 45 天官方日 K（供迷你走势线及收盘价兜底）与最近已结算日快照。
     asset_ids_list = list(seen_assets.keys())
     sparkline_map: dict[uuid.UUID, list[Decimal]] = {}
     latest_bar_map: dict[uuid.UUID, tuple[date, Decimal, Decimal | None]] = {}
@@ -622,7 +629,8 @@ async def list_positions(
         is_est = quote.is_estimated if quote is not None else False
         has_estimated = has_estimated or is_est
 
-        # Determine strict live_status vs pending_nav
+        # 严格判定单标的实时状态（live / estimated / pending_nav / closed）：
+        # QDII 遵循公布日口径 next_cn_weekday(nav_date)；休市或非当日估算不计入今日实时盈亏。
         live_status: LiveQuoteStatus = "closed"
         live_pnl_base: Decimal | None = None
         live_change_pct: Decimal | None = None
@@ -744,7 +752,7 @@ async def list_positions(
                 settled_mv_by_class.get(asset.asset_class, ZERO) + settled_mv_base
             )
 
-        # Legacy `today_pnl_base` strictly mirrors live_pnl_base (or 0.00 when pending_nav)
+        # today_pnl_base 严格对齐 live_pnl_base（待公布或休市时为 0.00，不混入昨日盈亏）。
         safe_today_pnl = live_pnl_base if live_pnl_base is not None else ZERO
 
         items.append(
@@ -829,7 +837,7 @@ async def list_positions(
         total_live_pnl += futures_agg.today_pnl_base
         today_live_count += 1
 
-    # Populate weights after total_mv is computed
+    # 全部持仓与合约权益汇总完成得出 total_mv 后，再统一回填各标的市值占比。
     if total_mv > ZERO:
         for item in items:
             mv = Decimal(item.market_value_base)
@@ -915,6 +923,7 @@ async def list_positions(
     )
 
 
+# 单标的持仓详情：基于最新持仓视图补充历史价格走势、日盈亏序列、胜率与回本指标。
 @router.get(
     "/positions/{position_id}/detail",
     response_model=PositionDetailResponse,

@@ -1,4 +1,5 @@
 "use client";
+// 单合约持仓全维度详情抽屉：通过 Portal 挂载避免模糊闪烁，展示保证金/盈亏平衡价及该品种历史流水。
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -50,6 +51,7 @@ export function FuturesPositionDrawer({
 
   useEffect(() => {
     if (!position) return;
+    // 用 cancelled 标记防止快速切换合约时，早发慢到的请求覆盖当前选中品种数据
     let cancelled = false;
     setLoading(true);
     Promise.all([
@@ -82,6 +84,7 @@ export function FuturesPositionDrawer({
     { label: "仓位更新时间", value: formatLocalMonthDayTime(position.position_updated_at ?? position.updated_at) },
   ];
 
+  // 通过 createPortal 挂载至 document.body，隔离父级毛玻璃与 overflow 上下文，防止全屏闪烁
   return createPortal(
     <div
       className="ol-drawer-scrim fixed inset-0 z-50 flex justify-end"

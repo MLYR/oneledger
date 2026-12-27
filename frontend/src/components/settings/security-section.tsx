@@ -1,4 +1,5 @@
 "use client";
+// 安全与自动化配置区：管理 TOTP 二次验证、空闲锁屏时长及仅展示一次的快捷记账 Webhook Token。
 
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";

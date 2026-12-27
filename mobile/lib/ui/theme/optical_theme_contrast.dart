@@ -1,3 +1,4 @@
+// 卡片表面透明度与前景色 WCAG 2.2 AA 对比度极值测算工具。
 import 'package:material_ui/material_ui.dart';
 
 import 'optical_color_math.dart';
@@ -38,6 +39,7 @@ class OpticalThemeContrast {
     return alpha >= 0.995 ? surface : surface.withValues(alpha: alpha);
   }
 
+  /// 校验指定玻璃透明度叠在底色/卡片上后，主文字与次文字是否仍满足 >= 4.5 对比度。
   static bool supportsTranslucentGlass({
     required double glassAlpha,
     required Color background,
@@ -61,6 +63,7 @@ class OpticalThemeContrast {
     return true;
   }
 
+  /// 枚举背景光场极值并叠加半透明填充（及焦点高亮），返回最不利于阅读的合成底色。
   static Color resolveWorstPlate({
     required Color background,
     required Color fieldStart,

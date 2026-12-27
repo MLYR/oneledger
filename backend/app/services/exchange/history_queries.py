@@ -1,4 +1,4 @@
-"""Paginated read queries for persisted Binance futures trades and income histories."""
+"""已落库币安合约历史成交与资金流水的分页筛选及汇总查询服务。"""
 
 import uuid
 from datetime import date
@@ -52,6 +52,7 @@ async def query_futures_trades(
     page: int = 1,
     page_size: int = 30,
 ) -> FuturesTradePageOut:
+    """分页查询 UM/CM 合约历史成交明细，并同步计算筛选条件下的汇总成交额、盈亏与手续费。"""
     filters: list[Any] = [ExchangeFuturesTrade.user_id == user.id]
     if connection_id is not None:
         filters.append(ExchangeFuturesTrade.connection_id == connection_id)
@@ -164,6 +165,7 @@ async def query_futures_incomes(
     page: int = 1,
     page_size: int = 30,
 ) -> FuturesIncomePageOut:
+    """分页查询合约资金流水，并按 REALIZED_PNL/FUNDING_FEE/COMMISSION 三类汇总净盈亏。"""
     filters: list[Any] = [ExchangeFuturesIncome.user_id == user.id]
     if connection_id is not None:
         filters.append(ExchangeFuturesIncome.connection_id == connection_id)

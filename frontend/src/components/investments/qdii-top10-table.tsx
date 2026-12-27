@@ -1,4 +1,5 @@
 "use client";
+// QDII 季报重仓股 / 全量持仓穿透表：支持刷新最新报告与实时成分股报价，超过 10 支时折叠展开。
 
 import { useState } from "react";
 import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
@@ -122,7 +123,7 @@ export function QdiiTop10Table({
             </div>
           </div>
 
-          {/* 6-column holdings table */}
+          {/* 6 列成分股占比、报价与估算贡献明细表 */}
           <div
             className="mt-2.5 overflow-x-auto border border-border bg-surface"
             style={{ borderRadius: "var(--radius-sm)" }}

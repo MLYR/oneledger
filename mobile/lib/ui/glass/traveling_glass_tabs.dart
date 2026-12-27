@@ -1,3 +1,4 @@
+// 滑动折射弹性透镜分段标签组件（透镜随手势物理移动，文字与语义槽位原地不动）。
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -83,6 +84,7 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
     }
   }
 
+  // 窄屏横向滚动时，确保当前选中项自动滚入可视区域。
   void _reveal(int index, double pitch, double viewport) {
     final spec = (index, pitch, viewport);
     if (_revealed == spec || index < 0) return;
@@ -149,6 +151,7 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
           _revealed = null;
         }
         final rtl = direction == TextDirection.rtl;
+        // 镜像反转 RTL 横坐标，将指针位置映射为连续槽位索引。
         double slot(Offset local) {
           final x = rtl ? width - local.dx : local.dx;
           return ((x - _inset) / pitch - .5).clamp(0.0, count - 1.0);
@@ -252,6 +255,7 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
                         ),
                         child: Stack(
                           clipBehavior: Clip.none,
+                          // 反向偏移全宽文字行并裁切在透镜胶囊内，实现折射放大对齐效果。
                           children: [
                             PositionedDirectional(
                               start: _inset - start,
@@ -333,6 +337,7 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
           ),
         );
 
+        // 窄屏且单格过宽时仅允许从当前选中项起拖，避免与外层横向滚动手势冲突。
         bool slides(Offset point) =>
             !narrow || (pitch <= viewport - 48 && slot(point).round() == index);
         final interactive = prism.ElasticPress(

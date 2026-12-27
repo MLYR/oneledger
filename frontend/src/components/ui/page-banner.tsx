@@ -1,3 +1,4 @@
+// 页面顶部标题栏组件：统一展示眉标、标题、副标题与右侧主操作区。
 import type { ReactNode } from "react";
 
 interface PageBannerProps {

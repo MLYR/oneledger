@@ -1,4 +1,5 @@
 "use client";
+// 收支分类新增/编辑弹窗：支持绑定图标及调整一级大类归属。
 
 import { useState } from "react";
 import { toast } from "sonner";

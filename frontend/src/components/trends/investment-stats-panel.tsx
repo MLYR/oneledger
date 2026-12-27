@@ -1,4 +1,5 @@
 "use client";
+// 投资统计主面板：统管时间范围查询、KPI 带、单日交割卡，以及走势/日历/台账/按品种累计子页签。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { History, RefreshCw, TrendingUp } from "lucide-react";
@@ -67,6 +68,7 @@ export function InvestmentStatsPanel({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const points = useMemo(() => data?.points ?? [], [data]);
+  // 每日台账默认隐藏休市日，页签角标同步剔除 non_trading 以对齐实际展示行数。
   const tradingPointsCount = useMemo(
     () => points.filter((p) => p.settlement_status !== "non_trading").length,
     [points],
@@ -75,6 +77,7 @@ export function InvestmentStatsPanel({
     () => (selectedDate ? points.findIndex((p) => p.date === selectedDate) : -1),
     [points, selectedDate],
   );
+  // 当前选中日超出新筛选区间时回落到最后一日，避免交割卡出现空态。
   const selectedPoint = selectedIdx >= 0 ? points[selectedIdx] : (points[points.length - 1] ?? null);
   const latestPoint = points[points.length - 1] ?? null;
 
@@ -85,6 +88,7 @@ export function InvestmentStatsPanel({
     }
   }, [subTab]);
 
+  // 透传 settlement_status 给月度收益日历，用于休市过滤与 QDII 待公布虚线隔离。
   const calendarEntries = useMemo(
     () =>
       points.map((p) => ({
@@ -196,6 +200,7 @@ export function InvestmentStatsPanel({
               onDateQueryChange({
                 preset: "month",
                 startDate: s,
+                // 选中当前自然月时结束日截断至今日，防止拉取未来无快照日期。
                 endDate: monthEndStr > todayStr && s <= todayStr ? todayStr : monthEndStr,
                 month: m,
               });

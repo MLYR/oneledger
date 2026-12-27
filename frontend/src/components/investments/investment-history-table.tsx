@@ -1,4 +1,5 @@
 "use client";
+// 投资事件历史流水表：支持按单持仓过滤、本地时间展示以及行内编辑/删除触发重放。
 
 import { History, Pencil, Trash2 } from "lucide-react";
 import { trimTrailingZeros } from "@/components/investments/positions-table";

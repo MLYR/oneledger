@@ -1,4 +1,5 @@
 "use client";
+// 投资周期汇总分组柱图：按周/月/年并列展示总盈亏、A股、QDII 与加密资产四柱对比。
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
@@ -9,6 +10,7 @@ import type { PeriodSummaryItem } from "@/lib/api/dashboard";
 import { formatGroupedDecimal, formatSignedMaskedMoney } from "@/lib/format";
 import { prefersReducedMotion } from "@/lib/motion";
 
+// 为对称正负双半轴计算 1/2/5 倍数规整上限，确保 [-1, -0.5, 0, 0.5, 1] 五档刻度整洁。
 export function niceHalfStep(rawMax: number): number {
   const rough = Math.max(rawMax, 1e-6) / 2;
   const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
@@ -31,6 +33,7 @@ export function InvestmentGroupedPeriodBarChart({
   const [hoverGroup, setHoverGroup] = useState<number | null>(null);
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
+  // 接口返回周期列表默认为新到旧，绘图前反转为从左到右的时间正序。
   const buckets = [...summaries].reverse();
 
   useEffect(() => {
@@ -167,6 +170,7 @@ export function InvestmentGroupedPeriodBarChart({
               hideTooltip();
             }}
           >
+            {/* 整组全高透明热区覆盖四柱及间隙，避免鼠标在柱间移动时 Tooltip 频繁闪烁 */}
             <rect
               x={padL + slotW * gi}
               y={padT}

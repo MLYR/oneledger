@@ -19,6 +19,7 @@ part 'settings_rows.dart';
 class SettingsTab extends ConsumerWidget {
   const SettingsTab({super.key});
 
+  /// 退出登录前检查离线待发 Outbox，若有未补发账单则强弹窗提醒防止丢失。
   Future<void> _confirmLogout(
     BuildContext context,
     AuthController authController,
@@ -227,6 +228,7 @@ class SettingsTab extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
+                        // 严格仅 kDebugMode 暴露后端 API_BASE_URL，Release 版仅显示连接摘要。
                         Text(
                           kDebugMode
                               ? AppConfig.apiBaseUrl

@@ -42,6 +42,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   Future<void> _reconcile(AccountSummaryItem acc) async {
     try {
       final repo = ref.read(accountRepositoryProvider);
+      // 先只读对账；存在差额时弹出二次确认，确认后才执行 autoFix 修正余额。
       final res = await repo.reconcileAccount(acc.id);
       if (!mounted) return;
       if (res.isBalanced) {
@@ -94,6 +95,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         CrossMonthCalendar.buildGridDates(range.calendarYear, range.calendarMonth);
     final gridFirst = gridDates.first;
     final gridLast = gridDates.last.isAfter(today) ? today : gridDates.last;
+    // 日历视图把历史查询区间扩至完整 6×7 跨月网格，并截断至 today 防拉未来日期。
     final histStart = viewMode == 0 && gridFirst.isBefore(range.start)
         ? gridFirst
         : range.start;
@@ -203,6 +205,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
 
     final histData = historyAsync.valueOrNull;
     final series = histData?.points ?? const <AccountDailyPoint>[];
+    // 区间入/出账汇总仍严格按用户选中的自然范围过滤，不受日历补齐的邻月网格影响。
     final rangePoints = series.where((p) {
       return !p.date.isBefore(range.start) && !p.date.isAfter(range.end);
     }).toList(growable: false);

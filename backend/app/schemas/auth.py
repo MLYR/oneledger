@@ -1,3 +1,5 @@
+"""认证接口 Schema：覆盖系统初始化、登录、令牌续期与 TOTP 二次验证请求/响应。"""
+
 import uuid
 
 from pydantic import BaseModel, Field
@@ -28,6 +30,7 @@ class UserBrief(BaseModel):
     totp_idle_timeout_minutes: int = 30
 
 
+# 令牌响应：启用 TOTP 且未命中信任 Cookie 时仅返回 totp_required 与 pending_token。
 class AuthTokenResponse(BaseModel):
     access_token: str | None = None
     refresh_token: str | None = None
@@ -38,6 +41,7 @@ class AuthTokenResponse(BaseModel):
     user: UserBrief | None = None
 
 
+# 刷新令牌请求体（Web 端通常留空并依赖 HttpOnly Cookie，移动端显式传 JSON 字段）。
 class RefreshTokenRequest(BaseModel):
     refresh_token: str | None = Field(default=None, min_length=8, max_length=256)
 

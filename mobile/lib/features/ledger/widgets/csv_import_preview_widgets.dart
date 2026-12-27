@@ -1,5 +1,6 @@
 part of 'csv_import_sheet.dart';
 
+/// CSV 导入预览顶部摘要栏：展示编码/解析统计、默认入账账户与跳过重复开关。
 class _CsvPreviewHeader extends StatelessWidget {
   const _CsvPreviewHeader({
     required this.preview,
@@ -70,6 +71,7 @@ class _CsvPreviewHeader extends StatelessWidget {
   }
 }
 
+/// CSV 预览单行：标注重复/退款徽标，收支金额沿用 `--income` 与中性负号语义。
 class _CsvPreviewRow extends StatelessWidget {
   const _CsvPreviewRow({
     required this.item,
@@ -84,6 +86,7 @@ class _CsvPreviewRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
+    // 收入用 income 语义色并带加号，支出保持中性前景色并前置负号。
     final isIncome = item.txType == 'income';
 
     return CheckboxListTile(

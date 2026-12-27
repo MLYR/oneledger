@@ -31,6 +31,7 @@ class HomeHeroNetWorthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    // 若含盘中估价资产，主净资产与总资产优先展示实时估算口径并挂「估」徽标。
     final heroValue = data.hasEstimated && data.estimatedNetWorth != null
         ? data.estimatedNetWorth!
         : data.netWorth;
@@ -153,6 +154,7 @@ class HomeHeroNetWorthCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text('负债 ', style: TextStyle(fontSize: 11.5, color: dimInk)),
+                    // 负债严格采用中性前景色 + 「−」 + 「待还」徽标，禁与涨跌红绿色混用。
                     if (data.liabilityTotal > Decimal.zero) ...[
                       OverviewBadge(
                         label: '待还',

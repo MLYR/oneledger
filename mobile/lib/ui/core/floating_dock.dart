@@ -1,3 +1,4 @@
+// 液态玻璃浮动底栏（方案 C）：封装 `prism.NavigationDock` 槽位映射与多宽度自适应降级。
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyph;
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -50,10 +51,12 @@ class _FloatingGlassDockState extends State<FloatingGlassDock> {
   static const _dockShadowRoom = 8.0;
   int _springBackTick = 0;
 
+  // 将 4 个业务分支索引（0..3）映射到跳过中央槽位 2 的 5 槽底栏索引。
   int get _dockIndex =>
       widget.currentIndex >= 2 ? widget.currentIndex + 1 : widget.currentIndex;
 
   void _handleSelect(int slot) {
+    // 槽位 2 为独立记账按钮；触发自增状态刷新以保持同一 Widget Key 弹性回弹原选中槽位。
     if (slot == 2) {
       widget.onQuickEntryTap();
       setState(() => _springBackTick += 1);
@@ -161,6 +164,7 @@ class _FloatingGlassDockState extends State<FloatingGlassDock> {
               ],
             );
 
+            // 宽度足够时使用完整折射底栏，中窄屏等比缩放，极窄屏退回静态玻璃底栏。
             if (box.maxWidth >= dockWidth) {
               return dockStack;
             }

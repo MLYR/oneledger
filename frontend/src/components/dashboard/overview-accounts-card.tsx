@@ -1,4 +1,5 @@
 "use client";
+// 总览页核心账户与负债快照卡：使用 BigInt 计算现金/持仓/负债三段结构占比并展示前 6 个账户。
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef } from "react";
@@ -67,7 +68,7 @@ export function OverviewAccountsCard({
         </Link>
       </div>
 
-      {/* Liquidity vs Investment vs Liability Structure Bar */}
+      {/* 现金流动性 / 投资持仓 / 待还负债三段结构占比条 */}
       <div className="mt-3 space-y-1.5">
         <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle">
           {[

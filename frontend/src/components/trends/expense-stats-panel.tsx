@@ -1,4 +1,5 @@
 "use client";
+// 深度收支统计主面板：整合时间范围工具栏、4 项 KPI 环比、趋势图、分类环图、热力日历与习惯洞察。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PiggyBank, ReceiptText, TrendingDown, Wallet } from "lucide-react";
@@ -36,6 +37,7 @@ interface ExpenseStatsPanelProps {
   privacyHidden: boolean;
 }
 
+// 环比徽标：支出类指标传入 favorableWhenNegative=true，使负增长呈正向省钱语义。
 function ChangeBadge({
   pct,
   favorableWhenNegative = false,
@@ -78,6 +80,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
     setSelectedDay(dateStr);
     setLoadingDay(true);
     try {
+      // 按本地时区当日起止时间转为 ISO 查询，并排除 investment_link 投资联动流水。
       const startIso = new Date(`${dateStr}T00:00:00`).toISOString();
       const endIso = new Date(`${dateStr}T23:59:59.999`).toISOString();
       const res = await listTransactions({
@@ -104,7 +107,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
           : await fetchDashboardExpenses({ start_date: startDate, end_date: endDate });
       setStats(res);
 
-      // Auto-select single day or latest active day with expense/income so drilldown is immediately populated
+      // 自动选中单日查询日期或最新有收支记录的日期，使下钻面板初始即有数据。
       const series = res.daily_series ?? [];
       const activeDay =
         [...series]
@@ -150,6 +153,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
     [stats],
   );
 
+  // 使用 BigInt 缩放计算净结余较上期差额，避免 JS 浮点数相减产生精度尾巴。
   const netDiffStr = useMemo(() => {
     const cur = parseDecimalScaled(stats?.net_cashflow) ?? 0n;
     const prev = parseDecimalScaled(stats?.prev_period_net_cashflow) ?? 0n;
@@ -160,7 +164,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
 
   return (
     <div className="space-y-5">
-      {/* Time Range Toolbar */}
+      {/* 时间范围工具栏 */}
       <div className="ol-surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {DATE_RANGE_PRESETS.slice(0, 7).map((p) => {
@@ -213,6 +217,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
               const monthEndStr = `${m}-${String(lastDay).padStart(2, "0")}`;
               const todayStr = formatIsoDate(new Date());
               setStartDate(s);
+              // 选中当前自然月时截断结束日到今日，避免请求未来空白日期。
               setEndDate(monthEndStr > todayStr && s <= todayStr ? todayStr : monthEndStr);
             }}
           />
@@ -221,7 +226,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
 
       <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
 
-      {/* 4 KPI Strip */}
+      {/* 4 项核心 KPI 指标带 */}
       <section ref={kpiRef} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SpotlightCard data-exp-kpi className="p-5">
           <div className="flex items-center justify-between gap-2">
@@ -307,7 +312,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
         </div>
       ) : (
         <>
-          {/* 7 : 5 Asymmetric Trend Chart + Category Donut */}
+          {/* 7 : 5 非对称布局：收支趋势图 + 分类占比环图 */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="ol-surface-card p-5 lg:col-span-7">
               <ExpenseTrendChart
@@ -330,7 +335,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
             </div>
           </section>
 
-          {/* 8 : 4 Heatmap Calendar + Single-Day Drilldown */}
+          {/* 8 : 4 布局：消费热力日历 + 单日明细下钻 */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="ol-surface-card p-5 lg:col-span-8">
               <h2 className="mb-3 text-[15.5px] font-bold text-foreground">消费热力日历与下钻</h2>
@@ -353,7 +358,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
             />
           </section>
 
-          {/* 6 : 6 Budgets + Account Distribution */}
+          {/* 6 : 6 布局：预算执行 + 支付账户分布 */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="lg:col-span-6">
               <ExpenseBudgetCard
@@ -372,7 +377,7 @@ export function ExpenseStatsPanel({ privacyHidden }: ExpenseStatsPanelProps) {
             </div>
           </section>
 
-          {/* 5 : 7 Habit Insights + Top 10 Big Expenses */}
+          {/* 5 : 7 布局：消费习惯画像 + 大额消费 Top 10 */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <ExpenseHabitsCard

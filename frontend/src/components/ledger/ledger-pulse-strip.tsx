@@ -1,4 +1,5 @@
 "use client";
+// 记账页顶部四宫格脉搏指标卡：汇总当月支出/收入、预算剩余及剩余日均可用额度。
 
 import { useEffect, useMemo, useRef } from "react";
 import { CalendarCheck2, PiggyBank, ReceiptText, Wallet } from "lucide-react";
@@ -16,6 +17,7 @@ interface LedgerPulseStripProps {
   onManageBudget: () => void;
 }
 
+// 使用 BigInt 定点四舍五入，确保日均可用预算无 JS 浮点偏差
 function divScaledByInt(amountStr: string, divisor: number): string {
   const scaled = parseDecimalScaled(amountStr);
   if (scaled === null || scaled <= 0n || divisor <= 0) return "0.00";
@@ -47,6 +49,7 @@ export function LedgerPulseStrip({
       limitScaled = parseDecimalScaled(totalBudget.amount_limit) ?? 0n;
       spentScaled = parseDecimalScaled(totalBudget.spent_amount) ?? 0n;
     } else {
+      // 未设全局总预算时退化为各分类预算上限之和，支出按当月主币种总支出口径衡量
       for (const b of budgets) {
         limitScaled += parseDecimalScaled(b.amount_limit) ?? 0n;
       }

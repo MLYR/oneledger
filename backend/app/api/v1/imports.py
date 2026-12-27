@@ -1,3 +1,5 @@
+"""账单导入与快捷记账接口：Webhook 快捷入账及支付宝/微信 CSV 预览去重与批量入账。"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -23,9 +25,10 @@ from app.services.ledger import bulk_import_transactions_atomic, create_transact
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
-MAX_CSV_BYTES = 20 * 1024 * 1024  # 20 MiB
+MAX_CSV_BYTES = 20 * 1024 * 1024  # 单文件上限 20 MiB
 
 
+# 解析账户标识：优先用 account_id，其次按名称精确/模糊匹配，必要时回退至首个未归档账户。
 async def _resolve_account_id(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -94,6 +97,7 @@ async def _resolve_category_id(
     return None
 
 
+# 快捷记账 Webhook（使用独立 SHA-256 Token 鉴权），支持结构化直传与 AI 文本解析双模式。
 @router.post(
     "/shortcut",
     response_model=ShortcutTransactionResponse,
@@ -106,7 +110,7 @@ async def create_shortcut_transaction(
     shortcut_user: User = Depends(get_shortcut_user),
     db: AsyncSession = Depends(get_db),
 ) -> ShortcutTransactionResponse:
-    # Mode 2: raw_text via AI parser
+    # 模式 2：传入 raw_text 且未指定金额时走 AI 解析；auto_commit=False 仅返回预览草稿。
     if payload.raw_text and payload.raw_text.strip() and payload.amount is None:
         ai_result = await parse_text_with_ai(
             db, shortcut_user, payload.raw_text.strip(), reference_time=payload.occurred_at
@@ -164,7 +168,7 @@ async def create_shortcut_transaction(
             message="快捷记账已自动解析并入账。",
         )
 
-    # Mode 1: structured direct write
+    # 模式 1：结构化字段直传，支持 Idempotency-Key 防重并直接原子入账。
     if payload.amount is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -228,6 +232,7 @@ async def create_shortcut_transaction(
     )
 
 
+# 解析支付宝/微信账单 CSV 并执行双重去重检测（数据库历史 hash + 同文件内重复 hash）。
 @router.post(
     "/import/preview",
     response_model=CsvImportPreviewResponse,
@@ -309,6 +314,7 @@ async def preview_csv_import(
     )
 
 
+# 按用户确认结果批量原子入账，跳过已存在 dedup_hash 的重复流水。
 @router.post(
     "/import/confirm",
     response_model=CsvImportConfirmResponse,

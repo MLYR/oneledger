@@ -1,3 +1,5 @@
+"""港股与美股行情源（腾讯/新浪批量主源、东财/Yahoo/Stooq 备源与盘前盘后切换）。"""
+
 import asyncio
 import csv
 import io
@@ -50,7 +52,7 @@ _YAHOO_CHART_HOSTS = (
 async def _fetch_yahoo_chart_json(
     client: httpx.AsyncClient, y_sym: str, params: dict[str, str]
 ) -> dict[str, Any] | None:
-    """Fetch Yahoo v8 chart JSON with query1 -> query2 failover on 429/5xx/network error."""
+    """拉取 Yahoo v8 chart JSON；遇 429/5xx/网络异常时按 query1 -> query2 切换并退避。"""
     last_exc: Exception | None = None
     last_transient_resp: httpx.Response | None = None
     for idx, host in enumerate(_YAHOO_CHART_HOSTS):
@@ -80,7 +82,11 @@ async def _fetch_yahoo_chart_json(
 def extract_yahoo_prev_close_and_date(
     result_obj: dict[str, Any],
 ) -> tuple[Decimal | None, date | None]:
-    """Extract prior trading session close and local exchange trade_date from Yahoo v8 chart."""
+    """从 Yahoo v8 chart 提取前一交易日收盘价与交易所本地 trade_date。
+
+    关键防坑：range="5d" 时 chartPreviousClose 实为 5 日前收盘价，且 previousClose
+    常为 None；须按 exchangeTimezoneName 取 bar_date < trade_date 的最近有效收盘价。
+    """
     meta = result_obj.get("meta") or {}
     tz_name = str(meta.get("exchangeTimezoneName") or "UTC")
     try:
@@ -138,7 +144,7 @@ def to_yahoo_symbol(symbol: str, asset_class: str) -> str:
 
 
 class YahooEquityProvider(BaseQuoteProvider):
-    """Yahoo Finance v8 chart provider for HK/US equities with optional US extended hours."""
+    """Yahoo Finance v8 港/美股慢速备源，支持按配置读取美股盘前盘后成交价。"""
 
     is_slow_fallback = True
 
@@ -269,6 +275,8 @@ class YahooEquityProvider(BaseQuoteProvider):
 
 
 class EastMoneyHkProvider(BaseQuoteProvider):
+    """东财港股批量备用源（supports_batch=True，单分片 80 支）。"""
+
     name = "eastmoney_hk"
     supports_batch = True
     batch_size = 80
@@ -304,6 +312,7 @@ class EastMoneyHkProvider(BaseQuoteProvider):
             price = raw_price if has_live_trade else prev_close
             if price is None or price <= Decimal("0"):
                 continue
+            # f2 无成交回退 f18 昨收时置 trade_date=None，忽略 f124 盘前心跳日期
             t_date = parse_eastmoney_trade_date(item.get("f124")) if has_live_trade else None
             out[sym] = QuoteData(
                 asset_class="HK_STOCK",
@@ -322,6 +331,8 @@ class EastMoneyHkProvider(BaseQuoteProvider):
 
 
 class SinaHkProvider(BaseQuoteProvider):
+    """新浪港股批量主源（80 支/分片，需 GBK 解码并携带 Referer）。"""
+
     name = "sina_hk"
     supports_batch = True
     batch_size = 80
@@ -378,7 +389,7 @@ class SinaHkProvider(BaseQuoteProvider):
 
 
 class TencentUsProvider(BaseQuoteProvider):
-    """Tencent Finance US equity quote provider (pure US tickers without market suffixes)."""
+    """腾讯财经美股主源（仅处理无后缀纯美股代码，直连无 429 限制，50 支/分片）。"""
 
     name = "tencent_us"
     supports_batch = True
@@ -449,6 +460,8 @@ class TencentUsProvider(BaseQuoteProvider):
 
 
 class StooqUsProvider(BaseQuoteProvider):
+    """Stooq 美股 CSV 慢速兜底源（is_slow_fallback=True）。"""
+
     name = "stooq_us"
     is_slow_fallback = True
 

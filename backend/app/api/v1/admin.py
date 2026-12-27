@@ -1,3 +1,5 @@
+"""运维管理接口：提供数据库即时加密备份触发与本地备份文件列表查询。"""
+
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -30,6 +32,7 @@ class BackupFileItem(BaseModel):
     modified_at: datetime
 
 
+# 立即触发一次 pg_dump 压缩加密备份（若容器缺少 pg_dump 返回 503）。
 @router.post(
     "/admin/backup/now",
     response_model=BackupNowResponse,
@@ -71,6 +74,7 @@ async def trigger_backup_now(
     )
 
 
+# 按修改时间倒序扫描本地备份目录，仅列出符合前缀与后缀约定的有效备份文件。
 @router.get(
     "/admin/backups",
     response_model=list[BackupFileItem],

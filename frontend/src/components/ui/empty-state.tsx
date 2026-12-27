@@ -1,3 +1,4 @@
+// 通用空状态占位组件：支持常规与紧凑两种尺寸，统一图标徽章与操作区排版。
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 

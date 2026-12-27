@@ -19,6 +19,7 @@ class InvestmentRepository {
 
   static const String _cacheCategory = 'investments';
 
+  /// 强制触发后端刷新行情并回写缓存（单笔超时预算由后端 5s 控制器约束）。
   Future<PositionsResponse> fetchPositions({
     bool includeClosed = false,
     bool forceRefresh = false,
@@ -33,6 +34,7 @@ class InvestmentRepository {
         },
       );
       final data = resp.data ?? const <String, dynamic>{};
+      // 读接口优先回写 3 分钟短 TTL 缓存；断网异常时回退本地缓存并标记 fromCache=true。
       await _db.putCache(
         cacheKey: cacheKey,
         category: _cacheCategory,
@@ -60,6 +62,7 @@ class InvestmentRepository {
         queryParameters: <String, dynamic>{'force_refresh': forceRefresh},
       );
       final data = resp.data ?? const <String, dynamic>{};
+      // 读接口优先回写 3 分钟短 TTL 缓存；断网异常时回退本地缓存并标记 fromCache=true。
       await _db.putCache(
         cacheKey: cacheKey,
         category: _cacheCategory,
@@ -242,6 +245,7 @@ class InvestmentRepository {
     try {
       final resp = await _dio.get<Map<String, dynamic>>('/exchanges/futures');
       final data = resp.data ?? const <String, dynamic>{};
+      // 读接口优先回写 3 分钟短 TTL 缓存；断网异常时回退本地缓存并标记 fromCache=true。
       await _db.putCache(
         cacheKey: cacheKey,
         category: _cacheCategory,
@@ -272,6 +276,7 @@ class InvestmentRepository {
         },
       );
       final data = resp.data ?? const <String, dynamic>{};
+      // 读接口优先回写 3 分钟短 TTL 缓存；断网异常时回退本地缓存并标记 fromCache=true。
       await _db.putCache(
         cacheKey: cacheKey,
         category: _cacheCategory,
@@ -302,6 +307,7 @@ class InvestmentRepository {
         },
       );
       final data = resp.data ?? const <String, dynamic>{};
+      // 读接口优先回写 3 分钟短 TTL 缓存；断网异常时回退本地缓存并标记 fromCache=true。
       await _db.putCache(
         cacheKey: cacheKey,
         category: _cacheCategory,
@@ -335,6 +341,7 @@ class InvestmentRepository {
     }, fallback: '同步币安资产失败');
   }
 
+  /// 持仓与资金账户联动紧密，任意写操作后同时失效 investments 与 accounts 两类读缓存。
   Future<void> invalidateCaches() async {
     await _db.invalidateCacheCategory(_cacheCategory);
     await _db.invalidateCacheCategory('accounts');

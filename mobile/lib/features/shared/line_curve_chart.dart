@@ -132,6 +132,7 @@ class OpticalLineCurveChart extends StatelessWidget {
       );
     }
 
+    // 纵轴上下界与中点均由纯 Decimal 计算，仅在提交 fl_chart 渲染层时转 double。
     final bounds = _computeBounds(activeSeries, refLine);
     final minY = bounds.min.toDouble();
     final maxY = bounds.max.toDouble();
@@ -139,6 +140,7 @@ class OpticalLineCurveChart extends StatelessWidget {
     final spanY = maxY - minY;
     final yInterval = spanY > 0 ? spanY / 2 : 1.0;
     final count = labels.length;
+    // 单点时强设 maxX=1 并把点落于 0.5 居中，避免 fl_chart 除零或贴边裁剪。
     final maxX = count <= 1 ? 1.0 : (count - 1).toDouble();
     final formatter = valueFormatter ?? defaultFormatValue;
     final clampedSel = selectedIndex?.clamp(0, count - 1);
@@ -309,6 +311,7 @@ class OpticalLineCurveChart extends StatelessWidget {
                       }
                     }
                   },
+                  // 隐私模式同步打码纵轴刻度、参考线与悬浮 Tooltip，防截屏漏额。
                   touchTooltipData: LineTouchTooltipData(
                     fitInsideHorizontally: true,
                     fitInsideVertically: true,

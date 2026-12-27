@@ -1,4 +1,5 @@
 "use client";
+// 账户页弹窗与抽屉聚合容器：协调 z-40 详情抽屉与上层编辑/划转/投资弹窗的 Esc 挂起状态。
 
 import { AccountDetailDrawer } from "@/components/accounts/account-detail-drawer";
 import { AccountFormDialog } from "@/components/accounts/account-form-dialog";
@@ -93,6 +94,7 @@ export function AccountsModals({
       <AccountDetailDrawer
         account={selectedAccount}
         baseCurrency={baseCcy}
+        // 子弹窗打开时挂起详情抽屉键盘关闭，保持与弹窗层级（z-40 vs z-50/z-[60]）一致
         suspended={formOpen || transferState.open || invDrawerOpen || Boolean(editingTx)}
         onClose={onCloseDetail}
         onEdit={onEditAccount}

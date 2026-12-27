@@ -1,4 +1,5 @@
 "use client";
+// 首页总览编排容器：优先读缓存秒开，监听全局刷新与写操作变更事件，组织横幅/脉搏/走势/异动与近期流水。
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -159,7 +160,7 @@ export function TodayOverview() {
             />
           </div>
 
-          {/* Golden 7 : 5 Asymmetric Chart + Allocation Row */}
+          {/* 黄金 7:5 非对称走势曲线与大类配置环形图 */}
           <section data-ov-section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <OverviewTrendCard
@@ -191,7 +192,7 @@ export function TodayOverview() {
             </div>
           </section>
 
-          {/* Balanced 6 : 6 Holdings + Accounts Snapshot Row */}
+          {/* 对称 6:6 持仓异动与账户快照行 */}
           <section data-ov-section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
             <div className="ol-surface-card flex h-full flex-col p-5 lg:col-span-6">
               <div className="flex items-center justify-between">
@@ -291,7 +292,7 @@ export function TodayOverview() {
             </div>
           </section>
 
-          {/* Recent 10 Expense Transactions Feed */}
+          {/* 近期 10 笔日常收支流水 */}
           <section data-ov-section className="ol-surface-card p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-[15.5px] font-bold text-foreground">近期日常收支</h2>

@@ -1,4 +1,5 @@
 "use client";
+// 一级分类预算配置与未设预算高消费分类推荐区，支持按支出大类递归汇总子类流水。
 
 import { useRef } from "react";
 import { Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
@@ -50,6 +51,7 @@ export function BudgetCategorySection({
 
   function handleOpen(catId: string, existingLimit = "") {
     onOpenEditor(catId, existingLimit);
+    // 等行内编辑表单挂载后再聚焦金额框
     window.setTimeout(() => catAmountRef.current?.focus(), 60);
   }
 

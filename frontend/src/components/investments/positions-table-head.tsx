@@ -1,4 +1,5 @@
 "use client";
+// 持仓表格固定列宽 colgroup 与可排序表头组件：按市场/账户分组动态切换首列名称。
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { PositionSortKey } from "@/components/investments/positions-filter-bar";

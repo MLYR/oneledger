@@ -83,6 +83,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 仅在邮箱框为空时自动回填，避免异步 bootstrap 覆盖用户正在输入的内容。
     ref.listen<String?>(
       authControllerProvider.select((s) => s.prefillEmail),
       (_, next) {
@@ -91,6 +92,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
       },
     );
+    // 登录/初始化/TOTP 状态切换时自动清空旧表单校验提示。
     ref.listen<AuthStatus>(
       authControllerProvider.select((s) => s.status),
       (prev, next) {

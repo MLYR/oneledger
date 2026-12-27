@@ -1,3 +1,4 @@
+// OneLedger 主题目录与旧版缓存 ID 迁移映射（8 组 16 套双生金融主题）。
 import 'package:material_ui/material_ui.dart';
 
 import 'theme_presets.dart';
@@ -29,6 +30,7 @@ class OneLedgerThemeCatalog {
   static const String flagshipFamilyId = 'oneledger-flagship';
   static const int expectedPresetCount = 16;
 
+  /// 兼容旧版缓存的主题 ID（如 `mascot*`）自动迁移至当前旗舰家族。
   static const Map<String, String> _legacyIds = <String, String>{
     'mascot': flagshipFamilyId,
     'mascot-light': 'oneledger-flagship-light',
@@ -70,6 +72,7 @@ class OneLedgerThemeCatalog {
     return byId(normalized) ?? defaultPreset;
   }
 
+  /// 按指定明暗解析同家族双生预设；固定色预设直接返回自身。
   static ThemePresetData resolveForMode(String? id, {required bool isDark}) {
     if (id != null && id.isNotEmpty) {
       final normalized = migratedId(id) ?? id;

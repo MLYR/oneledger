@@ -1,4 +1,5 @@
 "use client";
+// 通用消息提示横幅：支持 success/info/warning/error 四种语义色与自动收起倒计时。
 
 import { useEffect } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";

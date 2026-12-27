@@ -1,5 +1,7 @@
+// `TravelingGlassTabs` 拆分部分：轨道度量、标签构建、泛型选择器与无障碍/键盘焦点槽位。
 part of 'traveling_glass_tabs.dart';
 
+/// 依据最长标签文本宽度与图标占位计算单格最小宽度及轨道高度。
 (double, double) _measureTabTrack({
   required List<String> labels,
   required TextStyle style,
@@ -110,6 +112,7 @@ class GlassChoices<T> extends StatelessWidget {
       );
 }
 
+/// 使用透镜区域差集裁切轨道外文字，避免折射透镜下文字重影叠绘。
 class _TrackInk extends ClipPath {
   const _TrackInk({required super.clipper, required super.child});
 
@@ -142,6 +145,7 @@ class _OutsideLens extends CustomClipper<Path> {
   bool shouldReclip(_OutsideLens oldClipper) => oldClipper.box != box;
 }
 
+/// 自定义横向拖拽手势：仅在允许滑动的坐标范围内接收指针事件。
 class _SlideGesture extends HorizontalDragGestureRecognizer {
   late bool Function(Offset) accepts;
 
@@ -150,6 +154,7 @@ class _SlideGesture extends HorizontalDragGestureRecognizer {
       accepts(event.localPosition) && super.isPointerAllowed(event);
 }
 
+/// 单个语义与键盘焦点槽位（支持 Enter/Space 激活与左右方向键移动焦点）。
 class _SegmentSlot extends StatefulWidget {
   const _SegmentSlot({
     super.key,

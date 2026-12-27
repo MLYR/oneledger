@@ -1,4 +1,4 @@
-"""Shared read-only aggregation helpers for futures / Portfolio Margin equity & daily PnL."""
+"""交易所合约与统一账户权益聚合服务（纯只读）：供总览、日快照与合约看板复用。"""
 
 import uuid
 from collections.abc import Awaitable, Callable
@@ -53,7 +53,7 @@ async def get_user_futures_aggregate(
     today_local: date,
     rate_fn: Callable[[str], Awaitable[Decimal]],
 ) -> FuturesAggregate:
-    """Aggregate live cached PM/Classic futures equity, unrealized PnL, and today's PnL."""
+    """汇总各连接缓存的统一账户/经典合约实际权益、未实现盈亏与当日盈亏（折算主币种）。"""
     conns = (
         await db.execute(
             select(ExchangeConnection).where(ExchangeConnection.user_id == user_id)
@@ -114,7 +114,7 @@ async def get_user_futures_daily_for_date(
     target_date: date,
     rate_fn: Callable[[str], Awaitable[Decimal]],
 ) -> tuple[Decimal, Decimal, list[dict[str, Any]]]:
-    """Return (equity_base, daily_pnl_base, attribution_items) for target_date."""
+    """返回指定日期 `target_date` 的 (合约权益, 当日盈亏, 归因明细项)（主币种口径）。"""
     conns = (
         await db.execute(
             select(ExchangeConnection).where(ExchangeConnection.user_id == user_id)
@@ -145,6 +145,7 @@ async def get_user_futures_daily_for_date(
     items: list[dict[str, Any]] = []
     for conn in conns:
         row = latest_by_conn.get(conn.id)
+        # 仅当存在 target_date 当日的盈亏快照时才计入当日盈亏；历史日沿用最近权益作为持仓市值。
         if row is not None:
             eq_usd = Decimal(row.actual_equity_usd)
             pnl_usd = Decimal(row.daily_pnl_usd) if row.trade_date == target_date else ZERO
@@ -187,7 +188,7 @@ def _safe_tz(tz_name: str) -> ZoneInfo:
 async def build_futures_overview(
     db: AsyncSession, current_user: User, usd_fx: Decimal
 ) -> ExchangeFuturesOverviewResponse:
-    """Build complete Portfolio Margin / Classic futures overview for the API endpoint."""
+    """构建完整的统一账户/经典合约总览响应，含保证金详情、多空持仓与抵押资产余额。"""
     base_ccy = current_user.base_currency.upper()
     today_local = datetime.now(UTC).astimezone(_safe_tz(current_user.timezone)).date()
 

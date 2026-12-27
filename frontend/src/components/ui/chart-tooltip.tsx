@@ -1,4 +1,5 @@
 "use client";
+// 全局图表悬浮提示框 Provider：双层 DOM 解耦 GSAP quickTo 位移与 CSS 显隐，防僵尸 Tween。
 
 import {
   createContext,
@@ -53,8 +54,8 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [payload, setPayload] = useState<ChartTooltipPayload | null>(null);
-  // Outer wrapper handles ONLY GSAP quickTo(x/y); inner card handles visibility via CSS.
-  // Mixing gsap.fromTo + partial killTweensOf on a quickTo target triggers GSAP 3.15.1 zombie tweens.
+  // 外层节点仅负责 GSAP quickTo(x/y) 位移；内层卡片显隐与缩放全部交给 CSS 过渡。
+  // 在 quickTo 目标上混用 gsap.fromTo + 局部 killTweensOf 会触发 GSAP 3.15.1 僵尸 Tween。
   const posRef = useRef<HTMLDivElement | null>(null);
   const visibleRef = useRef(false);
   const quickXRef = useRef<((val: number, start?: number) => void) | null>(null);
@@ -158,12 +159,12 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
 
   const isTooltipVisible = useCallback(() => visibleRef.current, []);
 
-  // Dismiss immediately whenever Next.js client route changes
+  // Next.js 客户端路由切换时立即收起残留提示框
   useEffect(() => {
     hideTooltip();
   }, [pathname, hideTooltip]);
 
-  // Dismiss immediately on global scroll, pointerdown, Escape/keydown, blur, or tab switch
+  // 全局滚动、点击、按键、窗口失焦或标签页切换时立即收起提示框
   useEffect(() => {
     if (!visible) return;
     const onGlobalDismiss = () => hideTooltip();
@@ -181,7 +182,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
     };
   }, [visible, hideTooltip]);
 
-  // Re-align after new payload commits so dynamic tooltip dimensions respect viewport bounds
+  // 新内容提交后重新测算宽高并校正位置，防止动态长文案溢出视口边界
   useLayoutEffect(() => {
     const el = posRef.current;
     if (!visible || !payload || !el) return;
@@ -278,8 +279,7 @@ export function ChartTooltipProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Provides floating chart tooltip triggers and automatically dismisses
- * any visible tooltip when the calling chart component unmounts.
+ * 提供全局图表悬浮提示控制方法，并在调用组件卸载时自动收起残留提示框。
  */
 export function useChartTooltip(): ChartTooltipContextValue {
   const ctx = useContext(ChartTooltipContext);

@@ -1,4 +1,5 @@
 "use client";
+// 总资产选中日全资产明细：展示当日资产负债构成、日常收支流水及持仓盈亏穿透入口。
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight } from "lucide-react";
@@ -75,6 +76,7 @@ export function NetWorthDayDetail({
     }
     let active = true;
     setTxLoading(true);
+    // 按东八区当日起止时间拉取流水并排除 investment_link，防止与右侧投资盈亏重复展示。
     listTransactions({
       start: `${selectedDate}T00:00:00+08:00`,
       end: `${selectedDate}T23:59:59+08:00`,
@@ -96,6 +98,7 @@ export function NetWorthDayDetail({
     };
   }, [selectedDate]);
 
+  // 按盈亏绝对值降序排列，优先呈现对当日净资产波动贡献最大的持仓。
   const sortedHoldings = useMemo(() => {
     if (!point?.items) return [];
     return [...point.items].sort(
@@ -123,7 +126,7 @@ export function NetWorthDayDetail({
 
   return (
     <section className="ol-surface-card space-y-5 p-5">
-      {/* Header */}
+      {/* 头部日期与总净资产概览 */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div className="flex flex-wrap items-center gap-2.5">
           <h3 className="text-[15px] font-bold text-foreground tabular-nums">
@@ -161,7 +164,7 @@ export function NetWorthDayDetail({
         </div>
       </div>
 
-      {/* Composition & Drivers strip */}
+      {/* 资产构成与变动驱动指标条 */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-[var(--radius-sm)] border border-border/60 bg-secondary/35 px-3 py-2.5">
           <div className="text-[11px] text-muted-foreground">现金及账户</div>
@@ -221,9 +224,9 @@ export function NetWorthDayDetail({
         </div>
       </div>
 
-      {/* Two-column drilldown: Ledger Txs + Holding PnL */}
+      {/* 双栏下钻：日常收支流水 + 持仓盈亏明细 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Left: Day Ledger Transactions */}
+        {/* 左侧：当日收支流水 */}
         <div className="rounded-[var(--radius-sm)] border border-border/60 bg-secondary/20 p-3.5">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="text-xs font-semibold text-foreground">当日收支流水</span>
@@ -303,7 +306,7 @@ export function NetWorthDayDetail({
           )}
         </div>
 
-        {/* Right: Day Investment Attribution */}
+        {/* 右侧：当日持仓盈亏归因 */}
         <div className="rounded-[var(--radius-sm)] border border-border/60 bg-secondary/20 p-3.5">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="text-xs font-semibold text-foreground">当日持仓盈亏明细</span>

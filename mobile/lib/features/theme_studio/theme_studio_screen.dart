@@ -75,6 +75,7 @@ class _ThemeStudioScreenState extends ConsumerState<ThemeStudioScreen> {
       builder: (_) => const ImportThemeJsonDialog(),
     );
     if (raw == null || raw.trim().isEmpty || !mounted) return;
+    // 导入失败时 importThemeJson 返回中文错误文本，复用 Toast 错误色提示。
     final err = controller.importThemeJson(raw);
     _showToast(err ?? '已导入并应用主题配置', isError: err != null);
   }
@@ -98,6 +99,7 @@ class _ThemeStudioScreenState extends ConsumerState<ThemeStudioScreen> {
     final theme = OpticalTheme.of(context);
     final settings = ref.watch(themeControllerProvider);
     final controller = ref.read(themeControllerProvider.notifier);
+    // 折射门控：需同时开启 GPU 折射、处于 full 玻璃档且未强制降级为纯平面模式。
     final canRefract = settings.gpuRefractionEnabled &&
         settings.glassTier == OpticalGlassTier.full &&
         !OpticalTheme.plainSurfacesOf(context);

@@ -1,4 +1,5 @@
 "use client";
+// 投资统计顶部 4 项 KPI 卡片带：汇总实际持仓市值、区间累计收益、浮动盈亏与复权净值指数/最大回撤。
 
 import { useEffect, useMemo, useRef } from "react";
 import { Briefcase, Gauge, HelpCircle, ShieldAlert, TrendingUp } from "lucide-react";
@@ -37,6 +38,7 @@ export function InvestmentKpiStrip({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const mix = useMemo(() => {
+    // 优先采用已结算实际市值分布，避免盘中/QDII 估算波动拉偏股基占比；金额与占比均走 BigInt 计算。
     const slices =
       positionsSummary?.settled_allocation_by_class &&
       positionsSummary.settled_allocation_by_class.length > 0
@@ -70,6 +72,7 @@ export function InvestmentKpiStrip({
     };
   }, [positionsSummary, latestPoint]);
 
+  // 存在未结算估算持仓时，主值保持实际已结算口径，副行单独透出含估算总额与估算差额。
   const hasEstimated = Boolean(positionsSummary?.has_estimated);
   const estInvestStr = positionsSummary?.total_market_value ?? null;
   const estDelta = positionsSummary?.estimated_fund_delta ?? "0.00";

@@ -1,4 +1,5 @@
 "use client";
+// 全局 2FA 闲置超时锁屏守卫：定期检测本地最后活跃时间，超时弹出 TOTP 解锁层且不退出登录。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -71,6 +72,7 @@ export function TotpIdleLockGuard() {
     evaluateLock();
   }, [evaluateLock, pathname]);
 
+  // 监听交互事件并按 15s 节流刷新最后活跃时间，避免高频写 localStorage
   useEffect(() => {
     if (isPublic) return;
 
@@ -118,6 +120,7 @@ export function TotpIdleLockGuard() {
       setCode("");
       setLocked(false);
     } catch (err) {
+      // 仅在非 INVALID_TOTP_CODE 的真实 401（会话失效）时跳转登录页；输错动态码留在弹窗内提示
       if (err instanceof ApiError && err.status === 401 && err.code !== "INVALID_TOTP_CODE") {
         setLocked(false);
         router.replace("/login");

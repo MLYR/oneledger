@@ -1,16 +1,16 @@
+// 光学呼吸描边动效：在独立 `RepaintBoundary` 中以低幅度余弦量化重绘，随生命周期即时暂停。
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Restrained low-amplitude breathing rim strictly bound to a real running,
-/// selected instance. Lives in an isolated [RepaintBoundary] so ticking never
-/// rebuilds or repaints the rest of the screen.
+/// 克制的低幅度呼吸描边，严格绑定真实运行中/选中实例；
+/// 置于独立 [RepaintBoundary] 内，确保帧更新不会连带重建或重绘整屏。
 ///
-/// Immediately halts ticking when:
-/// - [isRunning] becomes false (stopped / disconnected / unavailable / error)
-/// - [isVisible] becomes false (scrolled offscreen / occluded)
-/// - [reduceMotion] or system `disableAnimations` is true
-/// - App transitions out of [AppLifecycleState.resumed]
+/// 满足以下任一条件时立即停止 Ticker：
+/// - [isRunning] 变为 false（停止 / 断连 / 不可用 / 异常）
+/// - [isVisible] 变为 false（滚出视口 / 被遮挡）
+/// - [reduceMotion] 或系统 `disableAnimations` 为 true
+/// - 应用离开 [AppLifecycleState.resumed] 前台态
 class OpticalBreathingRim extends StatefulWidget {
   const OpticalBreathingRim({
     super.key,
@@ -39,8 +39,7 @@ class OpticalBreathingRim extends StatefulWidget {
 class OpticalBreathingRimState extends State<OpticalBreathingRim>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller;
-  // Quantize the slow 3.2s breathing cosine to 1% alpha steps so idle running
-  // sessions repaint ~20 times/sec instead of forcing 120Hz glass atlas passes.
+  // 将 3.2s 缓慢呼吸余弦量化到 1% 透明度步进，使常驻重绘降至约 20fps，避免 120Hz 反复刷新玻璃图集。
   final ValueNotifier<double> _wave = ValueNotifier<double>(0.24);
   bool _appResumed = true;
   int _paintNotifications = 0;
@@ -187,7 +186,7 @@ class _BreathingRimPainter extends CustomPainter {
       return;
     }
 
-    // Restrained breathing curve: 0.24 .. 0.56 opacity, never full-card strobe.
+    // 克制呼吸透明度区间 0.24..0.56，避免整卡闪烁频闪。
     final alpha = reduceMotion ? 0.42 : wave.value;
 
     final rimPaint = Paint()
@@ -204,7 +203,7 @@ class _BreathingRimPainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRRect(rrect, rimPaint);
 
-    // Subtle top edge optical catchlight (1.5px).
+    // 顶部边缘 1.5px 柔和光学高光反射线。
     final topCatch = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5

@@ -1,4 +1,5 @@
 "use client";
+// 迷你趋势折线图（纯 SVG）：通过 GSAP strokeDashoffset 绘制路径并按涨跌方向绑定语义色。
 
 import { useEffect, useRef } from "react";
 import gsap from "gsap";

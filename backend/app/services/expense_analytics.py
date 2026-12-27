@@ -1,3 +1,5 @@
+"""日常消费与收支统计报表服务：日期窗口解析、环比对比、分类/账户下钻与预算执行汇总。"""
+
 from calendar import monthrange
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -39,6 +41,7 @@ def _resolve_date_window(
     start_date: date | None,
     end_date: date | None,
 ) -> tuple[date, date, date, int, str]:
+    """解析统计起止日期与对应月份；自定义区间上限为 366 天。"""
     today_local = datetime.now(UTC).astimezone(tz).date()
     if start_date is not None or end_date is not None:
         range_start = start_date or end_date or today_local
@@ -105,6 +108,7 @@ async def build_dashboard_expenses_report(
     hist_start_utc, _ = _month_bounds(hist_months[0], current_user.timezone)
     _, month_end_utc = _month_bounds(target_month, current_user.timezone)
 
+    # 单次查询同时覆盖环比上一周期与近 6 个月自然月窗口，减少数据库往返。
     tx_rows = (
         await db.execute(
             select(Transaction).where(
@@ -154,6 +158,7 @@ async def build_dashboard_expenses_report(
     hist_exp: dict[str, Decimal] = {}
     hist_inc: dict[str, Decimal] = {}
 
+    # 排除投资联动现金流水（investment_link），避免买卖资产虚增日常收支与预算占用。
     for tx in tx_rows:
         if tx.source == "investment_link":
             continue

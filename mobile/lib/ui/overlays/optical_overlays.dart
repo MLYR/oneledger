@@ -1,3 +1,4 @@
+// 光学玻璃弹窗与确认框：继承当前主题上下文、支持 Esc 关闭并恢复触发控件焦点。
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -5,8 +6,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../surfaces/optical_surface_card.dart';
 import '../theme/optical_tokens.dart';
 
-/// Shows a modal dialog wrapped in [OpticalTheme] with Escape dismissal and
-/// clean focus restoration to the triggering control on close.
+/// 弹出继承 [OpticalTheme] 的模态对话框，支持 Esc 键关闭并在退出后恢复触发控件焦点。
 Future<T?> showOpticalDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -38,6 +38,7 @@ Future<T?> showOpticalDialog<T>({
   return result;
 }
 
+/// 弹窗键盘快捷键外壳：将 Escape 键映射为 `DismissIntent`。
 class OpticalDialogShell extends StatelessWidget {
   const OpticalDialogShell({super.key, required this.child, this.onDismiss});
 

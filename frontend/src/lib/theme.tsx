@@ -1,4 +1,5 @@
 "use client";
+// 全局主题与隐私遮罩上下文：收敛为单一液态玻璃主题并串行同步偏好到后端。
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
@@ -18,7 +19,9 @@ const DEFAULT_PREFS: UiPreferences = {
   market_refresh_mode: "auto",
 };
 
+// 单调递增版本号，防止旧的 GET /settings 响应覆盖用户刚切换的本地偏好
 let prefsVersion = 0;
+// 串行化 PATCH 链，避免连续点击深浅色/涨跌色时乱序返回导致回滚
 let pendingSyncPromise: Promise<unknown> | null = null;
 
 export function getPrefsVersion(): number {
@@ -30,7 +33,7 @@ export async function waitForPendingPrefsSync(): Promise<void> {
   try {
     await pendingSyncPromise;
   } catch {
-    // ignore sync errors so settings page still loads
+    // 忽略同步失败，确保设置页仍可正常加载
   }
 }
 
@@ -57,6 +60,7 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 function applyToDom(prefs: UiPreferences): void {
   const root = document.documentElement;
+  // 统一液态玻璃主题在 DOM 层固定写入 data-theme="linear"，以兼容既有 CSS 选择器与后端偏好字段
   root.setAttribute("data-theme", "linear");
   root.setAttribute("data-pnl-scheme", prefs.pnl_color_scheme ?? "cn");
   const mode = prefs.color_mode ?? "light";
@@ -89,7 +93,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         return;
       }
     } catch {
-      // fallback to defaults
+      // localStorage 读取失败时回退默认主题偏好
     }
     applyToDom(DEFAULT_PREFS);
   }, []);
@@ -102,13 +106,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
-        // ignore storage errors
+        // 忽略无痕模式或配额受限导致的 localStorage 写入失败
       }
 
       if (options?.persist === false || !getAccessToken()) {
         return Promise.resolve(null);
       }
 
+      // 将本次 PATCH 挂载到上一条请求之后串行执行，避免并发回滚
       const prevChain = pendingSyncPromise ?? Promise.resolve();
       const task = prevChain
         .catch(() => undefined)
@@ -127,6 +132,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const hydratePrefs = useCallback((serverPrefs: UiPreferences, expectedVersion?: number) => {
+    // 若拉取期间用户已主动切换过偏好，丢弃过期服务端快照防止回弹
     if (expectedVersion !== undefined && expectedVersion !== prefsVersion) {
       return;
     }
@@ -141,7 +147,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
     } catch {
-      // ignore storage errors
+      // 忽略 localStorage 写入异常
     }
   }, []);
 
@@ -150,7 +156,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(PRIVACY_KEY, hidden ? "1" : "0");
     } catch {
-      // ignore storage errors
+      // 忽略 localStorage 写入异常
     }
   }, []);
 
@@ -160,7 +166,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.setItem(PRIVACY_KEY, next ? "1" : "0");
       } catch {
-        // ignore storage errors
+        // 忽略 localStorage 写入异常
       }
       return next;
     });

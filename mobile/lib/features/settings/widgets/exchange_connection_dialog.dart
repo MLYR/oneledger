@@ -96,6 +96,7 @@ class _ExchangeConnectionDialogState
     final apiKey = _keyCtrl.text.trim();
     final apiSecret = _secretCtrl.text.trim();
     try {
+      // 编辑模式密钥留空时直接复用服务端已加密凭证进行连通性测试。
       if (_isEditing && apiKey.isEmpty && apiSecret.isEmpty) {
         final res = await repo.testExchangeConnection(widget.editing!.id);
         if (mounted) setState(() => _testResult = res);
@@ -150,6 +151,7 @@ class _ExchangeConnectionDialogState
       _saving = true;
       _error = null;
     });
+    // 编辑模式传入 null 表示保持服务端既有加密密钥不变，避免留空误覆写。
     final repo = ref.read(settingsRepositoryProvider);
     try {
       final result = _isEditing

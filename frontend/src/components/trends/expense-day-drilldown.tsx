@@ -1,4 +1,5 @@
 "use client";
+// 单日消费明细下钻侧栏：展示趋势柱图或热力日历选中日期的日常收支流水。
 
 import { ReceiptText } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -47,6 +48,7 @@ export function ExpenseDayDrilldown({
                   <div className="truncate font-medium text-foreground">
                     {tx.note || (tx.tx_type === "income" ? "日常收入" : "日常支出")}
                   </div>
+                  {/* 经本地时区格式化显示时分，严禁对 ISO 字符串直接 .slice() */}
                   <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                     {new Date(tx.occurred_at).toLocaleTimeString("zh-CN", {
                       hour: "2-digit",

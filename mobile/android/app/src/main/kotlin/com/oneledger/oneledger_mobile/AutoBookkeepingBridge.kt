@@ -68,17 +68,20 @@ internal object AutoTextSanitizer {
         Regex("(?:商户|收款方|交易对象)\\s*[:：]\\s*([^\\n，,。；;]{1,24})"),
     )
 
+    /** 检查是否命中验证码/密码/安全码等敏感关键词，命中后整条采集事件直接丢弃。 */
     fun containsSensitiveMarker(text: String): Boolean {
         val upper = text.uppercase()
         return sensitiveMarkers.any { upper.contains(it.uppercase()) }
     }
 
+    /** 压缩空白字符并将 10 位及以上连续数字（卡号/订单号等）脱敏为 `****`。 */
     fun sanitizeSnippet(raw: String, maxLen: Int = 220): String {
         val collapsed = raw.replace(Regex("\\s+"), " ").trim()
         val masked = collapsed.replace(longDigitsRegex, "****")
         return if (masked.length > maxLen) masked.substring(0, maxLen) else masked
     }
 
+    /** 按「带锚点词金额 → 元单位 → 两位小数」优先级提取首个正数金额。 */
     fun extractAmount(text: String): String? {
         val candidates = listOf(anchoredAmountRegex, yuanAmountRegex, decimalAmountRegex)
         for (regex in candidates) {
@@ -91,6 +94,7 @@ internal object AutoTextSanitizer {
         return null
     }
 
+    // 方向判定前剔除渠道与固定角色词，防止「微信支付」误判为支出或「收款方」误判为收入。
     private val directionNoisePhrases = listOf(
         "微信支付收款助手",
         "微信支付",
@@ -101,6 +105,7 @@ internal object AutoTextSanitizer {
         "付款码",
     )
 
+    /** 判定交易收支方向；同时命中收支词或无明确信号时保守归类为 `expense`。 */
     fun detectDirection(text: String): String {
         var cleaned = text
         for (phrase in directionNoisePhrases) {
@@ -111,6 +116,7 @@ internal object AutoTextSanitizer {
         return if (hasIncome && !hasExpense) "income" else "expense"
     }
 
+    /** 基于常见动账句式提取商户名，若商户片段含敏感词则拒绝返回。 */
     fun extractMerchant(text: String): String? {
         for (pattern in merchantPatterns) {
             val value = pattern.find(text)?.groupValues?.getOrNull(1)?.trim()
@@ -132,6 +138,9 @@ internal object AutoTextSanitizer {
 
 /**
  * 原生采集服务与 Flutter EventChannel 之间的线程安全事件总线。
+ *
+ * Flutter 尚未订阅时最多缓存最近 50 条待处理事件；同时提供 2 秒内相同签名的防抖去重，
+ * 避免同一笔支付的无障碍窗口变化与通知推送重复触发。
  */
 internal object AutoEventHub {
     private const val MAX_PENDING_EVENTS = 50
@@ -150,6 +159,7 @@ internal object AutoEventHub {
         }
     }
 
+    /** 基于单调时钟 `elapsedRealtime` 执行 2 秒滑动窗口去重，防止系统校时影响防抖。 */
     fun shouldEmit(signature: String): Boolean {
         val now = SystemClock.elapsedRealtime()
         synchronized(lock) {
@@ -162,6 +172,7 @@ internal object AutoEventHub {
         }
     }
 
+    /** 投递事件到主线程 EventSink；无活跃订阅时写入有界缓冲队列（超出丢弃最旧一条）。 */
     fun emit(event: Map<String, Any?>) {
         val activeSink = synchronized(lock) {
             val sink = eventSink
@@ -195,7 +206,11 @@ internal object AutoEventHub {
 }
 
 /**
- * 自动记账 MethodChannel / EventChannel 原生桥接。
+ * 自动记账跨端桥接器（MethodChannel + EventChannel）。
+ *
+ * - MethodChannel `com.oneledger/auto_bookkeeping`：查询无障碍/通知监听/悬浮窗权限、
+ *   跳转对应系统设置页、控显 1 秒确认悬浮条及读写待处理事件缓冲。
+ * - EventChannel `com.oneledger/auto_bookkeeping/events`：实时推送动账采集与悬浮条按钮回调。
  */
 class AutoBookkeepingBridge(
     context: Context,
@@ -260,6 +275,7 @@ class AutoBookkeepingBridge(
         overlayManager.hide()
     }
 
+    /** 汇总三项系统授权开关，仅读取 Settings 安全表，不主动申请运行时弹窗权限。 */
     private fun queryPermissions(): Map<String, Boolean> {
         return mapOf(
             "accessibilityEnabled" to isAccessibilityServiceEnabled(),
@@ -268,6 +284,7 @@ class AutoBookkeepingBridge(
         )
     }
 
+    /** 校验总开关与 `ENABLED_ACCESSIBILITY_SERVICES` 组件名是否精确匹配本服务。 */
     private fun isAccessibilityServiceEnabled(): Boolean {
         val enabled = try {
             Settings.Secure.getInt(
@@ -292,6 +309,7 @@ class AutoBookkeepingBridge(
         }
     }
 
+    /** 校验 `enabled_notification_listeners` 是否包含本应用的通知监听组件。 */
     private fun isNotificationListenerEnabled(): Boolean {
         val listeners = Settings.Secure.getString(
             appContext.contentResolver,
@@ -306,6 +324,7 @@ class AutoBookkeepingBridge(
         }
     }
 
+    /** Android 6.0+ 检查悬浮窗绘制授权；更低版本默认视为已授予。 */
     private fun isOverlayPermissionGranted(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Settings.canDrawOverlays(appContext)

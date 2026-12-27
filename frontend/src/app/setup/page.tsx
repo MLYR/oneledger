@@ -1,4 +1,5 @@
 "use client";
+// 首次启动管理员初始化页：设置登录账号、主币种与日切主时区。
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";

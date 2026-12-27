@@ -1,4 +1,5 @@
 "use client";
+// 记账页桌面端 8:4 伴随侧栏：集成高频快捷记账、当月预算仪表盘、分类 Top 5 筛选及到期周期提醒。
 
 import { useEffect, useMemo, useRef } from "react";
 import { CalendarClock, PieChart, PiggyBank, Plus, Sparkles } from "lucide-react";

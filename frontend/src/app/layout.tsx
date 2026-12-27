@@ -1,3 +1,4 @@
+// Next.js 根布局：挂载防闪烁主题脚本、全局 Provider、导航壳层与 2FA 闲置锁守卫。
 import type { Metadata } from "next";
 import { TotpIdleLockGuard } from "@/components/auth/totp-idle-lock-guard";
 import { AppShell } from "@/components/layout/app-shell";
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
   description: "统一消费记账、跨市场股票/基金/QDII/加密货币实时估值与每日净资产统计",
 };
 
+// 在 React 水合前同步写入主题、深浅色与涨跌色属性，避免首屏闪烁
 const THEME_INIT_SCRIPT = `
 (function() {
   try {

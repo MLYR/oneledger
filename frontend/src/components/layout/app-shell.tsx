@@ -1,4 +1,5 @@
 "use client";
+// 全局应用壳层：负责鉴权守卫、离线快照降级、三段式液态玻璃胶囊导航、全局快捷键与极速记一笔入口。
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -116,7 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           setQuickCategories(cats);
         })
         .catch(() => {
-          // dialog will show empty account hint if needed
+          // 弹窗内部在账户为空时会显示引导提示，这里不阻断弹窗打开
         });
     },
     [pathname],
@@ -146,7 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           return;
         }
       } catch {
-        // fallback to /login if status check fails
+        // 状态检查失败时兜底跳回登录页
       }
       if (cancelled) return;
       const nextParam =
@@ -172,6 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }
       } catch (err: unknown) {
         if (cancelled) return;
+        // 断网但浏览器已有 7 天内本地持久化快照时，允许进入只读离线模式避免白屏踢回登录页
         if (isNetworkError(err) && hasPersistedSnapshots()) {
           setBackendOffline(true);
           setAuthState("authenticated");
@@ -200,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [isExcluded, pathname, router]);
 
-  // Global shortcuts: Cmd/Ctrl + K (search), Cmd/Ctrl + J (quick entry), Alt + 1~5 (tabs)
+  // 全局快捷键：Cmd/Ctrl+K 命令搜索、Cmd/Ctrl+J 极速记一笔、Alt+1~5 切换顶栏主视图
   useEffect(() => {
     if (isExcluded || authState !== "authenticated") return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -226,7 +228,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isExcluded, authState, router, openGlobalQuickEntry]);
 
-  // GSAP sliding pill indicator
+  // GSAP 弹性滑动胶囊指示器（跟随当前激活导航项）
   const positionIndicator = useCallback((animate: boolean) => {
     const nav = navRef.current;
     const ind = indicatorRef.current;
@@ -264,7 +266,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [pathname, authState, isExcluded, prefs.theme, positionIndicator]);
 
-  // Global delegated pointer-tracking caustic sheen for all glass cards & banners
+  // 全局事件委托更新鼠标坐标 CSS 变量，驱动液态玻璃卡片与横幅的局部高光折射
   useEffect(() => {
     if (isExcluded || authState !== "authenticated") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -281,7 +283,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("pointermove", onPointerMove);
   }, [isExcluded, authState]);
 
-  // Smooth entrance on initial load and route changes
+  // 首次载入及路由切换时的平滑入场过渡
   useEffect(() => {
     if (isExcluded || authState !== "authenticated") return;
     animatePageEnter(pageStageRef.current);
@@ -311,9 +313,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-transparent text-foreground">
-      {/* Top Compact 3-Section Pill Navigation Bar */}
+      {/* 顶部三段式液态玻璃胶囊导航栏 */}
       <header className="ol-hub-bar">
-        {/* Left: Brand + Live Status Pill (click to refresh active page) */}
+        {/* 左侧：品牌标识 + 行情健康状态胶囊 */}
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/"
@@ -329,7 +331,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <MarketHealthPill />
         </div>
 
-        {/* Center: Segmented Pill Navigation with GSAP Indicator */}
+        {/* 中间：带 GSAP 弹性指示器的主导航胶囊 */}
         <nav
           ref={navRef}
           className="ol-pill-nav"
@@ -355,7 +357,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        {/* Right: Focused High-Frequency Controls (<=4 utility icons + primary CTA) */}
+        {/* 右侧：高频工具按钮与「记一笔」主操作 */}
         <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
           <button
             type="button"

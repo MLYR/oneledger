@@ -1,3 +1,5 @@
+"""行情服务基础契约、交易时段判定、熔断器与进程内 TTL 单飞聚合器。"""
+
 import asyncio
 import logging
 import time
@@ -68,7 +70,10 @@ class AssetSearchResult:
 
 
 def market_status_for(asset_class: str, now_utc: datetime | None = None) -> str:
-    """Return 'open', 'extended', 'closed', or '24x7' based on exchange local clock."""
+    """按交易所本地时钟返回 'open' / 'extended' / 'closed' / '24x7'。
+
+    盘后预留 5~15 分钟缓冲以覆盖收盘竞价与延迟结算；美股盘前盘后返回 'extended'。
+    """
     now = now_utc or datetime.now(UTC)
     if asset_class == "CRYPTO":
         return "24x7"
@@ -129,6 +134,12 @@ def build_http_client(
 
 
 class BaseQuoteProvider(ABC):
+    """行情数据源抽象契约。
+
+    supports_batch/batch_size 控制批量分片拉取；is_slow_fallback 标记慢速兜底源
+    （如 Yahoo/Stooq），由聚合器在快速批量预取阶段按需跳过或限制数量。
+    """
+
     name: str = "base"
     supports_batch: bool = False
     batch_size: int = 80
@@ -136,7 +147,7 @@ class BaseQuoteProvider(ABC):
 
     @abstractmethod
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
-        """Fetch live quotes keyed by normalized symbol."""
+        """批量或逐标拉取实时行情，返回以标准化代码为键的字典。"""
 
     async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
         return []
@@ -166,7 +177,7 @@ def _is_connectivity_error(exc: Exception) -> bool:
 
 
 class CircuitBreaker:
-    """Simple failure-count circuit breaker (default: 2 failures -> 180s open)."""
+    """按数据源计数的简易熔断器（默认连续失败 2 次熔断 180s）。"""
 
     def __init__(self, failure_threshold: int = 2, recovery_sec: float = 180.0) -> None:
         self.failure_threshold = failure_threshold
@@ -203,6 +214,7 @@ class CircuitBreaker:
         recovery_sec: float | None = None,
         now_monotonic: float | None = None,
     ) -> None:
+        """遇到 429 限流时直接触发熔断，避免继续请求放大配额消耗。"""
         now = time.monotonic() if now_monotonic is None else now_monotonic
         self._failures[provider_name] = self.failure_threshold
         self._open_until[provider_name] = now + (
@@ -211,7 +223,7 @@ class CircuitBreaker:
 
 
 class GlobalNetworkBreaker:
-    """Exponential backoff breaker when external internet is unreachable (30s -> 2m -> 5m)."""
+    """外网不可达时的全局指数退避熔断器（30s -> 2m -> 5m），断网免阻塞。"""
 
     STAGES_SEC: tuple[float, ...] = (30.0, 120.0, 300.0)
 
@@ -254,6 +266,7 @@ class _CacheEntry:
 
 
 def _as_stale_copy(quote: QuoteData, market_status: str) -> QuoteData:
+    """复制旧行情并标记 stale=True，保留最后有效价用于降级展示。"""
     return QuoteData(
         asset_class=quote.asset_class,
         symbol=quote.symbol,
@@ -276,7 +289,7 @@ def _as_stale_copy(quote: QuoteData, market_status: str) -> QuoteData:
 
 
 class QuoteAggregator:
-    """In-process TTL cache + true batch fetching + singleflight + circuit breakers."""
+    """进程内 TTL 缓存 + 批量分片并发 + 分类单飞锁 + 主备熔断聚合器。"""
 
     def __init__(
         self,
@@ -317,6 +330,7 @@ class QuoteAggregator:
         ttl_sec: int | None = None,
         mark_expired: bool = False,
     ) -> None:
+        """将持久化缓存预填进内存；仅当新样本 as_of 不早于现有值时覆盖。"""
         now = time.monotonic()
         for q in quotes:
             key = (q.asset_class, q.symbol.strip().upper())
@@ -332,7 +346,7 @@ class QuoteAggregator:
     def get_cached_quotes(
         self, asset_class: str, symbols: Sequence[str]
     ) -> tuple[dict[str, QuoteData], list[str]]:
-        """Read memory cache without network I/O; returns (all_hits, expired_or_missing)."""
+        """零网络直读内存缓存，返回 (全部命中值含 stale 拷贝, 已过期或缺失代码)。"""
         normalized = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
         now = time.monotonic()
         m_status = market_status_for(asset_class)
@@ -369,6 +383,7 @@ class QuoteAggregator:
             return hits
 
         request_started_at = time.monotonic()
+        # 锁前快路径：非强刷时直接命中未过期缓存，全局断网熔断时直接回退 stale 拷贝
         if not force_refresh:
             fast_out: dict[str, QuoteData] = {}
             missing_fast: list[str] = []
@@ -394,6 +409,7 @@ class QuoteAggregator:
             to_fetch: list[str] = []
             for sym in normalized:
                 cached = self._cache.get((asset_class, sym))
+                # 单飞锁内复查：强刷请求若已有 updated >= request_started_at 的结果则直接合并
                 if cached is not None and not cached.quote.stale and (
                     (not force_refresh and now < cached.expires_at)
                     or (force_refresh and cached.refreshed_at >= request_started_at)
@@ -442,11 +458,13 @@ class QuoteAggregator:
                     out.update(fetched_from_provider)
                     remaining = [s for s in remaining if s not in fetched_from_provider]
 
+            # 仅有连通性异常且全源无有效返回时，才计入全局断网熔断
             if fetched_any:
                 self._network_breaker.record_success()
             elif saw_connectivity_error:
                 self._network_breaker.record_failure()
 
+            # 仍未命中的标的回退旧内存缓存并标 stale=True
             for sym in remaining:
                 cached = self._cache.get((asset_class, sym))
                 if cached is not None:
@@ -461,7 +479,7 @@ class QuoteAggregator:
         symbols: list[str],
         market_status: str,
     ) -> tuple[dict[str, QuoteData], bool]:
-        """Fetch quotes from one provider using batch chunks or guarded single-symbol calls."""
+        """按单个数据源执行批量分片（信号量 4 并发）或受控单标拉取。"""
         got: dict[str, QuoteData] = {}
         saw_conn_err = False
         ttl = self._ttl_for(asset_class)
@@ -507,6 +525,7 @@ class QuoteAggregator:
                         exc,
                     )
                     if _is_rate_limit_error(exc):
+                        # 429 限流立即熔断该源，防止其余并发批次继续触发限制
                         self._breaker.trip_immediately(provider.name)
                     else:
                         self._breaker.record_failure(provider.name)
@@ -550,6 +569,7 @@ class QuoteAggregator:
                     saw_conn_err = True
                 continue
             quote = fetched.get(sym)
+            # 注：返回 {} 仅代表单标未覆盖（如 404），不得记为源故障以免误熔断整类主源
             if quote is not None:
                 quote.stale = False
                 quote.market_status = market_status
@@ -584,6 +604,7 @@ class QuoteAggregator:
     async def search_assets(
         self, query: str, asset_class: str | None = None
     ) -> list[AssetSearchResult]:
+        """跨源并发搜索资产并按 (asset_class, symbol) 去重，最多返回 30 条。"""
         q = query.strip()
         if not q:
             return []

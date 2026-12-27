@@ -1,4 +1,5 @@
 "use client";
+// 持仓跨账户迁移弹窗：支持将误录或转托管持仓迁移至目标账户，可选同步搬迁关联资金流水并自动提示合并。
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRightLeft, Check, X } from "lucide-react";
@@ -41,6 +42,7 @@ export function PositionMoveDialog({
       lastPosIdRef.current = null;
       return;
     }
+    // 记录上次打开的持仓 ID，防止后台刷新 accounts 时重置用户已选目标账户
     if (lastPosIdRef.current === position.position_id) return;
     lastPosIdRef.current = position.position_id;
 

@@ -1,3 +1,5 @@
+"""市场行情公共接口：支持本地/远端资产搜索、实时报价聚合与外汇汇率查询。"""
+
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -28,6 +30,7 @@ from app.services.market.registry import (
 router = APIRouter(tags=["market"])
 
 
+# 将内部 QuoteData 数据结构统一映射为 API 响应模型 QuoteItemOut。
 def _to_quote_out(
     q: QuoteData,
     *,
@@ -56,6 +59,7 @@ def _to_quote_out(
     )
 
 
+# 优先检索本地 assets 表（保留 asset_id），再合并远端行情源结果并按 (类别, 代码) 去重。
 @router.get("/assets/search", response_model=AssetSearchResponse, operation_id="searchAssets")
 async def search_assets(
     q: str = Query(min_length=1, max_length=64),
@@ -99,6 +103,7 @@ async def search_assets(
     return AssetSearchResponse(items=list(merged.values())[:30])
 
 
+# 实时报价查询：传入 symbols 时必须指定 asset_class；省略时默认汇总当前持有全部标的。
 @router.get("/quotes/live", response_model=LiveQuotesResponse, operation_id="getLiveQuotes")
 async def get_live_quotes(
     asset_class: AssetClass | None = Query(default=None),
@@ -240,6 +245,7 @@ async def get_live_quotes(
     )
 
 
+# 查询单组币对汇率；各外部汇率源均不可用时返回 503。
 @router.get("/fx/rates", response_model=FxRateOut, operation_id="getFxRate")
 async def get_fx_rate(
     base: str = Query(default="USD", min_length=3, max_length=10),

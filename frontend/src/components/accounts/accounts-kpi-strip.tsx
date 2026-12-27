@@ -1,4 +1,5 @@
 "use client";
+// 账户页顶部 KPI 汇总与资产负债结构条：使用 BigInt 定点缩放汇总，零浮点误差。
 
 import { useEffect, useMemo, useRef } from "react";
 import { Briefcase, CreditCard, Landmark, Wallet } from "lucide-react";
@@ -47,6 +48,7 @@ export function AccountsKpiStrip({
     for (const a of items) {
       totalUnrealized += parseDecimalScaled(a.unrealized_pnl_base) ?? 0n;
       if (a.group === "liability" && a.credit_limit) {
+        // 信用额度按 10^10 缩放比例折算回主币种，避免多币种额度直接相加
         const limitScaled = parseDecimalScaled(a.credit_limit) ?? 0n;
         const fxScaled = parseDecimalScaled(a.fx_rate_to_base) ?? 10_000_000_000n;
         if (limitScaled > 0n) {

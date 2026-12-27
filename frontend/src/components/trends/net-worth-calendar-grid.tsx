@@ -1,4 +1,5 @@
 "use client";
+// 总资产自然月日历网格：主显当日总净资产与涨跌底色强度，底栏汇总当日盈亏、收入与支出。
 
 import { type CSSProperties, useMemo, useRef } from "react";
 import { pnlClass } from "@/components/investments/positions-table";
@@ -34,6 +35,7 @@ export function formatCompactUnsigned(value: string, hidden: boolean): string {
   return formatCompactPnl(value, false).replace(/^[+-]/, "");
 }
 
+// 按 UTC 计算自然月 7 列网格（周一为首列），避免本地时区偏移引起日期错位。
 function buildMonthGrid(yearMonth: string): Array<string | null> {
   const [yrStr, moStr] = yearMonth.split("-");
   const yr = Number(yrStr);
@@ -81,6 +83,7 @@ export function NetWorthCalendarGrid({
     stagger: 0.01,
   });
 
+  // 仅取含完整净资产且有较前日变动的采样日作为热力底色归一化基准。
   const maxAbsDelta = useMemo(() => {
     const vals = monthPoints
       .filter((p) => p.has_full_net_worth && p.net_worth_delta !== null && p.net_worth_delta !== undefined)
@@ -233,6 +236,7 @@ export function NetWorthCalendarGrid({
           const hasInc = !isZeroAmount(pt.daily_income);
           const hasExp = !isZeroAmount(pt.daily_expense);
 
+          // 早期仅含投资收益的日期隔离标记“仅投资”，待公布与盘中估算分别打标提示。
           const statusChip = !pt.has_full_net_worth
             ? { text: "仅投资", cls: "text-muted-foreground" }
             : pt.settlement_status === "pending_qdii"
@@ -252,6 +256,7 @@ export function NetWorthCalendarGrid({
                 onSelectDate(dateStr);
               }}
               onMouseEnter={(e) => showTooltip(buildTooltip(pt), e.clientX, e.clientY)}
+              // 悬浮自恢复：点击收起或自空槽滑回后微移鼠标时，重新唤起悬浮详情。
               onMouseMove={(e) => {
                 if (!isTooltipVisible()) {
                   showTooltip(buildTooltip(pt), e.clientX, e.clientY);

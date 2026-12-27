@@ -1,4 +1,5 @@
 "use client";
+// 持仓分组小计行与全部持仓合计卡片：采用 BigInt 缩放算术聚合成本、市值、结算与实时盈亏。
 
 import type { PositionItemOut } from "@/lib/api/investments";
 import {
@@ -73,6 +74,7 @@ export function computePositionsAggregate(
       r.live_status === "pending_nav" ||
       r.live_pnl_base === null ||
       r.live_pnl_base === undefined;
+    // 待公布净值标的单独计数，不并入今日实时分母，避免稀释组合实时涨跌幅
     const lPnl = liveMissing ? null : parseDecimalScaled(r.live_pnl_base);
     if (lPnl === null) {
       if (r.live_status === "closed") closedCount += 1;
@@ -89,6 +91,7 @@ export function computePositionsAggregate(
       if (yPnl !== null) {
         hasYesterday = true;
         yPnlSum += yPnl;
+        // 反推昨日结算前的期初市值作为涨跌幅分母，消除今日盘中波动干扰
         const prevYStart = mv - (lPnl ?? 0n) - yPnl;
         if (prevYStart > 0n) yDenom += prevYStart;
       }

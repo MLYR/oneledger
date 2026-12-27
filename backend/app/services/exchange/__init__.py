@@ -1,2 +1,2 @@
-"""Exchange read-only sync and futures aggregation package."""
+"""交易所只读同步与合约权益聚合服务包（当前支持币安现货/理财/统一账户/经典合约）。"""
 

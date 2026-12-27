@@ -1,4 +1,5 @@
 "use client";
+// 持仓详情抽屉内的交易流水列表：展示单标的历次事件并挂载编辑/删除回调。
 
 import { Pencil, Trash2 } from "lucide-react";
 import { trimTrailingZeros } from "@/components/investments/positions-table";

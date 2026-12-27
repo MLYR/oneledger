@@ -1,4 +1,5 @@
 "use client";
+// Radix Select 基础原语封装：统一表单触发器、下拉弹层、选中指示器与键盘无障碍样式。
 
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";

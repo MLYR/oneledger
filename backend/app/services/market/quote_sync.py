@@ -1,4 +1,4 @@
-"""Offline-first SWR quote reader and strict-budget foreground refresh."""
+"""离线优先 SWR 行情读取入口与严格预算（默认 5s）的前台强刷/收盘落库流程。"""
 
 import asyncio
 import logging
@@ -185,7 +185,7 @@ async def read_portfolio_quotes_swr(
     fx_service: FxService | None = None,
     qdii_service: QdiiValuationService | None = None,
 ) -> PortfolioQuoteBundle:
-    """Strictly non-blocking SWR read from memory + PostgreSQL cache (0 external HTTP calls)."""
+    """严格非阻塞 SWR 读取：直读内存与 market_quote_cache，0 外网 HTTP，过期仅异步补刷。"""
     now = now_utc or datetime.now(UTC)
     agg = aggregator or get_quote_aggregator()
     fx_svc = fx_service or get_fx_service()
@@ -254,7 +254,7 @@ async def refresh_portfolio_quotes_budgeted(
     fx_service: FxService | None = None,
     qdii_service: QdiiValuationService | None = None,
 ) -> PortfolioQuoteBundle:
-    """Foreground/background quote refresh bounded by strict total wall-clock budget."""
+    """受严格墙钟总预算（手动强刷默认 5s）约束的行情刷新，超时保留已完成结果并落库。"""
     agg = aggregator or get_quote_aggregator()
     fx_svc = fx_service or get_fx_service()
     qdii_svc = qdii_service or get_qdii_valuation_service()
@@ -360,6 +360,7 @@ async def refresh_portfolio_quotes_budgeted(
                     fresh_fx_to_persist.append(fx_data)
 
     now_done = datetime.now(UTC)
+    # 超时时保留本轮已完成且 as_of >= refresh_started_at 的 QDII 估值，不丢弃有效进展
     if timed_out and qdii_assets:
         for asset in qdii_assets:
             cached_q, _fresh = qdii_svc.get_cached_quote(asset.symbol)
@@ -367,6 +368,7 @@ async def refresh_portfolio_quotes_budgeted(
                 quotes_by_asset_id[asset.id] = cached_q
                 fresh_quotes_to_persist.append(cached_q)
 
+    # 一并落库近 120s 内内存中的新鲜行情与汇率，保障后续 SWR 秒开及离线可用
     for entry in agg._cache.values():
         if not entry.quote.stale and (now_done - entry.quote.as_of).total_seconds() <= 120:
             fresh_quotes_to_persist.append(entry.quote)
@@ -421,11 +423,11 @@ async def refresh_portfolio_quotes_budgeted(
 
 
 def expected_latest_qdii_nav_date(now_utc: datetime) -> date:
-    """Return the latest official trade_date expected to have published for CN_QDII funds."""
+    """计算当前时刻 CN_QDII 理论上已应公布的最新官方净值交易日。"""
     today_sh = now_utc.astimezone(SHANGHAI_TZ).date()
     if today_sh.weekday() < 5:
         return prev_cn_weekday(today_sh)
-    # On weekends, Friday's QDII NAV publishes next Monday; Thursday's is the latest settled bar.
+    # 周末时周五净值须待下周一公布，因此最新已结算官方净值为周四
     friday = today_sh - timedelta(days=today_sh.weekday() - 4)
     return prev_cn_weekday(friday)
 
@@ -439,7 +441,7 @@ async def _refresh_lagging_qdii_official_navs(
     budget_sec: float = 2.5,
     nav_provider: EastMoneyFundNavProvider | None = None,
 ) -> int:
-    """Check EastMoney lsjz on force_refresh when any active QDII official NAV lags behind."""
+    """强刷时若 QDII 官方净值滞后于预期日，在 2.5s 预算内查东财 lsjz 并清理旧缓存。"""
     expected_nav_date = expected_latest_qdii_nav_date(now_utc)
     asset_ids = [a.id for a in qdii_assets]
     rows = (
@@ -533,7 +535,7 @@ async def _persist_closed_equity_bars_and_recalc(
     quotes_by_asset_id: dict[uuid.UUID, QuoteData],
     now_utc: datetime,
 ) -> int:
-    """Persist official closing equity quotes to asset_prices_daily and refresh daily snapshots."""
+    """收盘后经 trade_date == last_close_date 校验将股价落库 asset_prices_daily 并重算快照。"""
     candidates: list[tuple[Asset, QuoteData]] = []
     for asset in assets:
         cls = asset.asset_class.upper()

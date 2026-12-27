@@ -1,3 +1,4 @@
+// 底栏槽位配置、原创矢量 Glyph、中央记账圆章按钮及静态降级底栏。
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/icons/icons.dart';

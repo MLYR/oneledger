@@ -1,4 +1,5 @@
 "use client";
+// 账户全景详情抽屉：展示指标、持仓与绑定币安合约仓位、资金转账及投资流水，并支持一键对账。
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -96,6 +97,7 @@ export function AccountDetailDrawer({
         fetchExchangeFutures().catch(() => null),
       ]);
       const accPositions = (posRes.items ?? []).filter((p) => p.account_id === acc.id);
+      // 通过 spot_account_id 关联该资金账户绑定的币安统一账户/合约连接，同步汇总其净权益与仓位
       const boundConns = (futRes?.connections ?? []).filter((c) => c.spot_account_id === acc.id);
       const boundConnIds = new Set(boundConns.map((c) => c.id));
       const accFutures = (futRes?.positions ?? []).filter((p) => boundConnIds.has(p.connection_id));
@@ -114,7 +116,7 @@ export function AccountDetailDrawer({
           : "cash_tx",
       );
     } catch {
-      // ignore transient error
+      // 忽略瞬时加载异常，避免打断抽屉打开
     } finally {
       setLoading(false);
     }
@@ -126,6 +128,7 @@ export function AccountDetailDrawer({
   }, [account, loadDetail]);
 
   useEffect(() => {
+    // 顶部打开子弹窗（如划转/编辑）时暂停监听 Esc，避免一次按键同时关闭两层浮层
     if (!account || suspended) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -157,6 +160,7 @@ export function AccountDetailDrawer({
   }
 
   return (
+    // 使用 z-40，确保低于划转/编辑/投资等子弹窗层级（z-50 及 z-[60]），防止遮挡上层弹窗
     <div
       className="ol-overlay-backdrop fixed inset-0 z-40 flex justify-end"
       role="dialog"

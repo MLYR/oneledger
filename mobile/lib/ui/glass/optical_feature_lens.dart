@@ -1,11 +1,12 @@
+// 焦点卡片与主题工作室实时预览共用的标准 `prism_ui` 折射/磨砂玻璃底材层。
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../theme/optical_tokens.dart';
 import 'optical_glass_host.dart';
 
-/// Compact lead cards and the studio preview use Prism's regular material.
-/// Keep the child mounted when the system changes its transparency policy.
+/// 紧凑主卡片与工作室预览卡片的 `prism_ui` 常规玻璃材质包装；
+/// 系统切换透明策略时保留 [child] 挂载，避免子树状态丢失。
 class OpticalFeatureLens extends StatelessWidget {
   const OpticalFeatureLens({
     super.key,
@@ -42,7 +43,7 @@ class OpticalFeatureLens extends StatelessWidget {
                 : ColoredBox(color: theme.surface),
           ),
         ),
-        // The adjustable scrim is inside Prism's rim.
+        // 可调半透明遮罩内缩 1px，避免盖住 `prism_ui` 玻璃边缘高光。
         if (glass)
           Positioned.fill(
             left: 1,

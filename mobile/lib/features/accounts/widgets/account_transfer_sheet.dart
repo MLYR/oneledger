@@ -64,6 +64,7 @@ class _AccountTransferSheetState extends ConsumerState<_AccountTransferSheet> {
     super.initState();
     final accs = widget.accounts;
     if (widget.isRepayment && widget.initialTo != null) {
+      // 还款模式默认锁定目标信用卡，并优先挑选非负债账户作为转出方。
       _toId = widget.initialTo!.id;
       final cashFallback = accs.firstWhere(
         (a) => a.id != _toId && !a.isLiability,
@@ -76,6 +77,7 @@ class _AccountTransferSheetState extends ConsumerState<_AccountTransferSheet> {
       _toId = widget.initialTo?.id ?? (other.isNotEmpty ? other.first.id : null);
     }
 
+    // 信用卡还款自动预填当前待还金额（正值），免去手动核对。
     final presetDebt = widget.isRepayment &&
             widget.initialTo != null &&
             widget.initialTo!.debtAmount > Decimal.zero
@@ -126,6 +128,7 @@ class _AccountTransferSheetState extends ConsumerState<_AccountTransferSheet> {
       return;
     }
     Decimal? toAmount;
+    // 跨币种划转时 toAmount 允许留空，交由后端按实时汇率折算。
     final crossCurrency = from.currency != to.currency;
     if (crossCurrency && _toAmountCtrl.text.trim().isNotEmpty) {
       toAmount = MoneyUtils.tryParse(_toAmountCtrl.text);

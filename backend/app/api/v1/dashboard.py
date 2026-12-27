@@ -1,3 +1,5 @@
+"""看板聚合接口：提供今日总览、净值与收益走势、区间归因、收支分析及历史快照回补。"""
+
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -68,6 +70,7 @@ def _user_tz(tz_name: str) -> ZoneInfo:
         return ZoneInfo("Asia/Shanghai")
 
 
+# 今日总览：并行整合账户现金/负债、已结算与盘中估值双口径持仓市值、近期走势及月度脉搏。
 @router.get(
     "/dashboard/today",
     response_model=DashboardTodayResponse,
@@ -167,7 +170,7 @@ async def get_dashboard_today(
             )
         )
 
-    # Sort movers by live intraday magnitude if any active live market, else yesterday settled
+    # 波动榜排序优先采用盘中实时盈亏绝对值，休市无盘中数据时回落昨日已结算盈亏。
     def _mover_key(x: Any) -> Decimal:
         if x.live_pnl_base is not None:
             return abs(Decimal(x.live_pnl_base or "0"))
@@ -198,7 +201,7 @@ async def get_dashboard_today(
         for item in sorted_movers
     ]
 
-    # Recent snapshots for overview spark-trend
+    # 截取近 30 个日快照点，供总览页迷你趋势折线图与累计收益展示。
     recent_snaps = (
         await db.execute(
             select(NetWorthSnapshot)
@@ -226,7 +229,7 @@ async def get_dashboard_today(
             )
         )
 
-    # Today's expenses & income
+    # 统计用户本地今日的日常收支（剔除 investment_link 投资联动转账）。
     tx_rows = (
         await db.execute(
             select(Transaction)
@@ -339,6 +342,7 @@ async def get_dashboard_today(
     )
 
 
+# 构建投资走势与绩效归因（供 /dashboard/trends 与 /dashboard/investment-stats 复用）。
 async def _build_investment_trends(
     db: AsyncSession,
     *,
@@ -389,7 +393,7 @@ async def _build_investment_trends(
 
     snapshots = (await db.execute(stmt)).scalars().all()
 
-    # Map symbol -> active position_id so rows in /trends can click through to PositionDetailDrawer
+    # 建立 symbol -> 持仓 ID 映射，便于走势页明细行点击下钻到持仓详情抽屉。
     pos_rows = (
         await db.execute(
             select(Position.id, Asset.symbol)
@@ -503,7 +507,7 @@ async def _build_investment_trends(
             }
         )
 
-    # Aggregate non-investment-link income by local day and month
+    # 按用户本地自然日与月份聚合非投资联动收入，补齐日快照中的收支对比口径。
     daily_inc: dict[date, Decimal] = {}
     monthly_inc: dict[str, Decimal] = {}
     _, inc_end_utc = user_day_bounds_utc(win_end, current_user.timezone)
@@ -671,6 +675,7 @@ async def get_dashboard_expenses(
     )
 
 
+# 手动回补历史快照：单次上限 366 天，自动裁剪早于首笔投资交易及晚于今日的无效区间。
 @router.post(
     "/admin/snapshots/backfill",
     response_model=SnapshotBackfillResponse,

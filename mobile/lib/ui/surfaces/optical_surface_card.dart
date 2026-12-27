@@ -1,11 +1,11 @@
+// 光学玻璃卡片与折叠信息条：焦点卡共享单层折射底材，普通列表零额外滤镜与纹理开销。
 import 'package:material_ui/material_ui.dart';
 
 import '../glass/optical_feature_lens.dart';
 import '../motion/optical_breathing_rim.dart';
 import '../theme/optical_tokens.dart';
 
-/// Optical feature plates share one clipped lead layer; ordinary lists do
-/// not allocate a filter, capture a texture, or duplicate a light field.
+/// 光学焦点卡片共享单层裁切底材；普通列表不分配滤镜、不捕获纹理、不复制光场。
 class OpticalSurfaceCard extends StatelessWidget {
   const OpticalSurfaceCard({
     super.key,
@@ -29,15 +29,14 @@ class OpticalSurfaceCard extends StatelessWidget {
   final bool emphasized;
   final bool heroHighlight;
 
-  /// OneLedger alias for [heroHighlight] + [emphasized].
+  /// OneLedger 别名：等价于同时开启 [heroHighlight] 与 [emphasized]。
   final bool highlighted;
 
-  /// Wraps this card in [OpticalBreathingRim] when enabled by user theme settings.
+  /// 当用户主题开启呼吸描边时，为卡片外层包裹 [OpticalBreathingRim]。
   final bool breathing;
   final bool focused;
 
-  /// Low-relief content group. It owns a reading surface even on the tonal
-  /// background, without a shadow, filter, or separate refracting layer.
+  /// 低浮雕内容分组：即使在色调背景上也保留清晰阅读底面，但无阴影、无滤镜与独立折射层。
   final bool flat;
 
   final Color? backgroundColor;
@@ -52,8 +51,7 @@ class OpticalSurfaceCard extends StatelessWidget {
     return OpticalTheme.of(context).canvasInk(preferred);
   }
 
-  // Keep label ink legible across the actual paint stack. The source bitmap
-  // can be arbitrary, so bound it with the two extremes after the real scrim.
+  // 按真实合成层堆栈校准前景文字对比度；壁纸位图内容任意，因此结合实际 scrim 的明暗极值兜底。
   static Color inkOnCard(
     BuildContext context,
     Color preferred, {
@@ -154,8 +152,7 @@ class OpticalSurfaceCard extends StatelessWidget {
   }
 }
 
-/// Compact disclosure for reference information. Keep the current state in
-/// the title even when the detailed explanation is folded away.
+/// 用于参考说明的紧凑折叠条：即使详情折叠，标题栏仍保留当前状态摘要。
 class OpticalDisclosure extends StatefulWidget {
   const OpticalDisclosure({
     super.key,

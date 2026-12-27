@@ -1,3 +1,5 @@
+"""数据摄入 Schema：覆盖 AI 解析草稿、快捷记账 Webhook 以及微信/支付宝 CSV 导入模型。"""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -13,6 +15,7 @@ class AiParseTextRequest(BaseModel):
     reference_time: datetime | None = None
 
 
+# AI 解析草稿仅用于前端预填与确认，不直接落库。
 class AiTransactionDraft(BaseModel):
     tx_type: TxType = "expense"
     amount: DecimalStr | None = None
@@ -37,7 +40,7 @@ class AiParseResponse(BaseModel):
 
 
 class ShortcutTransactionRequest(BaseModel):
-    # Mode 1: structured fields
+    # 模式 1：结构化字段直传，直接按标准记账校验入账。
     tx_type: TxType | None = None
     amount: Decimal | None = Field(default=None, gt=Decimal("0"))
     currency: str | None = Field(default=None, min_length=3, max_length=10)
@@ -50,7 +53,7 @@ class ShortcutTransactionRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
     tags: list[str] = Field(default_factory=list)
     occurred_at: datetime | None = None
-    # Mode 2: raw_text (or alias text)
+    # 模式 2：传入 raw_text 交由 AI 解析；auto_commit=False 时仅返回预览草稿。
     raw_text: str | None = Field(default=None, max_length=2000)
     auto_commit: bool = False
 
@@ -62,6 +65,7 @@ class ShortcutTransactionResponse(BaseModel):
     message: str
 
 
+# CSV 导入预览行：dedup_hash 用于库内去重及同文件内防重检测。
 class CsvImportPreviewItem(BaseModel):
     row_index: int
     provider: Literal["alipay", "wechat"]

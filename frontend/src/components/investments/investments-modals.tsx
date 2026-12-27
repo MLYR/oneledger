@@ -1,4 +1,5 @@
 "use client";
+// 投资页弹窗与抽屉聚合容器：集中管理详情抽屉、交易抽屉、账户迁移、QDII 配置及删除确认。
 
 import {
   type InvestmentConfirmState,
@@ -41,6 +42,7 @@ interface InvestmentsModalsProps {
 }
 
 export function InvestmentsModals(props: InvestmentsModalsProps) {
+  // 子弹窗打开时挂起持仓详情抽屉的 Esc 监听，避免按键同时关闭两层浮层
   const hasModal =
     props.drawerOpen ||
     Boolean(props.movingPosition) ||

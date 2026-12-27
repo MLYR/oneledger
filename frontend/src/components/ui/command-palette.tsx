@@ -1,4 +1,5 @@
 "use client";
+// 全局命令面板（⌘K）：集成页面导航、主题/涨跌色/隐私切换、口径术语查阅与跨市场标的防抖搜索。
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -59,6 +60,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // 关键词满 2 字符时 280ms 防抖请求后端搜索，并用 cancelled 标记防止乱序响应覆盖
   useEffect(() => {
     const q = query.trim();
     if (!open || q.length < 2) {

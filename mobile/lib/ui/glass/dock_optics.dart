@@ -1,3 +1,4 @@
+// 共享 `prism_ui` 底栏的液态玻璃胶囊与折射透镜 Shader 材质契约。
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
@@ -8,10 +9,9 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../theme/optical_tokens.dart';
 import 'optical_glass_host.dart';
 
-/// Material contract of Prism's FloatingNavigationBar. Its private lens is
-/// tied to a glyph + label destination and pointer-up navigation. Share the
-/// actual Prism pill and lens shaders here without giving a settings gesture
-/// navigation semantics, a fling, or a second glass host.
+/// 复用 `prism_ui` 浮动底栏的胶囊与透镜材质契约。
+/// 原生底栏私有透镜绑定了图标+文案与抬手跳转语义；此处仅共享其 pill/lens Shader，
+/// 避免给设置项手势误加导航语义、惯性抛甩或重复挂载第二套玻璃宿主。
 class DockOptics {
   DockOptics._(this.colors, this.liquid, this.plain, this.theme);
 
@@ -83,8 +83,7 @@ class DockOptics {
   late final Color outsideInk = plain
       ? theme.bubbleInk
       : OpticalThemeData.legibleOn(colors.onSurfaceVariant, _track, minimum: 5);
-  // Correct only low-contrast accents. Unlike navigation glyphs, small
-  // preference labels need a full text-contrast budget on the actual platter.
+  // 仅修正低对比度强调色：不同于纯图标 Glyph，小号设置文案在底盘上需要更高对比度预算。
   late final Color selectedInk = plain
       ? colors.onPrimary
       : OpticalThemeData.legibleOn(
@@ -129,8 +128,7 @@ class DockOptics {
     );
   }
 
-  /// The shader must see the actual rail, not an opaque primary-color
-  /// rectangle. Shadows sit outside the ink mask, never inside its clip.
+  /// 渲染滑块/标签的折射透镜标记；Shader 必须透视真实轨道而非不透明主色块，阴影置于裁切外层。
   Widget marker(double lift, {Key? key, required Widget child}) {
     final raised = liquid && lift > 0;
     return DecoratedBox(
@@ -168,8 +166,7 @@ class DockOptics {
   }
 }
 
-/// Evaluate the same physical curve as the dock on a bounded implicit clock.
-/// Pointer drags bypass the clock so ink and slot never lag behind a finger.
+/// 在有界隐式时钟上复用与底栏一致的物理弹簧曲线；手指拖拽时直接绕过时钟避免滞后。
 class _DockSpring extends Curve {
   _DockSpring(Duration duration, double bounce)
     : seconds = duration.inMicroseconds / Duration.microsecondsPerSecond,

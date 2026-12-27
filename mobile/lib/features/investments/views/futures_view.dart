@@ -42,6 +42,7 @@ class FuturesView extends ConsumerWidget {
       data: (ov) {
         final mmr = ov.primaryUniMmr;
         final mmrText = mmr != null ? trimDecimalText(mmr, maxDecimals: 2) : '--';
+        // 24h 净盈亏 = 已实现盈亏 + 资金费净额 − 手续费。
         final pnl24h = ov.totalRealized24hUsd +
             ov.totalFunding24hUsd -
             ov.totalCommission24hUsd;
@@ -94,6 +95,7 @@ class FuturesView extends ConsumerWidget {
                           color: _pnlColor(theme, pnl24h),
                         ),
                       ),
+                      // 风险率 uniMMR 与账户风控状态码并列展示，缺省时回退 `--`。
                       Expanded(
                         child: _FutKpi(
                           label: '风险率 (uniMMR)',
@@ -178,6 +180,7 @@ class _PositionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
+    // 多/空方向色跟随用户 CN/Global 涨跌色盘偏好，与盈亏数值语义保持一致。
     final sideColor = pos.isLong ? theme.finance.pnlUp : theme.finance.pnlDown;
     final pnlColor = pos.unrealizedPnlUsd > Decimal.zero
         ? theme.finance.pnlUp

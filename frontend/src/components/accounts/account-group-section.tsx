@@ -1,4 +1,5 @@
 "use client";
+// 账户分组网格区块：按资金/投资/负债分组渲染账户卡片，编排 GSAP 入场与进度条动效。
 
 import { useEffect, useRef } from "react";
 import { Briefcase, CreditCard, Wallet } from "lucide-react";
@@ -88,6 +89,7 @@ export function AccountGroupSection({
               privacyHidden={privacyHidden}
               canReorder={list.length > 1 && !acc.is_archived}
               disableUp={idx === 0}
+              // 禁止活跃账户向后跨越已归档账户，维持排序边界清晰
               disableDown={idx === list.length - 1 || Boolean(list[idx + 1]?.is_archived)}
               onSelect={onSelect}
               onArchive={onArchive}

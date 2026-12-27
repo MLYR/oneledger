@@ -1,3 +1,5 @@
+"""行情与 QDII Schema：定义资产检索、实时报价、汇率及 QDII 估值映射配置模型。"""
+
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -7,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.ledger import DecimalStr
 
+# 支持的资产类别及 QDII 估值模式（自动三级回退 | 代理指数 | 前十大重仓）。
 AssetClass = Literal[
     "CN_STOCK",
     "HK_STOCK",
@@ -32,6 +35,7 @@ class AssetSearchResponse(BaseModel):
     items: list[AssetSearchItem] = Field(default_factory=list)
 
 
+# 实时报价项：QDII 盘中估值须标记 is_estimated=True 并携带 valuation_tier/detail。
 class QuoteItemOut(BaseModel):
     asset_id: uuid.UUID | None = None
     asset_class: AssetClass
@@ -96,6 +100,7 @@ class QdiiPresetItem(BaseModel):
     fx_pair: str
 
 
+# QDII 估值配置输出：含重仓股行情、加权覆盖度与估算权益涨跌幅。
 class QdiiValuationConfigOut(BaseModel):
     asset_id: uuid.UUID
     symbol: str

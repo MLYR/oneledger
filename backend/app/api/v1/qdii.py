@@ -1,3 +1,5 @@
+"""QDII 估值配置接口：维护代理指数/重仓映射、重仓行情实时估算与官方净值手动回补。"""
+
 import asyncio
 import logging
 import uuid
@@ -51,6 +53,8 @@ def _preset_items() -> list[QdiiPresetItem]:
     ]
 
 
+# 序列化 QDII 估值配置并附带前十大重仓实时行情及估算权益涨跌幅；
+# 常规读请求走 cache_only 非阻塞模式，force_refresh=True 受 5s 总预算约束并落库刷新结果。
 async def serialize_config_with_quotes(
     asset: Asset,
     cfg: QdiiValuationConfig | None,
@@ -98,6 +102,7 @@ async def serialize_config_with_quotes(
     quotes_by_key: dict[tuple[str, str], QuoteData] = {}
     if by_market:
         aggregator = get_quote_aggregator()
+        # 先从 PostgreSQL 持久化缓存预热内存，标记过期以便仅在后台或强刷时更新。
         if db is not None:
             persist_keys = [
                 ("US_STOCK" if mkt == "INDEX" else mkt, sym)
@@ -133,6 +138,7 @@ async def serialize_config_with_quotes(
                 )
                 return mkt, {}
 
+        # 强刷模式下并发拉取各市场行情，整体受 5s 超时预算限制，超时任务取消后回退缓存。
         if force_refresh and db is not None:
             tasks = [
                 asyncio.create_task(_safe_fetch_market(mkt, syms))
@@ -295,6 +301,7 @@ async def get_qdii_valuation_config(
     return await serialize_config_with_quotes(asset, cfg, db=db, force_refresh=force_refresh)
 
 
+# 保存配置后立即失效对应基金的 QDII 估值内存缓存，确保下次读取按新映射生效。
 @router.put(
     "/assets/{asset_id}/qdii-config",
     response_model=QdiiValuationConfigOut,
@@ -379,6 +386,7 @@ async def refresh_qdii_top10_endpoint(
     return await serialize_config_with_quotes(asset, cfg, db=db, force_refresh=True)
 
 
+# 手动回补近 N 天基金官方净值，覆盖估算条并触发受影响日期的日快照重算。
 @router.post(
     "/assets/qdii/backfill",
     response_model=QdiiBackfillResponse,

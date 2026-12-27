@@ -1,4 +1,5 @@
 "use client";
+// 投资页顶部 KPI 卡片与横向资产结构条：展示总市值、已结算/今日实时盈亏及标的/汇率损益拆解。
 
 import { useEffect, useRef } from "react";
 import {
@@ -39,6 +40,7 @@ export function InvestmentsSummary({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
   const slices = summary?.allocation_by_class ?? [];
   const pendingCnt = summary?.pending_nav_count ?? 0;
+  // 按用户本地日期判断最新已结算归属「今日」还是「昨日」（例如 7×24 加密或盘后结算场景）
   const todayLocalStr = formatLocalDate(new Date().toISOString());
   const settledLabel =
     summary?.latest_settled_date === todayLocalStr ? "今日已结算" : "昨日已结算";
@@ -221,7 +223,7 @@ export function InvestmentsSummary({
         </SpotlightCard>
       </div>
 
-      {/* Horizontal Allocation Bar */}
+      {/* 持仓资产结构横向占比条 */}
       {slices.length > 0 ? (
         <div className="ol-surface-card px-5 py-3.5" onMouseLeave={hideTooltip}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

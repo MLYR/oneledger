@@ -6,10 +6,14 @@ import android.service.notification.StatusBarNotification
 import java.util.UUID
 
 /**
- * 监听微信/支付宝/招商银行/云闪付及银行动账短信通知，严格过滤敏感内容。
+ * 通知栏动账采集服务：监听微信/支付宝/招商银行/云闪付及银行动账短信。
+ *
+ * 跳过常驻通知与含敏感词内容，对微信额外校验支付标题/文案避免误抓普通聊天消息，
+ * 并按 `notif|pkg|direction|amount` 签名在 2 秒内去重后推入 [AutoEventHub]。
  */
 class OneLedgerNotificationService : NotificationListenerService() {
 
+    /** 接收通知到达回调，完成来源识别、动账关键词与金额校验后投递脱敏事件。 */
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         val notification = sbn.notification ?: return
@@ -65,6 +69,7 @@ class OneLedgerNotificationService : NotificationListenerService() {
         )
     }
 
+    /** 按包名优先匹配目标应用，系统短信包与通用标题则进一步核验银行/云闪付特征词。 */
     private fun resolveSourceApp(pkg: String, title: String, combined: String): String? {
         return when {
             pkg == "com.tencent.mm" -> "wechat"
@@ -81,6 +86,7 @@ class OneLedgerNotificationService : NotificationListenerService() {
         }
     }
 
+    /** 二次校验微信通知标题或正文，防止将普通好友聊天中包含金额的文本误判为支付。 */
     private fun isWechatPaymentNotification(title: String, text: String): Boolean {
         return WECHAT_PAYMENT_TITLES.any { title.contains(it) } ||
             WECHAT_PAYMENT_PATTERNS.any { text.contains(it) }

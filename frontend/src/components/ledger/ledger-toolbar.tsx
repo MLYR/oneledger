@@ -1,4 +1,5 @@
 "use client";
+// 记账页工具栏：切换流水/预算/周期模块、步进月份、开关全部历史视图及跳转分类管理。
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";

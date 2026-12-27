@@ -1,3 +1,4 @@
+// 核心基础设施 Riverpod Provider 汇集（存储、生物识别、Drift 库、Dio 与 Outbox）。
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

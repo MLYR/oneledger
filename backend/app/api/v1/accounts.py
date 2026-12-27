@@ -1,3 +1,5 @@
+"""账户管理接口：账户 CRUD、汇总资产看板、余额校准、账本对账与每日余额历史查询。"""
+
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -37,6 +39,7 @@ from app.services.snapshot import (
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 
+# 将账户类型归入三大展示分组：信用卡->负债，券商/交易所资金->投资，其余->现金。
 def classify_account_group(account_type: str) -> AccountGroup:
     if account_type == "credit_card":
         return "liability"
@@ -45,6 +48,7 @@ def classify_account_group(account_type: str) -> AccountGroup:
     return "cash"
 
 
+# 汇总各账户现金余额、持仓市值（含合约权益）与当月日常收支（剔除投资联动流水）。
 @router.get(
     "/summary",
     response_model=AccountsSummaryResponse,
@@ -77,6 +81,7 @@ async def get_accounts_summary(
             fx_cache[c] = await get_fx_rate_as_of(db, c, base_ccy, today_local)
         return fx_cache[c]
 
+    # 复用 list_positions 的 SWR/强刷缓存逻辑，确保账户页与持仓页投资口径一致。
     pos_res = await list_positions(
         include_closed=False,
         force_refresh=force_refresh,
@@ -102,6 +107,7 @@ async def get_accounts_summary(
         if item.is_estimated:
             pos_est_by_acc[aid] = True
 
+    # 叠加各交易所连接的统一账户/合约权益及当日与未实现盈亏到对应绑定资金账户。
     futures_agg = await get_user_futures_aggregate(db, current_user.id, today_local, _rate)
     for aid, bucket in futures_agg.by_account_id.items():
         pos_mv_by_acc[aid] = pos_mv_by_acc.get(aid, ZERO) + bucket.equity_base
@@ -254,6 +260,7 @@ async def create_account(
     return AccountOut.model_validate(acc)
 
 
+# 更新账户属性；传入 calibrated_balance 时同步平移 initial_balance 保证流水重算仍守恒。
 @router.patch("/{account_id}", response_model=AccountOut, operation_id="updateAccount")
 async def update_account(
     account_id: uuid.UUID,
@@ -261,6 +268,7 @@ async def update_account(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> AccountOut:
+    # 加行锁更新账户校准余额，避免与并发流水入账产生覆盖写冲突。
     acc = await db.scalar(
         select(Account)
         .where(Account.id == account_id, Account.user_id == current_user.id)
@@ -289,6 +297,7 @@ async def update_account(
     return AccountOut.model_validate(acc)
 
 
+# 账户删除采用软归档（is_archived=True），保留历史流水与快照完整性。
 @router.delete(
     "/{account_id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="archiveAccount"
 )
@@ -309,6 +318,7 @@ async def archive_account(
     await db.commit()
 
 
+# 重算期初余额与全部流水合计，对比 current_balance；auto_fix=True 时自动修正差异。
 @router.post(
     "/{account_id}/reconcile",
     response_model=AccountReconcileResponse,

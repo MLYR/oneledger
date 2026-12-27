@@ -1,3 +1,5 @@
+"""支付宝与微信官方 CSV 账单解析服务：编码探测、非现金流过滤、去重指纹与自动分类匹配。"""
+
 import csv
 import hashlib
 import io
@@ -33,7 +35,7 @@ class CsvParseResult:
 
 
 def decode_csv_bytes(raw: bytes) -> tuple[str, str]:
-    """Decode uploaded CSV bytes trying UTF-8 BOM/UTF-8 then GB18030/GBK."""
+    """按 UTF-8 BOM/UTF-8 → GB18030/GBK 顺序探测解码上传的 CSV 账单字节流。"""
     for enc in ENCODINGS_TO_TRY:
         try:
             return raw.decode(enc), enc
@@ -91,6 +93,7 @@ def compute_dedup_hash(
     counterparty: str,
     item_desc: str,
 ) -> str:
+    """生成 SHA-256 去重指纹：拼接渠道、外部单号、UTC 时间、类型、金额、交易对方与商品。"""
     normalized_time = occurred_at.astimezone(UTC).isoformat()
     payload = "|".join(
         [
@@ -109,6 +112,7 @@ def compute_dedup_hash(
 def _detect_header_and_provider(
     rows: list[list[str]],
 ) -> tuple[int, ProviderType, dict[str, int]]:
+    # 支付宝与微信官方 CSV 前几十行常含统计摘要，前 60 行内扫描同时含时间与金额的表头行。
     for idx, row in enumerate(rows[:60]):
         normalized = [_clean_cell(c) for c in row]
         col_map = {name: i for i, name in enumerate(normalized) if name}
@@ -269,6 +273,7 @@ def parse_bill_csv(
             tx_type: Literal["expense", "income", "transfer"] = "expense"
         elif raw_flow in ("收入", "已收入"):
             tx_type = "income"
+        # 不计收支/中性交易仅在命中退款关键词时转记为收入，其余直接过滤防虚增收支。
         elif raw_flow in NON_CASHFLOW_MARKERS or not raw_flow:
             if is_refund:
                 tx_type = "income"

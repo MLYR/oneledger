@@ -1,3 +1,4 @@
+// 光学主题向 `prism_ui` 与 Flutter Material 3 `ThemeData` 的映射扩展与按钮高光层。
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -33,6 +34,7 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
         shape: roundedActionShape,
       );
 
+  /// 生成统一圆角与玻璃高光层的 `prism_ui` 按钮主题配置。
   prism.ButtonThemeData get prismButtons => prism.ButtonThemeData(
         icon: prism.ButtonStyle.from(
           minimumSize: const Size.square(48),
@@ -61,6 +63,7 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
             .merge(_prismActionStyle),
       );
 
+  /// 映射为 `prism_ui` 控件体系使用的色彩方案与字体配置。
   prism.ThemeData get prismTheme => prism.ThemeData(
         scaffoldBackgroundColor: background,
         fontFamily: fontFamily,
@@ -88,6 +91,7 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
         ),
       );
 
+  /// 映射为 Flutter Material 3 `ThemeData`（统一圆角、输入框、SnackBar、开关与排版）。
   ThemeData toMaterialTheme() {
     final brightness = isDark ? Brightness.dark : Brightness.light;
     final scheme = ColorScheme(
@@ -289,6 +293,7 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
       );
 }
 
+/// 为可用按钮提供轻量弹性按压形变反馈。
 Widget opticalActionLayer(
   BuildContext context,
   Set<WidgetState> states,
@@ -305,6 +310,7 @@ Widget opticalActionLayer(
   );
 }
 
+/// 为圆角按钮叠加顶部镜面高光，并在按压且允许折射时挂载透镜效果。
 Widget opticalRoundedButtonLayer(
   BuildContext context,
   Set<WidgetState> states,

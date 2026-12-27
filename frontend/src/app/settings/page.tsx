@@ -1,4 +1,5 @@
 "use client";
+// 系统设置页：管理外观与涨跌色、行情刷新模式、账本基准与 AI 配置、交易所连接、2FA 及分类树。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -52,6 +53,7 @@ export default function SettingsPage() {
   const loadSettings = useCallback(async () => {
     setError(null);
     try {
+      // 先等待进行中的偏好 PATCH 落库，再携带版本号拉取服务端设置，防止覆盖本地刚切换的偏好
       await waitForPendingPrefsSync();
       const versionBeforeFetch = getPrefsVersion();
       const res = await getSettings();

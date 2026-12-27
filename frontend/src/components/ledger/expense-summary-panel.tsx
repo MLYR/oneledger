@@ -1,4 +1,5 @@
 "use client";
+// 月度总预算与分类预算管理面板：展示执行进度、日均可用额度并支持增删改。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PiggyBank, Trash2 } from "lucide-react";
@@ -23,6 +24,7 @@ interface ExpenseSummaryPanelProps {
   onBudgetSaved: () => void;
 }
 
+// 使用 BigInt 做整数除法四舍五入，计算剩余日均可用金额避免浮点误差
 function divScaledByInt(amountStr: string, divisor: number): string {
   const scaled = parseDecimalScaled(amountStr);
   if (scaled === null || scaled <= 0n || divisor <= 0) return "0.00";
@@ -53,6 +55,7 @@ export function ExpenseSummaryPanel({
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const budgets = useMemo(() => stats?.budgets ?? [], [stats]);
+  // category_id 为 null 代表当月全局总预算，否则归属对应一级支出分类
   const totalBudget = useMemo(() => budgets.find((b) => b.category_id === null) ?? null, [budgets]);
   const categoryBudgets = useMemo(() => budgets.filter((b) => b.category_id !== null), [budgets]);
   const budgetedCatIds = useMemo(

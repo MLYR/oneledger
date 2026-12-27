@@ -1,3 +1,4 @@
+// 日期区间预设配置及 ISO 日期（YYYY-MM-DD）本地时区安全解析/格式化工具。
 export interface IsoDateRange {
   start: string;
   end: string;

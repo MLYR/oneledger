@@ -1,6 +1,6 @@
 /**
- * Exact BigInt-backed fixed-point decimal helpers for financial UI calculations.
- * Zero JS Number() arithmetic is used to avoid IEEE-754 floating-point drift.
+ * 财务 UI 专用定点十进制运算工具（基于 BigInt 缩放实现）。
+ * 全程禁用 JS Number() 参与计算，彻底避免 IEEE-754 浮点精度漂移。
  */
 
 export const DECIMAL_SCALE = 10;
@@ -8,8 +8,8 @@ const SCALE_FACTOR = 10_000_000_000n; // 10^10
 const DECIMAL_RE = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 
 /**
- * Parse a decimal string into a fixed-point bigint scaled by 10^10 (half-up).
- * Returns null for empty, null, or malformed inputs.
+ * 将十进制字符串按 10^10 倍率解析为定点 BigInt（四舍五入 half-up）。
+ * 空值或非法格式统一返回 null，避免误转成 0 掩盖脏数据。
  */
 export function parseDecimalScaled(raw?: string | null): bigint | null {
   if (raw === undefined || raw === null) return null;
@@ -30,8 +30,8 @@ export function parseDecimalScaled(raw?: string | null): bigint | null {
 }
 
 /**
- * Format a 10^10-scaled bigint into a fixed-decimal string (half-up).
- * Normalizes -0.00 cleanly to 0.00.
+ * 将 10^10 定点 BigInt 格式化为指定小数位字符串（half-up 四舍五入）。
+ * 归零时统一输出正值（如 0.00），避免出现 -0.00。
  */
 export function formatScaledDecimal(value: bigint, decimals = 2): string {
   const safeDec = Math.max(0, Math.min(DECIMAL_SCALE, decimals));
@@ -59,7 +59,8 @@ export function formatScaledDecimal(value: bigint, decimals = 2): string {
 }
 
 /**
- * Exact numeric comparison between two decimal strings (-1, 0, 1).
+ * 对两个十进制字符串做精确数值比较，返回 -1 / 0 / 1。
+ * 空值统一排在有效数值之前，便于表格排序稳定。
  */
 export function compareDecimalStrings(a?: string | null, b?: string | null): number {
   const va = parseDecimalScaled(a);
@@ -83,8 +84,8 @@ export function isNegativeDecimal(raw?: string | null): boolean {
 }
 
 /**
- * Compute (numerator / denominator) * 100 rounded to 2 decimal places using BigInt.
- * Returns null if denominator <= 0.
+ * 使用 BigInt 计算 (numerator / denominator) * 100 并保留 2 位小数。
+ * 分母 <= 0 时返回 null，避免出现 NaN 或 Infinity。
  */
 export function divRatioPct(numerator: bigint, denominator: bigint): string | null {
   if (denominator <= 0n) return null;

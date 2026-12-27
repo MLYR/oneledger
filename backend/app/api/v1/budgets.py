@@ -1,3 +1,5 @@
+"""预算与周期账单接口：月度预算执行进度计算、预算维护及 Cron 周期记账规则管理。"""
+
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -24,6 +26,7 @@ from app.services.snapshot import FX_ONE, MONEY_QUANT, ZERO, get_fx_rate_as_of
 router = APIRouter(tags=["budgets"])
 
 
+# 按用户本地时区计算自然月 [月初, 次月初) 对应的 UTC 半开区间，避免跨时区串月。
 def _month_bounds(year_month: str, tz_name: str) -> tuple[datetime, datetime]:
     year, month = map(int, year_month.split("-"))
     try:
@@ -38,6 +41,7 @@ def _month_bounds(year_month: str, tz_name: str) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
+# 汇总月度支出计算预算进度：剔除投资联动流水；一级分类预算自动叠加其子分类支出。
 @router.get("/budgets", response_model=list[BudgetOut], operation_id="listBudgets")
 async def list_budgets(
     month: str = Query(pattern=r"^\d{4}-\d{2}$"),
@@ -216,6 +220,7 @@ async def list_recurring_rules(
     return [RecurringRuleOut.model_validate(r) for r in rows]
 
 
+# 创建周期规则时按用户主时区预计算首次触发时间 next_run_at。
 @router.post(
     "/recurring-rules",
     response_model=RecurringRuleOut,
@@ -272,6 +277,7 @@ async def update_recurring_rule(
                 "details": {},
             },
         )
+    # 利用 model_fields_set 区分“未传字段”与“显式传入 null 清空转入账户/分类”。
     fields_set = payload.model_fields_set
     if payload.name is not None:
         rule.name = payload.name.strip()
@@ -325,6 +331,7 @@ async def update_recurring_rule(
             rule.category_id = cat.id
         else:
             rule.category_id = None
+    # 转账规则禁止关联分类且转出/转入账户必须不同；非转账规则强制清空 to_account_id。
     if rule.tx_type == "transfer":
         rule.category_id = None
         if rule.to_account_id is None or rule.to_account_id == rule.account_id:

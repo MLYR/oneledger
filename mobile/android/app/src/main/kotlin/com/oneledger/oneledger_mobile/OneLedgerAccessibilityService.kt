@@ -7,10 +7,14 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.util.UUID
 
 /**
- * 监听微信与支付宝支付结果页面文本并提取本地动账事件（2 秒防抖去重）。
+ * 无障碍动账采集服务：仅监听微信与支付宝的支付结果页窗口变化。
+ *
+ * 通过节点数量、深度与总文本长度三道上限避免遍历大树卡顿，丢弃含敏感词页面，
+ * 并基于 `acc|pkg|direction|amount` 签名执行 2 秒去重后推入 [AutoEventHub]。
  */
 class OneLedgerAccessibilityService : AccessibilityService() {
 
+    /** 过滤窗口状态/内容变化与包名白名单，提取金额、收支方向及脱敏摘要后发送 capture 事件。 */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val type = event.eventType
@@ -69,6 +73,7 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         // 无需额外中断状态。
     }
 
+    /** 受节点数、深度与长度限制的 DFS 文本采集，遍历后及时回收子节点引用。 */
     private fun collectNodeTexts(
         node: AccessibilityNodeInfo,
         out: StringBuilder,
@@ -100,6 +105,7 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Android 14 起系统不再要求手动回收无障碍节点，仅在旧版本调用 `recycle()`。 */
     @Suppress("DEPRECATION")
     private fun recycleSafely(node: AccessibilityNodeInfo) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

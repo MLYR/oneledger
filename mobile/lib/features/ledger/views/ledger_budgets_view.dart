@@ -18,6 +18,7 @@ import '../widgets/budget_edit_dialog.dart';
 class LedgerBudgetsView extends ConsumerWidget {
   const LedgerBudgetsView({super.key});
 
+  // 80% 预算使用率进入预警色，超过 100% 切换为超支警示色。
   static final Decimal _warnRatio = Decimal.parse('0.8');
 
   @override
@@ -239,7 +240,7 @@ class _BudgetCard extends StatelessWidget {
       item.usageRatio * MoneyUtils.hundred,
       1,
     );
-    // Progress bar fraction strictly clamped using pure Decimal -> int flex (0..1000)
+    // 进度条占比严格经 Decimal 钳制并转为整数 flex（0..1000），杜绝 double 误差。
     final clampedRatio = item.usageRatio <= Decimal.zero
         ? Decimal.zero
         : (item.usageRatio >= Decimal.one ? Decimal.one : item.usageRatio);

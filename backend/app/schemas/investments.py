@@ -1,3 +1,5 @@
+"""投资持仓 Schema：定义交易事件、持仓估值明细、昨日/今日分层盈亏与持仓详情结构。"""
+
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -9,6 +11,7 @@ from app.schemas.ledger import DecimalStr
 from app.schemas.market import AssetClass
 from app.schemas.settings import MarketRefreshMode
 
+# 投资事件类型：期初/买入/卖出/现金分红/红利再投/拆股/空投/持仓调整。
 InvestmentEventType = Literal[
     "INITIAL",
     "BUY",
@@ -20,10 +23,12 @@ InvestmentEventType = Literal[
     "ADJUST",
 ]
 
+# 单标的行情状态与组合级缓存状态（offline/manual_only 时严禁阻塞外网）。
 LiveQuoteStatus = Literal["live", "estimated", "pending_nav", "closed"]
 QuoteCacheStatus = Literal["live", "stale", "offline", "manual_only"]
 
 
+# 创建投资流水请求；link_cash_account=True 时在同一事务内联动资金账户收支。
 class InvestmentTxCreate(BaseModel):
     account_id: uuid.UUID
     asset_id: uuid.UUID | None = None
@@ -111,6 +116,7 @@ class PositionClassSlice(BaseModel):
     weight_pct: DecimalStr
 
 
+# 单条持仓视图模型：金额与价格均经 DecimalStr 序列化为十进制字符串。
 class PositionItemOut(BaseModel):
     position_id: uuid.UUID
     account_id: uuid.UUID
@@ -153,7 +159,7 @@ class PositionItemOut(BaseModel):
     realized_pnl_base: DecimalStr
     dividend_total_base: DecimalStr
 
-    # Separated yesterday settled vs today live/pending + drilldown metrics
+    # 昨日已结算盈亏与今日实时/待公布盈亏解耦输出，另附权重与回本指标供下钻展示。
     yesterday_pnl_base: DecimalStr | None = None
     yesterday_change_pct: DecimalStr | None = None
     settled_date: date | None = None
@@ -244,6 +250,7 @@ class PositionDetailMetrics(BaseModel):
     cumulative_daily_pnl: DecimalStr = Decimal("0.00")
 
 
+# 持仓详情响应：汇总实时指标、价格走势、每日盈亏归因及历史流水。
 class PositionDetailResponse(BaseModel):
     position: PositionItemOut
     metrics: PositionDetailMetrics

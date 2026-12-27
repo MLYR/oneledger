@@ -175,6 +175,7 @@ class CrossMonthCalendar extends StatelessWidget {
         date.year == selected.year &&
         date.month == selected.month &&
         date.day == selected.day;
+    // 未来日期禁止点击，邻月有效日期回传 isOtherMonth=true 供外层自动切月。
     return _CalendarDayTile(
       date: date,
       isOtherMonth: isOtherMonth,

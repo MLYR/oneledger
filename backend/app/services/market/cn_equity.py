@@ -1,3 +1,5 @@
+"""A 股与场内 ETF 行情源（新浪批量主源、东财备用与日 K/搜索接口）。"""
+
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -23,7 +25,7 @@ def _to_decimal(val: object) -> Decimal | None:
 
 
 def parse_eastmoney_trade_date(raw_ts: object) -> date | None:
-    """Convert EastMoney unix timestamp (f124) into an Asia/Shanghai calendar date."""
+    """将东财 Unix 时间戳字段（f124）转为上海时区交易日期。"""
     if raw_ts in (None, "-", ""):
         return None
     try:
@@ -33,7 +35,7 @@ def parse_eastmoney_trade_date(raw_ts: object) -> date | None:
 
 
 def cn_symbol_to_eastmoney_secid(symbol: str) -> str:
-    """Convert 6-digit A-share/ETF code to EastMoney secid (1=SH, 0=SZ/BJ)."""
+    """将 6 位 A 股/ETF 代码转为东财 secid（1=沪市，0=深市/北交所）。"""
     code = re.sub(r"^(SH|SZ|BJ|\.)", "", symbol.strip().upper())
     code = code.split(".")[0]
     if code.startswith(("5", "6", "9")):
@@ -42,6 +44,7 @@ def cn_symbol_to_eastmoney_secid(symbol: str) -> str:
 
 
 def cn_symbol_to_sina_code(symbol: str) -> str:
+    """将 A 股/ETF 代码转为新浪行情前缀格式（sh/sz/bj）。"""
     code = re.sub(r"^(SH|SZ|BJ)", "", symbol.strip().upper()).split(".")[0]
     if code.startswith(("5", "6", "9")):
         return f"sh{code}"
@@ -51,6 +54,8 @@ def cn_symbol_to_sina_code(symbol: str) -> str:
 
 
 class EastMoneyCnProvider(BaseQuoteProvider):
+    """东财 A 股备用行情源（supports_batch=True，单分片 80 支）。"""
+
     name = "eastmoney_cn"
     supports_batch = True
     batch_size = 80
@@ -91,6 +96,7 @@ class EastMoneyCnProvider(BaseQuoteProvider):
                 continue
             change_pct = _to_decimal(item.get("f3"))
             change_amt = _to_decimal(item.get("f4"))
+            # 东财 f2='-'（盘前/停牌无成交）回退 f18 时，必须忽略 f124 盘前心跳日期
             t_date = parse_eastmoney_trade_date(item.get("f124")) if has_live_trade else None
             out[sym] = QuoteData(
                 asset_class="CN_STOCK",
@@ -108,6 +114,7 @@ class EastMoneyCnProvider(BaseQuoteProvider):
         return out
 
     async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
+        """拉取前复权（fqt=1）日 K 线，单次窗口限制在 1~365 天。"""
         secid = cn_symbol_to_eastmoney_secid(symbol)
         url = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
         params = {
@@ -146,6 +153,7 @@ class EastMoneyCnProvider(BaseQuoteProvider):
         return bars
 
     async def search_assets(self, query: str) -> list[AssetSearchResult]:
+        """按东财联想接口 MktNum 映射沪深（0/1）、港股（116）与美股（105/106/107）。"""
         url = "https://searchapi.eastmoney.com/api/suggest/get"
         params = {
             "input": query,
@@ -199,6 +207,8 @@ class EastMoneyCnProvider(BaseQuoteProvider):
 
 
 class SinaCnProvider(BaseQuoteProvider):
+    """新浪 A 股主行情源（批量 80 支/分片，需 GBK 解码并携带 Referer）。"""
+
     name = "sina_cn"
     supports_batch = True
     batch_size = 80
@@ -269,6 +279,7 @@ class SinaCnProvider(BaseQuoteProvider):
             name = parts[0].strip() or sym
             prev_close = _to_decimal(parts[2])
             price = _to_decimal(parts[3])
+            # 盘前集合竞价或停牌时现价字段为 0，回退至昨收价兜底
             if price is None or price <= Decimal("0"):
                 price = prev_close
             if price is None or price <= Decimal("0"):

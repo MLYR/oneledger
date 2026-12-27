@@ -1,4 +1,5 @@
 "use client";
+// 周期账单规则新建/编辑弹窗：支持全量字段编辑及 5 段 Cron 表达式预设与中文预览。
 
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
@@ -117,6 +118,7 @@ export function LedgerRecurringDialog({
   const accountOptions = useMemo<UiSelectOption[]>(() => {
     const list = [...activeAccounts];
     const existingIds = new Set(list.map((a) => a.id));
+    // 编辑历史规则时若原关联账户已归档，仍需保留该选项以免下拉回显为空
     for (const id of [editingRule?.account_id, editingRule?.to_account_id]) {
       if (!id || existingIds.has(id)) continue;
       const archived = accounts.find((a) => a.id === id);
@@ -133,6 +135,7 @@ export function LedgerRecurringDialog({
 
   function handleTxTypeChange(next: "expense" | "income" | "transfer") {
     setTxType(next);
+    // 切换为转账或变更收支方向时清空旧分类，防止跨类型残留非法 category_id
     if (next === "transfer") {
       setCategoryId("");
       if (!toAccountId || toAccountId === accountId) {

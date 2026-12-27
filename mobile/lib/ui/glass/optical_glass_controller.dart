@@ -1,3 +1,4 @@
+// 光学玻璃档位与帧预算自动降级控制器（实际着色器与纹理图集由 `prism_ui` 管理）。
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +44,7 @@ class OpticalGlassHostController extends ChangeNotifier {
 
   bool _disposed = false;
 
+  /// 写入单帧耗时并在超预算时两阶段降级：先切至 `preferStandard`，连续确认窗超标再锁定帧预算降级。
   void recordFrameDurationMs(double frameDurationMs) {
     if (_disposed) return;
     final wasDowngraded = _frameGate.isDowngraded;
@@ -56,6 +58,7 @@ class OpticalGlassHostController extends ChangeNotifier {
     }
   }
 
+  /// 采集渲染管线帧耗时（取 build 与 raster 较大值作为瓶颈时长）。
   void recordFrameTimings(List<ui.FrameTiming> timings) {
     for (final timing in timings) {
       final build = timing.buildDuration.inMicroseconds;

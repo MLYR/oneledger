@@ -1,3 +1,4 @@
+// 系统生物识别认证服务封装（支持指纹/面容与测试桩注入）。
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -43,6 +44,7 @@ class LocalAuthBiometricService implements BiometricService {
     String reason = '请验证指纹或面容以解锁 OneLedger',
   }) async {
     try {
+      // 允许回退系统锁屏密码/PIN（biometricOnly: false），切后台时保留系统认证弹窗。
       final ok = await _localAuth.authenticate(
         localizedReason: reason,
         biometricOnly: false,

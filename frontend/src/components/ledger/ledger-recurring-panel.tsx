@@ -1,4 +1,5 @@
 "use client";
+// 周期自动记账规则管理面板：汇总固定现金流估算，支持启停、编辑、删除与手动触发记一笔。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, Play, Plus, Trash2 } from "lucide-react";
@@ -29,6 +30,7 @@ interface LedgerRecurringPanelProps {
   onChanged?: () => void;
 }
 
+// 粗略折算 Cron 表达式的月度触发次数（每日按 30 次、每周按 4 次、每月按 1 次）
 function estimateMonthlyMultiplier(cronExpr: string): bigint {
   const parts = cronExpr.trim().split(/\s+/);
   if (parts.length !== 5) return 1n;
@@ -269,6 +271,7 @@ export function LedgerRecurringPanel({
                   <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-2.5">
                     <button
                       type="button"
+                      // 唤起预填极速记账弹窗供人工核对后入账，避免直接绕过确认写库
                       onClick={() =>
                         openQuickEntryModal({
                           mode: "ledger",

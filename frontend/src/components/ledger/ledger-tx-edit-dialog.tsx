@@ -1,4 +1,5 @@
 "use client";
+// 记账流水编辑弹窗：支持修改收支转账类型、金额、账户、分类、本地时间、备注与标签。
 
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
@@ -31,6 +32,7 @@ interface LedgerTxEditDialogProps {
   onUpdated: () => void;
 }
 
+// 将 ISO 时间戳转为浏览器本地时区的 yyyy-MM-ddTHH:mm，供 DateTimePicker 回显（禁止直接 .slice()）
 function toLocalDateTime(isoStr: string): string {
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return isoStr.slice(0, 16);

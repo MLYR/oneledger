@@ -1,4 +1,5 @@
 "use client";
+// 全局行情健康状态与刷新进度事件总线：解耦数据请求层与顶栏状态指示器。
 
 import { useEffect, useState } from "react";
 
@@ -23,6 +24,7 @@ const MARKET_HEALTH_EVENT = "oneledger:market-health";
 const REFRESH_ACTIVITY_EVENT = "oneledger:refresh-activity";
 export const GLOBAL_REFRESH_EVENT = "oneledger:global-refresh";
 
+// 使用模块级计数器 + CustomEvent，支持多个并发请求共享同一条顶部刷新进度条
 let activeRefreshCount = 0;
 
 export function beginGlobalRefreshActivity(): void {

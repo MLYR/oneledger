@@ -126,6 +126,7 @@ class LedgerRecurringView extends ConsumerWidget {
                         );
                       }
                     },
+                    // 周期规则仅提供到期提醒与一键预填，需用户确认保存后才会正式入账。
                     onQuickEntry: () {
                       final r = rules[i];
                       final open = ref.read(openQuickEntryCallbackProvider);
@@ -162,6 +163,7 @@ class LedgerRecurringView extends ConsumerWidget {
     );
   }
 
+  /// 确认删除规则（仅删除规则配置，已生成的历史流水不受影响）。
   Future<void> _confirmDelete(
     BuildContext context,
     WidgetRef ref,

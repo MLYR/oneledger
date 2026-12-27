@@ -1,3 +1,5 @@
+"""AI 智能记账解析服务：调用 OpenAI 兼容接口返回预填草稿（严格只读，绝不直接写库）。"""
+
 import base64
 import json
 import re
@@ -18,10 +20,11 @@ from app.db.models.user import User
 from app.schemas.ingestion import AiParseResponse, AiTransactionDraft
 
 ALLOWED_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/jpg", "image/webp"}
-MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MiB
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 单张截图上限 10 MiB
 
 
 def _resolve_ai_credentials(user: User, *, require_vision: bool = False) -> tuple[str, str, str]:
+    """从用户配置读取并经服务端 AES-GCM 解密 API Key；仅在内存使用，严禁打印或落日志。"""
     raw_ai = user.ai_config_enc or {}
     base_url = str(raw_ai.get("base_url") or "").strip().rstrip("/")
     enc_key = raw_ai.get("api_key_enc")
@@ -76,6 +79,7 @@ def build_system_prompt(
     timezone_name: str,
     reference_time: datetime,
 ) -> str:
+    """注入用户活跃账户与分类名称生成系统提示词，约束模型仅输出结构化 JSON 草稿。"""
     local_now = reference_time.astimezone(ZoneInfo(timezone_name)).isoformat()
     acc_lines = [
         f"- {a.name} (type={a.account_type}, currency={a.currency})" for a in accounts
@@ -193,6 +197,7 @@ def normalize_ai_response(
     timezone_name: str,
     reference_time: datetime,
 ) -> AiParseResponse:
+    """清洗并校验 AI 返回的 JSON 草稿，模糊匹配账户与分类，供前端确认后再调用入账接口。"""
     data = _extract_json_object(raw_content)
     raw_drafts = data.get("drafts")
     if isinstance(raw_drafts, dict):
@@ -371,6 +376,7 @@ async def parse_text_with_ai(
     *,
     reference_time: datetime | None = None,
 ) -> AiParseResponse:
+    """解析自然语言记账文本并返回预览草稿；严格只读，不产生任何数据库写入副作用。"""
     base_url, api_key, model = _resolve_ai_credentials(user, require_vision=False)
     accounts, categories = await _load_user_ledger_context(db, user.id)
     ref_time = reference_time.astimezone(UTC) if reference_time else datetime.now(UTC)
@@ -410,6 +416,7 @@ async def parse_image_with_ai(
     *,
     hint: str | None = None,
 ) -> AiParseResponse:
+    """通过视觉模型识别账单截图并返回预览草稿；严格只读，必须由用户确认后手动入账。"""
     mime = content_type.lower().split(";")[0].strip()
     if mime not in ALLOWED_IMAGE_MIME_TYPES:
         raise HTTPException(

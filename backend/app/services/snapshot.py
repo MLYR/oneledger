@@ -1,3 +1,5 @@
+"""资产净值快照与收益归因服务：公布日口径、周末 7×24 加密结算、历史重算与现金回溯。"""
+
 import asyncio
 import logging
 import uuid
@@ -50,7 +52,7 @@ def _safe_tz(tz_name: str) -> ZoneInfo:
 
 
 def user_day_bounds_utc(target_date: date, tz_name: str) -> tuple[datetime, datetime]:
-    """Return [start_utc, end_utc) for a calendar date in the user's primary timezone."""
+    """返回指定日期在用户主时区对应的 UTC 时间区间 `[start_utc, end_utc)`。"""
     tz = _safe_tz(tz_name)
     start_local = datetime.combine(target_date, time(0, 0, 0), tzinfo=tz)
     end_local = start_local + timedelta(days=1)
@@ -65,7 +67,10 @@ def compute_daily_pnl_net_of_flows(
     sell_outflow_base: Decimal,
     cash_dividend_base: Decimal,
 ) -> Decimal:
-    """Legacy flow-adjusted net worth delta helper (retained for unit test compatibility)."""
+    """剔除净入金扭曲的旧版日盈亏计算公式（保留以兼容历史单元测试）。
+
+    口径：(今日总市值 - 昨日总市值) - (买入流入 - 卖出流出) + 当日现金分红。
+    """
     if invest_total_prev is None:
         return cash_dividend_base.quantize(MONEY_QUANT)
     net_inflow = buy_inflow_base - sell_outflow_base
@@ -76,7 +81,7 @@ def compute_daily_pnl_net_of_flows(
 def split_cash_and_liability(
     balances_in_base: list[tuple[str, Decimal]],
 ) -> tuple[Decimal, Decimal]:
-    """Split account balances (account_type, base_amount) into (cash_total, liability_total)."""
+    """将折算为主币种的账户余额 (account_type, base_amount) 拆分为 (总现金, 总负债绝对值)。"""
     cash_total = ZERO
     liability_total = ZERO
     for _acc_type, amt_base in balances_in_base:
@@ -88,7 +93,7 @@ def split_cash_and_liability(
 
 
 def _account_active_on_date(acc: Account, target_date: date, tz: ZoneInfo) -> bool:
-    """Keep archived accounts in historical balance replays strictly before their archive date."""
+    """保留归档账户在归档日期之前的历史余额参与重放，避免归档当日净资产出现断崖跌落。"""
     if not acc.is_archived:
         return True
     if acc.updated_at is None:
@@ -105,7 +110,7 @@ def resolve_weekend_crypto_settlement_status(
     fut_pnl: Decimal,
     crypto_pnl: Decimal,
 ) -> str:
-    """Promote weekend non_trading to intraday/settled when 7x24 crypto is active."""
+    """周末若存在活跃的 7×24 加密资产或合约持仓/盈亏，将 non_trading 升格为 intraday/settled。"""
     if (
         settlement_status == "non_trading"
         and target_date.weekday() >= 5
@@ -162,9 +167,9 @@ async def _compute_day_flows_and_expense(
     target_date: date,
     fx_cache: dict[str, Decimal],
 ) -> tuple[Decimal, Decimal, Decimal, Decimal]:
-    """Return (buy_inflow_base, sell_outflow_base, cash_dividend_base, daily_expense_base).
+    """返回 (买入流入, 卖出流出, 现金分红, 日常支出) 的主币种折算额。
 
-    INITIAL events establish historical baseline and MUST NOT count as same-day buy inflow.
+    INITIAL 建档事件仅建立历史持仓基线，严禁计入当日买入流入以免扭曲盈亏口径。
     """
     start_utc, end_utc = user_day_bounds_utc(target_date, user.timezone)
     base_ccy = user.base_currency.upper()
@@ -277,7 +282,7 @@ async def _compute_day_attribution_from_events(
     dict[str, Decimal],
     list[dict[str, Any]],
 ]:
-    """Compute per-holding day P&L attribution using publication-date settlement rules."""
+    """按公布日结算口径计算当日各持仓及汇总收益归因（QDII 顺延至次日工作日）。"""
     events_by_key: dict[tuple[uuid.UUID, uuid.UUID], list[InvestmentTransaction]] = {}
     for row in inv_rows:
         if row.occurred_at < end_utc:
@@ -324,7 +329,7 @@ async def _compute_day_attribution_from_events(
         prior_state = replay_position_events(prior_events)
         end_state = replay_position_events(all_events)
 
-        # INITIAL rows on target_date represent carried-in opening positions, not today buys
+        # 当日的 INITIAL 行视为期初结转持仓基数，不计作当日买入成交
         initial_today_qty = sum(
             (abs(r.quantity_delta) for r in day_rows if r.event_type == "INITIAL"),
             ZERO,
@@ -348,6 +353,8 @@ async def _compute_day_attribution_from_events(
         live_q = live_quotes_by_asset.get(aid) if live_quotes_by_asset else None
         mv_price: Decimal | None = close_p
 
+        # 当日无官方收盘价且为 today_local 时才允许采用实时行情或估值：
+        # QDII 仅在工作日且估值日期为当日时使用，否则置 pending_qdii 防跨日误算。
         is_weekday = target_date.weekday() < 5
         if close_p is not None:
             any_settled_bar = True
@@ -390,6 +397,7 @@ async def _compute_day_attribution_from_events(
             if target_date >= today_local - timedelta(days=1):
                 qdii_pending = True
 
+        # 基金估值非官方收盘净值，若当日无已落库净值且仅有估算价则回退至历史官方净值兜底市值
         allow_live_mv_fallback = not (
             asset.asset_class in ("CN_QDII", "CN_FUND")
             and live_q is not None
@@ -409,7 +417,7 @@ async def _compute_day_attribution_from_events(
         invest_total += mv_base
         by_class[asset.asset_class] = by_class.get(asset.asset_class, ZERO) + mv_base
 
-        # Calculate holding day P&L
+        # 按单标的计提当日盈亏（含期初持仓价差、当日买卖价差与手续费、现金分红）
         day_pnl_native = ZERO
         chg_pct: Decimal | None = None
         if close_p is not None and prev_p is not None and prev_p > ZERO:
@@ -574,7 +582,7 @@ async def capture_net_worth_snapshot(
     granularity: str = "hourly",
     snapshot_at: datetime | None = None,
 ) -> NetWorthSnapshot:
-    """Capture live hourly or daily net worth snapshot using per-holding attribution."""
+    """采集当前小时或当日的实时净值快照，包含持仓逐标的归因与 7×24 加密合约权益。"""
     now_utc = (snapshot_at or datetime.now(UTC)).astimezone(UTC)
     tz = _safe_tz(user.timezone)
     local_dt = now_utc.astimezone(tz)
@@ -678,6 +686,7 @@ async def capture_net_worth_snapshot(
         rate_fn=_rate,
         user_tz=tz,
     )
+    # 叠加交易所合约权益与当日盈亏，并在周末有活跃加密波动时升格结算状态
     fut_eq, fut_pnl, fut_items = await get_user_futures_daily_for_date(
         db, user.id, snap_date, _rate
     )
@@ -757,18 +766,19 @@ async def recalculate_daily_snapshot(
     *,
     cascade_next_day: bool = True,
 ) -> bool:
-    """Recompute historical daily snapshot by replaying transactions & per-holding attribution."""
+    """通过重放历史流水与逐标的归因重算指定日期的日快照（严格截断至 today_local）。"""
     user = await db.scalar(select(User).where(User.id == user_id))
     if user is None:
         return False
 
     tz = _safe_tz(user.timezone)
     today_local = datetime.now(UTC).astimezone(tz).date()
+    # 严格截断未来日期，禁止向 net_worth_snapshots 写入 > today_local 的快照
     if target_date > today_local:
         return False
     snap_at = datetime.combine(target_date, time(0, 0, 0), tzinfo=tz).astimezone(UTC)
 
-    # Preserve imported pre-onboarding history (e.g., tzzb_import 11-19 ~ 12-15)
+    # 保护建账前通过外部导入（如 tzzb_import）的历史日快照，避免被重算覆盖
     existing_snap = await db.scalar(
         select(NetWorthSnapshot).where(
             NetWorthSnapshot.user_id == user.id,
@@ -794,8 +804,8 @@ async def recalculate_daily_snapshot(
             fx_cache[c] = await get_fx_rate_as_of(db, c, base_ccy, target_date)
         return fx_cache[c]
 
-    # 1. Reconstruct account balances at end_utc by rolling back transactions after end_utc
-    # Include archived accounts for dates strictly before their archive date to avoid cliffs.
+    # 1. 从当前余额回滚 end_utc 之后的收支流水，重构目标日结束时刻的各账户余额；
+    #    严格包含在归档日期之前的归档账户，避免历史净值曲线出现跳变断崖。
     all_accounts = (
         await db.execute(select(Account).where(Account.user_id == user.id))
     ).scalars().all()
@@ -823,7 +833,7 @@ async def recalculate_daily_snapshot(
         acc_balances_base.append((acc.account_type, bal_by_acc[acc.id] * fx))
     cash_total, liability_total = split_cash_and_liability(acc_balances_base)
 
-    # 2. Replay investment_transactions <= end_utc and attribute P&L per holding
+    # 2. 重放 end_utc 之前的投资事件并按标的归因当日盈亏
     inv_rows = (
         await db.execute(
             select(InvestmentTransaction)
@@ -839,6 +849,7 @@ async def recalculate_daily_snapshot(
         )
     ).scalars().all()
 
+    # 叠加当日持久化合约权益与盈亏（用于历史回溯与周末 7×24 加密结算判定）
     fut_eq, fut_pnl, fut_items = await get_user_futures_daily_for_date(
         db, user.id, target_date, _rate
     )
@@ -965,8 +976,9 @@ async def sync_daily_snapshots_cash_from_date(
     user_id: uuid.UUID,
     affected_start_at: datetime,
 ) -> int:
-    """Recompute cash_total, liability_total, net_worth, and daily_expense on existing daily
-    snapshots from affected_start_at through today without altering investment P&L or items.
+    """从 affected_start_at 至 today_local 同步重算日快照的现金、负债、净资产与日支出。
+
+    严禁改动投资盈亏（daily_pnl / items）及历史 tzzb_import 导入记录。
     """
     user = await db.scalar(select(User).where(User.id == user_id))
     if user is None:
@@ -1090,7 +1102,7 @@ async def run_hourly_snapshots_for_all_users(db: AsyncSession) -> int:
 async def run_daily_snapshots_for_due_users(
     db: AsyncSession, *, force_all: bool = False
 ) -> int:
-    """Run daily 00:00 (user primary timezone) snapshot for users whose local hour is 0."""
+    """按用户主时区执行 00:00 日切快照：先封存昨日收盘，再写入今日初始日快照。"""
     now_utc = datetime.now(UTC)
     users = (await db.execute(select(User))).scalars().all()
     count = 0

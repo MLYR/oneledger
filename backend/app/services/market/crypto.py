@@ -1,3 +1,5 @@
+"""7×24 加密货币现货行情源（Binance 批量主源、OKX 与 CoinGecko 备源）。"""
+
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -40,6 +42,7 @@ def _to_decimal(val: object) -> Decimal | None:
 
 
 def normalize_crypto_base(symbol: str) -> str:
+    """剥离分隔符及 USDT/USDC/USD 计价后缀，还原基础币种代码。"""
     s = symbol.strip().upper().replace("-", "").replace("/", "")
     for suffix in ("USDT", "USDC", "USD"):
         if s.endswith(suffix) and len(s) > len(suffix):
@@ -48,6 +51,8 @@ def normalize_crypto_base(symbol: str) -> str:
 
 
 class BinanceSpotProvider(BaseQuoteProvider):
+    """Binance 现货主源（supports_batch=True，50 币种/分片，走代理）。"""
+
     name = "binance_spot"
     supports_batch = True
     batch_size = 50
@@ -78,6 +83,7 @@ class BinanceSpotProvider(BaseQuoteProvider):
         for raw_sym in symbols:
             sym = raw_sym.strip().upper()
             base = normalize_crypto_base(sym)
+            # 美元锚定稳定币直接按 1.0000 USD 返回，避免无意义的外部交易对请求
             if base in STABLECOIN_USD_ALIASES or base == "USD":
                 out[sym] = QuoteData(
                     asset_class="CRYPTO",
@@ -119,7 +125,7 @@ class BinanceSpotProvider(BaseQuoteProvider):
                 if resp.status_code != 400:
                     resp.raise_for_status()
 
-            # Fallback per-symbol when batch returns 400 (unknown trading pair) or single symbol
+            # 批量请求返回 400（含未知交易对）或仅查单币种时，降级为逐币种拉取
             for pair, entries in pair_to_entries.items():
                 resp = await client.get(url, params={"symbol": pair})
                 if resp.status_code != 200:
@@ -134,6 +140,7 @@ class BinanceSpotProvider(BaseQuoteProvider):
         return out
 
     async def fetch_daily_history(self, symbol: str, days: int = 30) -> list[DailyBar]:
+        """拉取 Binance 现货日 K（UTC 日历日），用于 7×24 独立日线回补。"""
         base = normalize_crypto_base(symbol)
         url = "https://api.binance.com/api/v3/klines"
         params = {"symbol": f"{base}USDT", "interval": "1d", "limit": str(max(1, min(days, 365)))}
@@ -180,6 +187,8 @@ class BinanceSpotProvider(BaseQuoteProvider):
 
 
 class OkxSpotProvider(BaseQuoteProvider):
+    """OKX 现货备源：按逐币种拉取，使用 open24h 推导 24h 涨跌幅。"""
+
     name = "okx_spot"
 
     async def fetch_live_quotes(self, symbols: Sequence[str]) -> dict[str, QuoteData]:
@@ -223,6 +232,8 @@ class OkxSpotProvider(BaseQuoteProvider):
 
 
 class CoinGeckoProvider(BaseQuoteProvider):
+    """CoinGecko 批量备源（50 币种/分片，仅覆盖 COINGECKO_ID_MAP 收录币种）。"""
+
     name = "coingecko"
     supports_batch = True
     batch_size = 50

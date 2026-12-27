@@ -1,3 +1,4 @@
+// 总资产走势曲线纯计算工具：提供序列元数据、区间过滤、BigInt 汇总统计、Y 轴刻度与悬浮卡组装。
 import type { ChartTooltipPayload } from "@/components/ui/chart-tooltip";
 import { niceStep } from "@/components/trends/investment-curve-helpers";
 import type { TrendPointOut } from "@/lib/api/dashboard";
@@ -32,6 +33,7 @@ export const SERIES_META: Record<
 
 export const SERIES_KEYS: AssetSeriesKey[] = ["net_worth", "invest_total", "cash_total"];
 
+// 使用 BigInt 缩放计算期初、期末、变动额、最值及涨跌幅（期初为 0 时置 null 防除零）。
 export function computeSeriesSummary(
   pts: TrendPointOut[],
   key: AssetSeriesKey,
@@ -116,6 +118,7 @@ export function buildAssetTrendTooltip(
   };
 }
 
+// 按日期正序裁剪时间范围；除单一“投资总资产”维度外，过滤早期无完整净资产快照的日期。
 export function filterAssetTrendPoints(
   points: TrendPointOut[],
   dimension: AssetDimension,
@@ -140,6 +143,7 @@ export function filterAssetTrendPoints(
   };
 }
 
+// 结合最小波动跨度与 niceStep 计算 5 档规整纵轴刻度，防止资产平稳期 Y 轴过度放大抖动。
 export function computeAssetYAxis(
   plotPoints: TrendPointOut[],
   activeSeriesKeys: AssetSeriesKey[],

@@ -1,4 +1,5 @@
 "use client";
+// 单标的持仓全景详情抽屉：通过 Portal 渲染隔离毛玻璃闪烁，整合独立状态文案、价格走势、月度日历与交易流水。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -85,6 +86,7 @@ export function PositionDetailDrawer({
   }, [positionId, suspended, onClose]);
 
   useEffect(() => {
+    // 抽屉开启时锁定页面滚动并打标 data-drawer-open，配合 CSS 防止背景穿透滚动
     if (!positionId || typeof document === "undefined") return;
     const prevOverflow = document.body.style.overflow;
     document.body.dataset.drawerOpen = "true";
@@ -115,6 +117,7 @@ export function PositionDetailDrawer({
   const m = detail?.metrics;
   const isForeign = pos ? pos.currency !== pos.base_currency : false;
 
+  // 通过 createPortal 挂到 document.body 并拆分独立 .ol-drawer-scrim，避免全屏 backdrop-blur 闪烁
   return createPortal(
     <div
       className="fixed inset-0 z-40 flex justify-end"
@@ -124,7 +127,7 @@ export function PositionDetailDrawer({
     >
       <div aria-hidden="true" className="ol-drawer-scrim fixed inset-0" onClick={onClose} />
       <div className="ol-drawer-panel relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border-strong text-foreground">
-        {/* Top Bar */}
+        {/* 顶部标题栏 */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -163,7 +166,7 @@ export function PositionDetailDrawer({
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* 可滚动主体区域 */}
         <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
           <NoticeBanner message={error} variant="error" onDismiss={() => setError(null)} />
 
@@ -175,7 +178,7 @@ export function PositionDetailDrawer({
             </div>
           ) : (
             <>
-              {/* Quick Actions */}
+              {/* 快捷操作按钮组 */}
               {onQuickTrade || onMoveAccount || onConfigureQdii ? (
                 <div className="flex flex-wrap gap-2">
                   {onQuickTrade ? (
@@ -207,7 +210,7 @@ export function PositionDetailDrawer({
                 </div>
               ) : null}
 
-              {/* Hero Value + Breakeven Card */}
+              {/* 核心市值与回本安全垫卡片 */}
               <div className="ol-hero-banner p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -245,7 +248,7 @@ export function PositionDetailDrawer({
                   </div>
                 </div>
 
-                {/* Dense Basic Facts Grid */}
+                {/* 基础持仓指标九宫格（按单标的自身 live_status 展示，不透传组合级 pending_qdii） */}
                 <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   <div className="ol-metric-well px-3 py-2">
                     <div className="text-[11px] text-muted-foreground">持有数量</div>
@@ -350,7 +353,7 @@ export function PositionDetailDrawer({
                 </div>
               </div>
 
-              {/* Price vs Cost Line & Daily PnL Bars */}
+              {/* 价格与成本均线 / 单日盈亏柱状图 */}
               <div className="ol-surface-card p-4">
                 <PositionPriceChart
                   priceSeries={priceSeries}
@@ -361,7 +364,7 @@ export function PositionDetailDrawer({
                 />
               </div>
 
-              {/* Single-Position Monthly Calendar */}
+              {/* 单标的月度收益日历 */}
               <div className="ol-surface-card p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-foreground">单标的月度收益日历</h3>
@@ -387,7 +390,7 @@ export function PositionDetailDrawer({
                 />
               </div>
 
-              {/* Position Transactions */}
+              {/* 该持仓交易流水列表 */}
               <PositionTxList
                 transactions={transactions}
                 privacyHidden={privacyHidden}

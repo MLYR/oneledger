@@ -40,6 +40,7 @@ class PositionDailyPnlPoint {
   final Decimal dailyPnl;
   final Decimal? changePct;
   final Decimal cumulativePnl;
+  /// 公布日结算状态（如 settled / intraday / non_trading / pending）。
   final String settlementStatus;
 
   factory PositionDailyPnlPoint.fromJson(Map<String, dynamic> json) =>
@@ -300,7 +301,7 @@ class QdiiConfigData {
   final String assetId;
   final String symbol;
   final String name;
-  final String mode; // 'auto' | 'proxy_index' | 'top10_holdings'
+  final String mode; // 估值模式：'auto' | 'proxy_index'（代理指数）| 'top10_holdings'（重仓股）
   final String? proxySymbol;
   final String? proxyMarket;
   final Decimal equityRatio;
@@ -357,6 +358,7 @@ String investmentEventLabel(String eventType) => switch (eventType) {
       _ => eventType,
     };
 
+/// 四舍五入至 [maxDecimals] 位后裁剪末尾多余零与小数点。
 String trimDecimalText(Decimal value, {int maxDecimals = 4}) {
   final rounded = MoneyUtils.roundHalfUp(value, maxDecimals);
   final raw = rounded.toString();

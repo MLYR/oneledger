@@ -1,3 +1,5 @@
+"""投资组合核心服务：8 类事件重放、加权成本与汇兑损益拆解、当日加减仓修正与联动记账。"""
+
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -55,7 +57,7 @@ class PnlBreakdown:
 
 
 def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionState:
-    """Replay investment events in chronological order to compute exact weighted-average state."""
+    """按时间升序重放 8 类投资事件，精确计算持仓份额、加权成本、均价汇率与累计损益。"""
     quantity = ZERO
     avg_cost = ZERO
     avg_cost_fx = Decimal("1")
@@ -69,6 +71,7 @@ def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionSta
         fee = Decimal(ev.fee)
         fx_rate = Decimal(ev.fx_rate_used) if ev.fx_rate_used > ZERO else Decimal("1")
 
+        # INITIAL / BUY：将手续费计入原生持仓总成本，并按原币成本权重更新 avg_cost_fx。
         if etype in ("INITIAL", "BUY"):
             qty_add = abs(qty_delta)
             if qty_add <= ZERO:
@@ -97,6 +100,7 @@ def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionSta
             avg_cost = new_avg_cost
             avg_cost_fx = new_avg_fx
 
+        # SELL：按当前加权成本确认已实现盈亏并扣减手续费；允许 1e-8 浮点/舍入容差。
         elif etype == "SELL":
             qty_sell = abs(qty_delta)
             if qty_sell <= ZERO:
@@ -122,6 +126,7 @@ def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionSta
             if quantity == ZERO:
                 avg_cost = ZERO
 
+        # DIVIDEND_CASH：若同时提供份额与每股派息则相乘减费，否则将 unit_price 视为分红总额。
         elif etype == "DIVIDEND_CASH":
             if qty_delta > ZERO and unit_price > ZERO:
                 cash_div = qty_delta * unit_price - fee
@@ -129,6 +134,7 @@ def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionSta
                 cash_div = unit_price - fee
             dividend_total += cash_div
 
+        # DIVIDEND_REINVEST / AIRDROP：增加份额并摊薄成本；0 成本空投不稀释原成本汇率权重。
         elif etype in ("DIVIDEND_REINVEST", "AIRDROP"):
             qty_add = abs(qty_delta)
             if qty_add <= ZERO:
@@ -154,6 +160,7 @@ def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionSta
                 avg_cost_fx = fx_rate
             quantity = new_qty
 
+        # SPLIT：按比例缩放份额并反向缩放单位成本（总成本与均价汇率不变）。
         elif etype == "SPLIT":
             ratio = qty_delta
             if ratio <= ZERO:
@@ -169,6 +176,7 @@ def replay_position_events(events: Sequence[ReplayEvent]) -> ReplayedPositionSta
                 quantity = quantity * ratio
                 avg_cost = avg_cost / ratio
 
+        # ADJUST：用于盘点/交易所同步数量校准；仅当传入正 unit_price 时覆盖均价成本。
         elif etype == "ADJUST":
             new_qty = quantity + qty_delta
             if new_qty < ZERO:
@@ -218,7 +226,10 @@ def compute_pnl_breakdown(
     realized_pnl_native: Decimal = ZERO,
     dividend_total_native: Decimal = ZERO,
 ) -> PnlBreakdown:
-    """Decompose total unrealized PnL into asset price contribution + FX contribution."""
+    """将未实现总盈亏拆解为资产价格贡献（asset_pnl_base）与汇率变动贡献（fx_pnl_base）。
+
+    恒等式：mv_base - cost_basis = qty*(price - avg_cost)*avg_fx + qty*price*(fx - avg_fx)。
+    """
     cost_raw = quantity * avg_cost * avg_cost_fx
     mv_native_raw = quantity * latest_price
     mv_base_raw = mv_native_raw * current_fx
@@ -260,13 +271,13 @@ def compute_flow_adjusted_today_pnl(
     current_fx: Decimal,
     today_events: Sequence[ReplayEvent],
 ) -> tuple[Decimal, Decimal | None]:
-    """Compute same-day flow-adjusted P&L (and effective % return) for a position.
+    """计算考虑当日加减仓后的实时盈亏与有效收益率（剔除净入金扭曲）。
 
-    - Opening shares held before today (including today's INITIAL) earn `(latest - prev_close)`.
-    - Same-day BUY shares earn `(latest - unit_price) - fee`.
-    - Same-day SELL shares earn `(unit_price - prev_close) - fee`, algebraically applied as
-      `opening_qty * (latest - prev_close) + sell_qty * (unit_price - latest) - fee`.
-    - Same-day DIVIDEND_CASH adds net dividend.
+    - 期初既有份额（含当日 INITIAL 建档基数）：享受 `(latest - prev_close)`。
+    - 当日 BUY 买入份额：享受 `(latest - unit_price) - fee`。
+    - 当日 SELL 卖出份额：实际为 `(unit_price - prev_close) - fee`，代数上等价于
+      `opening_qty * (latest - prev_close) + sell_qty * (unit_price - latest) - fee`。
+    - 当日 DIVIDEND_CASH：直接计入净现金分红。
     """
     has_flow = any(
         ev.event_type in ("BUY", "SELL", "DIVIDEND_CASH", "DIVIDEND_REINVEST", "AIRDROP", "ADJUST")
@@ -278,7 +289,7 @@ def compute_flow_adjusted_today_pnl(
             return raw.quantize(MONEY_QUANT), None
         return ZERO.quantize(MONEY_QUANT), None
 
-    # Reconstruct opening_qty (pre-day shares + today's INITIAL) from ending_qty in reverse order
+    # 从期末份额逆序回推今日开盘基数 opening_qty（含当日 INITIAL，不含今日 BUY/SELL 等变动）
     opening_qty = Decimal(ending_qty)
     for ev in reversed(today_events):
         etype = ev.event_type
@@ -389,7 +400,7 @@ async def recompute_position_from_db(
     account_id: uuid.UUID,
     asset_id: uuid.UUID,
 ) -> Position:
-    """Replay all DB investment_transactions for (user, account, asset) and upsert Position."""
+    """查询该 (user, account, asset) 全部投资事件并重放更新 Position 汇总行。"""
     tx_stmt = (
         select(InvestmentTransaction)
         .where(
@@ -462,9 +473,9 @@ def compute_linked_cash_spec(
     base_currency: str = "CNY",
     fx_tx_to_cash: Decimal | None = None,
 ) -> tuple[str, Decimal, Decimal] | None:
-    """Compute (tx_type, cash_amount_in_cash_ccy, fx_used) for linked investment cash tx.
+    """计算投资联动资金流水的 (tx_type, 现金账户币种金额, 采用汇率)。
 
-    Supports cross-currency conversion (e.g., USD stock bought with CNY account).
+    支持跨币种折算（例如使用 CNY 账户资金买入 USD 美股时按给定汇率折算扣款额）。
     """
     if event_type == "BUY":
         native_amount = abs(quantity_delta) * unit_price + fee
@@ -529,7 +540,7 @@ async def _apply_linked_cash_tx(
     occurred_at: datetime,
     note: str | None,
 ) -> Transaction | None:
-    """Create linked ledger Transaction and atomically update locked cash account balance."""
+    """创建投资联动的日常资金流水，并加行锁原子扣减/增加对应资金账户余额。"""
     if event_type not in ("BUY", "SELL", "DIVIDEND_CASH"):
         return None
 
@@ -564,7 +575,7 @@ async def _apply_linked_cash_tx(
 
     tx_type, cash_amount, fx_used = spec
     src_delta, _ = compute_balance_deltas(tx_type, cash_amount)
-    # Allow negative balance for personal bookkeeping convenience (soft warning in UI)
+    # 个人记账允许现金账户短期透支为负数（前端给予软提示），不阻断买入流水入账。
     cash_acc.current_balance = (cash_acc.current_balance + src_delta).quantize(MONEY_QUANT)
 
     linked_tx = Transaction(
@@ -596,7 +607,7 @@ async def _sync_linked_cash_tx_on_update(
     base_currency: str = "CNY",
     fx_tx_to_cash: Decimal | None = None,
 ) -> None:
-    """Keep linked cash Transaction & locked Account balance in sync on PATCH."""
+    """编辑投资流水时同步冲正并重算关联资金流水及对应账户余额。"""
     if inv_tx.linked_tx_id is None:
         return
     tx = await db.scalar(
@@ -617,12 +628,11 @@ async def _sync_linked_cash_tx_on_update(
     if old_cash_acc is None:
         return
 
-    # 1. Revert previous balance impact on original cash account
+    # 1. 先冲正旧资金流水对原资金账户余额的影响
     old_delta, _ = compute_balance_deltas(tx.tx_type, tx.amount, tx.to_amount)
     old_cash_acc.current_balance = (old_cash_acc.current_balance - old_delta).quantize(MONEY_QUANT)
 
-    # 2. If position account changed and linked cash tx belonged to the old position account,
-    #    migrate the linked cash tx to the new position account when requested.
+    # 2. 若修改了持仓账户且原联动资金流水挂在旧账户上，按需同步迁移至新持仓账户
     target_cash_acc = old_cash_acc
     if (
         sync_linked_cash_account
@@ -637,7 +647,7 @@ async def _sync_linked_cash_tx_on_update(
         if moved_acc is not None:
             target_cash_acc = moved_acc
 
-    # 3. Compute new linked cash amount in target_cash_acc currency
+    # 3. 按目标资金账户币种重算联动流水金额并回写余额
     new_spec = compute_linked_cash_spec(
         event_type=inv_tx.event_type,
         quantity_delta=inv_tx.quantity_delta,
@@ -913,7 +923,7 @@ async def move_position_account_atomic(
     move_linked_cash_txs: bool = True,
     base_currency: str = "CNY",
 ) -> tuple[uuid.UUID, uuid.UUID, int, int]:
-    """Migrate all investment transactions of a position to another account and replay."""
+    """将该持仓下的全部投资流水迁移至目标账户并重放生成新持仓汇总。"""
     pos = await db.scalar(
         select(Position).where(Position.id == position_id, Position.user_id == user_id)
     )
@@ -936,7 +946,7 @@ async def move_position_account_atomic(
     old_account_id = pos.account_id
     asset_id = pos.asset_id
 
-    # Lock both accounts in deterministic ID order to avoid deadlocks
+    # 按账户 ID 升序加行锁（SELECT ... FOR UPDATE），防止并发迁移/转账产生死锁
     lock_ids = sorted([old_account_id, target_account_id])
     locked_accs = {
         a.id: a
@@ -1035,7 +1045,7 @@ async def delete_position_atomic(
     user_id: uuid.UUID,
     position_id: uuid.UUID,
 ) -> tuple[uuid.UUID, int, int]:
-    """Undo a mistakenly entered position by deleting its transactions and reverting cash."""
+    """撤销误录持仓：删除关联全部投资事件并回滚对应的资金流水与账户余额。"""
     pos = await db.scalar(
         select(Position).where(Position.id == position_id, Position.user_id == user_id)
     )

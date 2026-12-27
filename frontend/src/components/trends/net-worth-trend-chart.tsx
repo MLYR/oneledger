@@ -1,4 +1,5 @@
 "use client";
+// 总资产三维走势 SVG 曲线图：通过 ResizeObserver 自适应缩放，支持维度切换、图例显隐与十字准星交互。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
@@ -135,6 +136,7 @@ export function NetWorthTrendChart({
   const hoverIdxRef = useRef<number | null>(null);
   const { showTooltip, moveTooltip, hideTooltip, isTooltipVisible } = useChartTooltip();
 
+  // 监听容器真实宽度并同步 SVG viewBox（下限 420px），防止宽窄屏切换时文字与线宽拉伸畸变。
   useLayoutEffect(() => {
     const el = plotWrapRef.current;
     if (!el) return;
@@ -160,6 +162,7 @@ export function NetWorthTrendChart({
     cash_total: computeSeriesSummary(plotPoints, "cash_total"),
   }), [plotPoints]);
 
+  // 按路径长度执行 GSAP 描线动画；完成后清除内联 dash 属性，避免宽度自适应缩放时被旧长度裁剪。
   useEffect(() => {
     hoverIdxRef.current = null;
     setHoverIdx(null);
@@ -187,6 +190,7 @@ export function NetWorthTrendChart({
     return () => ctx.revert();
   }, [plotPoints, dimension, visibleSeries]);
 
+  // 至少保留一条可见曲线，防止全部关闭后出现空坐标轴。
   function toggleSeries(key: AssetSeriesKey) {
     setVisibleSeries((prev) => {
       const next = { ...prev, [key]: !prev[key] };
@@ -228,6 +232,7 @@ export function NetWorthTrendChart({
     const selIdx = plotPoints.findIndex((p) => p.date === selectedDate);
     const hovered = hoverIdx !== null ? plotPoints[hoverIdx] : null;
 
+    // 将鼠标屏幕 X 映射回绘图区 [padL, W - padR] 线性反推最近点位索引。
     const findClosest = (clientX: number) => {
       const svgEl = svgRef.current;
       if (!svgEl || plotPoints.length === 1) return { idx: 0, pt: plotPoints[0] };
@@ -305,6 +310,7 @@ export function NetWorthTrendChart({
           x={0} y={0} width={W} height={H} fill="transparent" className="cursor-crosshair"
           onMouseMove={(e) => {
             const { idx, pt } = findClosest(e.clientX);
+            // 仅在索引切换或悬浮卡被隐藏时才更新 React 状态，降低十字准星拖动重绘开销。
             if (hoverIdxRef.current !== idx || !isTooltipVisible()) {
               hoverIdxRef.current = idx;
               setHoverIdx(idx);

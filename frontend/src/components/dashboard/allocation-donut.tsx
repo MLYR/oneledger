@@ -1,4 +1,5 @@
 "use client";
+// 资产大类分布环形图（纯 SVG）：动态绑定语义主题色变量并支持 GSAP 扫入动画与悬浮提示。
 
 import { useEffect, useRef, useState } from "react";
 import { PieChart } from "lucide-react";
@@ -31,8 +32,8 @@ interface AllocationDonutProps {
 const CHART_COLORS = CHART_SERIES_COLORS;
 
 /**
- * Theme-aware SVG Donut Chart bound dynamically to --chart-1..5 CSS variables,
- * enhanced with GSAP radial sweep and floating pointer tooltip.
+ * 主题感知 SVG 环形图，动态绑定 --chart-1..6 CSS 变量，
+ * 配合 GSAP 弧段扫入动画与指针跟随悬浮提示框。
  */
 export function AllocationDonut({
   items,

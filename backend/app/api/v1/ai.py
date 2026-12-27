@@ -1,3 +1,5 @@
+"""AI 记账解析接口：将自然语言文本或账单截图转为草稿，严禁直接写库。"""
+
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +12,7 @@ from app.services.ai_parser import parse_image_with_ai, parse_text_with_ai
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
+# 仅返回结构化预填草稿，必须由用户确认后再调用 /transactions 入账。
 @router.post("/parse-text", response_model=AiParseResponse, operation_id="aiParseText")
 async def ai_parse_text(
     payload: AiParseTextRequest,
@@ -22,6 +25,7 @@ async def ai_parse_text(
     )
 
 
+# 解析上传截图中的账单信息；缺失 content_type 时按 image/jpeg 兜底，同样不写库。
 @router.post("/parse-image", response_model=AiParseResponse, operation_id="aiParseImage")
 async def ai_parse_image(
     file: UploadFile = File(...),

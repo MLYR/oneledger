@@ -1,4 +1,5 @@
 "use client";
+// 区间收支双向对比柱图：支持按日/按周粒度切换、日均支出基线与整列悬停下钻流水。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3 } from "lucide-react";
@@ -16,6 +17,7 @@ export {
   CategoryExpenseDonut,
 } from "@/components/trends/expense-category-account-charts";
 
+// 按 UTC 计算 ISO 周一日期作为周桶键，防止跨时区导致周归属偏移。
 function getIsoWeekKey(isoDate: string): string {
   const dt = new Date(`${isoDate}T00:00:00Z`);
   const dow = (dt.getUTCDay() + 6) % 7;
@@ -60,6 +62,7 @@ export function ExpenseTrendChart({
         clickable: true,
       }));
     }
+    // 按周聚合使用 BigInt 缩放累加避免浮点误差，且按周柱条不支持下钻单日流水。
     const groups = new Map<
       string,
       { exp: bigint; inc: bigint; net: bigint; count: number }
@@ -119,6 +122,7 @@ export function ExpenseTrendChart({
   const plotH = H - padT - padB;
   const baselineY = padT + plotH;
 
+  // 仅按日视图纳入日均支出虚线并参与纵轴上限估算，避免按周尺度被单日均值干扰。
   const avgNum = Number(avgDailyExpense) || 0;
   const rawMax = Math.max(
     ...buckets.flatMap((b) => [b.expense, b.income]),
@@ -263,6 +267,7 @@ export function ExpenseTrendChart({
                 hideTooltip();
               }}
             >
+              {/* 整列全高透明热区覆盖支出/收入双柱，解决低金额细柱难以悬停与点击问题 */}
               <rect
                 x={cx - slotW / 2}
                 y={padT}
@@ -319,7 +324,7 @@ export function ExpenseTrendChart({
         })}
       </svg>
 
-      {/* Clean Legend with Daily Avg Indicator Outside SVG Plot */}
+      {/* 图例与日均支出指示置于 SVG 绘图区外，避免与高柱条遮挡重叠 */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">

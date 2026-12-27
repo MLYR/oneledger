@@ -1,15 +1,15 @@
+// 光学玻璃三档渲染枚举与降级决策器（无障碍/低内存/热路径/着色器就绪度）。
 import 'package:flutter/foundation.dart';
 
 /// OneLedger 三档光学玻璃渲染模式。
 enum OpticalGlassTier {
-  /// Full bounded real backdrop sampling + Impeller SDF refraction shader.
+  /// 完整有界背景采样与 Impeller SDF 折射 Shader。
   full,
 
-  /// Lightweight bounded frost + theme tint + 1px specular rim (no heavy refraction).
+  /// 轻量有界磨砂 + 主题底色 + 1px 高光描边（无重度折射）。
   light,
 
-  /// High-opacity solid optical fallback (reduce transparency, high contrast,
-  /// low-RAM/low-perf downgrade, or missing shader/Impeller).
+  /// 高不透明度纯色降级（减少透明度、高对比度、低内存降级或缺少 Shader/Impeller）。
   solid,
 }
 
@@ -28,8 +28,7 @@ class OpticalGlassResolution {
   bool get isFallback => effectiveTier != requestedTier;
 }
 
-/// Deterministic resolver mapping user/host settings + system accessibility +
-/// runtime shader readiness onto the honest rendering tier.
+/// 按优先级将用户/宿主设置、系统无障碍策略与运行时 Shader 状态解析为实际渲染档位。
 OpticalGlassResolution resolveOpticalGlassTier({
   required OpticalGlassTier requestedTier,
   required bool reduceTransparency,
@@ -84,9 +83,7 @@ OpticalGlassResolution resolveOpticalGlassTier({
       fallbackReason: 'low_ram_device',
     );
   }
-  // Keep the complete accessibility and IME overrides. A frame-budget
-  // fallback is different: no sampler, no blur and no capture, but the
-  // transmitter and highlights should still read as glass.
+  // 保留无障碍与输入法热路径的完整纯色覆盖；帧预算降级则保留磨砂透感与高光，仅关闭采样与折射。
   if (hotPathActive && hotPathReason != 'hot_scroll_fallback') {
     return OpticalGlassResolution(
       effectiveTier: OpticalGlassTier.solid,
@@ -109,7 +106,7 @@ OpticalGlassResolution resolveOpticalGlassTier({
     );
   }
   if (requestedTier == OpticalGlassTier.full && !shaderReady) {
-    // Never pass off a translucent flat fill as Full glass when shader is missing.
+    // 着色器不可用时禁止用半透明纯色冒充 `full` 折射玻璃，诚实降级为 `solid`。
     return const OpticalGlassResolution(
       effectiveTier: OpticalGlassTier.solid,
       requestedTier: OpticalGlassTier.full,

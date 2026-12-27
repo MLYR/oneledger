@@ -18,7 +18,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 轻量 1 秒确认悬浮条（无悬浮窗权限时优雅降级返回 false，不抛异常）。
+ * 轻量 1 秒确认悬浮条管理器。
+ *
+ * 无悬浮窗权限或缺少 WindowManager 时静默返回 false 不抛异常；
+ * 使用 `FLAG_NOT_FOCUSABLE` 避免抢占前台输入焦点，12 秒无操作自动收起并回调 `ignore`。
  */
 class QuickConfirmOverlayManager(private val appContext: Context) {
 
@@ -28,6 +31,7 @@ class QuickConfirmOverlayManager(private val appContext: Context) {
     private var activeView: View? = null
     private var autoDismissRunnable: Runnable? = null
 
+    /** 校验权限与必填 `eventId`，在主线程挂载顶部悬浮条并启动 12 秒自动关闭计时器。 */
     fun show(payload: Map<*, *>): Boolean {
         if (windowManager == null) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
@@ -79,6 +83,7 @@ class QuickConfirmOverlayManager(private val appContext: Context) {
         return true
     }
 
+    /** 安全移除当前悬浮条并取消自动关闭任务（可在任意线程调用）。 */
     fun hide() {
         mainHandler.post { removeViewInternal() }
     }
@@ -95,6 +100,7 @@ class QuickConfirmOverlayManager(private val appContext: Context) {
         }
     }
 
+    /** 将用户操作（`confirm` / `ignore`）或超时关闭事件经 [AutoEventHub] 回传 Flutter。 */
     private fun emitOverlayAction(eventId: String, action: String) {
         AutoEventHub.emit(
             mapOf(
@@ -106,6 +112,7 @@ class QuickConfirmOverlayManager(private val appContext: Context) {
         )
     }
 
+    /** 纯原生 View 构建深黑曜石风格待确认卡片，避免额外引入 Compose/XML 膨胀体积。 */
     private fun buildBannerView(
         eventId: String,
         title: String,

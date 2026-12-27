@@ -1,3 +1,4 @@
+// OneLedger 品牌几何标识绘制组件（外框账本脊线 + 阶梯净值柱 + 焦点圆点）。
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/optical_theme.dart';
@@ -45,6 +46,7 @@ class OneLedgerBrandMark extends StatelessWidget {
   }
 }
 
+/// 按 24×24 逻辑网格缩放绘制品牌外框、双脊线与右侧净值柱。
 class _BrandMarkPainter extends CustomPainter {
   const _BrandMarkPainter({required this.color});
 

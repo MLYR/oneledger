@@ -1,4 +1,5 @@
 "use client";
+// Radix Popover 封装：统一液态玻璃弹层样式与高于弹窗（z-80）的层级。
 
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";

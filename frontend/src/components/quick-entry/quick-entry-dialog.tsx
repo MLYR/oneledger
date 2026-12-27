@@ -1,4 +1,5 @@
 "use client";
+// 全局极速记一笔弹窗（⌘J）：支持日常记账与投资持仓双模式切换，兼顾预设回填与记忆上次账户分类。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Check } from "lucide-react";
@@ -86,6 +87,7 @@ export function QuickEntryDialog({
     [activeAccounts],
   );
 
+  // 仅在 open 从 false -> true 的上升沿重置表单，防止异步刷新账户列表时覆盖用户已输入草稿
   useEffect(() => {
     const justOpened = open && !wasOpenRef.current;
     wasOpenRef.current = open;
@@ -202,7 +204,7 @@ export function QuickEntryDialog({
           JSON.stringify({ accountId, categoryId: txType !== "transfer" ? categoryId : "" }),
         );
       } catch {
-        // ignore storage quota
+        // 忽略 localStorage 配额异常，不影响记账主流程
       }
       toast.success(
         `${txType === "income" ? "收入" : txType === "transfer" ? "转账" : "支出"}已入账：${amount} ${selectedAcc?.currency ?? "CNY"}`,

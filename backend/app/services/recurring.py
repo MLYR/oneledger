@@ -1,3 +1,5 @@
+"""周期性自动记账服务：POSIX Cron 星期转换、下次触发时间计算与幂等防重执行。"""
+
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -34,8 +36,8 @@ def _parse_posix_dow_token(token: str) -> int:
 
 
 def _posix_dow_to_apscheduler(dow_expr: str) -> str:
-    """Convert standard 5-field POSIX crontab day_of_week (0/7=Sun, 1=Mon..6=Sat)
-    to APScheduler 3.x day_of_week (0=Mon..5=Sat, 6=Sun).
+    """将标准 5 字段 POSIX crontab 的 day_of_week（0/7=周日，1=周一..6=周六）
+    转换为 APScheduler 3.x 口径（0=周一..5=周六，6=周日）。
     """
     raw = dow_expr.strip()
     if not raw:
@@ -125,6 +127,7 @@ def compute_next_run_at(
 
 
 async def run_due_recurring_rules(db: AsyncSession) -> int:
+    """执行已到期的启用周期规则；按 rule_id + 计划触发时间生成幂等键防止重复入账。"""
     now = datetime.now(UTC)
     result = await db.execute(
         select(RecurringRule).where(

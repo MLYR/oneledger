@@ -1,4 +1,5 @@
 "use client";
+// 行情刷新策略选择器：在「仅开盘时段自动后台刷新」与「仅手动刷新（离线模式）」间切换。
 
 import { Wifi, WifiOff } from "lucide-react";
 import type { UiPreferences } from "@/lib/api/auth";

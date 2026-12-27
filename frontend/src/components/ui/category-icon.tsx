@@ -1,4 +1,5 @@
 "use client";
+// 记账分类线性图标映射组件：基于 currentColor 与统一 1.75px 描边风格。
 
 export const CATEGORY_ICON_OPTIONS: Array<{ key: string; label: string }> = [
   { key: "fork-spoon", label: "餐饮" },
@@ -21,8 +22,8 @@ interface CategoryIconProps {
 }
 
 /**
- * Lightweight IconPark-outline inspired SVG icons for lifestyle ledger categories.
- * Unified 1.75px stroke width, bound to currentColor.
+ * 轻量级 IconPark-outline 风格 SVG 图标，用于日常生活记账分类。
+ * 统一采用 1.75px 描边宽度并绑定 currentColor，自动适配亮暗双主题。
  */
 export function CategoryIcon({ icon, className = "h-4 w-4" }: CategoryIconProps) {
   const key = (icon ?? "").toLowerCase();

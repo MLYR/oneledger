@@ -57,6 +57,7 @@ class OverviewTodayNotifier extends AsyncNotifier<DashboardTodayData> {
     var alive = true;
     ref.onDispose(() => alive = false);
 
+    // SWR 策略：有 Drift 缓存先秒开首帧再后台静默刷新，isAlive 防止组件销毁后写状态。
     final cached = await repo.readCachedToday();
     if (cached != null) {
       unawaited(_revalidate(repo, () => alive));
@@ -84,6 +85,7 @@ class OverviewTodayNotifier extends AsyncNotifier<DashboardTodayData> {
       final fresh = await repo.fetchToday(forceRefresh: forceRefresh);
       state = AsyncData(fresh);
     } catch (e, st) {
+      // 弱网失败时保留既有 prev 数据，避免用整页错误态覆盖可读缓存。
       if (prev != null) {
         state = AsyncData(prev);
       } else {
@@ -134,6 +136,7 @@ abstract class _RangeStatsNotifier<T> extends AsyncNotifier<T> {
       final fresh = await fetchRemote(repo, range);
       state = AsyncData(fresh);
     } catch (e, st) {
+      // 弱网失败时保留既有 prev 数据，避免用整页错误态覆盖可读缓存。
       if (prev != null) {
         state = AsyncData(prev);
       } else {

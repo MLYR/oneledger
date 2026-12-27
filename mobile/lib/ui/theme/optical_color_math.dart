@@ -1,3 +1,4 @@
+// sRGB 线性化、WCAG 对比度计算与 CIE L* 明度映射工具。
 import 'dart:math' as math;
 
 /// 纯色空间感知计算工具（sRGB 线性化、WCAG 对比度、CIE L* 色阶映射）。
@@ -41,6 +42,7 @@ class OpticalColorMath {
       ? 0xFF000000
       : 0xFFFFFFFF;
 
+  /// 将前景色逐步向黑/白端点混色（最多 20 步），直至满足 [minimum] WCAG 对比度。
   static int readableArgb(
     int foreground,
     int background, {
@@ -64,6 +66,7 @@ class OpticalColorMath {
     return 116.0 * math.pow(lum, 1.0 / 3.0) - 16.0;
   }
 
+  /// 通过 12 轮二分混色将颜色明度收敛至目标 CIE L* [tone]。
   static int withTone(int argb, double tone) {
     final source = argb | 0xFF000000;
     final currentLum = luminanceArgb(source);

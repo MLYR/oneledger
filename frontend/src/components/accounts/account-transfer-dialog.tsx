@@ -1,4 +1,5 @@
 "use client";
+// 账户划转、银证转账与信用卡一键还款弹窗：支持同币种直转与跨币种实到金额录入。
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, Check } from "lucide-react";
@@ -52,6 +53,7 @@ export function AccountTransferDialog({
   activeAccountsRef.current = activeAccounts;
 
   useEffect(() => {
+    // 仅在弹窗由关闭变为打开时重置表单，避免后台刷新 accounts 时清空用户输入
     const justOpened = open && !wasOpenRef.current;
     wasOpenRef.current = open;
     if (!justOpened) return;
@@ -63,6 +65,7 @@ export function AccountTransferDialog({
     setNote(defaultNote ?? "");
 
     if (defaultToId && !defaultFromId) {
+      // 仅预填转入账户（如信用卡还款）时，默认挑选首个日常资金户作为付款账户
       const cashCandidate =
         currentAccounts.find((a) => a.id !== defaultToId && a.group === "cash") ??
         currentAccounts.find((a) => a.id !== defaultToId);

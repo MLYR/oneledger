@@ -1,4 +1,5 @@
 "use client";
+// 投资事件录入/编辑抽屉：支持 8 类事件、跨市场标的搜索、跨币种资金户联动预览及编辑同步搬迁。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
@@ -100,7 +101,7 @@ export function InvestmentTxDrawer({
   const activeAccountsRef = useRef(activeAccounts);
   activeAccountsRef.current = activeAccounts;
 
-  // Only reset form fields on closed -> open transition (never on background accounts refresh)
+  // 仅在抽屉由关闭转为打开时重置表单，避免后台刷新账户列表时清空用户输入
   useEffect(() => {
     const justOpened = open && !wasOpenRef.current;
     wasOpenRef.current = open;
@@ -159,7 +160,7 @@ export function InvestmentTxDrawer({
     setCurrency(prefill?.currency ?? "USD");
   }, [open, prefill, editingTx]);
 
-  // If drawer opened before accounts finished loading, fill empty accountId without wiping user input
+  // 若抽屉先于账户列表完成加载打开，仅在 accountId 为空时补填默认账户，不覆盖用户已选内容
   useEffect(() => {
     if (!open || activeAccounts.length === 0) return;
     if (!accountId) {

@@ -1,4 +1,5 @@
 "use client";
+// 持仓表格行尾操作菜单：提供快捷加减仓/分红、QDII 配置、迁移账户、查流水与删除持仓入口。
 
 import { ArrowRightLeft, MoreHorizontal, Plus, SlidersHorizontal, Trash2, History } from "lucide-react";
 import type { PositionItemOut } from "@/lib/api/investments";
@@ -58,6 +59,7 @@ export function PositionRowActions({
         <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
+      {/* 末行通过 openUpwards 向上展开菜单，避免被表格横向滚动容器底部裁切 */}
       {isOpen ? (
         <div
           role="menu"

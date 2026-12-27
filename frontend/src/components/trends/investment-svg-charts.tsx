@@ -1,4 +1,5 @@
 "use client";
+// 投资累计四线 SVG 走势曲线图：支持金额/收益率/净资产三口径、零轴上下分色裁剪与十字准星交互。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
@@ -39,6 +40,7 @@ export function InvestmentSvgCurve({
     [curvePoints, metric],
   );
 
+  // 按 path 总长度执行 GSAP 描线动画；完成后恢复原始虚线 data-dash，避免破坏分资产线型。
   useEffect(() => {
     setHoverIdx(null);
     const svg = svgRef.current;
@@ -134,11 +136,13 @@ export function InvestmentSvgCurve({
   const stepLabel = Math.max(1, Math.ceil((pts.length - 1) / (maxTicks - 1)));
   const selIdx = pts.findIndex((p) => p.date && p.date === selectedDate);
   const hovered = hoverIdx !== null ? pts[hoverIdx] : null;
+  // 非净资产口径沿零轴切分红绿渐变与裁剪区（适配 CN/Global 涨跌色语义变量）。
   const isPnlSplit = metric !== "net_worth";
   const colorOfVal = (v: number) =>
     isPnlSplit ? (v >= 0 ? "var(--pnl-up)" : "var(--pnl-down)") : "var(--primary)";
   const mainColor = colorOfVal(pts[pts.length - 1]?.total ?? 0);
 
+  // 将鼠标屏幕 X 坐标按缩放比例映射回 viewBox 坐标系，定位距离最近的采样点。
   const findClosest = (clientX: number) => {
     const svgEl = svgRef.current;
     if (!svgEl) return { idx: 0, pt: pts[0] };
@@ -224,6 +228,7 @@ export function InvestmentSvgCurve({
         );
       })}
 
+      {/* 零轴以上与零轴以下分别使用 clipPath 裁剪主线和面积渐变，避免跨零点颜色跳变 */}
       {isPnlSplit ? (
         <>
           <path data-curve-area d={areaPath} fill="url(#ol-curve-up-grad)" clipPath="url(#ol-curve-clip-up)" />

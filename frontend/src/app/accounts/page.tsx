@@ -1,4 +1,5 @@
 "use client";
+// 账户总览页：分组展示投资/日常资金/信用卡账户，支持快捷记账、划转还款、排序与币安同步。
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -70,6 +71,7 @@ export default function AccountsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
+  // 按当前筛选条件拉取账户汇总与交易所连接数，优先展示缓存并在强刷时反馈行情状态
   const loadAll = useCallback(async (forceRefresh = false) => {
     const cached = getCached<AccountsSummaryResponse>(cacheKey);
     if (cached && !forceRefresh) { setSummary(cached); setLoading(false); }

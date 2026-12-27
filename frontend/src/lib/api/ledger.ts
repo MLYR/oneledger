@@ -1,3 +1,4 @@
+// 资金账户、收支分类、日常流水、预算、周期规则、CSV 导入及 AI 只读解析 API 封装。
 import { authedFetch } from "./auth";
 import type { components } from "./schema";
 
@@ -29,6 +30,7 @@ export type AiParseTextRequest = components["schemas"]["AiParseTextRequest"];
 export type AiTransactionDraft = components["schemas"]["AiTransactionDraft"];
 export type AiParseResponse = components["schemas"]["AiParseResponse"];
 
+// 生成写操作 Idempotency-Key；在非安全上下文无 crypto.randomUUID 时使用时间戳+随机串兜底
 export function generateIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -222,6 +224,7 @@ export function confirmCsvImport(
   });
 }
 
+// AI 文本与图片解析接口严格只读不落库，仅返回预填草稿，须经用户确认后再调用 createTransaction
 export function aiParseText(payload: AiParseTextRequest): Promise<AiParseResponse> {
   return authedFetch<AiParseResponse>("/ai/parse-text", {
     method: "POST",

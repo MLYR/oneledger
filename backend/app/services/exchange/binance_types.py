@@ -1,4 +1,4 @@
-"""Shared types, signing helpers, and security audit rules for Binance read-only API."""
+"""币安只读 API 共享数据结构、HMAC-SHA256 签名工具与 API 权限安全审计规则。"""
 
 import hashlib
 import hmac
@@ -13,7 +13,7 @@ ZERO = Decimal("0")
 
 
 class BinanceApiError(RuntimeError):
-    """Sanitized Binance API error (never contains api_key, api_secret, or signature)."""
+    """脱敏后的币安 API 异常（严禁包含 api_key、api_secret 或 signature 明文）。"""
 
     def __init__(self, status_code: int, message: str, *, code: int | None = None) -> None:
         self.status_code = status_code
@@ -44,7 +44,7 @@ def _to_opt_decimal(val: object) -> Decimal | None:
 def sign_query(
     params: dict[str, str | int], api_secret: str, *, timestamp_ms: int | None = None
 ) -> str:
-    """Build Binance query string with timestamp, recvWindow, and HMAC-SHA256 signature."""
+    """构造附加 timestamp、recvWindow(10s) 与 HMAC-SHA256 签名的币安查询参数串。"""
     payload: dict[str, str | int] = {
         k: v for k, v in params.items() if v is not None and v != ""
     }
@@ -64,7 +64,7 @@ def sign_query(
 def build_security_warnings(
     perms: dict[str, Any], account_mode: str, *, sync_ok: bool = False
 ) -> list[str]:
-    """Inspect /sapi/v1/account/apiRestrictions and return Chinese security warnings."""
+    """检查 /sapi/v1/account/apiRestrictions 返回权限并生成中文安全风险提示。"""
     warnings: list[str] = []
     if perms.get("enableWithdrawals"):
         warnings.append("高危：该 API Key 已开启提现权限，请立即在币安后台关闭！")

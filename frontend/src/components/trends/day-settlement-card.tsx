@@ -1,4 +1,5 @@
 "use client";
+// 单日结算概览卡片：聚合当日盈亏滚动数值、交割日切换、区间堆叠柱图与持仓瀑布图。
 
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -37,6 +38,7 @@ export function DaySettlementCard({
     () => recentPoints.findIndex((p) => p.date === selectedPoint.date),
     [recentPoints, selectedPoint.date],
   );
+  // 倒序供下拉优先展示最近交易日，QDII 待公布日隐藏未确定盈亏金额。
   const dateOptions = useMemo(
     () =>
       [...recentPoints].reverse().map((p) => ({
@@ -50,6 +52,7 @@ export function DaySettlementCard({
     [recentPoints, privacyHidden],
   );
 
+  // 显式补齐正号，确保 RollingNumber 滚轮字符与涨跌色展示口径一致。
   const signedDailyPnl =
     !selectedPoint.daily_pnl.startsWith("-") && Number(selectedPoint.daily_pnl) > 0
       ? `+${selectedPoint.daily_pnl}`

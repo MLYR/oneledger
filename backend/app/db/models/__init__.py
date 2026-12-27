@@ -1,3 +1,5 @@
+"""ORM 模型统一汇总导出入口，确保 Alembic 与测试加载全部 20 张核心表。"""
+
 from app.db.models.exchange import (
     ExchangeConnection,
     ExchangeDailyPnl,

@@ -1,5 +1,7 @@
 "use client";
+// 币安合约动作与流水类型格式化工具：映射双向持仓开平仓文案、资金流水徽标与本地日期范围。
 
+// 结合订单方向 side 与双向持仓方向 positionSide 解析为开多/平多/开空/平空
 export function formatFuturesAction(side: string, positionSide: string): {
   label: string;
   isLongBias: boolean;

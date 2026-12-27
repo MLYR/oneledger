@@ -1,3 +1,5 @@
+"""看板统计 Schema：定义今日总览、净值/收益走势、区间归因、收支报表及快照回补模型。"""
+
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -11,9 +13,11 @@ from app.schemas.market import AssetClass
 from app.schemas.settings import MarketRefreshMode
 
 TrendRange = Literal["7d", "30d", "90d", "ytd", "all"]
+# 结算状态：已结清 | 待 QDII 净值公布 | 盘中实时 | 休市（不计入胜率分母）。
 SettlementStatus = Literal["settled", "pending_qdii", "intraday", "non_trading"]
 
 
+# 资产分布与今日波动摘要（top_movers 优先按盘中盈亏排序，休市回落至昨日已结算口径）。
 class AssetAllocationItem(BaseModel):
     category: str
     label: str
@@ -101,6 +105,7 @@ class UpcomingRecurringItem(BaseModel):
     next_run_at: datetime
 
 
+# 今日总览响应：同时携带已结算基准值与含盘中估值的 estimated_* 字段。
 class DashboardTodayResponse(BaseModel):
     base_currency: str
     as_of: datetime
@@ -119,6 +124,7 @@ class DashboardTodayResponse(BaseModel):
     today_income: DecimalStr
     has_estimated: bool = False
 
+    # 昨日已结算口径与今日盘中实时/待公布计数，避免跨日混算。
     latest_settled_date: date | None = None
     yesterday_settled_pnl: DecimalStr | None = None
     yesterday_settled_pct: DecimalStr | None = None
@@ -153,6 +159,7 @@ class DailyHoldingPnlItem(BaseModel):
     market_value_base: DecimalStr | None = None
 
 
+# 单日走势点：has_full_net_worth=False 表示早于建账日的 TZZB 历史收益导入数据。
 class TrendPointOut(BaseModel):
     date: date
     net_worth: DecimalStr
@@ -184,6 +191,7 @@ class MonthlyCompareItem(BaseModel):
     income_total: DecimalStr
 
 
+# 区间投资绩效指标（最大回撤、胜率与盈亏比均剔除 non_trading 休市日）。
 class InvestmentPeriodAnalytics(BaseModel):
     cumulative_pnl: DecimalStr = Decimal("0.00")
     cumulative_rate_pct: DecimalStr | None = None
@@ -293,6 +301,7 @@ class MonthlyExpenseSummaryItem(BaseModel):
     net_cashflow: DecimalStr
 
 
+# 收支分析报表响应：支持自然月或任意起止区间，并附带等长上一周期环比基准。
 class DashboardExpensesResponse(BaseModel):
     month: str
     start_date: date | None = None

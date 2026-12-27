@@ -1,4 +1,4 @@
-"""Incremental 7-day windowed sync for Binance futures trades and income histories."""
+"""币安合约历史成交与资金流水的 7 天分片增量回填与幂等持久化服务。"""
 
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -30,7 +30,7 @@ def build_time_windows(
     max_window_ms: int = SEVEN_DAYS_WINDOW_MS,
     max_chunks: int = 4,
 ) -> list[tuple[int, int]]:
-    """Split [start_ms, end_ms] into non-overlapping slices capped by Binance's 7-day limit."""
+    """按币安单次查询 7 天上限将 [start_ms, end_ms] 切分为最多 `max_chunks` 个无重叠分片。"""
     if start_ms >= end_ms:
         return []
     windows: list[tuple[int, int]] = []
@@ -51,7 +51,10 @@ async def sync_futures_history(
     usd_prices: dict[str, Decimal],
     now_utc: datetime,
 ) -> tuple[int, int, list[str]]:
-    """Incrementally backfill UM/CM userTrades (28d first) and income rows (30d first)."""
+    """增量同步 UM/CM 成交历史（首次回溯 28 天）与资金流水（首次回溯 30 天）。
+
+    后续拉取从数据库最大时间戳回拨 5 分钟重叠窗口，配合唯一约束 ON CONFLICT DO NOTHING 防重。
+    """
     warnings: list[str] = []
     now_ms = int(now_utc.timestamp() * 1000)
     trades_inserted = 0
@@ -65,7 +68,7 @@ async def sync_futures_history(
     if not enabled_markets:
         return 0, 0, warnings
 
-    # Load active CM symbols to avoid Binance -1102 error on /cm/userTrades
+    # 预加载当前持仓的 CM 标的列表，避免 /cm/userTrades 缺 symbol 参数触发币安 -1102 报错。
     cm_symbols: list[str] = []
     if "CM" in enabled_markets:
         cm_rows = (

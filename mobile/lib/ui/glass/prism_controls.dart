@@ -1,3 +1,4 @@
+// 通用光学玻璃控件集：底托容器、步进圆形按钮、偏好开关与可选胶囊标签。
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -26,6 +27,7 @@ class ControlGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final corner = BorderRadius.circular(radius);
+    // `clear` 透明轨道模式在无折射宿主下直接透出子节点，避免多余背景层。
     if (clear && !OpticalGlassHost.admitsTrack(context)) return child;
     if (!OpticalGlassHost.admitsFrost(context)) {
       return DecoratedBox(

@@ -1,4 +1,5 @@
 "use client";
+// 系统设置中的两级收支分类管理区：支持补全默认分类、增删改父子分类，删除时关联流水回退「未分类」。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";

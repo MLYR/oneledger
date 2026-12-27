@@ -1,3 +1,4 @@
+// OneLedger 应用根组件：装配 GoRouter 鉴权守卫、后台隐私遮罩、自动锁屏与光学玻璃作用域。
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -33,6 +34,7 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 /// 是否在生物识别锁屏挂载时自动弹出系统认证弹窗（组件测试可 override 为 false）。
 final biometricAutoPromptProvider = Provider<bool>((ref) => true);
 
+/// 全局路由 Provider：依据认证状态重定向至启动页、登录页、生物识别锁屏或主壳。
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshListenable = ref.watch(authRouterRefreshProvider);
   final autoPrompt = ref.watch(biometricAutoPromptProvider);
@@ -147,6 +149,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
+/// 应用根 Widget：监听前后台生命周期并同步光学玻璃档位到全局控制器。
 class OneLedgerApp extends ConsumerStatefulWidget {
   const OneLedgerApp({super.key});
 
@@ -184,6 +187,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
         auth.status == AuthStatus.authenticated &&
         (privacy || auth.biometricLockEnabled);
 
+    // 切到后台或系统多任务预览时立即盖上隐私遮罩，防止资产金额泄露。
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       if (state == AppLifecycleState.paused) {
@@ -198,6 +202,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
       }
       final pausedAt = _pausedAt;
       _pausedAt = null;
+      // 后台驻留超过 60s 触发生物识别锁屏；否则在已认证状态下静默补发离线 Outbox。
       if (pausedAt != null &&
           DateTime.now().difference(pausedAt) >= const Duration(seconds: 60)) {
         ref.read(authControllerProvider.notifier).lockIfEnabled();
@@ -232,6 +237,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
         settings.wallpaperPath != null &&
         settings.wallpaperPath!.isNotEmpty;
 
+    // Debug 模式下关闭自动帧率降级采样，避免调试卡顿误锁死低档玻璃。
     return OpticalTheme(
       data: opticalTheme,
       reduceMotion: reduceMotion,

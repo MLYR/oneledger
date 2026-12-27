@@ -1,6 +1,7 @@
+// 光学玻璃帧预算降级门禁：基于预热窗口、P90 耗时与掉帧率判定是否自动降级。
 import 'package:flutter/foundation.dart';
 
-/// Frame-budget gate constants aligned with Android `Oe3GlassFrameGate`.
+/// 帧预算降级门禁常量（定义预热帧数、P90 阈值倍率与掉帧率上限）。
 class OpticalGlassGatePolicy {
   const OpticalGlassGatePolicy._();
 
@@ -55,8 +56,7 @@ class OpticalGlassGateVerdict {
   final double frameBudgetMs;
 }
 
-/// Preserve the native single-window verdict. The live compositor may request
-/// confirmation across consecutive windows before abandoning the atlas.
+/// 保留单窗口评估结论；实时合成器可要求连续多个窗口超标后再放弃折射图集，防止偶发抖动误降级。
 class OpticalGlassFrameGate {
   OpticalGlassFrameGate({
     this.frameBudgetMs = 16.67,
@@ -112,8 +112,7 @@ class OpticalGlassFrameGate {
   }
 }
 
-/// Persistence seam for latching device frame-budget glass downgrades across
-/// controller recreations / app cold restarts.
+/// 设备帧预算降级状态的持久化抽象，供控制器重建或冷启动后沿用降级结论。
 abstract class GlassDeviceCapPersistence {
   bool get isFrameBudgetDowngraded;
 

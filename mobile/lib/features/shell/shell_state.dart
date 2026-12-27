@@ -85,7 +85,7 @@ class ShellHeaderInfo {
   final String? subtitle;
 }
 
-/// 根据当前底栏分支与二级子 Tab 解析顶栏动态标题。
+/// 根据当前底栏分支与二级子 Tab 联动解析顶栏动态标题（保持单源同步）。
 ShellHeaderInfo resolveShellHeader(int branchIndex, WidgetRef ref) {
   switch (branchIndex) {
     case 0:

@@ -1,4 +1,5 @@
 "use client";
+// 通用日历组件（基于 react-day-picker）：统一封装中文星期、翻月按钮及连续区间胶囊带样式类名。
 
 import * as React from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
@@ -40,6 +41,7 @@ export function Calendar({
         day: "ol-cal-day",
         day_button: "ol-cal-btn focus-visible:outline-none",
         selected: "ol-cal-selected",
+        // 区间起点/中段/终点与今日态类名映射至 globals.css 的连续胶囊带视觉规则
         range_start: "ol-cal-range-start",
         range_middle: "ol-cal-range-middle",
         range_end: "ol-cal-range-end",

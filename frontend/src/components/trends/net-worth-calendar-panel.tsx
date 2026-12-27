@@ -1,4 +1,5 @@
 "use client";
+// 总资产日历与走势面板：整合顶部月度 4 项 KPI、日历/三维走势切换与底部选中日明细。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -71,6 +72,7 @@ export function NetWorthCalendarPanel({
     const latestFull = fullPts.length > 0 ? fullPts[fullPts.length - 1] : null;
     const firstFull = fullPts.length > 0 ? fullPts[0] : null;
 
+    // 优先取上月最后一个完整净资产日作为月度变动基准，无前月记录时退回本月首日。
     const priorFullPts = points.filter(
       (p) => p.has_full_net_worth && p.date < `${month}-01`,
     );
@@ -87,6 +89,7 @@ export function NetWorthCalendarPanel({
       monthDeltaPct = baseScaled > 0n ? divRatioPct(deltaScaled, baseScaled) : null;
     }
 
+    // 使用 BigInt 定点缩放汇总本月指标，并过滤 non_trading 休市日避免混入空值。
     let pnlSum = 0n;
     let incSum = 0n;
     let expSum = 0n;
@@ -139,7 +142,7 @@ export function NetWorthCalendarPanel({
 
   return (
     <div className="space-y-4">
-      {/* Top 4-KPI Month Summary Strip */}
+      {/* 顶部月度 4 项核心 KPI 指标带 */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="ol-surface-card p-4">
           <div className="text-xs text-muted-foreground">
@@ -210,7 +213,7 @@ export function NetWorthCalendarPanel({
         </div>
       </section>
 
-      {/* Main Total Assets Card: Calendar / 3-Dimension Trend Switcher */}
+      {/* 主体卡片：总资产日历与三维走势曲线切换 */}
       <section className="ol-surface-card space-y-3.5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-3">
@@ -292,7 +295,7 @@ export function NetWorthCalendarPanel({
         </div>
       </section>
 
-      {/* Bottom Selected Day Detail */}
+      {/* 底部选中日期全资产明细 */}
       <NetWorthDayDetail
         point={activePoint}
         baseCurrency={baseCcy}

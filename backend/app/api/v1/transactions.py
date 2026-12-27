@@ -1,3 +1,5 @@
+"""日常收支流水接口：多维筛选分页查询、本位币小计及带幂等控制的原子增删改。"""
+
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -27,6 +29,8 @@ from app.services.snapshot import FX_ONE, MONEY_QUANT, ZERO, get_fx_rate_as_of
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
+# 支持按时间、账户（含转入账户）、一级分类（含子分类）、标签及备注关键词筛选；
+# 返回当前筛选集在本位币下的收支合计（排除投资联动流水）。
 @router.get("", response_model=TransactionPageOut, operation_id="listTransactions")
 async def list_transactions(
     start: datetime | None = Query(default=None),
@@ -139,6 +143,7 @@ async def list_transactions(
     )
 
 
+# 按 Idempotency-Key 幂等入账，同事务加锁更新账户余额并回溯同步受影响日快照。
 @router.post(
     "",
     response_model=TransactionOut,
@@ -157,6 +162,7 @@ async def create_transaction(
     return TransactionOut.model_validate(tx)
 
 
+# 原子更新流水并回滚/重放新旧账户余额差异，同步重算相关日期的日快照现金口径。
 @router.patch("/{tx_id}", response_model=TransactionOut, operation_id="updateTransaction")
 async def update_transaction(
     tx_id: uuid.UUID,

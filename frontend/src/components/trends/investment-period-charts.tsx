@@ -1,4 +1,5 @@
 "use client";
+// 投资走势与周期对比工作台：支持日/周/月/年粒度切换、三口径曲线对比与待公布过滤。
 
 import { useMemo, useState } from "react";
 import {
@@ -53,6 +54,7 @@ export function InvestmentPeriodCharts({
   const [sortDesc, setSortDesc] = useState(true);
 
   const sourcePoints = useMemo(() => {
+    // 关闭“含盘中/待公布”时仅保留 settled 日；净资产口径下额外排除无完整净资产的早期导入记录。
     const filtered = includePending
       ? points
       : points.filter((p) => p.settlement_status === "settled");
@@ -89,6 +91,7 @@ export function InvestmentPeriodCharts({
   }, [activeSummaries, sortCol, sortDesc]);
 
   const dayStats = useMemo(() => {
+    // 剔除 non_trading 休市日再累计收益与胜率，防止休市零值日稀释交易日胜率。
     let tot = 0n;
     let gains = 0;
     let activeDays = 0;

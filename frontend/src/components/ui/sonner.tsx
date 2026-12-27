@@ -1,4 +1,5 @@
 "use client";
+// 全局 Toast 通知容器（Sonner）：跟随主题上下文切换明暗色与液态玻璃卡片样式。
 
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { useThemePrefs } from "@/lib/theme";

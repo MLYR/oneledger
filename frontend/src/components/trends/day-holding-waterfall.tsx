@@ -1,4 +1,5 @@
 "use client";
+// 单日各持仓盈亏双向瀑布图：支持按股/基/加密筛选、排序及 FLIP 重排，点击可穿透持仓详情。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, TrendingUp } from "lucide-react";
@@ -42,6 +43,7 @@ export function DayHoldingWaterfall({
       if (sortBy === "pct") {
         return compareDecimalStrings(b.change_pct ?? "0", a.change_pct ?? "0");
       }
+      // 按盈亏绝对值降序突出最大波动源；差额小于半分为防精度平局退回十进制字符串比较。
       const absDiff = Math.abs(Number(b.pnl_base)) - Math.abs(Number(a.pnl_base));
       if (Math.abs(absDiff) > 0.005) return absDiff;
       return compareDecimalStrings(b.pnl_base, a.pnl_base);
@@ -53,6 +55,7 @@ export function DayHoldingWaterfall({
     [sortedItems],
   );
 
+  // 仅在新一日持仓列表载入时重播横条展开动效；筛选与排序由 GSAP Flip 接管位移动画。
   useEffect(() => {
     animateSvgBars(listRef.current, "[data-wf-bar]", "x");
   }, [items]);
@@ -120,6 +123,7 @@ export function DayHoldingWaterfall({
             {sortedItems.map((it) => {
               const posId = symbolToPositionId[it.symbol.toUpperCase()];
               const vNum = Number(it.pnl_base);
+              // 单侧瀑布条宽钳制在 4%–48%：保留微幅变动可见性，同时为中轴零线留出余量。
               const halfPct = Math.min(48, Math.max(4, (Math.abs(vNum) / maxAbs) * 48));
               const isUp = vNum >= 0;
               const col = isUp ? "var(--pnl-up)" : "var(--pnl-down)";
@@ -192,7 +196,7 @@ export function DayHoldingWaterfall({
                     <div className="font-mono text-[11px] text-muted-foreground">{it.symbol}</div>
                   </div>
 
-                  {/* Center-zero bidirectional waterfall bar */}
+                  {/* 以中轴零点为基准的双向瀑布条 */}
                   <div className="relative h-2.5 rounded-full bg-surface-subtle">
                     <div className="absolute inset-y-0 left-1/2 w-px bg-border-strong" />
                     {vNum !== 0 ? (

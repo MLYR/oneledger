@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Import real weekday trading history from TZZB pnl-data.js into OneLedger daily snapshots.
+"""将 TZZB pnl-data.js 的真实交易日历史导入 OneLedger 日快照。
 
-- Deletes pre-2026-12-16 polluted zero/blank daily snapshots.
-- Imports 2026-11-19 ~ 2026-12-16 real trading days using Decimal (zero float drift).
-- Marks pre-2026-12-16 days with `has_full_net_worth=False` so cumulative investment P&L
-  is continuous from 2026-11-19 while full multi-account net worth starts on 2026-12-16.
-- Leaves all user Account balances and Position cost bases strictly untouched.
-- Backfills multi-market daily price bars and recomputes 2026-12-17 cleanly.
+- 清理 2026-12-16 建账日前受污染的空值/零值日快照。
+- 使用 Decimal 导入 2026-11-19 ~ 2026-12-16 真实交易日收益，避免 float 误差。
+- 建账日前日期标记 `has_full_net_worth=False`，保证累计收益连续且全账户净值自 2026-12-16 起算。
+- 不改动用户账户余额与持仓成本基准；导入后回补多市场日 K 并重算 2026-12-17 起快照。
 """
 
 import argparse
@@ -41,6 +39,7 @@ def _dec(val: Any, default: str = "0") -> Decimal:
     return Decimal(str(val))
 
 
+# 从 JS 文件中截取最外层 JSON 对象并按日期升序返回。
 def load_tzzb_days(source_path: Path) -> list[dict[str, Any]]:
     raw = source_path.read_text(encoding="utf-8")
     start_idx = raw.find("{")
@@ -73,7 +72,7 @@ async def import_tzzb_history(
     first_tzzb_date = date.fromisoformat(str(days[0]["date"]))
     onboarding_date = date(2026, 12, 16)
 
-    # 1. Delete polluted pre-onboarding blank daily snapshots (< 2026-12-16)
+    # 1. 删除建账日（2026-12-16）之前被污染的空白日快照。
     await db.execute(
         delete(NetWorthSnapshot).where(
             NetWorthSnapshot.user_id == user.id,
@@ -83,10 +82,10 @@ async def import_tzzb_history(
     )
     await db.flush()
 
-    # 2. Backfill multi-market bars (A-shares + QDIIs) first
+    # 2. 先回补近 60 天多市场日 K（A 股、QDII 等），供后续重算建账日及之后快照。
     bar_summary = await backfill_all_active_asset_bars(db, days=60)
 
-    # 3. Upsert each imported trading day
+    # 3. 按 (user_id, granularity, snapshot_at) 幂等写入每个历史交易日快照。
     imported = 0
     now_dt = datetime.now(UTC)
     for d in days:
@@ -136,7 +135,7 @@ async def import_tzzb_history(
 
         is_full_nw = snap_date >= onboarding_date
         if snap_date == onboarding_date:
-            # First run recalc to compute exact full-account cash & invest_total on 2026-12-16
+            # 建账日先执行一次重算，以获取真实全账户现金、负债与持仓市值。
             await recalculate_daily_snapshot(db, user.id, snap_date, cascade_next_day=False)
             snap_row = await db.scalar(
                 select(NetWorthSnapshot).where(
@@ -209,7 +208,7 @@ async def import_tzzb_history(
         await db.execute(upsert_stmt)
         imported += 1
 
-    # 4. Recompute post-onboarding days (2026-12-17..today) cleanly
+    # 4. 重算建账日次日至用户本地今日的日快照，衔接实时持仓口径。
     today_local = datetime.now(UTC).astimezone(tz).date()
     cur = onboarding_date + (datetime.resolution * 0)
     from datetime import timedelta

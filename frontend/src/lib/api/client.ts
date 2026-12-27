@@ -1,3 +1,4 @@
+// 底层 HTTP 请求客户端：统一处理回环主机名对齐、默认 8s 超时、幂等键透传与结构化错误映射。
 import type { components } from "./schema";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
@@ -6,11 +7,11 @@ const RAW_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
-const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 8_000; // 常规请求默认 8s 超时；重型同步/导入/AI 接口由调用方显式传 30s/45s
 
 /**
- * Align loopback hostname (localhost vs 127.0.0.1) with the current browser URL
- * so requests remain Same-Site and HttpOnly SameSite=Lax refresh cookies are sent on reload.
+ * 将回环主机名（localhost 与 127.0.0.1）对齐到当前浏览器地址栏主机名，
+ * 确保请求保持同站（Same-Site），防止刷新页面时 HttpOnly SameSite=Lax Refresh Cookie 丢失。
  */
 export function getApiBaseUrl(): string {
   if (typeof window === "undefined") return RAW_API_BASE_URL;
@@ -26,7 +27,7 @@ export function getApiBaseUrl(): string {
       return parsed.toString().replace(/\/$/, "");
     }
   } catch {
-    // Relative path (e.g. /api/v1) or non-standard URL: use as-is
+    // 相对路径（如 /api/v1）或非标准 URL 时原样返回
   }
   return RAW_API_BASE_URL;
 }
@@ -119,7 +120,7 @@ export async function apiFetch<T>(
         details = data.error.details ?? details;
       }
     } catch {
-      // ignore non-JSON error body
+      // 忽略非 JSON 格式的错误响应体
     }
     throw new ApiError(res.status, code, message, details);
   }

@@ -1,3 +1,4 @@
+// 光学玻璃主题数据模型与派生色彩计算（已与金融涨跌语义色解耦）。
 import 'package:material_ui/material_ui.dart';
 
 import 'financial_colors.dart';
@@ -214,6 +215,7 @@ class OpticalThemeData {
     isDark ? surfaceRaised : surfaceLow,
     minimum: 3.0,
   );
+  // 生成背景光场三锚点色并约束在可读对比度区间内。
   late final Color fieldStart = pureBlack
       ? background
       : Color.lerp(background, isDark ? Colors.black : Colors.white, .94)!;
@@ -248,6 +250,7 @@ class OpticalThemeData {
         () => legibleOn(preferred, _fieldLimit),
       );
 
+  // 按当前饱和度与明暗模式提纯主信号色，用于按钮与高亮焦点。
   late final Color signal = _resolveSignal();
   Color _resolveSignal() {
     final hsl = HSLColor.fromColor(primary);
@@ -271,6 +274,7 @@ class OpticalThemeData {
     isDark ? Color.lerp(background, Colors.black, .44)! : Colors.white,
     isDark ? .72 : .64,
   )!;
+  // 结合玻璃底色与用户不透明度设置合成焦点卡片半透明覆盖层。
   late final Color featureFill = _resolveFeatureFill();
   Color _resolveFeatureFill() {
     final alpha = (surfaceOpacityPercent / 100.0).clamp(0.0, 1.0);
@@ -343,6 +347,7 @@ class OpticalThemeData {
   final Map<(int, int), Color> _cardInkCache = <(int, int), Color>{};
   final Map<int, Color> _cardWorstCache = <int, Color>{};
 
+  // 以 5 位布尔掩码缓存不同合成路径的最差底色与可读前景色。
   Color cardInk(
     Color preferred, {
     required bool plain,

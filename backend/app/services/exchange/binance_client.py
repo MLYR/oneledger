@@ -1,4 +1,4 @@
-"""Async read-only Binance REST client supporting Spot, Funding, Simple Earn, PM, and Classic."""
+"""币安只读异步 REST 客户端：覆盖现货、资金、Simple Earn、统一账户及经典合约接口。"""
 
 from decimal import Decimal
 from typing import Any
@@ -49,6 +49,7 @@ class BinanceReadOnlyClient:
     ) -> None:
         self._api_key = api_key
         self._api_secret = api_secret
+        # 优先使用连接级代理，否则回退至全局 MARKET_PROXY_URL；统一注入 API Key 请求头。
         effective_proxy = (proxy_url or "").strip() or get_settings().market_proxy_url
         self._proxy = effective_proxy or None
         self._timeout = timeout_sec
@@ -70,6 +71,7 @@ class BinanceReadOnlyClient:
         *,
         signed: bool = True,
     ) -> Any:
+        # 私有接口统一通过 sign_query 附加 timestamp/recvWindow 与 HMAC-SHA256 签名。
         raw_params = dict(params or {})
         if signed:
             qs = sign_query(raw_params, self._api_secret)
@@ -79,6 +81,7 @@ class BinanceReadOnlyClient:
         else:
             url = f"{base_url}{path}"
 
+        # 针对超时、网络不可达与 HTTP 451 地区限制返回脱敏后的中文排查提示（绝不含密钥）。
         try:
             async with self._build_client() as client:
                 if method == "POST":
@@ -141,7 +144,7 @@ class BinanceReadOnlyClient:
             if sym and p > ZERO:
                 raw_map[sym] = p
 
-        # Pass 1: direct USD-pegged pairs
+        # 第一轮：优先使用直接对 USDT/USDC 等稳定币计价的交易对估值
         for sym, p in raw_map.items():
             for q in QUOTE_PRIORITY:
                 if sym.endswith(q) and len(sym) > len(q):
@@ -149,7 +152,7 @@ class BinanceReadOnlyClient:
                     if base not in prices:
                         prices[base] = p
                     break
-        # Pass 2: cross via BTC / ETH / BNB
+        # 第二轮：对无直接稳定币对的币种经由 BTC / ETH / BNB 跨对折算 USD 价
         for bridge in ("BTC", "ETH", "BNB"):
             bridge_usd = prices.get(bridge)
             if bridge_usd is None or bridge_usd <= ZERO:
@@ -277,6 +280,7 @@ class BinanceReadOnlyClient:
                 str(row.get("marginAsset") or "").upper()
                 or ("USDT" if market_type == "UM" else symbol.split("USD")[0] or "BTC")
             )
+            # COIN-M（币本位）合约的未实现盈亏与名义价值按保证金币种计价，需乘币价折算为 USD。
             if market_type == "CM":
                 coin_price = mark_price if mark_price > ZERO else usd_prices.get(margin_asset, ZERO)
                 unrealized_usd = unr * coin_price
@@ -347,6 +351,7 @@ class BinanceReadOnlyClient:
         for row in rows if isinstance(rows, list) else []:
             if not isinstance(row, dict):
                 continue
+            # 仅统计实际盈亏、资金费与手续费三类，排除万向划转以免污染每日收益口径。
             inc_type = str(row.get("incomeType") or "").upper()
             if inc_type not in ("REALIZED_PNL", "FUNDING_FEE", "COMMISSION"):
                 continue

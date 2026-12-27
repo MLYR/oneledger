@@ -1,3 +1,4 @@
+// OneLedger 品牌标识与字标组件：原创账本脊柱 + 阶梯柱状几何图标，随语义主题变量配色。
 import type { CSSProperties } from "react";
 
 type BrandSize = "sm" | "md" | "lg";
@@ -15,8 +16,8 @@ interface BrandMarkProps {
 }
 
 /**
- * OneLedger architectural ledger monogram:
- * Left spine represents unified ledger books; ascending right bars + keystone dot represent wealth tracking.
+ * OneLedger 建筑感账本标识：
+ * 左侧书脊象征统一记账本，右侧阶梯柱与顶点圆点象征资产增长追踪。
  */
 export function BrandMark({
   size = "sm",

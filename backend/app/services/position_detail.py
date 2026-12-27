@@ -1,3 +1,5 @@
+"""单标的持仓详情聚合服务：仓位权重、净值序列、独立状态每日盈亏归因与交易流水。"""
+
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -64,7 +66,7 @@ async def build_position_detail(
     tz = _safe_tz(current_user.timezone)
     today_local = datetime.now(UTC).astimezone(tz).date()
 
-    # 1. Total active cash across user accounts for total-asset weight
+    # 1. 汇总用户活跃账户现金以估算总资产占比（忽略负债型负余额账户）
     accounts = (
         await db.execute(
             select(Account).where(
@@ -89,7 +91,7 @@ async def build_position_detail(
         else Decimal("0.00")
     )
 
-    # 2. Transactions for this position
+    # 2. 查询该持仓对应账户与标的全部投资流水（倒序展示）
     tx_rows = (
         await db.execute(
             select(InvestmentTransaction)
@@ -132,7 +134,7 @@ async def build_position_detail(
     )
     holding_days = (today_local - first_tx_date).days + 1 if first_tx_date else 0
 
-    # 3. Price series (last 90 bars from asset_prices_daily)
+    # 3. 历史价格序列：仅取官方落库日线最近 90 条（过滤盘中估算）
     price_rows = (
         await db.execute(
             select(AssetPriceDaily)
@@ -151,7 +153,7 @@ async def build_position_detail(
         )
         for r in price_rows[-90:]
     ]
-    # Append today's live price if newer than latest stored bar
+    # 若今日已产生实时盈亏且价格日期晚于最新官方收盘日，临时追加今日点供曲线预览
     live_price = Decimal(live_position_item.latest_price)
     if (
         live_price > ZERO
@@ -169,7 +171,8 @@ async def build_position_detail(
     period_high = max((p.close_price for p in price_series), default=None)
     period_low = min((p.close_price for p in price_series), default=None)
 
-    # 4. Daily P&L series: merge daily snapshot items for this symbol + fallback from bars
+    # 4. 每日盈亏序列：合并日快照中该标的明细，严格按单标的独立判定状态，
+    # 防止组合级 pending_qdii 透传到 A/港/美股或加密资产。
     today_local = datetime.now(UTC).astimezone(_safe_tz(current_user.timezone)).date()
     snap_rows = (
         await db.execute(
@@ -189,6 +192,8 @@ async def build_position_detail(
     for snap in snap_rows:
         bd = snap.breakdown if isinstance(snap.breakdown, dict) else {}
         raw_status = str(bd.get("settlement_status") or "settled")
+        # 非加密资产在周末若无官方收盘 bar，强制标为 non_trading 以防稀释单标的胜率；
+        # QDII 需按公布日口径核对 prev_cn_weekday(snapshot_date) 是否已落库官方净值。
         if raw_status == "non_trading":
             asset_status = "non_trading"
         elif asset.asset_class != "CRYPTO" and snap.snapshot_date.weekday() >= 5:
@@ -221,7 +226,7 @@ async def build_position_detail(
                 pnl_by_date[snap.snapshot_date] = (pnl_val, pct_val, asset_status)
                 break
 
-    # Supplement missing bar dates (if user initialized recently and wants bar-derived attribution)
+    # 若尚无历史日快照（例如新建账不久），用最近 30 条官方日线估算归因序列兜底
     if not pnl_by_date and price_rows:
         fx = Decimal(live_position_item.current_fx_rate)
         prev_p: Decimal | None = None
@@ -240,7 +245,7 @@ async def build_position_detail(
                     d_pct = (((close_p - p_base) / p_base) * ONE_HUNDRED).quantize(PCT_QUANT)
                     pnl_by_date[d_attr] = (d_pnl, d_pct, "settled")
 
-    # Overlay today's authoritative per-asset state so stale portfolio snapshots never mask it
+    # 使用今日单标的实时权威状态覆盖可能滞后的组合级日快照，避免误显示 pending_qdii 或旧盈亏
     if pos.quantity > ZERO:
         has_today_settled_bar = (
             (today_local.weekday() < 5 and prev_cn_weekday(today_local) in bar_dates_set)

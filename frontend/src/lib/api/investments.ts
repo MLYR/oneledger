@@ -1,3 +1,4 @@
+// 投资持仓、单标的详情及投资交易事件（建档/买卖/分红/拆合股等）API 封装。
 import { authedFetch } from "./auth";
 import type { components } from "./schema";
 

@@ -1,4 +1,5 @@
 "use client";
+// 两级收支分类级联选择器：全站统一复用，支持按收支方向分组与弹窗内防滚轮锁死。
 
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
@@ -215,7 +216,7 @@ export function CategoryCascader({
           className="w-[344px] max-w-[calc(100vw-2rem)] overflow-hidden p-0"
         >
           <div className="grid grid-cols-[148px_1fr]">
-            {/* Level 1: Parent categories */}
+            {/* 第一级：父分类列表（阻止滚轮冒泡，避免 Dialog 内滚动被外层锁死） */}
             <div
               onWheel={(e) => e.stopPropagation()}
               className="max-h-[288px] overflow-y-auto border-r border-border bg-surface-subtle/40 p-1.5"
@@ -255,7 +256,7 @@ export function CategoryCascader({
               )}
             </div>
 
-            {/* Level 2: Subcategories */}
+            {/* 第二级：子分类列表（支持直接选中父分类“不细分”） */}
             <div
               onWheel={(e) => e.stopPropagation()}
               className="max-h-[288px] overflow-y-auto p-1.5"

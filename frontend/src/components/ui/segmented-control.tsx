@@ -1,4 +1,5 @@
 "use client";
+// 分段切换器：基于 GSAP 驱动弹性滑动高亮胶囊，并配合 ResizeObserver 响应尺寸变化。
 
 import { useCallback, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
@@ -31,6 +32,7 @@ export function SegmentedControl<T extends string>({
   const pillRef = useRef<HTMLDivElement | null>(null);
   const positionedRef = useRef(false);
 
+  // 测量激活按钮位置并平移底色胶囊；首次挂载直接落位，后续切换走平滑缓动
   const syncPill = useCallback((animate: boolean) => {
     const wrap = wrapRef.current;
     const pill = pillRef.current;

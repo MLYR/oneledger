@@ -1,3 +1,4 @@
+// 光学玻璃全局宿主与策略解析器：统一管理无障碍、软键盘热路径、嵌套防重采样与帧率降级。
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -12,6 +13,7 @@ export 'optical_glass_controller.dart';
 
 part 'optical_glass_pane.dart';
 
+/// 向下游子树分发当前生效的玻璃渲染策略与纹理采集状态。
 class _GlassPolicy extends InheritedWidget {
   const _GlassPolicy({
     required this.controller,
@@ -36,6 +38,7 @@ class _GlassPolicy extends InheritedWidget {
       resolution.fallbackReason != old.resolution.fallbackReason;
 }
 
+/// 应用级玻璃渲染舞台：监听系统键盘弹出、手指在途拖拽与帧耗时回调，动态调度 `prism_ui` 质量档。
 class PrismGlassStage extends StatefulWidget {
   const PrismGlassStage({
     super.key,
@@ -158,6 +161,7 @@ class _PrismGlassStageState extends State<PrismGlassStage>
       ),
       builder: (context, child) {
         final requested = controller.requestedTier;
+        // 手指按住期间推迟帧预算降级切换，等全部触点抬起后再重绘，避免手势中突变闪烁。
         final budgetLimited =
             controller.frameBudgetDowngraded && _inFlight.isEmpty;
         final resolution = resolveOpticalGlassTier(
@@ -260,6 +264,7 @@ class OpticalGlassHost extends StatelessWidget {
       (_GlassPolicy.of(context)?.capturing ?? false) &&
       !OpticalGlassGroup.isNested(context);
 
+  /// 综合嵌套状态、对比度与当前宿主策略，解析单个玻璃容器的实际渲染档位。
   static OpticalGlassResolution resolve(
     BuildContext context,
     OpticalGlassTier? override,
@@ -304,6 +309,7 @@ class OpticalGlassHost extends StatelessWidget {
     return original;
   }
 
+  /// 结合运行时 `ImageFilter.isShaderFilterSupported`（Impeller 着色器支持度）修正最终呈现档位。
   static OpticalGlassResolution rendered(OpticalGlassResolution resolution) =>
       resolution.effectiveTier == OpticalGlassTier.full &&
               !ui.ImageFilter.isShaderFilterSupported

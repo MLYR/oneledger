@@ -1,4 +1,5 @@
 "use client";
+// 自然月收益与消费热力日历：按周一至周日 7 列排布，支持休市过滤、待公布隔离与悬浮自恢复。
 
 import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -13,10 +14,10 @@ import {
 import { useGsapStagger } from "@/lib/motion";
 
 export interface CalendarDayEntry {
-  date: string; // YYYY-MM-DD
-  value: string; // daily_pnl or daily_expense
+  date: string; // YYYY-MM-DD 日期字符串
+  value: string; // 当日盈亏（daily_pnl）或当日支出（daily_expense）
   pct?: string | null;
-  status?: string; // "settled" | "pending_qdii" | "intraday" | "non_trading"
+  status?: string; // 结算状态：settled / pending_qdii / intraday / non_trading
 }
 
 interface MonthlyPnlCalendarProps {
@@ -31,6 +32,7 @@ interface MonthlyPnlCalendarProps {
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
+// 以 UTC 构造月初与月末避免跨时区/夏令时偏移，按周一首列补齐前后空槽。
 function buildMonthGrid(yearMonth: string): Array<string | null> {
   const [yrStr, moStr] = yearMonth.split("-");
   const yr = Number(yrStr);
@@ -111,6 +113,7 @@ export function MonthlyPnlCalendar({
   }, [monthEntries]);
 
   const monthStats = useMemo(() => {
+    // 跳过 non_trading 休市日防止稀释月度胜率；投资口径仅 settled 零值日计入活跃交易日。
     let sum = 0;
     let wins = 0;
     let losses = 0;
@@ -178,7 +181,7 @@ export function MonthlyPnlCalendar({
 
   return (
     <div className="space-y-3">
-      {/* Header & Month Controls */}
+      {/* 头部月度汇总与月份切换 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="text-[14px] font-bold text-foreground tabular-nums">
@@ -237,7 +240,7 @@ export function MonthlyPnlCalendar({
         ) : null}
       </div>
 
-      {/* Natural Mon-Sun 7-Column Calendar */}
+      {/* 周一至周日 7 列自然月日历 */}
       <div className="overflow-x-auto pb-1">
         <div className="min-w-[560px] space-y-2">
           <div className="grid grid-cols-7 gap-2">
@@ -310,6 +313,7 @@ export function MonthlyPnlCalendar({
                     onSelectDate(dateStr);
                   }}
                   onMouseEnter={(e) => showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY)}
+                  // 悬浮自恢复：点击关闭或跨过空槽移回同格微移时，若悬浮卡不可见则立即重建。
                   onMouseMove={(e) => {
                     if (!isTooltipVisible()) {
                       showTooltip(buildCellTooltip(dateStr, entry), e.clientX, e.clientY);
@@ -366,7 +370,7 @@ export function MonthlyPnlCalendar({
         </div>
       </div>
 
-      {/* Legend */}
+      {/* 图例说明 */}
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
         {mode === "investment" ? (
           <>

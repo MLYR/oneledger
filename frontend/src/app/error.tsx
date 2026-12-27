@@ -1,4 +1,5 @@
 "use client";
+// 全局错误边界：捕获未处理渲染异常并提供重试与返回总览入口。
 
 import Link from "next/link";
 import { useEffect } from "react";

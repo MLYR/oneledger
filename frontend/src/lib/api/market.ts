@@ -1,3 +1,4 @@
+// 标的搜索、跨市场实时行情、外汇汇率与 QDII 估值配置 API 封装。
 import { authedFetch } from "./auth";
 import type { components } from "./schema";
 

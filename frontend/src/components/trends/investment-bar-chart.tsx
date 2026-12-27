@@ -1,4 +1,5 @@
 "use client";
+// 投资单日净盈亏/收益率双向柱图：按零轴分色并支持整列点击切换交割日，同时透出周期分组柱图。
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
@@ -40,6 +41,7 @@ export function InvestmentDailyBarChart({
     const ctx = gsap.context(() => {
       const bars = svg.querySelectorAll<SVGRectElement>("[data-daily-bar]");
       if (!bars.length) return;
+      // 正收益柱从底边、负收益柱从顶边以 scaleY=0 展开，保持从零轴生长的视觉锚点。
       gsap.from(bars, {
         scaleY: 0,
         transformOrigin: (_i: number, el: SVGElement) =>
@@ -132,6 +134,7 @@ export function InvestmentDailyBarChart({
         const color = isGain ? "var(--pnl-up)" : "var(--pnl-down)";
         const isSel = d.date === selectedDate;
         const isHover = hoverIdx === i;
+        // 末尾前若距离最后一个日期标签过近则跳过，避免横轴文字重叠。
         const showLabel =
           (i === 0 || i === points.length - 1 || i % stepLabel === 0) &&
           !(i > 0 && i < points.length - 1 && points.length - 1 - i < stepLabel * 0.55);
@@ -192,6 +195,7 @@ export function InvestmentDailyBarChart({
               hideTooltip();
             }}
           >
+            {/* 整列全高透明热区接收悬停与点击，避免小幅度矮柱难以选中 */}
             <rect
               x={padL + slotW * i}
               y={padT}

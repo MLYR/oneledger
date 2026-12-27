@@ -1,4 +1,5 @@
 "use client";
+// 持仓分组明细表：支持市场/账户分组、QDII 盘中估值开关、纯字符串舍入工具及单行悬浮操作菜单。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Briefcase } from "lucide-react";
@@ -65,7 +66,7 @@ export function trimTrailingZeros(value: string, minDecimals = 2, maxDecimals?: 
   const [intPart, rawFrac] = value.split(".");
   let fracPart = rawFrac;
   if (maxDecimals !== undefined && fracPart.length > maxDecimals) {
-    // Pure string half-up rounding to avoid JS float precision issues
+    // 基于 BigInt 做纯字符串半入五舍，规避 JS Number 浮点精度误差
     const keep = fracPart.slice(0, maxDecimals);
     const roundUp = Number(fracPart[maxDecimals]) >= 5;
     if (roundUp) {
@@ -236,6 +237,7 @@ export function PositionsTable({
                     (row.live_pnl_base === null || row.live_pnl_base === undefined);
                   const isFundClass = row.asset_class === "CN_QDII" || row.asset_class === "CN_FUND";
                   const excludedEstPnl = excludedEstimatePnlById?.[row.position_id];
+                  // 基金在盘中估值态不重复贴历史净值日期徽标，避免与「估」徽标语义混淆
                   const dateLabel =
                     row.price_date && !(isFundClass && row.is_estimated)
                       ? `${String(row.price_date).slice(5)}${
@@ -298,7 +300,7 @@ export function PositionsTable({
                         <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{row.currency}</div>
                       </td>
 
-                      {/* Yesterday Settled */}
+                      {/* 最新已结算盈亏 */}
                       <td className="px-2.5 py-3 text-right">
                         <div className={`font-semibold tabular-nums ${pnlClass(row.yesterday_pnl_base)}`}>
                           {row.yesterday_pnl_base !== null && row.yesterday_pnl_base !== undefined
@@ -310,7 +312,7 @@ export function PositionsTable({
                         </div>
                       </td>
 
-                      {/* Today Live / Pending */}
+                      {/* 今日实时 / 盘中估值 / 待公布状态 */}
                       <td className="px-2.5 py-3 text-right">
                         {excludedEstPnl !== undefined ? (
                           <div>
@@ -337,7 +339,7 @@ export function PositionsTable({
                         )}
                       </td>
 
-                      {/* Qty / Avg Cost + Total Cost */}
+                      {/* 持有数量 / 均价与持仓成本 */}
                       <td className="px-2.5 py-3 text-right">
                         <div className="font-medium text-foreground tabular-nums">
                           {formatMaskedMoney(trimTrailingZeros(row.quantity, 0), privacyHidden)}
@@ -348,7 +350,7 @@ export function PositionsTable({
                         </div>
                       </td>
 
-                      {/* MV + Weight */}
+                      {/* 持仓市值与组合占比 */}
                       <td className="px-2.5 py-3 text-right">
                         <div className="font-semibold text-foreground tabular-nums">
                           {formatMaskedMoney(row.market_value_base, privacyHidden)}
@@ -358,7 +360,7 @@ export function PositionsTable({
                         </div>
                       </td>
 
-                      {/* Unrealized + Breakeven */}
+                      {/* 累计浮盈亏与回本涨幅提示 */}
                       <td className="px-2.5 py-3 text-right">
                         <div className={`font-semibold tabular-nums ${pnlClass(row.unrealized_pnl_base)}`}>
                           {formatSignedMaskedMoney(row.unrealized_pnl_base, privacyHidden)}
@@ -378,12 +380,12 @@ export function PositionsTable({
                         </div>
                       </td>
 
-                      {/* Sparkline */}
+                      {/* 近 14 日迷你走势线 */}
                       <td className="px-2 py-3 text-center">
                         <div className="inline-flex justify-center"><MiniSparkline values={row.sparkline ?? []} /></div>
                       </td>
 
-                      {/* Actions */}
+                      {/* 行尾快捷操作菜单（阻止冒泡以免打开详情抽屉） */}
                       <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <PositionRowActions
                           row={row}

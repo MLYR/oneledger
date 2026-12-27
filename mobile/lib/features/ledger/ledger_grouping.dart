@@ -78,6 +78,7 @@ List<LedgerWeekGroup> groupTransactionsByWeekAndDay(
   final weekStarts = <String, DateTime>{};
   final dayDates = <String, DateTime>{};
 
+  // 按本地时区的自然周一作为周键，避免 UTC 偏移导致周一凌晨跨周归类错误。
   for (final tx in items) {
     final localDate = DateRangeFilter.dateOnly(tx.occurredAt.toLocal());
     final wStart = DateRangeFilter.weekStartMonday(localDate);

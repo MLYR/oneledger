@@ -23,7 +23,7 @@ class AccountTxSummary {
   });
 
   final String id;
-  final String txType; // 'expense' | 'income' | 'transfer'
+  final String txType; // 流水类型：'expense'（支出）| 'income'（收入）| 'transfer'（转账）
   final String accountId;
   final String? toAccountId;
   final String? categoryId;
@@ -51,6 +51,7 @@ class AccountTxSummary {
     final toAmount =
         toAmtRaw != null ? MoneyUtils.tryParse(toAmtRaw.toString()) : null;
 
+    // 以查看账户为视角折算净变动；跨币种转入优先取 toAmount，同户自转归零。
     Decimal delta;
     if (txType == 'income') {
       delta = amount;

@@ -1,3 +1,5 @@
+"""v1 API 根路由：汇总挂载鉴权、设置、账本、导入、投资、交易所、看板及运维子路由。"""
+
 from fastapi import APIRouter
 
 from app.api.v1 import (

@@ -1,3 +1,4 @@
+// 金额高精度算术与格式化工具（全链路强制 `Decimal`，严禁使用 `double`）。
 import 'package:decimal/decimal.dart';
 
 /// 金融高精度计算与格式化工具（全链路严格使用 Decimal，禁止 double 运算）。
@@ -166,6 +167,7 @@ class MoneyUtils {
     };
   }
 
+  /// 按整数位从右向左每 3 位插入千分位逗号（纯字符串处理，不经浮点转换）。
   static String _insertCommas(String digits) {
     if (digits.length <= 3) return digits;
     final buffer = StringBuffer();

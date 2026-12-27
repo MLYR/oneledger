@@ -1,5 +1,7 @@
+// `OpticalGlassHost` 拆分部分：磨砂玻璃预设参数与静态光学玻璃面板容器。
 part of 'optical_glass_host.dart';
 
+/// 构造无折射纯磨砂样式（`light` 档或帧预算受限时使用）。
 prism.LiquidGlassStyle frostedStyle(OpticalThemeData theme, {Color? tint}) =>
     prism.LiquidGlassStyle(
       tint: tint ??

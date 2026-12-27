@@ -1,3 +1,5 @@
+"""多源实时汇率服务（ExchangeRate-API → Yahoo FX → 东财离岸）与每日 00:00 汇率冻结。"""
+
 import asyncio
 import logging
 import time
@@ -22,7 +24,7 @@ STABLECOIN_USD_ALIASES: frozenset[str] = frozenset(
 
 
 def normalize_fx_currency(ccy: str) -> str:
-    """Normalize USD-pegged stablecoins to 'USD' for FX lookups."""
+    """将 USD 锚定稳定币归一化为 'USD'，统一复用美元汇率缓存。"""
     up = ccy.strip().upper()
     return "USD" if up in STABLECOIN_USD_ALIASES else up
 
@@ -63,7 +65,7 @@ def _to_decimal(val: object) -> Decimal | None:
 
 
 class FxService:
-    """Multi-source FX rate service (ExchangeRate-API -> Yahoo FX -> EastMoney FX)."""
+    """多源汇率服务（ExchangeRate-API -> Yahoo FX -> EastMoney FX），含 TTL 与单飞锁。"""
 
     def __init__(self) -> None:
         self._cache: dict[tuple[str, str], _FxCacheEntry] = {}
@@ -162,6 +164,7 @@ class FxService:
         async with self._get_lock(key):
             now_mono = time.monotonic()
             cached = self._cache.get(key)
+            # 强刷场景下按 refreshed_at >= request_started_at 合并重叠并发，避免重复打外网
             if cached is not None and not cached.data.stale and (
                 (not force_refresh and now_mono < cached.expires_at)
                 or (force_refresh and cached.refreshed_at >= request_started_at)
@@ -206,6 +209,7 @@ class FxService:
                         exc,
                     )
 
+            # 全部外部汇率源均失败时回退旧缓存并标记 stale=True
             if cached is not None:
                 return FxRateData(
                     base_currency=cached.data.base_currency,
@@ -288,7 +292,7 @@ async def freeze_daily_fx_rates(
     rate_date: date | None = None,
     quote_currency: str = "CNY",
 ) -> int:
-    """Fetch major FX pairs and upsert into fx_rates_daily for the given date."""
+    """拉取主流币种汇率并幂等写入 fx_rates_daily（供每日 00:00 定时任务冻结基准汇率）。"""
     target_date = rate_date or datetime.now(ZoneInfo("Asia/Shanghai")).date()
     saved = 0
     for base in MAJOR_CURRENCIES_TO_CNY:

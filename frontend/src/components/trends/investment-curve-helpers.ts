@@ -1,3 +1,4 @@
+// 投资累计走势曲线纯计算工具：提供刻度规整、三口径（金额/收益率/净资产）点位构建与 Tooltip 组装。
 import type { ChartTooltipPayload } from "@/components/ui/chart-tooltip";
 import type { TrendPointOut } from "@/lib/api/dashboard";
 import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
@@ -23,6 +24,7 @@ export interface CurvePlotPoint {
   dayRef: TrendPointOut | null;
 }
 
+// 按 1 / 2 / 5 / 10 倍数序列计算规整的坐标轴刻度步长，确保网格线间距均匀易读。
 export function niceStep(range: number, targetTicks: number): number {
   const safeRange = Math.max(range, 1e-6);
   const rough = safeRange / targetTicks;
@@ -40,6 +42,7 @@ export function buildCurvePlotPoints(
   metric: CurveMetric,
 ): CurvePlotPoint[] {
   if (curvePoints.length === 0) return [];
+  // 净资产口径直接映射历史快照绝对值，不额外插入“起点”零点锚点。
   if (metric === "net_worth") {
     return curvePoints.map((d) => ({
       label: d.date.slice(5),
@@ -93,6 +96,7 @@ export function buildCurvePlotPoints(
     ];
   }
 
+  // 金额口径补齐零点起点，并以 BigInt 定点缩放分别累计总/A股/QDII/加密四条曲线。
   let cTot = 0n;
   let cStk = 0n;
   let cFnd = 0n;
@@ -125,6 +129,7 @@ export function buildCurvePlotPoints(
   ];
 }
 
+// 按当前曲线口径组装悬浮提示内容，区分区间基准起点、四线累计拆解、收益率指数与总净资产。
 export function buildCurveTooltipPayload(
   pt: CurvePlotPoint,
   metric: CurveMetric,

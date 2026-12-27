@@ -1,4 +1,5 @@
 "use client";
+// 收支分析洞察组件集：包含预算执行与日均可用额度、消费习惯画像及大额消费 Top 10。
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
@@ -15,6 +16,7 @@ import { formatScaledDecimal, parseDecimalScaled } from "@/lib/decimal";
 import { formatLocalDate, formatMaskedMoney } from "@/lib/format";
 import { animateProgressBars } from "@/lib/motion";
 
+// 基于 BigInt 定点缩放与半步四舍五入计算日均可用额度，避免 JS 浮点除法误差。
 function divScaledByInt(amountStr: string, divisor: number): string {
   const scaled = parseDecimalScaled(amountStr);
   if (scaled === null || scaled <= 0n || divisor <= 0) return "0.00";
@@ -66,6 +68,7 @@ export function ExpenseBudgetCard({
         <div className="mt-4 space-y-3">
           {budgets.map((b) => {
             const ratio = Number(b.usage_ratio) * 100;
+            // 超支态切换为 --danger 语义预警色，并隐藏剩余天数日均可用额度。
             const over = Number(b.usage_ratio) > 1;
             const remainingScaled = parseDecimalScaled(b.remaining_amount) ?? 0n;
             const dailyAvail =
@@ -182,6 +185,7 @@ export function ExpenseHabitsCard({
     animateProgressBars(wrapRef.current, "[data-progress-fill]");
   }, [habits]);
 
+  // 对比工作日与周末日均消费，并展示零消费天数、笔均支出及最高频分类画像。
   const weekdayAvg = Number(habits?.weekday_avg_expense ?? 0);
   const weekendAvg = Number(habits?.weekend_avg_expense ?? 0);
   const habitMax = Math.max(weekdayAvg, weekendAvg, 1);
@@ -337,6 +341,7 @@ export function ExpenseTopExpensesCard({
                 </div>
               </div>
               <div className="shrink-0 text-right">
+                {/* 主显折算主币种后的金额，外币交易附带原币金额供核对 */}
                 <div className="font-bold text-foreground tabular-nums">
                   -{formatMaskedMoney(tx.amount_base, privacyHidden)} {baseCurrency}
                 </div>

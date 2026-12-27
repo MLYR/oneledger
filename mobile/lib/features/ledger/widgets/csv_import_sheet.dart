@@ -15,7 +15,7 @@ import '../ledger_providers.dart';
 
 part 'csv_import_preview_widgets.dart';
 
-/// 支付宝 / 微信 CSV 账单导入抽屉：支持原生文件选择器与文本粘贴兜底。
+/// 支付宝/微信 CSV 导入抽屉：原生文件选择器 + 文本粘贴双兜底，按 `dedupHash` 勾选防重。
 class CsvImportSheet extends ConsumerStatefulWidget {
   const CsvImportSheet({super.key});
 
@@ -29,6 +29,7 @@ class CsvImportSheet extends ConsumerStatefulWidget {
     final frosted = OpticalTheme.frostedOf(context);
     final motionOff = OpticalTheme.motionOff(context);
 
+    // 透传当前光学玻璃主题参数，确保 ModalBottomSheet 脱离父子树后材质一致。
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -91,6 +92,7 @@ class _CsvImportSheetState extends ConsumerState<CsvImportSheet> {
       }
       await _uploadPreview(bytes, name);
     } on MissingPluginException {
+      // 无原生文件选择插件或调用失败时，自动展开文本粘贴框作为兜底入口。
       setState(() {
         _showPasteInput = true;
         _error = '当前平台不支持系统文件选择，请粘贴 CSV 文本导入';

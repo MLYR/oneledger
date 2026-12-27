@@ -1,4 +1,5 @@
 "use client";
+// 总览页顶部资产主横幅：区分实际已结算净资产与含基金盘中估算值，并并列昨日结算与今日实时盈亏。
 
 import Link from "next/link";
 import { ArrowUpRight, Briefcase, HelpCircle, ReceiptText, RefreshCw } from "lucide-react";

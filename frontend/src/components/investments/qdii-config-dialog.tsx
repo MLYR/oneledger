@@ -1,4 +1,5 @@
 "use client";
+// QDII 基金三级实时估值配置弹窗：管理指数/ETF 映射、仓位系数、汇率对及季报重仓股穿透刷新。
 
 import { useEffect, useState } from "react";
 import { Save, SlidersHorizontal, X } from "lucide-react";
@@ -57,6 +58,7 @@ export function QdiiConfigDialog({ open, assetId, assetLabel, onClose, onSaved }
 
   useEffect(() => {
     if (!open || !assetId) return;
+    // 防止快速切换基金时旧请求晚到覆盖当前弹窗配置
     let cancelled = false;
     setLoading(true);
     setError(null);

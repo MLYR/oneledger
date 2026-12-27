@@ -1,3 +1,5 @@
+"""数据库备份与远程归档服务：pg_dump + gzip + 可选 AES-256-GCM 加密与 S3/WebDAV 上传。"""
+
 import asyncio
 import gzip
 import hashlib
@@ -19,6 +21,7 @@ from app.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
+# 加密文件头结构：5B 魔数 "OLBK1" + 16B 随机盐 + 12B GCM Nonce + 密文与认证标签
 BACKUP_MAGIC = b"OLBK1"
 SALT_LEN = 16
 NONCE_LEN = 12
@@ -50,7 +53,7 @@ def _derive_aes_key(passphrase: str, salt: bytes) -> bytes:
 
 
 def encrypt_backup_bytes(plaintext: bytes, passphrase: str) -> bytes:
-    """Encrypt gzip backup payload with PBKDF2-HMAC-SHA256 + AES-256-GCM."""
+    """使用 PBKDF2-HMAC-SHA256 派生密钥并以 AES-256-GCM 加密 gzip 备份字节流。"""
     salt = secrets.token_bytes(SALT_LEN)
     nonce = secrets.token_bytes(NONCE_LEN)
     key = _derive_aes_key(passphrase, salt)
@@ -59,7 +62,7 @@ def encrypt_backup_bytes(plaintext: bytes, passphrase: str) -> bytes:
 
 
 def decrypt_backup_bytes(blob: bytes, passphrase: str) -> bytes:
-    """Decrypt payload produced by `encrypt_backup_bytes`."""
+    """解密由 `encrypt_backup_bytes` 生成的密文载荷（校验魔数与 GCM 认证标签）。"""
     header_len = len(BACKUP_MAGIC) + SALT_LEN + NONCE_LEN
     if len(blob) <= header_len or not blob.startswith(BACKUP_MAGIC):
         raise ValueError("Invalid OneLedger encrypted backup format")
@@ -71,7 +74,7 @@ def decrypt_backup_bytes(blob: bytes, passphrase: str) -> bytes:
 
 
 def parse_pg_connection_env(database_url: str) -> dict[str, str]:
-    """Convert SQLAlchemy asyncpg URL into pg_dump/pg_restore PG* env vars."""
+    """将 SQLAlchemy asyncpg 连接串转换为 pg_dump/pg_restore 可识别的 PG* 环境变量。"""
     cleaned = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
     parsed = urlparse(cleaned)
     env: dict[str, str] = {}
@@ -92,7 +95,7 @@ def parse_pg_connection_env(database_url: str) -> dict[str, str]:
 def prune_old_backups(
     backup_dir: Path, retention_days: int, now_utc: datetime | None = None
 ) -> int:
-    """Delete local `oneledger_*.dump.gz*` backups older than `retention_days`."""
+    """清理本地 `oneledger_*.dump.gz*` 中超过 `retention_days` 保留期的历史备份文件。"""
     if retention_days <= 0 or not backup_dir.exists():
         return 0
     cutoff = (now_utc or datetime.now(UTC)) - timedelta(days=retention_days)
@@ -122,7 +125,7 @@ def build_s3_sigv4_headers(
     service: str = "s3",
     amz_dt: datetime | None = None,
 ) -> dict[str, str]:
-    """Build AWS Signature Version 4 headers for S3 / Cloudflare R2 PUT uploads."""
+    """构造用于 S3 / Cloudflare R2 PUT 上传的 AWS Signature Version 4 (SigV4) 签名头。"""
     now = (amz_dt or datetime.now(UTC)).astimezone(UTC)
     amz_date = now.strftime("%Y%m%dT%H%M%SZ")
     date_stamp = now.strftime("%Y%m%d")
@@ -183,7 +186,7 @@ def build_s3_sigv4_headers(
 async def upload_backup_remote(
     file_path: Path, payload: bytes, settings: Settings
 ) -> tuple[bool, str | None, str | None]:
-    """Upload backup artifact to configured S3 / Cloudflare R2 or WebDAV target."""
+    """将备份产物上传至配置的远程存储目标（S3 / Cloudflare R2 或 WebDAV）。"""
     if not settings.backup_remote_enabled:
         return False, None, None
 
@@ -206,7 +209,7 @@ async def upload_backup_remote(
             logger.warning("WebDAV backup upload failed: %s", exc)
             return False, "webdav", str(exc)
 
-    # Default: S3 / Cloudflare R2
+    # 默认远程存储后端：S3 / Cloudflare R2
     if (
         not settings.backup_s3_bucket
         or not settings.backup_s3_access_key_id
@@ -242,7 +245,7 @@ async def upload_backup_remote(
 
 
 async def run_database_backup(settings: Settings | None = None) -> BackupResult:
-    """Run pg_dump --format=custom | gzip (+ optional AES-256-GCM) and rolling retention."""
+    """执行 pg_dump --format=custom | gzip（可选 AES-256-GCM），滚动清理并同步远程存储。"""
     cfg = settings or get_settings()
     backup_dir = Path(cfg.backup_dir)
     backup_dir.mkdir(parents=True, exist_ok=True)

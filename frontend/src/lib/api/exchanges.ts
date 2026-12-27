@@ -1,3 +1,4 @@
+// 交易所只读 API 连接管理、账户同步及合约仓位/历史成交/资金流水查询封装。
 import { authedFetch } from "./auth";
 import type { components } from "./schema";
 
@@ -27,7 +28,7 @@ export function createExchangeConnection(
   return authedFetch<ExchangeConnectionOut>("/exchanges/connections", {
     method: "POST",
     body: JSON.stringify(payload),
-    timeoutMs: 30_000,
+    timeoutMs: 30_000, // 建连时后端需经代理验证交易所凭证，放宽至 30s
   });
 }
 
@@ -67,7 +68,7 @@ export function testExchangeConnection(connectionId: string): Promise<ExchangeTe
 export function syncExchangeConnection(connectionId: string): Promise<ExchangeSyncResponse> {
   return authedFetch<ExchangeSyncResponse>(`/exchanges/connections/${connectionId}/sync`, {
     method: "POST",
-    timeoutMs: 45_000,
+    timeoutMs: 45_000, // 全量同步含现货、统一账户及合约历史回拉，放宽至 45s
   });
 }
 

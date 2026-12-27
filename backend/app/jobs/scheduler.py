@@ -1,3 +1,5 @@
+"""后台定时调度器：编排周期记账、行情刷新、汇率冻结、净值回补、快照封存与每日备份。"""
+
 import logging
 from decimal import Decimal
 
@@ -31,6 +33,7 @@ from app.services.snapshot import (
 )
 
 logger = logging.getLogger(__name__)
+# 调度器以 UTC 为基准，各 Cron 任务显式指定 Asia/Shanghai 或 UTC 触发窗口。
 scheduler = AsyncIOScheduler(timezone="UTC")
 
 
@@ -51,6 +54,7 @@ async def _run_background_quote_sync_job() -> None:
         logger.exception("Error while running background market quote sync")
 
 
+# 每天 00:00（Asia/Shanghai）冻结当日参考汇率；全局 manual_only 时静默跳过。
 async def _run_daily_fx_freeze_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -62,6 +66,8 @@ async def _run_daily_fx_freeze_job() -> None:
         logger.exception("Error while freezing daily FX rates")
 
 
+# 多市场官方日 K/净值回补（近 7 天），受影响日期重算快照并失效 QDII 估值缓存；
+# 若存在持仓基金，随后按 15s 预算以非强刷模式刷新估值（跳过重仓股自举）。
 async def _run_official_nav_backfill_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -115,8 +121,7 @@ async def _run_official_nav_backfill_job() -> None:
 
 
 async def _run_crypto_daily_bar_backfill_job() -> None:
-    """Backfill 7x24 CRYPTO spot daily klines right after UTC 00:00 (08:10 CST) without touching
-    closed traditional markets on weekends."""
+    """在 UTC 00:00 后（北京时间 08:10）独立回补 7×24 CRYPTO 现货日 K，周末不触碰传统市场。"""
     try:
         async with AsyncSessionLocal() as db:
             if await is_global_manual_only(db):
@@ -140,6 +145,7 @@ async def _run_crypto_daily_bar_backfill_job() -> None:
         logger.exception("Error while backfilling CRYPTO daily klines")
 
 
+# 每周日 04:00（Asia/Shanghai）刷新 QDII 基金前十大重仓股及权重。
 async def _run_weekly_qdii_top10_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -151,6 +157,7 @@ async def _run_weekly_qdii_top10_job() -> None:
         logger.exception("Error while refreshing weekly QDII top-10 holdings")
 
 
+# 每小时 00 分采集小时级净值快照，01 分检查各用户本地时区是否已过 00:00 日切。
 async def _run_hourly_snapshot_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -170,6 +177,7 @@ async def _run_daily_snapshot_job() -> None:
         logger.exception("Error while capturing daily net worth snapshots")
 
 
+# 仅同步开启 auto_sync_enabled 且用户非 manual_only 的交易所连接，单连接失败不阻断其余。
 async def _run_exchange_auto_sync_job() -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -216,6 +224,7 @@ async def _run_daily_backup_job() -> None:
         logger.exception("Error while running daily database backup")
 
 
+# 注册全部任务（均设置 max_instances=1 与 coalesce=True，防止慢任务重入或堆积）。
 def start_scheduler() -> None:
     if not scheduler.get_job("recurring_rules_runner"):
         scheduler.add_job(
@@ -246,6 +255,8 @@ def start_scheduler() -> None:
             max_instances=1,
             coalesce=True,
         )
+    # 多市场净值/收盘回补窗口（Asia/Shanghai）：
+    # 周一至周六 09:30 覆盖美股/QDII 隔夜公布；周一至周五 15:30–23:30 分段捕捉 A/港股及基金净值。
     for hour, minute, job_suffix, days_expr in (
         (9, 30, "0930", "mon-sat"),
         (15, 30, "1530", "mon-fri"),
@@ -268,6 +279,7 @@ def start_scheduler() -> None:
                 max_instances=1,
                 coalesce=True,
             )
+    # 加密现货按 UTC 00:00 收线，北京时间 08:10 每日回补，避开周末误跑传统市场。
     if not scheduler.get_job("crypto_daily_bar_backfill"):
         scheduler.add_job(
             _run_crypto_daily_bar_backfill_job,
@@ -314,6 +326,7 @@ def start_scheduler() -> None:
             max_instances=1,
             coalesce=True,
         )
+    # 每日 03:30（Asia/Shanghai）低峰期执行 pg_dump 压缩加密备份与保留策略清理。
     if not scheduler.get_job("daily_encrypted_backup"):
         scheduler.add_job(
             _run_daily_backup_job,

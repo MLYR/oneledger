@@ -1,4 +1,4 @@
-"""Spot, Funding, and Simple Earn wallet reconciliation helpers for Binance sync."""
+"""币安现货、资金与 Simple Earn 理财钱包合并去重（LD* 凭证过滤）及持仓对账服务。"""
 
 import uuid
 from datetime import datetime
@@ -34,7 +34,11 @@ def merge_wallet_balances_dedup_ld(
     usd_prices: dict[str, Decimal],
     dedup_ld_tokens: bool,
 ) -> tuple[dict[str, Decimal], Decimal, list[str]]:
-    """Merge Spot + Funding + Earn while skipping Simple Earn LD* voucher tokens (e.g. LDUSDT)."""
+    """合并现货、资金与理财余额，并过滤活期理财凭证代币 LD*（如 LDUSDT）避免双计。
+
+    仅当剥离 `LD` 前缀后的底层资产存在于理财持仓、行情表或稳定币别名集合时才跳过，
+    从而安全保留真实治理代币（例如 LDO，其去掉 LD 后为 O，不会误判为理财凭证）。
+    """
     merged: dict[str, Decimal] = {}
     skipped_ld: list[str] = []
 
@@ -75,12 +79,10 @@ def build_sync_adjust_params(
     market_price: Decimal,
     usd_to_base: Decimal,
 ) -> tuple[Decimal, Decimal, Decimal, str]:
-    """Return (quantity_delta, unit_price, fx_rate_used, note) for a quantity sync ADJUST.
+    """生成数量校准 ADJUST 事件参数 (quantity_delta, unit_price, fx_rate_used, note)。
 
-    - Re-entering after being zeroed (`cur_quantity == 0`): record current market price & FX so
-      cost basis is re-established instead of staying at 0.
-    - Adjusting an active holding (`cur_quantity > 0`): pass `unit_price=0` & existing FX so any
-      user-edited `avg_cost` is preserved intact.
+    - 归零后重新建仓（`cur_quantity == 0`）：记录当前市价与汇率，重建有效成本基准。
+    - 已有持仓微调（`cur_quantity > 0`）：传 `unit_price=0` 与原均价汇率，保留用户手改成本价。
     """
     diff = target_qty - cur_quantity
     if cur_quantity <= ZERO:
@@ -282,7 +284,7 @@ async def sync_spot_and_cash(
             )
             synced += 1
 
-    # Zero out CRYPTO positions in THIS bound account only when sold or below dust threshold
+    # 仅清零当前绑定账户下已卖出或低于粉尘阈值的 CRYPTO 持仓，绝不波及其他账户。
     zeroed = 0
     existing_pos_rows = (
         await db.execute(

@@ -185,8 +185,8 @@ class AutoRule {
 
   final String ruleId;
   final String name;
-  final String channelFilter; // any | accessibility | notification
-  final String sourceAppFilter; // any | wechat | alipay | bank | unionpay
+  final String channelFilter; // 通道过滤：any | accessibility | notification
+  final String sourceAppFilter; // 来源过滤：any | wechat | alipay | bank | unionpay
   final List<String> keywords;
   final List<String> excludeKeywords;
   final AutoTxDirection txType;

@@ -88,16 +88,21 @@ class PositionItem {
   final Decimal? settledMarketValueBase;
   final Decimal unrealizedPnlBase;
   final Decimal? unrealizedPnlPct;
+  /// 标的自身价格波动盈亏（剔除汇率变动，折算主币种）。
   final Decimal assetPnlBase;
+  /// 汇率变动贡献的折算盈亏（主币种）。
   final Decimal fxPnlBase;
   final Decimal todayPnlBase;
   final Decimal realizedPnlBase;
   final Decimal dividendTotalBase;
+  /// 昨日官方结算盈亏（与下方 `livePnlBase` 今日实时估值双行解耦展示）。
   final Decimal? yesterdayPnlBase;
   final Decimal? yesterdayChangePct;
   final String? settledDate;
+  /// 今日盘中实时/估值盈亏。
   final Decimal? livePnlBase;
   final Decimal? liveChangePct;
+  /// 实时态标识（live / closed / pending_nav / intraday 等）。
   final String liveStatus;
   final Decimal weightPct;
   final Decimal? breakevenGainPct;

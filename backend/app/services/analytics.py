@@ -1,3 +1,5 @@
+"""投资收益归因与周期统计服务：公布日结算匹配、实时交易状态判定、净值指数与回撤指标。"""
+
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -16,7 +18,7 @@ ONE_HUNDRED = Decimal("100")
 
 
 def next_cn_weekday(d: date) -> date:
-    """Next Monday..Friday calendar date strictly after `d`."""
+    """返回严格晚于 `d` 的下一个周一至周五工作日日期（用于 QDII 公布日顺延）。"""
     nxt = d + timedelta(days=1)
     while nxt.weekday() >= 5:
         nxt += timedelta(days=1)
@@ -24,7 +26,7 @@ def next_cn_weekday(d: date) -> date:
 
 
 def prev_cn_weekday(d: date) -> date:
-    """Most recent Monday..Friday calendar date strictly before `d`."""
+    """返回严格早于 `d` 的最近一个周一至周五工作日日期（用于反查上一净值日）。"""
     prv = d - timedelta(days=1)
     while prv.weekday() >= 5:
         prv -= timedelta(days=1)
@@ -34,10 +36,10 @@ def prev_cn_weekday(d: date) -> date:
 def compute_breakeven_metrics(
     *, avg_cost: Decimal, latest_price: Decimal
 ) -> tuple[Decimal | None, Decimal | None]:
-    """Return (breakeven_gain_pct, profit_cushion_pct).
+    """返回 (回本所需涨幅百分比, 浮盈安全垫百分比)。
 
-    - When underwater (`latest_price < avg_cost`): gain % needed to reach cost.
-    - When profitable (`latest_price >= avg_cost`): cushion % before falling to cost.
+    - 亏损时（`latest_price < avg_cost`）：相对现价需上涨多少才能回到成本线。
+    - 盈利时（`latest_price >= avg_cost`）：相对现价下跌多少才会跌破成本线。
     """
     if avg_cost <= ZERO or latest_price <= ZERO:
         return None, None
@@ -54,11 +56,11 @@ def resolve_settlement_bar_for_day(
     bars_by_date: dict[date, tuple[Decimal, Decimal | None]],
     target_date: date,
 ) -> tuple[Decimal | None, Decimal | None, date | None]:
-    """Resolve (close_price, prev_close, nav_trade_date) attributed to `target_date`.
+    """解析归属于 `target_date` 的 (收盘价/净值, 前收盘价/前净值, 实际净值交易日)。
 
-    Publication-date convention:
-    - `CN_QDII`: Official NAV for trade_date `T` publishes on `next_cn_weekday(T)` (`target_date`).
-    - All other classes (`CN_STOCK`, `HK_STOCK`, `US_STOCK`, `CN_FUND`, `CRYPTO`): `trade_date`.
+    公布日口径：
+    - `CN_QDII`：交易日 `T` 的官方净值于 `next_cn_weekday(T)` 公布，周末不归因净值变动。
+    - 其余资产（A/港/美股、普通公募基金、加密）：直接按 `trade_date` 归因当日。
     """
     if asset_class == "CN_QDII":
         expected_nav_date = prev_cn_weekday(target_date)
@@ -123,10 +125,9 @@ def resolve_equity_live_state(
     now_utc: datetime,
     user_tz: ZoneInfo,
 ) -> tuple[str, date | None, bool]:
-    """Determine (live_status, price_date, has_today_pnl) for non-fund holdings.
+    """判定非基金持仓的实时状态 (live_status, price_date, has_today_pnl)。
 
-    Prevents yesterday's closing price/change from being counted as today's live P&L
-    before the target exchange opens (or on weekends/holidays).
+    用于避免目标市场开盘前或周末/节假日，将昨日收盘价及涨跌幅误计为今日实时盈亏。
     """
     if asset_class == "CRYPTO":
         if quote is not None:
@@ -161,7 +162,7 @@ def resolve_equity_live_state(
             True,
         )
 
-    # US_STOCK / other exchanges
+    # 美股及其他海外市场：按纽约时区盘前/盘后边界 (04:00–20:00) 判定开休市。
     exch_now = now_utc.astimezone(NEW_YORK_TZ)
     exch_today = exch_now.date()
     us_hhmm = exch_now.hour * 100 + exch_now.minute
@@ -185,7 +186,7 @@ def resolve_equity_live_state(
 def compute_period_analytics(
     points: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Compute cumulative P&L, index (base 1000), win rate, drawdown, periods & holding ranking."""
+    """计算区间累计盈亏、净值指数（基点 1000）、胜率、最大回撤、周期汇总及标的贡献排名。"""
     ordered = sorted(points, key=lambda p: p["date"])
 
     cumulative_pnl = ZERO
@@ -223,6 +224,7 @@ def compute_period_analytics(
         if invest_base_for_rate <= ZERO and inv_total > ZERO:
             invest_base_for_rate = inv_total
 
+        # 仅将非休市且有盈亏变动或已结算的日期纳入胜率、净值复利与回撤统计，避免周末稀释胜率。
         is_active_day = status_str != "non_trading" and (
             d_pnl != ZERO
             or s_pnl != ZERO
@@ -265,7 +267,7 @@ def compute_period_analytics(
             if worst_day is None or d_pnl < worst_day[1]:
                 worst_day = (d, d_pnl)
 
-            # Period groupings
+            # 按自然周、月、年分桶累加各资产类别盈亏与胜天数。
             iso_yr, iso_wk, _ = d.isocalendar()
             wk_key = f"{iso_yr}-W{iso_wk:02d}"
             mo_key = d.strftime("%Y-%m")

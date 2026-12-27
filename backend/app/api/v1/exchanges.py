@@ -1,3 +1,5 @@
+"""交易所连接接口：管理币安只读 API 凭证、手动/批量同步、统一账户合约总览与历史流水。"""
+
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -47,6 +49,7 @@ def _safe_tz(tz_name: str) -> ZoneInfo:
         return ZoneInfo("Asia/Shanghai")
 
 
+# 序列化连接信息：解密 API Key 后仅输出脱敏掩码，同时按权限快照生成安全告警提示。
 def _serialize_connection(conn: ExchangeConnection, acc_name: str) -> ExchangeConnectionOut:
     try:
         masked = mask_secret(decrypt_secret(conn.api_key_enc)) or "****"
@@ -133,6 +136,7 @@ async def list_exchange_connections(
     return [_serialize_connection(conn, acc_name) for conn, acc_name in rows]
 
 
+# 创建只读连接：密钥经 AES-GCM 加密落库；未指定资金账户时自动创建同名 exchange_cash 账户。
 @router.post(
     "/connections",
     response_model=ExchangeConnectionOut,
@@ -209,6 +213,7 @@ async def create_exchange_connection(
         ) from exc
     await db.refresh(conn)
 
+# 创建后若 sync_now=True，先探测权限快照再立即执行首次持仓与权益同步。
     if payload.sync_now:
         try:
             _, _, perms, _, _, _ = await test_binance_credentials(
@@ -433,6 +438,7 @@ async def sync_all_exchanges(
     return results
 
 
+# 优先使用内存汇率缓存（避免读接口阻塞外网），未命中时回落至库内历史汇率。
 async def _resolve_usd_fx(db: AsyncSession, user: User) -> Decimal:
     base_ccy = user.base_currency.upper()
     today_local = datetime.now(UTC).astimezone(_safe_tz(user.timezone)).date()
@@ -444,6 +450,7 @@ async def _resolve_usd_fx(db: AsyncSession, user: User) -> Decimal:
     return await get_fx_rate_as_of(db, "USD", base_ccy, today_local)
 
 
+# 查询统一账户/经典合约总览、活跃仓位明细及统一账户各币种抵押品余额。
 @router.get(
     "/futures",
     response_model=ExchangeFuturesOverviewResponse,
@@ -457,6 +464,7 @@ async def get_exchange_futures_overview(
     return await build_futures_overview(db, current_user, usd_fx)
 
 
+# 分页查询 UM/CM 合约历史成交记录与筛选区间合计。
 @router.get(
     "/futures/trades",
     response_model=FuturesTradePageOut,
@@ -488,6 +496,7 @@ async def list_futures_trades(
     )
 
 
+# 分页查询合约资金流水（已实现盈亏、资金费率、手续费）与净盈亏汇总。
 @router.get(
     "/futures/incomes",
     response_model=FuturesIncomePageOut,

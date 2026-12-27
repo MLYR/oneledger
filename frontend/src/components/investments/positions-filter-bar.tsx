@@ -1,4 +1,5 @@
 "use client";
+// 持仓表格筛选与排序工具栏：提供搜索、市场/盈亏筛选及基于 Decimal 字符串比较的多维排序。
 
 import { ArrowDownUp, Search, X } from "lucide-react";
 import { UiSelect } from "@/components/ui/ui-select";
@@ -72,6 +73,7 @@ export function filterAndSortPositions(
     if (opts.sortKey === "latest_price") return it.latest_price;
     if (opts.sortKey === "yesterday_pnl") return it.yesterday_pnl_base;
     if (opts.sortKey === "live_pnl") {
+      // pending_nav 状态尚无今日净值，视作缺失值沉底排列以免干扰排序
       return it.live_status === "pending_nav" ? null : it.live_pnl_base;
     }
     if (opts.sortKey === "cost_basis") return it.cost_basis_base;

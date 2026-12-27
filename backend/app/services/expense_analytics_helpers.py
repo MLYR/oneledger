@@ -1,3 +1,5 @@
+"""消费统计纯计算辅助模块：两级分类占比归并、账户分布、日序列与消费习惯指标。"""
+
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -21,6 +23,7 @@ def build_category_breakdown(
     cat_map: dict[Any, Category],
     total_expense: Decimal,
 ) -> list[CategoryExpenseItem]:
+    """将子分类消费汇总归并到一级父分类，若父分类存在直接挂账则单列「未细分」项。"""
     top_cat_amount: dict[Any, Decimal] = {}
     top_cat_count: dict[Any, int] = {}
     sub_items_by_top: dict[Any, list[tuple[Any, Decimal, int]]] = {}
@@ -123,6 +126,7 @@ def build_daily_series_and_habits(
     ExpenseHabitInsights,
     list[RecentTxItem],
 ]:
+    # 仅截断至 today_local 生成逐日序列，并按已过去天数计算日均消费与工作日/周末对比。
     daily_series: list[DailyExpensePoint] = []
     series_end = min(range_end, today_local)
     cur_d = range_start

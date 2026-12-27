@@ -1,4 +1,5 @@
 "use client";
+// 流水标签输入组件：支持回车/逗号拆分录入、退格删标签与常用标签一键点选。
 
 import { useMemo, useState } from "react";
 import { Hash, Plus, X } from "lucide-react";

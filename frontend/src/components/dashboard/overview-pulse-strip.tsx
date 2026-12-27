@@ -1,4 +1,5 @@
 "use client";
+// 总览页本月财务脉搏条：汇集预算超支/待扣周期账单/QDII 待公布提醒与四栏核心收支指标。
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
@@ -45,7 +46,7 @@ export function OverviewPulseStrip({
 
   return (
     <section ref={wrapRef} className="ol-surface-card overflow-hidden">
-      {/* Unified Header: Month Title + Live Status Alerts + Quick Actions */}
+      {/* 顶部标题栏：月份、实时状态提醒徽标与快捷记账按钮 */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[15.5px] font-bold text-foreground">
@@ -97,7 +98,7 @@ export function OverviewPulseStrip({
         </div>
       </div>
 
-      {/* Flat Border-Divided 4-Column Pulse Strip (Zero Nested Cards) */}
+      {/* 扁平四栏分隔指标条（避免卡片嵌套） */}
       {pulse ? (
         <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
           <div className="px-5 py-4">

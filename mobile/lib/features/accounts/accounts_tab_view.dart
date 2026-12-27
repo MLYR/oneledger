@@ -26,6 +26,7 @@ class AccountsTabView extends ConsumerWidget {
   ];
 
   void _openPositions(WidgetRef ref, AccountSummaryItem item) {
+    // 交易所资金户直达「投资 → 虚拟货币」，其余投资户直达股票持仓。
     ref.read(ledgerPrimaryTabProvider.notifier).state = 1;
     ref.read(ledgerInvestSubTabProvider.notifier).state =
         item.isExchange ? 2 : 0;
@@ -80,6 +81,7 @@ class AccountsTabView extends ConsumerWidget {
             : summary.items
                 .where((a) => a.group == groupFilter)
                 .toList(growable: false);
+        // 按现金日常、投资、信用卡负债三组拆分展示，与 Web 账户语义对齐。
         final cashItems =
             filtered.where((a) => a.group == 'cash').toList(growable: false);
         final investItems = filtered
@@ -157,6 +159,7 @@ class AccountsTabView extends ConsumerWidget {
                         .state = v,
                   ),
                   const Spacer(),
+                  // 少于 2 个账户时禁用资金划转入口。
                   TextButton.icon(
                     onPressed: summary.items.length < 2
                         ? null

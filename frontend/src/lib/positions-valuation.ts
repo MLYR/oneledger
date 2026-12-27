@@ -1,3 +1,7 @@
+/**
+ * 基金盘中估值开关的纯前端 BigInt 重算工具。
+ * 切换“含估值/仅官方净值”时克隆行与汇总数据，避免直接篡改接口缓存。
+ */
 import type {
   PositionClassSlice,
   PositionItemOut,
@@ -32,8 +36,8 @@ export function isEstimatedFundItem(item: PositionItemOut): boolean {
 }
 
 /**
- * Recompute position rows & summary cleanly in BigInt when toggling fund intraday estimates on/off.
- * Returns cloned rows and summary without mutating cached API responses.
+ * 在开关基金盘中估值时，基于 BigInt 精确重算持仓行与顶部汇总指标。
+ * 返回全新克隆对象，不原地修改已缓存的 API 响应。
  */
 export function applyFundEstimateMode(
   res: PositionsResponse | null,
@@ -154,6 +158,7 @@ export function applyFundEstimateMode(
     };
   });
 
+  // 加密合约/统一账户独立于现货持仓列表，需额外并入总市值、未实现盈亏与今日盈亏
   const futEq = parseDecimalScaled(res.summary.futures_equity_base) ?? 0n;
   const futUnr = parseDecimalScaled(res.summary.futures_unrealized_pnl_base) ?? 0n;
   const futToday = parseDecimalScaled(res.summary.futures_today_pnl_base) ?? 0n;

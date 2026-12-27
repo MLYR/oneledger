@@ -1,3 +1,5 @@
+"""东财 F10 基金季报/中报/年报重仓股解析与抓取（支撑 QDII Tier 2 穿透估值）。"""
+
 import asyncio
 import logging
 import re
@@ -64,7 +66,7 @@ _GENERIC_CORP_WORDS: frozenset[str] = frozenset(
 class TopHoldingEntry:
     symbol: str
     market: str  # US_STOCK | HK_STOCK | CN_STOCK
-    weight: Decimal  # decimal weight, e.g. 0.0950 for 9.50%
+    weight: Decimal  # 小数权重，例如 0.0950 表示 9.50%
     name: str = ""
 
     def to_json(self) -> dict[str, Any]:
@@ -87,7 +89,7 @@ class _ParsedHoldingRow:
 
 
 class _FirstTableParser(HTMLParser):
-    """Extract cell text rows and anchor/span metadata from the first HTML <table>."""
+    """提取首个 HTML <table> 的单元格文本及 <a> 链接 / data-texch 属性元数据。"""
 
     def __init__(self) -> None:
         super().__init__()
@@ -149,7 +151,7 @@ class _FirstTableParser(HTMLParser):
 
 
 def date_str_to_quarter(date_str: str) -> str | None:
-    """Convert '2026-09-30' into '2026Q3'."""
+    """将报告期日期 '2026-09-30' 转换为 '2026Q3'。"""
     match = re.match(r"^(\d{4})-(\d{2})-\d{2}$", date_str.strip())
     if not match:
         return None
@@ -162,12 +164,12 @@ def date_str_to_quarter(date_str: str) -> str | None:
 
 
 def normalize_holding_symbol_and_market(raw_code: str) -> tuple[str, str] | None:
-    """Normalize stock code from EastMoney F10 table into (symbol, market)."""
+    """将东财 F10 表格中的股票代码归一化为 (symbol, market)。"""
     code = raw_code.strip().upper()
     if not code:
         return None
 
-    # Strip exchange suffixes like .O, .N, .OQ, .HK, .US
+    # 处理 .HK 港股后缀
     if code.endswith(".HK"):
         digits = re.sub(r"\D", "", code)
         if digits:
@@ -185,7 +187,7 @@ def normalize_holding_symbol_and_market(raw_code: str) -> tuple[str, str] | None
             return f"{code}{suffix}", "CN_STOCK"
         return None
 
-    # Strip common Reuters/EastMoney US suffixes (.O, .OQ, .N, .K, .US)
+    # 剥离路透/东财常见美股后缀（.O、.OQ、.N、.K、.US）
     cleaned = re.sub(r"\.(OQ|O|N|K|US)$", "", code)
     if re.match(r"^[A-Z0-9.\-]{1,12}$", cleaned):
         return cleaned, "US_STOCK"
@@ -195,7 +197,7 @@ def normalize_holding_symbol_and_market(raw_code: str) -> tuple[str, str] | None
 def _map_eastmoney_mkt_symbol(
     eastmoney_mkt: str | None, eastmoney_code: str | None, raw_code: str
 ) -> tuple[str, str] | None:
-    """Map EastMoney unify/r/<mkt>.<code> directly to internal (symbol, market)."""
+    """将东财 unify/r/<mkt>.<code> 链接直接映射为内部 (symbol, market)。"""
     if eastmoney_mkt is not None:
         base_code = (eastmoney_code or raw_code).strip().upper()
         if eastmoney_mkt == "0":
@@ -282,13 +284,16 @@ async def resolve_global_yahoo_symbol(
     *,
     client: httpx.AsyncClient | None = None,
 ) -> str | None:
-    """Resolve an unlinked F10 overseas holding span to its exact Yahoo exchange symbol."""
+    """将未挂链的 F10 海外股 <span data-texch=''> 解析为准确的 Yahoo 交易所代码。
+
+    防坑：韩/日/欧海外股不得按纯数字位数误判为 A/港股，或以裸代码撞车无关美股。
+    """
     code = raw_code.strip().upper()
     if not code:
         return None
 
     async def _resolve_with_client(http: httpx.AsyncClient) -> str | None:
-        # 1. Search by raw ticker code first for exact prefix + primary global exchange suffix
+        # 1. 优先按原始代码搜索，匹配前缀一致且具备偏好海外交易所后缀的标的
         try:
             code_quotes = await _yahoo_search_quotes(http, code)
         except Exception as exc:
@@ -299,7 +304,7 @@ async def resolve_global_yahoo_symbol(
         if matched:
             return matched
 
-        # 2. Fallback to company-name search when Latin characters exist (e.g. BANCO SANTANDER SA)
+        # 2. 存在拉丁字母公司名时回退按名称搜索（如 BANCO SANTANDER SA）
         name_keywords = _latin_keywords(stock_name)
         if not name_keywords:
             return None
@@ -314,7 +319,7 @@ async def resolve_global_yahoo_symbol(
         if matched_by_name_prefix:
             return matched_by_name_prefix
 
-        # 2b. Next best: primary global exchange equity sharing a meaningful Latin keyword
+        # 2b. 次优匹配：具备偏好海外后缀且共享有效拉丁词的公司标的
         best_rank = len(PREFERRED_GLOBAL_SUFFIXES) + 1
         best_global: str | None = None
         for q in name_quotes:
@@ -332,7 +337,7 @@ async def resolve_global_yahoo_symbol(
         if best_global:
             return best_global
 
-        # 2c. Exact ticker equality when Yahoo ADR / primary listing shares meaningful name keywords
+        # 2c. 兜底匹配：Yahoo ADR/主上市代码完全一致且名称关键词有交集
         for q in name_quotes:
             if str(q.get("quoteType") or "").upper() != "EQUITY":
                 continue
@@ -351,7 +356,7 @@ async def resolve_global_yahoo_symbol(
 
 
 def infer_default_fx_pair(asset_name: str, entries: list[TopHoldingEntry]) -> str:
-    """Infer default QDII settlement FX pair from fund name and European/JP/HK holding suffixes."""
+    """结合基金名称与欧洲/日本/港股持仓后缀，推断 QDII 默认结算汇率对。"""
     name = asset_name.strip()
     if any(kw in name for kw in ("欧洲", "德国", "欧元")):
         return "EURCNY"
@@ -375,7 +380,7 @@ def _extract_jjcc_content_html(raw_js: str) -> str:
 
 
 def parse_eastmoney_jjcc_years(raw_js: str) -> list[int]:
-    """Extract available report years from EastMoney apidata arryear:[2026,2025,...]."""
+    """从东财 apidata 的 arryear:[2026,2025,...] 中提取可用报告年份。"""
     match = re.search(r"arryear\s*:\s*\[([^\]]*)\]", raw_js)
     if not match:
         return []
@@ -464,7 +469,7 @@ def parse_eastmoney_jjcc_all_tables(
     *,
     max_rows_per_table: int | None = None,
 ) -> list[tuple[str | None, list[_ParsedHoldingRow]]]:
-    """Parse every quarterly/semi-annual/annual holding table in EastMoney jjcc response."""
+    """解析东财 jjcc 响应中的所有季报/中报/年报持仓表。"""
     html = _extract_jjcc_content_html(raw_js)
     results: list[tuple[str | None, list[_ParsedHoldingRow]]] = []
     prev_end = 0
@@ -479,7 +484,7 @@ def parse_eastmoney_jjcc_all_tables(
 
 
 def parse_eastmoney_jjcc_rows(raw_js: str) -> tuple[str | None, list[_ParsedHoldingRow]]:
-    """Parse EastMoney FundArchivesDatas.aspx?type=jjcc first table preserving market metadata."""
+    """解析东财 FundArchivesDatas.aspx?type=jjcc 首个持仓表并保留市场链接元数据。"""
     tables = parse_eastmoney_jjcc_all_tables(raw_js)
     if not tables:
         html = _extract_jjcc_content_html(raw_js)
@@ -511,12 +516,11 @@ def merge_quarterly_and_full_holdings(
     full_quarter: str | None,
     full_rows: list[_ParsedHoldingRow],
 ) -> tuple[str | None, list[_ParsedHoldingRow]]:
-    """Combine latest quarterly top-10 with tail holdings from latest semi-annual/annual report.
+    """合并最新季报前十大与上一期中报/年报尾部持仓。
 
-    - If the latest report is semi-annual (Q2) or annual (Q4), return its full table directly.
-    - If the latest report is Q1/Q3 (only top-10 disclosed), keep all latest top-10 weights intact
-      and supplement with rank 11+ tail holdings from the preceding Q2/Q4 full report (deduplicated)
-      so liquidated former top-10 holdings are not re-introduced with stale heavy weights.
+    - 若最新一期即为中报（Q2）或年报（Q4），直接返回其全量表；
+    - 若最新一期为 Q1/Q3（仅披露前十大），保留最新前十大权重不变，仅从前一期 Q2/Q4
+      全量报告第 11 名起去重补齐尾部持仓，避免已清仓旧重仓股以过期高权重重新混入。
     """
     if not full_rows:
         return latest_quarter, latest_rows
@@ -548,7 +552,7 @@ def merge_quarterly_and_full_holdings(
 def _candidate_full_report_periods(
     latest_quarter: str | None, available_years: list[int]
 ) -> list[tuple[int, int]]:
-    """Return ordered (year, month) candidates for the most recent Q2 (6) or Q4 (12) full report."""
+    """按优先级返回最近可查询的 Q2（month=6）或 Q4（month=12）全量报告候选 (year, month)。"""
     candidates: list[tuple[int, int]] = []
     if latest_quarter:
         match = re.match(r"^(\d{4})Q([1-4])$", latest_quarter.strip())
@@ -573,7 +577,7 @@ def _candidate_full_report_periods(
 
 
 def parse_eastmoney_jjcc_html(raw_js: str) -> tuple[str | None, list[TopHoldingEntry]]:
-    """Parse EastMoney jjcc response synchronously for linked/normalized holdings."""
+    """同步解析东财 jjcc 响应，仅返回已挂链或可标准化的沪深/港/美股持仓。"""
     report_quarter, rows = parse_eastmoney_jjcc_rows(raw_js)
     holdings: list[TopHoldingEntry] = []
     for item in rows:
@@ -592,12 +596,10 @@ def parse_eastmoney_jjcc_html(raw_js: str) -> tuple[str | None, list[TopHoldingE
 
 
 async def fetch_qdii_top10_holdings(fund_code: str) -> tuple[str | None, list[TopHoldingEntry]]:
-    """Fetch full stock holdings for a CN fund / QDII from EastMoney F10.
+    """从东财 F10 抓取基金/QDII 全量股票持仓（Q1/Q3 自动拼接上一期 Q2/Q4 尾部）。
 
-    EastMoney F10 only expands semi-annual (month=6) and annual (month=12) tables beyond 10 rows
-    when `year` and `month` are explicitly specified with a large `topline`. When the latest report
-    is Q1/Q3 (only top-10 disclosed), we merge the latest top-10 with rank 11+ tail holdings from
-    the most recent Q2/Q4 full report.
+    坑点：东财 F10 仅在显式指定 year、month（6 或 12）与较大 topline 时才展开超过 10 条。
+    海外未挂链标的受 MAX_FOREIGN_YAHOO_RESOLVE=12 与信号量 2 限流，避免触发 Yahoo 429。
     """
     code = fund_code.strip().upper().split(".")[0]
     url = "https://fundf10.eastmoney.com/FundArchivesDatas.aspx"
@@ -713,7 +715,7 @@ async def fetch_qdii_top10_holdings(fund_code: str) -> tuple[str | None, list[To
 async def refresh_qdii_top10_for_asset(
     db: AsyncSession, asset: Asset
 ) -> tuple[str | None, list[dict[str, Any]]]:
-    """Fetch and persist top-10 quarterly holdings into qdii_valuation_config for one asset."""
+    """抓取单个 QDII 资产的季报/全量重仓股并幂等写入 qdii_valuation_config。"""
     quarter, entries = await fetch_qdii_top10_holdings(asset.symbol)
     if not entries:
         return quarter, []
@@ -744,7 +746,7 @@ async def refresh_qdii_top10_for_asset(
 
 
 async def refresh_all_qdii_top10_holdings(db: AsyncSession) -> int:
-    """Weekly job: refresh quarterly top-10 holdings for all CN_QDII assets in DB."""
+    """每周定时任务：批量刷新数据库中所有 CN_QDII 资产的重仓股披露配置。"""
     stmt = select(Asset).where(Asset.asset_class == "CN_QDII")
     qdii_assets = (await db.execute(stmt)).scalars().all()
     updated = 0

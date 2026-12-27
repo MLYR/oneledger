@@ -37,7 +37,7 @@ class AccountSummaryItem {
   final String id;
   final String name;
   final String accountType;
-  final String group; // 'cash' | 'investment' | 'liability'
+  final String group; // 账户分组：'cash'（日常）| 'investment'（投资）| 'liability'（负债）
   final String currency;
   final Decimal initialBalance;
   final Decimal currentBalance;
@@ -65,7 +65,7 @@ class AccountSummaryItem {
       accountType == 'exchange_cash';
   bool get isExchange => accountType == 'exchange_cash';
 
-  /// 信用卡当前待还金额（统一取正值，展示时加 `−` 号与「待还」徽标）。
+  /// 信用卡当前待还金额（统一取正值，展示时加 `−` 号与「待还」徽标，禁混用涨跌色）。
   Decimal get debtAmount =>
       currentBalance < Decimal.zero ? currentBalance.abs() : Decimal.zero;
 

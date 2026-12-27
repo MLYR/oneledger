@@ -1,4 +1,5 @@
 "use client";
+// 总览页近 30 日核心走势卡：支持累计收益（正负双色裁切）、每日盈亏柱图与总净资产曲线切换。
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,7 +26,7 @@ export function OverviewTrendCard({
   privacyHidden,
 }: OverviewTrendCardProps) {
   const fullNwPoints = useMemo(() => points.filter((p) => p.has_full_net_worth), [points]);
-  // Default to rich 21d cumulative PnL curve until full net worth history accumulates >= 4 points
+  // 完整总净资产快照少于 4 个点时默认展示数据更丰富的累计收益曲线
   const [metric, setMetric] = useState<OverviewMetric>(() =>
     fullNwPoints.length < 4 && points.length >= 2 ? "cumulative_pnl" : "net_worth",
   );

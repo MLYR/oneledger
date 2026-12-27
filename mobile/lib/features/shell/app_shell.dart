@@ -51,6 +51,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    // 仅在仍为本实例注入的回调时清空，防止路由重建竞态误清下一壳层实例。
     if (_quickEntryCtrl?.state == _openQuickEntry) {
       _quickEntryCtrl?.state = null;
     }
@@ -178,6 +179,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ],
       ),
+      // 底部方案 C：4 导航槽 + 中央独立 `+` 圆章（短按记一笔，长按直达自动记账中心）。
       bottomNavigationBar: FloatingGlassDock(
         currentIndex: currentIndex,
         onSelectTab: _goBranch,

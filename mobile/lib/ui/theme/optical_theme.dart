@@ -1,3 +1,4 @@
+// 光学玻璃主题作用域 `InheritedWidget` 与卡片内操作底托组件。
 import 'package:material_ui/material_ui.dart';
 
 import '../backdrop/oneledger_backdrop.dart';
@@ -70,6 +71,7 @@ class OpticalTheme extends InheritedWidget {
           ?.wallpaperBlurSigma ??
       0.0;
 
+  /// 判定当前子树是否允许启用高透亮折射玻璃（排除磨砂、OLED 纯黑与高对比度模式）。
   static bool brilliantOf(BuildContext context) {
     final optical = context.dependOnInheritedWidgetOfExactType<OpticalTheme>();
     return optical != null &&
@@ -103,6 +105,7 @@ class OpticalTheme extends InheritedWidget {
           ?.artworkVisible ??
       fallback;
 
+  /// 是否应退回纯色高对比平面（显式设置或系统开启高对比度辅助功能）。
   static bool plainSurfacesOf(BuildContext context) =>
       (context
               .dependOnInheritedWidgetOfExactType<OpticalTheme>()

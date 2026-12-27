@@ -1,4 +1,5 @@
 "use client";
+// 投资周期统计指标带与可排序汇总表：展示日/周/月/年维度的总盈亏及股/基/加密拆解。
 
 import { ArrowDownUp } from "lucide-react";
 import { formatSigned, pnlClass } from "@/components/investments/positions-table";
@@ -30,6 +31,7 @@ interface DayStripStats {
   worst: TrendPointOut | null;
 }
 
+// 周期汇总 KPI 指标带：按日视图呈 4 格核心指标，周/月/年视图呈 5 格最新周期资产拆解。
 export function InvestmentPeriodKpiStrip({
   period,
   dimName,
@@ -158,6 +160,7 @@ export function InvestmentPeriodKpiStrip({
   );
 }
 
+// 周期汇总可排序明细表：表头触发升降序切换，悬停行透出 A股/QDII/加密完整盈亏贡献。
 export function InvestmentPeriodSummaryTable({
   dimName,
   summaries,

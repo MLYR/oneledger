@@ -1,4 +1,5 @@
 "use client";
+// 新建/编辑账户与余额校准弹窗：支持多币种资金户、投资账户及信用卡额度配置。
 
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
@@ -119,6 +120,7 @@ export function AccountFormDialog({
     try {
       let saved: AccountOut;
       if (editingAccount) {
+        // 仅在余额发生变化时传 calibrated_balance，服务端按差额反调 initial_balance 以保对账一致
         saved = await updateAccount(editingAccount.id, {
           name: name.trim(),
           credit_limit: isCreditCard && limitStr ? limitStr : null,

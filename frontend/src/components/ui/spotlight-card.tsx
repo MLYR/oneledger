@@ -1,4 +1,5 @@
 "use client";
+// 纯 CSS 聚光灯卡片容器：通过鼠标坐标写入 CSS 变量控制局部高光跟随。
 
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
@@ -9,9 +10,8 @@ interface SpotlightCardProps {
 }
 
 /**
- * Pure CSS Spotlight Card (React Bits SpotlightCard-TS-TW adapted).
- * Spotlight opacity is controlled per-theme via `--spotlight-opacity`.
- * Direct children stay at z-index 1 via CSS so layout flex/grid applies directly.
+ * 纯 CSS 聚光灯卡片（适配自 React Bits SpotlightCard-TS-TW）。
+ * 聚光透明度由主题变量 --spotlight-opacity 控制；子节点保持 z-index 1 以兼容 flex/grid 布局。
  */
 export function SpotlightCard({ children, className = "", style }: SpotlightCardProps) {
   function handleMouseMove(e: MouseEvent<HTMLDivElement>) {

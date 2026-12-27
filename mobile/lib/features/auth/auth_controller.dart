@@ -62,6 +62,7 @@ class AuthController extends Notifier<AuthState> {
     final biometricEnabled = prefs?.getBool(_kBiometricLockEnabledKey) ?? true;
     final biometricAvailable = await biometricService.isAvailable();
 
+    // 本地已有 refreshToken 时直接放行至锁屏或主页，离线冷启动不依赖远端校验。
     final session = await tokenStorage.readSession();
     if (session != null && session.hasRefreshToken) {
       final user = session.userJson != null
@@ -233,6 +234,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> switchToPasswordLogin() async {
+    // 切回密码登录或主动退出时保留 prefillEmail，方便用户免重输邮箱再次登录。
     final email = state.user?.email ?? state.prefillEmail;
     await ref.read(tokenStorageProvider).clearSession();
     state = state.copyWith(
@@ -268,6 +270,7 @@ class AuthController extends Notifier<AuthState> {
     final refreshToken = await tokenStorage.readRefreshToken();
     final email = state.user?.email ?? state.prefillEmail;
 
+    // 仅在退出时清理本地会话与读缓存，保留邮箱回填；离线 Outbox 队列不受影响。
     await ref.read(authRepositoryProvider).logout(refreshToken: refreshToken);
     await tokenStorage.clearSession();
     await ref.read(appDatabaseProvider).clearAllCache();

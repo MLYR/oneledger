@@ -20,6 +20,7 @@ class AutoOverlayAction {
 }
 
 /// Android 自动记账原生通道桥接封装（非 Android 平台优雅降级）。
+/// 与 Kotlin 侧约定 MethodChannel/EventChannel 通道名严格一致。
 class AutoBookkeepingBridge {
   AutoBookkeepingBridge({
     MethodChannel? methodChannel,
@@ -96,6 +97,7 @@ class AutoBookkeepingBridge {
   Future<void> hideQuickConfirmOverlay() =>
       _invokeVoid('hideQuickConfirmOverlay');
 
+  /// 读取原生侧在 Flutter 未启动期间暂存的待处理事件队列（冷启动补发用）。
   Future<List<Map<Object?, Object?>>> getPendingEvents() async {
     if (!isSupported) return const <Map<Object?, Object?>>[];
     try {

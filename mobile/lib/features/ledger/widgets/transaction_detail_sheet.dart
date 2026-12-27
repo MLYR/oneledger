@@ -21,6 +21,7 @@ class TransactionDetailSheet extends ConsumerStatefulWidget {
     BuildContext context, {
     required LedgerTransaction transaction,
   }) {
+    // 显式透传 OpticalTheme 主题快照，避免 BottomSheet 路由丢失材质与减动效配置。
     final optical = OpticalTheme.of(context);
     return showModalBottomSheet<bool>(
       context: context,
@@ -51,6 +52,7 @@ class _TransactionDetailSheetState
   bool _saving = false;
   String? _error;
 
+  // 投资联动流水只读锁死，须回投资持仓详情修改以保证持仓成本与余额原子一致。
   bool get _isLinkedInvest => widget.transaction.source == 'investment_link';
 
   @override
@@ -140,6 +142,7 @@ class _TransactionDetailSheetState
   }
 
   Future<void> _delete() async {
+    // 后端在同事务内原子回滚 accounts.current_balance 与区间日快照现金。
     final confirmed = await OpticalConfirmDialog.show(
       context,
       title: '删除账单流水',

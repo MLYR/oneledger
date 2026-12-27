@@ -1,4 +1,5 @@
 "use client";
+// 支付宝/微信 CSV 账单导入向导：预览阶段自动识别编码与 SHA-256 重复项，确认勾选后批量入库。
 
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, Upload } from "lucide-react";

@@ -134,6 +134,7 @@ class AutoRuleEngine {
     return null;
   }
 
+  // 判定方向前先剔除含「收款」「付款」子串的应用名与字段标签，防把微信/支付宝付款误判为收入。
   static const List<String> _directionNoisePhrases = <String>[
     '微信支付收款助手',
     '微信支付',
@@ -155,6 +156,7 @@ class AutoRuleEngine {
     }
     final hasIncome = _incomeKeywords.any(cleaned.contains);
     final hasExpense = _expenseKeywords.any(cleaned.contains);
+    // 仅当单侧方向词明确出现时覆盖 fallback，双侧并存时保守沿用提示方向。
     if (hasIncome && !hasExpense) return AutoTxDirection.income;
     if (hasExpense && !hasIncome) return AutoTxDirection.expense;
     return fallback;
@@ -267,6 +269,7 @@ class AutoRuleEngine {
         .toList();
   }
 
+  // 规则匹配优先级：白名单静默直写 > 悬浮窗确认 > 仅记录。
   static int _actionPriority(AutoRuleAction action) {
     return switch (action) {
       AutoRuleAction.silentAutoSave => 0,
@@ -276,6 +279,7 @@ class AutoRuleEngine {
   }
 
   static bool _matchesChannel(AutoRule rule, AutoCaptureChannel channel) {
+    // 模拟事件用于全链路验收，允许穿透通道过滤命中所有已启用规则。
     if (channel == AutoCaptureChannel.simulation) return true;
     if (rule.channelFilter == 'any') return true;
     return rule.channelFilter == channel.wireName;

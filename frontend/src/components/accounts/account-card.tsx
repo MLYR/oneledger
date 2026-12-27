@@ -1,4 +1,5 @@
 "use client";
+// 单个账户卡片：区分资金/投资与负债中性语义，提供排序、快捷记账、划转、校准及详情入口。
 
 import {
   Archive,
@@ -70,6 +71,7 @@ export function AccountCard({
   onMove,
 }: AccountCardProps) {
   const hasPositions = acc.position_count > 0 || kind === "investment";
+  // 负债账户欠款采用中性色 + "−" + 「待还」徽标，避免与投资涨跌语义色混用
   const isDebt = kind === "liability" && isNegativeDecimal(acc.current_balance);
   const isForeign = acc.currency !== baseCcy;
   const totalScaled = parseDecimalScaled(acc.total_asset_base) ?? 0n;
@@ -85,6 +87,7 @@ export function AccountCard({
   const availLimitStr = hasLimit
     ? formatScaledDecimal(limitScaled - debtAbsScaled > 0n ? limitScaled - debtAbsScaled : 0n, 2)
     : null;
+  // 信用卡额度使用率达到 80% 时切为危险告警色
   const barColor =
     kind === "liability" && usedPctNum >= 80
       ? "var(--danger)"
@@ -132,6 +135,7 @@ export function AccountCard({
             </div>
           </div>
 
+          {/* 卡片右上角操作按钮均阻止冒泡，防止误触整卡打开详情抽屉 */}
           <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             {canReorder ? (
               <>

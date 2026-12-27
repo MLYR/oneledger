@@ -1,4 +1,5 @@
 "use client";
+// 账单时间轴面板：按本地自然日分组展示流水、支持内部独立滚动、单日汇总、快捷操作及分页回顶。
 
 import { useEffect, useMemo, useRef } from "react";
 import {
@@ -51,6 +52,7 @@ interface LedgerTimelineProps {
   privacyHidden: boolean;
 }
 
+// 清理周期账单固定前缀及与叶子分类完全重复的备注，减少时间轴视觉噪声
 function cleanDisplayNote(
   note: string | null | undefined,
   leafName: string | undefined,
@@ -116,6 +118,7 @@ export function LedgerTimeline({
       const day = formatLocalDate(tx.occurred_at);
       const entry = groups.get(day) ?? { items: [], exp: 0n, inc: 0n };
       entry.items.push(tx);
+      // 排除投资联动流水（investment_link），避免买卖扣款污染每日消费/收入汇总
       if (tx.source !== "investment_link") {
         const amt = parseDecimalScaled(tx.amount) ?? 0n;
         if (tx.tx_type === "expense") entry.exp += amt;
@@ -149,6 +152,7 @@ export function LedgerTimeline({
     onPageChange(bounded);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const listEl = listRef.current;
+    // 桌面端等高双栏启用内部独立滚动时仅滚动列表容器；窄窗回退至整卡回顶
     if (listEl && listEl.scrollHeight > listEl.clientHeight) {
       listEl.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
     } else {
@@ -214,6 +218,7 @@ export function LedgerTimeline({
         </div>
       ) : (
         <div ref={listRef} className="space-y-3.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+          {/* 桌面端配合 8:4 等高双栏开启内部独立滚动条（lg:min-h-0 防止 flex 子项撑爆父高度） */}
           {dayGroups.map((grp) => (
             <div key={grp.day} data-day-group className="overflow-hidden rounded-[var(--radius)] border border-border">
               <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-subtle/80 px-4 py-2 text-xs tabular-nums">

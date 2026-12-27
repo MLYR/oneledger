@@ -1,4 +1,5 @@
 "use client";
+// 单持仓走势图表：支持纯 SVG 价格/成本均线图与零轴双向单日盈亏柱状图，附 GSAP 动效与十字提示。
 
 import { useEffect, useRef, useState } from "react";
 import { BarChart3 } from "lucide-react";
@@ -98,6 +99,7 @@ export function PositionPriceChart({
     const hovered = hoverIdx !== null ? coords[hoverIdx] : null;
 
     function handlePriceHover(clientX: number, clientY: number, svgEl: SVGSVGElement) {
+      // 按 viewBox 宽度比例反算 SVG 横坐标，兼容响应式缩放后的鼠标吸附索引
       const rect = svgEl.getBoundingClientRect();
       if (!rect.width) return;
       const svgX = ((clientX - rect.left) / rect.width) * width;
@@ -405,6 +407,7 @@ export function PositionPriceChart({
                   hideTooltip();
                 }}
               >
+                {/* 整列全高透明热区，确保极矮柱体也能稳定触发悬浮提示 */}
                 <rect
                   x={slotX}
                   y={padTop}

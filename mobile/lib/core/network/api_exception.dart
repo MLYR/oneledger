@@ -1,3 +1,4 @@
+// 网络请求与 FastAPI 业务异常统一转换模型。
 import 'package:dio/dio.dart';
 
 /// 统一网络与业务异常封装（解析 FastAPI 标准 detail 结构）。
@@ -14,6 +15,7 @@ class ApiException implements Exception {
   final int? statusCode;
   final bool isNetworkError;
 
+  /// 按 FastAPI `{detail: {message, code}}` → 字符串 `detail` → 顶层 `message` → Dio 异常类型顺序解析。
   factory ApiException.fromDio(DioException error) {
     final status = error.response?.statusCode;
     final data = error.response?.data;

@@ -1,3 +1,4 @@
+// 通用光学玻璃页头与圆形玻璃图标按钮。
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -81,7 +82,7 @@ class OpticalPageBar extends StatelessWidget {
   }
 }
 
-/// Circular optical glass icon button backed by Prism's [ControlGlass].
+/// 基于 `prism_ui` 与 [ControlGlass] 的圆形光学玻璃图标按钮。
 class OpticalCircleButton extends StatelessWidget {
   const OpticalCircleButton({
     super.key,

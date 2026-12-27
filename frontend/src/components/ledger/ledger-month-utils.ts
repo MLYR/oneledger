@@ -1,3 +1,4 @@
+// 记账页月份工具：基于本地时区计算自然月字符串、偏移与起止边界，避免 UTC 跨日偏差。
 export function getLocalMonthStr(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }

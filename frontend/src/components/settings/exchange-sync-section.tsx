@@ -1,4 +1,5 @@
 "use client";
+// 交易所同步配置区：展示币安只读 API 连接状态、安全权限告警与测试/手动同步/编辑删除操作。
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";

@@ -1,3 +1,5 @@
+"""QDII Tier 1 海外指数/ETF 映射预设表及代码/名称关键词匹配规则。"""
+
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -175,7 +177,7 @@ BUILTIN_QDII_SYMBOL_MAP: dict[str, str] = {
 
 
 def resolve_qdii_preset(symbol: str, name: str | None = None) -> QdiiPreset | None:
-    """Resolve built-in QDII preset by exact fund code first, then name keyword fallback."""
+    """按基金代码精确匹配内置预设，未命中时回退至基金名称关键词匹配。"""
     code = symbol.strip().upper().split(".")[0]
     preset_key = BUILTIN_QDII_SYMBOL_MAP.get(code)
     if preset_key is not None:

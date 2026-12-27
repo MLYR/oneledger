@@ -1,4 +1,5 @@
 "use client";
+// 币安统一账户与 UM/CM 合约持仓总览面板：支持多连接切换、抵押借币折叠及下钻历史买卖/资金流水。
 
 import Link from "next/link";
 import { useState } from "react";
@@ -34,6 +35,7 @@ interface FuturesPositionsPanelProps {
   onSyncAll: () => void;
 }
 
+// 按保证金状态返回风险徽标样式（NORMAL 安全，追保/补保证金预警，其余按高风险处理）
 function statusBadgeClass(status?: string | null): string {
   if (!status || status === "NORMAL") return "ol-badge ol-badge-ok";
   if (status === "MARGIN_CALL" || status === "SUPPLY_MARGIN") return "ol-badge ol-badge-warn";

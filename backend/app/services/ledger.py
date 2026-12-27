@@ -1,3 +1,5 @@
+"""日常收支与转账核心账本服务：分类初始化、行锁原子记账、跨币种转账、幂等写入与对账。"""
+
 import uuid
 from decimal import Decimal
 
@@ -29,7 +31,7 @@ def compute_balance_deltas(
     amount: Decimal,
     to_amount: Decimal | None = None,
 ) -> tuple[Decimal, Decimal]:
-    """Return (source_account_delta, target_account_delta) using exact Decimal math."""
+    """按精确 Decimal 口径计算 (转出账户变动额, 转入账户变动额)。"""
     amt = Decimal(amount).quantize(Decimal("0.01"))
     if tx_type == "expense":
         return -amt, Decimal("0.00")
@@ -42,6 +44,7 @@ def compute_balance_deltas(
 
 
 async def seed_default_categories(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """首次初始化用户默认两级收支分类；若已存在任意分类则跳过。"""
     existing = await db.scalar(select(Category.id).where(Category.user_id == user_id).limit(1))
     if existing is not None:
         return
@@ -69,7 +72,7 @@ async def seed_default_categories(db: AsyncSession, user_id: uuid.UUID) -> None:
 
 
 async def seed_missing_default_categories(db: AsyncSession, user_id: uuid.UUID) -> int:
-    """Idempotently backfill missing built-in 2-level categories without removing custom ones."""
+    """幂等补齐缺失的内置两级分类，不删除或覆盖用户自定义分类。"""
     rows = (
         await db.execute(select(Category).where(Category.user_id == user_id))
     ).scalars().all()
@@ -120,6 +123,7 @@ async def seed_missing_default_categories(db: AsyncSession, user_id: uuid.UUID) 
 async def _lock_accounts(
     db: AsyncSession, user_id: uuid.UUID, account_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, Account]:
+    # 去重后按 ID 升序执行 SELECT ... FOR UPDATE，避免跨账户并发转账/改删产生死锁。
     unique_ids = sorted(set(account_ids))
     result = await db.execute(
         select(Account)
@@ -167,6 +171,7 @@ async def create_transaction_atomic(
     idempotency_key: str | None = None,
     dedup_hash: str | None = None,
 ) -> Transaction:
+    # 幂等控制：同一用户携带相同 Idempotency-Key 重试时直接返回既有流水，防移动端离线重发重复入账。
     if idempotency_key:
         existing = await db.scalar(
             select(Transaction).where(
@@ -185,6 +190,7 @@ async def create_transaction_atomic(
 
     to_amount = payload.to_amount
     fx_rate = payload.fx_rate_used
+    # 跨币种转账：同币种强制 1:1；异币种按给定汇率或转入金额互推，均缺失则拒绝入账。
     if payload.tx_type == "transfer" and dst_acc is not None:
         if dst_acc.currency == src_acc.currency:
             to_amount = payload.amount
@@ -225,6 +231,8 @@ async def create_transaction_atomic(
         dedup_hash=dedup_hash,
         idempotency_key=idempotency_key,
     )
+    # 同一事务内先落流水再回溯同步 [occurred_at .. today_local] 日快照现金/负债/净资产/日支出，
+    # 不改动投资盈亏与历史 tzzb_import 快照。
     db.add(tx)
     await db.flush()
     from app.services.snapshot import sync_daily_snapshots_cash_from_date
@@ -265,7 +273,7 @@ async def update_transaction_atomic(
         lock_ids.append(new_to_id)
     accounts = await _lock_accounts(db, user_id, lock_ids)
 
-    # Reverse old deltas
+    # 锁定新旧涉及的全部账户，先冲正旧流水对原账户余额的影响。
     old_src_d, old_dst_d = compute_balance_deltas(tx.tx_type, tx.amount, tx.to_amount)
     accounts[tx.account_id].current_balance = (
         accounts[tx.account_id].current_balance - old_src_d
@@ -275,7 +283,7 @@ async def update_transaction_atomic(
             accounts[tx.to_account_id].current_balance - old_dst_d
         ).quantize(Decimal("0.01"))
 
-    # Apply new fields & deltas
+    # 应用修改后的交易类型、账户与金额变动（同币种转账自动对齐转入额）。
     new_amount = (payload.amount if payload.amount is not None else tx.amount).quantize(
         Decimal("0.01")
     )
@@ -313,6 +321,7 @@ async def update_transaction_atomic(
     if payload.tags is not None:
         tx.tags = payload.tags
 
+    # 若修改了发生时间，需从新旧日期较早者起同步回溯受影响区间的日快照。
     await db.flush()
     from app.services.snapshot import sync_daily_snapshots_cash_from_date
 
@@ -333,6 +342,7 @@ async def delete_transaction_atomic(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "TRANSACTION_NOT_FOUND", "message": "流水记录不存在", "details": {}},
         )
+    # 行锁冲正原流水余额变动后删除记录，并同步回溯受影响区间的日快照。
     lock_ids = [tx.account_id] + ([tx.to_account_id] if tx.to_account_id else [])
     accounts = await _lock_accounts(db, user_id, lock_ids)
     old_src_d, old_dst_d = compute_balance_deltas(tx.tx_type, tx.amount, tx.to_amount)
@@ -355,6 +365,7 @@ async def delete_transaction_atomic(
 async def reconcile_account(
     db: AsyncSession, user_id: uuid.UUID, account_id: uuid.UUID, auto_fix: bool = False
 ) -> tuple[Decimal, Decimal, bool]:
+    """从 initial_balance 重放该账户全部流出/转入流水，校验并可选修正 current_balance。"""
     accounts = await _lock_accounts(db, user_id, [account_id])
     acc = accounts[account_id]
     txs_out = (
@@ -394,7 +405,8 @@ async def bulk_import_transactions_atomic(
     user_id: uuid.UUID,
     items: list[tuple[TransactionCreate, str]],
 ) -> tuple[list[uuid.UUID], int]:
-    """Atomically import deduplicated transactions and update affected account balances."""
+    """原子批量导入去重后的流水，同步维护涉及账户余额与受影响日快照。"""
+    # 同时过滤数据库历史 dedup_hash 与当前批次内部重复指纹。
     hashes = [h for _, h in items]
     existing_hashes = set(
         (

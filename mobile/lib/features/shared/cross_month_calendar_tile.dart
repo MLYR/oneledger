@@ -1,5 +1,6 @@
 part of 'cross_month_calendar.dart';
 
+/// 跨月完整周日历单元格：支持未来日期置灰、休市「休」、隐私打码与 0..3 热力底色。
 class _CalendarDayTile extends StatelessWidget {
   const _CalendarDayTile({
     required this.date,
@@ -33,6 +34,7 @@ class _CalendarDayTile extends StatelessWidget {
         CalendarValueTone.none => dimInk,
       };
 
+  /// 按 0..3 档热力强度计算填充透明度；非交易日退回中性底色防干扰读数。
   Color _fillColor() {
     if (isFuture || data == null) {
       return isOtherMonth
@@ -59,6 +61,7 @@ class _CalendarDayTile extends StatelessWidget {
         : theme.surfaceRaised.withValues(alpha: theme.isDark ? 0.50 : 0.72);
   }
 
+  /// 边框优先级：选中态 > 今日淡高亮 > 热力色调描边 > 默认光学边缘。
   Color _borderColor() {
     if (isSelected) return theme.primary;
     if (isToday) return theme.primary.withValues(alpha: 0.45);
@@ -76,6 +79,7 @@ class _CalendarDayTile extends StatelessWidget {
     final dayLabel = isOtherMonth ? '${date.month}/${date.day}' : '${date.day}';
     final cell = data;
     final nonTrading = cell?.isNonTrading == true;
+    // 隐私模式仅遮蔽数值，保留「休」标识以免丢失休市结构信息。
     final primaryRaw =
         isFuture ? '' : (nonTrading ? '休' : (cell?.primaryText ?? ''));
     final primaryDisplay =
@@ -187,6 +191,7 @@ class _CalendarDayTile extends StatelessWidget {
   }
 }
 
+/// 邻月日期单元格使用的虚线圆角边框绘制器。
 class _DashedRRectPainter extends CustomPainter {
   const _DashedRRectPainter({required this.color, required this.radius});
 

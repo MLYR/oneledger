@@ -1,4 +1,5 @@
 "use client";
+// 统计中心页：按「总资产日历 / 投资统计 / 收支统计」分视角展示走势并支持 30 天快照回补。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -125,7 +126,7 @@ export default function TrendsPage() {
       setNetWorthData(res);
       setCached(ALL_STATS_KEY, res);
     } catch {
-      // keep existing cached snapshot
+      // 保留现有缓存快照，避免后台静默拉取失败导致视图闪空
     }
   }, []);
 

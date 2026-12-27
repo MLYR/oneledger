@@ -1,3 +1,5 @@
+"""认证与会话接口：系统首次初始化、登录、令牌轮换刷新、退出及 TOTP 二次验证管理。"""
+
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -50,12 +52,13 @@ def _is_mobile_client(client_type: str | None) -> bool:
     return (client_type or "").strip().lower() == "mobile"
 
 
+# 解析 Refresh Token 来源，返回 (token, 是否非 Cookie 来源)；
+# 优先级：JSON 请求体 -> X-Refresh-Token 请求头 -> HttpOnly Cookie。
 def _resolve_refresh_token(
     payload: RefreshTokenRequest | None,
     header_token: str | None,
     cookie_token: str | None,
 ) -> tuple[str | None, bool]:
-    """Return `(token, from_non_cookie)` preferring JSON body -> header -> cookie."""
     body_token = payload.refresh_token.strip() if payload and payload.refresh_token else None
     if body_token:
         return body_token, True
@@ -66,6 +69,7 @@ def _resolve_refresh_token(
     return None, False
 
 
+# 读取用户 TOTP 空闲免验证时长（分钟），钳制在 [0, 10080]；0 表示每次登录均需验证。
 def _get_totp_idle_timeout(user: User) -> int:
     raw = (user.ui_preferences or {}).get("totp_idle_timeout_minutes", 30)
     try:
@@ -74,6 +78,7 @@ def _get_totp_idle_timeout(user: User) -> int:
         return 30
 
 
+# 签发或清除 TOTP 信任 Cookie（仅作用域 /api/v1/auth，生产环境强制 Secure）。
 def _set_totp_trust_cookie(response: Response, user: User) -> None:
     timeout_minutes = _get_totp_idle_timeout(user)
     if timeout_minutes <= 0:
@@ -110,6 +115,8 @@ def _user_brief(user: User) -> UserBrief:
     )
 
 
+# 签发访问令牌与不透明刷新令牌（库内仅存 SHA-256 哈希）；
+# 移动端通过响应体回传 refresh_token，Web 端写入 HttpOnly Cookie。
 async def _issue_session(
     user: User,
     response: Response,
@@ -156,6 +163,7 @@ async def get_auth_status(db: AsyncSession = Depends(get_db)) -> AuthStatusRespo
     return AuthStatusResponse(initialized=bool(count and count > 0))
 
 
+# 首次初始化管理员账号并播种默认收支分类；已存在任意用户时返回 409。
 @router.post(
     "/setup",
     response_model=AuthTokenResponse,
@@ -189,6 +197,7 @@ async def setup_admin(
     )
 
 
+# 邮箱密码登录：移动端始终强制 TOTP，Web 端在信任 Cookie 有效期内可续期免验。
 @router.post("/login", response_model=AuthTokenResponse, operation_id="login")
 async def login(
     payload: LoginRequest,
@@ -272,6 +281,7 @@ async def unlock_totp_session(
     return MessageResponse(message="二次验证已解锁")
 
 
+# 刷新令牌采用轮换机制：每次使用后立即将旧记录标记 revoked_at 并签发新会话。
 @router.post("/refresh", response_model=AuthTokenResponse, operation_id="refreshToken")
 async def refresh_token(
     response: Response,
@@ -339,6 +349,7 @@ async def logout(
     return MessageResponse(message="已退出登录")
 
 
+# 写入新的加密 TOTP 密钥但保持 totp_enabled=False，需 /totp/confirm 校验通过才正式启用。
 @router.post("/totp/setup", response_model=TotpSetupResponse, operation_id="setupTotp")
 async def setup_totp(
     current_user: User = Depends(get_current_user),

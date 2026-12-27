@@ -1,3 +1,5 @@
+"""FastAPI 应用入口：装配生命周期调度、CORS 中间件、统一异常处理与 /api/v1 路由。"""
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -16,6 +18,7 @@ from app.services.market.quote_scheduler import (
 settings = get_settings()
 
 
+# 启动时拉起定时调度器并触发一次非阻塞行情同步；退出时先取消后台任务再停调度器。
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     start_scheduler()
@@ -44,6 +47,8 @@ app.add_middleware(
 )
 
 
+# 统一将 HTTPException 包装为 {"error": {code, message, details}} 结构；
+# 若业务层已传入含 code 的字典则直接透传，避免重复嵌套。
 @app.exception_handler(HTTPException)
 async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
     if isinstance(exc.detail, dict) and "code" in exc.detail:

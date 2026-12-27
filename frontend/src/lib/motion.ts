@@ -1,4 +1,5 @@
 "use client";
+// 全站 GSAP 动效编排原语：统一处理 StrictMode 清理与 prefers-reduced-motion 降级。
 
 import { useEffect, type DependencyList, type RefObject } from "react";
 import gsap from "gsap";
@@ -28,8 +29,8 @@ interface StaggerOptions {
 }
 
 /**
- * GSAP staggered reveal animation using gsap.context() and fromTo()
- * so React StrictMode re-mounts never leave nodes trapped at opacity: 0.
+ * 封装 GSAP 交错入场动效；配合 gsap.context() 与 fromTo()
+ * 避免 React StrictMode 二次挂载时节点滞留在 opacity: 0。
  */
 export function useGsapStagger(
   containerRef: RefObject<HTMLElement | null>,
@@ -71,7 +72,7 @@ export function useGsapStagger(
 }
 
 /**
- * Smoothly draws an SVG <path> via strokeDashoffset and fades an optional area path.
+ * 通过 strokeDashoffset 平滑绘制 SVG 折线路径，并可选淡入下方渐变面积层。
  */
 export function animateSvgLineDraw(
   pathEl: SVGPathElement | null,
@@ -110,7 +111,7 @@ export function animateSvgLineDraw(
 }
 
 /**
- * Grows SVG chart bars (<rect>) from zero baseline using scaleY or scaleX.
+ * 将 SVG 柱状图矩形从零基线按 scaleY 或 scaleX 生长展开。
  */
 export function animateSvgBars(
   containerEl: Element | null,
@@ -150,7 +151,7 @@ export function animateSvgBars(
 }
 
 /**
- * Sweeps donut SVG <circle> arcs radially with stagger.
+ * 让环形图各 SVG <circle> 弧段按顺序渐显并轻度放大入场。
  */
 export function animateDonutSweep(
   containerEl: Element | null,
@@ -175,7 +176,7 @@ export function animateDonutSweep(
 }
 
 /**
- * Animates horizontal HTML fill bars cleanly from 0 width to 100% scaleX.
+ * 将横向进度条从左侧零宽通过 scaleX 平滑伸展至目标宽度。
  */
 export function animateProgressBars(
   containerEl: Element | null,
@@ -199,7 +200,7 @@ export function animateProgressBars(
 }
 
 /**
- * Executes a state mutation wrapped in GSAP Flip so reordered or filtered rows glide smoothly.
+ * 在 GSAP Flip 保护下执行列表重排/筛选，使节点位移平滑过渡。
  */
 export function runFlipReorder(
   containerEl: HTMLElement | null,
@@ -238,7 +239,7 @@ export function runFlipReorder(
 }
 
 /**
- * Subtle reveal for switched panels or tabs.
+ * 面板或 Tab 切换时的轻柔上浮渐显动画。
  */
 export function animatePanelReveal(el: HTMLElement | null): gsap.core.Tween | null {
   if (!el || prefersReducedMotion()) return null;
@@ -257,7 +258,7 @@ export function animatePanelReveal(el: HTMLElement | null): gsap.core.Tween | nu
 }
 
 /**
- * Smooth entrance for page load and route transitions.
+ * 页面首次加载与路由切换时的平滑入场动画。
  */
 export function animatePageEnter(el: HTMLElement | null): gsap.core.Tween | null {
   if (!el || prefersReducedMotion()) return null;
@@ -276,7 +277,7 @@ export function animatePageEnter(el: HTMLElement | null): gsap.core.Tween | null
 }
 
 /**
- * Gentle settle motion after an in-page refresh completes.
+ * 页内数据刷新完成后的轻度回弹确认动画。
  */
 export function animateRefreshSettle(el: HTMLElement | null): gsap.core.Tween | null {
   if (!el || prefersReducedMotion()) return null;

@@ -1,4 +1,5 @@
 "use client";
+// 登录页：支持邮箱密码登录及开启 2FA 时的 6 位 TOTP 二次验证流程。
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // 仅允许站内相对路径回跳（拦截 // 协议相对地址），防止开放重定向
   function getRedirectTarget(): string {
     if (typeof window === "undefined") return "/";
     const next = new URLSearchParams(window.location.search).get("next");

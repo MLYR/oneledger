@@ -1,4 +1,5 @@
 "use client";
+// 单日与日期区间选择器：支持预设快捷区间、两击（2-click）起止草稿流与悬停连续胶囊带预览。
 
 import { useMemo, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
@@ -192,6 +193,7 @@ export function DateRangePicker({
         ? `起点 ${formatIsoDate(draftFrom)} · 请点结束日`
         : "点击选择开始日期";
 
+  // 两击草稿流：先点起点再悬停预览终点，第二次点击自动按先后排序并提交区间
   function handleDayClick(day: Date) {
     if (draftFrom && !draftTo) {
       const [sDate, eDate] =

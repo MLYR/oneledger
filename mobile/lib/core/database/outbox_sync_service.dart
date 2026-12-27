@@ -1,3 +1,4 @@
+// 离线记账 Outbox 静默补发服务：崩溃状态恢复、顺序补发与幂等键透传。
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -29,6 +30,7 @@ class OutboxSyncService {
   final Dio _dio;
   bool _isFlushing = false;
 
+  /// 单飞触发待发队列补发；进入前先调用 `recoverStuckSyncingOutbox` 复位进程强杀遗留项。
   Future<OutboxFlushResult> flushPending() async {
     if (_isFlushing) {
       return const OutboxFlushResult(succeeded: 0, failed: 0);
@@ -38,6 +40,7 @@ class OutboxSyncService {
     var failed = 0;
 
     try {
+      // 防止上次进程在 HTTP 请求期间被杀导致记录永久卡死在 syncing 状态。
       await _database.recoverStuckSyncingOutbox();
       final pending = await _database.listPendingOutbox();
       for (final item in pending) {
@@ -60,6 +63,7 @@ class OutboxSyncService {
           final apiError = ApiException.fromDio(e);
           await _database.markOutboxFailed(item.id, apiError.message);
           failed += 1;
+          // 遇到断网/超时立即中断本轮循环，保留后续记录顺序待联网后重发。
           if (apiError.isNetworkError) {
             break;
           }

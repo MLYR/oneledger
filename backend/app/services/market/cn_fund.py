@@ -1,3 +1,5 @@
+"""国内公募基金与 QDII 净值/搜索源（天天基金盘中估值 + 东财 lsjz 官方净值）。"""
+
 import json
 import re
 from collections.abc import Sequence
@@ -23,7 +25,7 @@ def _to_decimal(val: object) -> Decimal | None:
 
 
 def parse_tiantian_jsonp(raw_text: str) -> dict[str, object] | None:
-    """Parse jsonpgz({...}); payload returned by fundgz.1234567.com.cn."""
+    """解析天天基金 fundgz.1234567.com.cn 返回的 jsonpgz({...}); 载荷。"""
     match = re.search(r"jsonpgz\s*\(\s*(\{.*\})\s*\)", raw_text.strip(), flags=re.DOTALL)
     if not match:
         return None
@@ -35,7 +37,10 @@ def parse_tiantian_jsonp(raw_text: str) -> dict[str, object] | None:
 
 
 class TianTianFundProvider(BaseQuoteProvider):
-    """Primary CN public fund provider via TianTianFund + EastMoney official NAV history."""
+    """国内公募基金主源：天天基金盘中估值 + 东财 lsjz 官方净值历史。
+
+    注：fundgz 对 QDII 常返回 404 HTML，QDII 官方净值应以东财 lsjz 为准。
+    """
 
     name = "tiantian_fund"
 
@@ -98,7 +103,7 @@ class TianTianFundProvider(BaseQuoteProvider):
 
         rows = ((payload.get("Data") or {}).get("LSJZList")) or []
         bars: list[DailyBar] = []
-        # API returns newest first; reverse to chronological order
+        # 东财 lsjz 接口按日期倒序返回，需反转为正序以便依次回填 prev_close
         prev: Decimal | None = None
         for row in reversed(rows):
             raw_date = str(row.get("FSRQ") or "").strip()
@@ -131,7 +136,7 @@ class TianTianFundProvider(BaseQuoteProvider):
                 continue
             category = item.get("CATEGORY")
             category_desc = str(item.get("CATEGORYDESC") or "").strip()
-            # Filter out non-fund items (e.g., options CATEGORY=1000 with FundBaseInfo=null)
+            # 过滤非基金条目（如期权 CATEGORY=1000 且 FundBaseInfo 为 null）
             if category is not None and category != 700 and category_desc != "基金":
                 continue
             code = str(item.get("CODE") or "").strip().upper()
@@ -155,7 +160,7 @@ class TianTianFundProvider(BaseQuoteProvider):
 
 
 class EastMoneyFundNavProvider(BaseQuoteProvider):
-    """Backup provider returning latest official NAV directly from EastMoney lsjz."""
+    """备用基金净值源：直读东财 lsjz 最新两条官方净值（无估算偏差）。"""
 
     name = "eastmoney_fund_nav"
 

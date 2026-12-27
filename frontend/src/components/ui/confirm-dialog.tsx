@@ -1,4 +1,5 @@
 "use client";
+// 通用确认弹窗（alertdialog）：用于删除/归档等高风险操作，支持 Esc 关闭与忙碌态防重复提交。
 
 import { useEffect } from "react";
 import { AlertTriangle, X } from "lucide-react";

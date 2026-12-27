@@ -1,4 +1,5 @@
 "use client";
+// Radix Tooltip 封装：用于按钮与图标的轻量文本提示（z-85 高于弹窗与下拉框）。
 
 import * as React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";

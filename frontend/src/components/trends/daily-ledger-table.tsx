@@ -1,4 +1,5 @@
 "use client";
+// 每日交易日收益台账表格：支持结算状态筛选、关键字搜索及日期/盈亏/收益率排序。
 
 import { useMemo, useState } from "react";
 import { Search, Table2 } from "lucide-react";
@@ -16,6 +17,7 @@ interface DailyLedgerTableProps {
 
 const WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
+// 使用 UTC 零点解析 ISO 日期，避免浏览器跨时区导致星期偏移。
 function getWeekdayLabel(isoDate: string): string {
   const dt = new Date(`${isoDate}T00:00:00Z`);
   return WEEKDAY_NAMES[dt.getUTCDay()] ?? "";
@@ -35,6 +37,7 @@ export function DailyLedgerTable({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = points.filter((p) => {
+      // 默认隐藏休市日（non_trading）行，避免无交易波动日干扰搜索与盈亏排行。
       if (p.settlement_status === "non_trading") return false;
       if (statusFilter === "settled" && p.settlement_status !== "settled") return false;
       if (statusFilter === "gain" && Number(p.daily_pnl) <= 0) return false;

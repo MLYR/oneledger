@@ -24,6 +24,7 @@ class QuickEntrySheet extends ConsumerStatefulWidget {
 }
 
 class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
+  // 持久化上次记账账户 ID，连续记账时自动回填降低选择成本。
   static const _kLastAccountIdKey = 'ol_ledger_last_account_id';
 
   late int _txTypeIndex;
@@ -134,6 +135,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
       setState(() => _error = '请先创建或选择账户');
       return;
     }
+    // 转账分支强制置空分类并校验转出/转入账户互异，防同户自转。
     String? toId;
     if (_txType == 'transfer') {
       toId = _toAccountId ??
@@ -164,6 +166,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
       ref
           .read(sharedPreferencesProvider)
           ?.setString(_kLastAccountIdKey, activeId);
+      // 写入成功或离线入 Outbox 均刷新关联视图与待发角标。
       invalidateAfterLedgerMutation(ref);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);

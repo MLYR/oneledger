@@ -1,4 +1,5 @@
 "use client";
+// Radix Dialog 侧边/底部抽屉封装：右侧抽屉使用 .ol-drawer-panel 毛玻璃面板与统一遮罩。
 
 import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";

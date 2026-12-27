@@ -1,4 +1,5 @@
 "use client";
+// 记账页弹窗与抽屉统一容器：承载 AI 识账、CSV 导入、交易详情抽屉、编辑弹窗及删除确认。
 
 import { CsvImportWizard } from "@/components/import/csv-import-wizard";
 import { LedgerTxDetailDrawer } from "@/components/ledger/ledger-tx-detail-drawer";
@@ -66,6 +67,7 @@ export function LedgerModals({
 }: LedgerModalsProps) {
   return (
     <>
+      {/* AI 识账仅返回草稿预填，严禁直接写库，必须人工核对后提交 */}
       <Dialog open={aiDialogOpen} onOpenChange={onAiOpenChange}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

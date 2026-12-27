@@ -1,3 +1,5 @@
+"""交易所只读对接 Schema：定义币安连接配置、同步结果、统一账户/经典合约与历史流水模型。"""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -7,10 +9,12 @@ from pydantic import BaseModel, Field
 
 from app.schemas.ledger import DecimalStr
 
+# 账户模式：统一账户（portfolio_margin）| 经典账户（classic）。
 ExchangeAccountMode = Literal["portfolio_margin", "classic"]
 ExchangeSyncStatus = Literal["never", "ok", "partial", "error"]
 
 
+# 创建交易所连接参数：api_key/api_secret 落库前经 AES-GCM 加密，尘埃阈值按 USD 过滤。
 class ExchangeConnectionCreate(BaseModel):
     exchange: Literal["binance"] = "binance"
     label: str = Field(default="币安主账户", min_length=1, max_length=100)
@@ -75,6 +79,7 @@ class ExchangeSyncResponse(BaseModel):
     synced_at: datetime
 
 
+# 连接对外序列化模型：仅返回 api_key_masked，永不回传明文密钥。
 class ExchangeConnectionOut(BaseModel):
     id: uuid.UUID
     exchange: str
@@ -106,6 +111,7 @@ class ExchangeConnectionOut(BaseModel):
     created_at: datetime
 
 
+# 统一账户（PM）各币种抵押品余额明细。
 class PmCollateralBalanceOut(BaseModel):
     connection_id: uuid.UUID
     connection_label: str
@@ -121,6 +127,7 @@ class PmCollateralBalanceOut(BaseModel):
     negative_balance: DecimalStr
 
 
+# UM（U 本位）/ CM（币本位）合约持仓明细，含保证金、盈亏平衡价及委买委卖名义值。
 class FuturesPositionOut(BaseModel):
     id: uuid.UUID
     connection_id: uuid.UUID
@@ -227,6 +234,7 @@ class FuturesTradeSummaryOut(BaseModel):
     total_commission_base: DecimalStr = Decimal("0.00")
 
 
+# 合约历史成交分页与区间汇总（含 USD 与本位币双口径）。
 class FuturesTradePageOut(BaseModel):
     base_currency: str
     usd_to_base_fx: DecimalStr
@@ -267,6 +275,7 @@ class FuturesIncomeSummaryOut(BaseModel):
     net_pnl_base: DecimalStr = Decimal("0.00")
 
 
+# 合约资金流水（已实现盈亏、资金费率、手续费）分页与区间汇总。
 class FuturesIncomePageOut(BaseModel):
     base_currency: str
     usd_to_base_fx: DecimalStr

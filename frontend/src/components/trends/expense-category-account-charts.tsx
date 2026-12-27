@@ -1,4 +1,5 @@
 "use client";
+// 收支分类占比环形图（支持一级下钻二级分类）与支付账户/渠道支出分布条形图。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, PieChart, Wallet } from "lucide-react";
@@ -40,6 +41,7 @@ export function CategoryExpenseDonut({
   );
 
   const activeSlices = useMemo(() => {
+    // 二级下钻态复用父级分类图标，避免子分类无独立图标时显示空白占位。
     if (drillParent && (drillParent.children?.length ?? 0) > 0) {
       return (drillParent.children ?? []).map((sub, idx) => ({
         key: sub.category_id ?? sub.category_name,
@@ -77,6 +79,7 @@ export function CategoryExpenseDonut({
     );
   }
 
+  // 配合 SVG -rotate-90 让首段从 12 点钟起绘，通过累计 strokeDashoffset 顺序拼接各扇区。
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
@@ -304,6 +307,7 @@ export function AccountExpenseBars({
                   </span>
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                  {/* 极小占比保留 2% 最小条宽，保证微额渠道仍具视觉可读性 */}
                   <div
                     data-progress-fill
                     className="h-full rounded-full"

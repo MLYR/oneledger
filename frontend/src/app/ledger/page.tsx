@@ -1,4 +1,5 @@
 "use client";
+// 记账工作台：集成按月流水时间线、预算进度、周期规则、AI 预填与账单 CSV 导入。
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -168,6 +169,7 @@ export default function LedgerPage() {
   }, [loadAll, selectedMonth, page, pageSize, filters, scopeMode]);
 
   useEffect(() => { animatePanelReveal(panelRef.current); }, [tab]);
+  // 监听快捷键 N（非输入控件焦点下）弹出极速记账弹窗
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();

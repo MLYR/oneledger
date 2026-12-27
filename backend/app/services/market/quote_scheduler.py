@@ -1,4 +1,4 @@
-"""Market-aware background quote sync & offline refresh scheduling rules."""
+"""市场感知的后台行情同步调度与 manual_only 离线模式控制规则。"""
 
 import asyncio
 import logging
@@ -39,7 +39,7 @@ def get_user_refresh_mode(user: User) -> MarketRefreshMode:
 
 
 async def is_global_manual_only(db: AsyncSession) -> bool:
-    """Return True if any user opted into manual_only (offline) market refresh mode."""
+    """若任一用户开启 manual_only（仅手动刷新/离线模式），则返回 True 并静默跳过联网。"""
     prefs_rows = (await db.execute(select(User.ui_preferences))).scalars().all()
     return any(
         isinstance(p, dict) and p.get("market_refresh_mode") == "manual_only" for p in prefs_rows
@@ -49,7 +49,7 @@ async def is_global_manual_only(db: AsyncSession) -> bool:
 def resolve_qdii_underlying_markets(
     asset: Asset, cfg: QdiiValuationConfig | None
 ) -> set[str]:
-    """Identify which equity markets drive a QDII fund's live valuation."""
+    """解析驱动该 QDII 实时估值的底层股市集合（未配置时回退预设，默认美股）。"""
     markets: set[str] = set()
     if cfg is not None:
         if cfg.proxy_symbol and cfg.proxy_market:
@@ -75,12 +75,11 @@ def should_refresh_asset(
     *,
     min_open_interval_sec: int = 90,
 ) -> bool:
-    """Return True ONLY when an active asset needs an external quote refresh.
+    """判定活跃持仓是否确实需要发起外网行情刷新。
 
-    - Open/extended/24x7 markets: refresh when missing or older than open interval.
-    - Closed markets (overnight/weekends): refresh ONCE after most recent market close,
-      then return False (0 external requests while closed).
-    - CN_QDII: follows underlying equity markets' open/closed status.
+    - 开盘/盘前盘后/7×24 市场：缓存缺失或超过最小刷新间隔时触发。
+    - 休市市场（夜间/周末）：仅在最近收盘后刷新一次，随后保持 0 外网请求。
+    - CN_QDII：跟随其底层成分股/代理 ETF 所在市场的开休市状态。
     """
     cls = asset.asset_class.upper()
     if cls == "CN_QDII":
@@ -112,7 +111,7 @@ def should_refresh_asset(
 
 
 async def run_background_market_sync(*, startup: bool = False) -> int:
-    """Periodic & on-demand background sync: only fetches open or post-close-once markets."""
+    """周期及按需后台同步：受 _bg_sync_lock 去重，仅拉取开盘中或收盘后待更新一次的标的。"""
     if _bg_sync_lock.locked():
         return 0
     async with _bg_sync_lock:
@@ -194,7 +193,7 @@ async def run_background_market_sync(*, startup: bool = False) -> int:
 
 
 def schedule_background_sync(*, startup: bool = False) -> None:
-    """Fire-and-forget deduplicated background quote sync."""
+    """发起非阻塞且去重的后台行情同步任务（已有任务运行时直接忽略）。"""
     global _bg_sync_task
     try:
         loop = asyncio.get_running_loop()
@@ -213,7 +212,7 @@ def schedule_background_sync(*, startup: bool = False) -> None:
 
 
 def cancel_background_tasks() -> None:
-    """Cancel any in-flight background sync tasks cleanly on shutdown."""
+    """应用停机时取消所有在途后台同步任务，避免悬空协程告警。"""
     global _bg_sync_task
     if _bg_sync_task is not None and not _bg_sync_task.done():
         _bg_sync_task.cancel()
@@ -225,7 +224,7 @@ def cancel_background_tasks() -> None:
 
 
 def schedule_qdii_top10_bootstrap(asset_id: uuid.UUID) -> None:
-    """Async background task to fetch QDII quarterly holdings without blocking write APIs."""
+    """异步抓取新建 QDII 的季报重仓股配置，避免阻塞写入接口。"""
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:

@@ -1,6 +1,6 @@
 /**
- * Single Source of Truth (SSOT) chart palette mapped to semantic CSS variables.
- * Keeps every chart in the app harmonized and free of collisions with PnL red/green.
+ * 图表色盘单一事实来源（SSOT），全部映射到 globals.css 语义 CSS 变量。
+ * 确保各图表配色协调，且不与投资涨跌红绿语义色冲突。
  */
 
 export const CHART_SERIES_COLORS = [

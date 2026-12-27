@@ -77,6 +77,7 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
   static const _maxRecords = 50;
 
   final Map<String, AutoParsedDraft> _pendingDrafts = {};
+  // 滑动保留最近 120 条事件 ID，防止无障碍与通知栏双通道同时上报导致重复记账。
   final Set<String> _seenEventIds = {};
   StreamSubscription<Map<Object?, Object?>>? _eventSub;
   bool _initialized = false;
@@ -106,6 +107,7 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
     _eventSub?.cancel();
     _eventSub = bridge.rawEvents.listen(_handleRawNativePayload);
 
+    // 冷启动拉取原生侧在 Flutter 引擎未就绪期间缓存的动账事件，取完即清避免重放。
     final pending = await bridge.getPendingEvents();
     if (pending.isNotEmpty) {
       await bridge.clearPendingEvents();
@@ -125,6 +127,7 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
     final rows = await (db.select(db.autoBookkeepingRules)
           ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .get();
+    // 规则表为空（首次安装）时自动种入 4 条预置规则。
     if (rows.isEmpty) {
       final defaults = AutoRuleEngine.defaultRules();
       for (final rule in defaults) {
@@ -237,6 +240,7 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
       event: event, draft: draft, status: AutoCaptureStatus.pendingConfirm,
       message: msg, handledAt: DateTime.now(),
     ));
+    // 三态流转：silentAutoSave 直接入账；recordOnly 仅落记录；confirmOverlay 优先弹悬浮条。
     if (isSilent) {
       await commitDraft(draft);
       return;
@@ -292,6 +296,7 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
           );
       _setStatus(draft.eventId, AutoCaptureStatus.savedOnline, '已实时入账',
           feedback: '已入账 ${draft.displayAmount}');
+    // 仅在网络类异常时写入 Outbox 离线补发；服务端 4xx/5xx 业务错误保留草稿交由用户修正重试。
     } on DioException catch (e) {
       final apiError = ApiException.fromDio(e);
       if (apiError.isNetworkError) {

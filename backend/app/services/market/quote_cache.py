@@ -1,4 +1,4 @@
-"""PostgreSQL persistence helpers for latest market quotes & FX cache."""
+"""行情与汇率 PostgreSQL 持久化缓存（SWR 秒开底座）及陈旧度判定工具。"""
 
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
@@ -204,7 +204,7 @@ async def upsert_fx_rates_persisted(
 
 
 def last_market_close_utc(asset_class: str, now_utc: datetime) -> datetime | None:
-    """Return the most recent completed market close timestamp in UTC for closed-market checks."""
+    """返回最近一次已完成收盘的 UTC 时间戳，用于休市期间判定缓存是否新鲜。"""
     cls = asset_class.upper()
     if cls == "CRYPTO":
         return None
@@ -234,7 +234,10 @@ def last_market_close_utc(asset_class: str, now_utc: datetime) -> datetime | Non
 
 
 def is_quote_stale_for_display(quote: QuoteData, now_utc: datetime) -> bool:
-    """Return True if a cached quote exceeds its freshness threshold for the current market."""
+    """判定缓存行情在当前市场开休市状态下是否超出新鲜度阈值。
+
+    休市期仅要求 as_of >= 最近一次收盘时间，避免周末与夜间误报 stale。
+    """
     if quote.stale:
         return True
     status = market_status_for(quote.asset_class, now_utc)
@@ -248,12 +251,12 @@ def is_quote_stale_for_display(quote: QuoteData, now_utc: datetime) -> bool:
 
 
 def is_quote_from_current_day(quote: QuoteData, today_local: date, user_tz: ZoneInfo) -> bool:
-    """Prevent cross-day stale estimated quotes from masquerading as today's intraday P&L."""
+    """拦截跨日残留的旧估算价，避免冒充当日盘中盈亏。"""
     if quote.as_of.astimezone(user_tz).date() < today_local:
         return False
     if quote.trade_date is not None and quote.trade_date < today_local:
-        # US overnight quotes have US trade_date = today - 1 relative to Asia/Shanghai morning;
-        # reject clearly stale multi-day trade_dates here (equity resolver handles exact rules).
+        # 美股隔夜在上海早间 trade_date = today - 1，交由股票实时态解析器做精确判定；
+        # 此处先剔除 A/港股及国内公募明显跨日的旧交易日记录。
         if quote.asset_class in ("CN_STOCK", "HK_STOCK", "CN_FUND"):
             return False
     return True

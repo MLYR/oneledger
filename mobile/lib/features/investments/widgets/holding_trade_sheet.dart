@@ -117,6 +117,7 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
     final qty = MoneyUtils.tryParse(_qtyCtrl.text) ?? Decimal.zero;
     final price = MoneyUtils.tryParse(_priceCtrl.text) ?? Decimal.zero;
     final fee = MoneyUtils.tryParse(_feeCtrl.text) ?? Decimal.zero;
+    // 现金分红按金额记录允许份额字段为 0；其余事件必须为正数。
     if (qty <= Decimal.zero && _eventType != 'DIVIDEND_CASH') {
       setState(() => _error = '请输入大于 0 的数量/金额');
       return;
@@ -131,6 +132,7 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
       setState(() => _error = '请选择账户并填写标的代码');
       return;
     }
+    // 卖出事件统一以负数量 delta 提交，其余入仓事件取正值。
     final signedQty = _eventType == 'SELL' ? -qty.abs() : qty.abs();
     setState(() {
       _saving = true;
@@ -166,6 +168,7 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
           cashAccountId: _linkCash ? (_cashAccountId ?? _accountId) : null,
         );
       }
+      // 变更投资流水后联动刷新持仓、持仓详情与账户余额汇总。
       ref.invalidate(positionsProvider);
       ref.invalidate(positionDetailProvider);
       ref.invalidate(accountsSummaryProvider);

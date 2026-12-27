@@ -1,4 +1,4 @@
-"""Extended Binance futures detail, userTrades, and income history REST helpers."""
+"""币安合约深度扩展接口：保证金/盈亏平衡价补全、历史成交明细与资金流水拉取。"""
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -34,7 +34,7 @@ def _asset_usd_rate(asset: str, usd_prices: dict[str, Decimal]) -> Decimal:
 async def fetch_um_account_positions_detail(
     client: BinanceReadOnlyClient, account_mode: str
 ) -> dict[tuple[str, str], dict[str, Any]]:
-    """Fetch per-position margin, break-even, and open-order notionals for UM futures."""
+    """拉取 UM 合约每仓位的保证金、维持保证金、盈亏平衡价与挂单占用名义价值明细。"""
     if account_mode == "portfolio_margin":
         data = await client._request("GET", PAPI_BASE_URL, "/papi/v1/um/account")
     else:
@@ -58,7 +58,7 @@ def merge_um_position_details(
     positions: list[NormalizedFuturesPosition],
     detail_map: dict[tuple[str, str], dict[str, Any]],
 ) -> None:
-    """Enrich normalized UM positions with official margin, open-order, and break-even fields."""
+    """将官方 /account 返回的保证金、挂单占用与盈亏平衡价等字段合入标准化的 UM 仓位。"""
     for p in positions:
         if p.market_type != "UM":
             continue
@@ -115,6 +115,7 @@ def _normalize_trade_row(
     margin_asset = str(row.get("marginAsset") or default_margin).upper()
     margin_rate = _asset_usd_rate(margin_asset, usd_prices)
     comm_rate = _asset_usd_rate(comm_asset, usd_prices)
+    # CM（币本位）合约成交额按标的币折算 USD，已实现盈亏按保证金币种折算 USD。
     if market_type == "CM":
         base_coin = symbol.split("USD")[0] or margin_asset
         base_rate = _asset_usd_rate(base_coin, usd_prices)
@@ -161,6 +162,7 @@ async def fetch_user_trades(
         base, path = DAPI_BASE_URL, "/dapi/v1/userTrades"
 
     out: list[NormalizedFuturesTrade] = []
+    # CM（币本位）合约接口强制要求传入 symbol 参数，否则币安会返回 -1102 错误。
     if market_type == "CM":
         if not symbols:
             return []

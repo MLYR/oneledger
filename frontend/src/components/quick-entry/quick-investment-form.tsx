@@ -1,4 +1,5 @@
 "use client";
+// 极速记一笔弹窗内的投资持仓录入表单：支持实时标的搜索与资金账户余额联动扣款/回款。
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
@@ -166,7 +167,7 @@ export function QuickInvestmentForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {/* Event Type Switch */}
+      {/* 投资操作类型切换（建仓 / 买入 / 卖出 / 现金分红） */}
       <SegmentedControl
         fullWidth
         ariaLabel="选择投资操作类型"
@@ -175,7 +176,7 @@ export function QuickInvestmentForm({
         options={INV_MODES}
       />
 
-      {/* Asset Live Search */}
+      {/* 跨市场标的实时防抖搜索 */}
       <div className="relative">
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />

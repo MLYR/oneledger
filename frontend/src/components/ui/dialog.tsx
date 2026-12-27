@@ -1,4 +1,5 @@
 "use client";
+// Radix Dialog 封装：统一应用液态玻璃浮层样式、遮罩背景与右上角关闭按钮。
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";

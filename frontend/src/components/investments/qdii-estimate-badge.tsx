@@ -1,4 +1,5 @@
 "use client";
+// QDII 盘中实时估值「估」徽标与来源说明气泡：展示 Tier 1/2/3 口径、缓存降级状态及快捷配置入口。
 
 import { useState } from "react";
 import { Info } from "lucide-react";

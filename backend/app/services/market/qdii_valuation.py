@@ -1,3 +1,5 @@
+"""QDII 三级实时估值引擎（Tier 1 指数映射 / Tier 2 重仓穿透 / Tier 3 官方净值回补）。"""
+
 import asyncio
 import logging
 import time
@@ -64,7 +66,7 @@ def parse_fx_pair(fx_pair: str) -> tuple[str, str]:
 
 
 def _quote_change_ratio(quote: QuoteData) -> Decimal | None:
-    """Return fractional return r (e.g. 0.0125 for +1.25%) from QuoteData."""
+    """从 QuoteData 提取小数涨跌幅 r（例如 0.0125 表示 +1.25%）。"""
     if quote.prev_close is not None and quote.prev_close > Decimal("0"):
         return (quote.price - quote.prev_close) / quote.prev_close
     if quote.change_pct is not None:
@@ -79,7 +81,7 @@ def compute_tier1_estimate(
     equity_ratio: Decimal,
     fx_return: Decimal,
 ) -> tuple[Decimal, Decimal, Decimal]:
-    """Tier 1 formula: r_est = r_proxy * equity_ratio + r_fx; P_est = P_last_nav * (1 + r_est)."""
+    """Tier 1 指数/ETF 映射公式：r_est = r_proxy * equity_ratio + r_fx。"""
     r_est = proxy_return * equity_ratio + fx_return
     est_price = (last_nav * (Decimal("1") + r_est)).quantize(NAV_QUANT)
     change_amount = (est_price - last_nav).quantize(NAV_QUANT)
@@ -94,7 +96,7 @@ def compute_tier2_estimate(
     equity_ratio: Decimal,
     fx_return: Decimal,
 ) -> tuple[Decimal, Decimal, Decimal] | None:
-    """Tier 2 formula: normalized weighted top-10 return * equity_ratio + r_fx."""
+    """Tier 2 重仓穿透公式：按已覆盖权重归一化加权涨跌幅 * equity_ratio + r_fx。"""
     total_weight = Decimal("0")
     weighted_sum = Decimal("0")
     for weight, ret in weighted_returns:
@@ -113,7 +115,7 @@ def compute_tier2_estimate(
 
 
 class QdiiValuationService:
-    """3-Tier QDII live valuation engine (Tier 1 Proxy -> Tier 2 Top-10 -> Tier 3 Official NAV)."""
+    """QDII 三级实时估值引擎（Tier 1 指数/ETF -> Tier 2 重仓穿透 -> Tier 3 官方净值）。"""
 
     def __init__(
         self,
@@ -131,7 +133,7 @@ class QdiiValuationService:
         self._top10_bootstrap_cooldown: dict[uuid.UUID, float] = {}
 
     def get_cached_quote(self, symbol: str) -> tuple[QuoteData | None, bool]:
-        """Return (quote, is_fresh) from memory cache without network calls."""
+        """零网络直读内存缓存，返回 (quote, is_fresh)。"""
         code = symbol.strip().upper()
         cached = self._quote_cache.get(code)
         if cached is None:
@@ -162,7 +164,7 @@ class QdiiValuationService:
                 )
 
     def invalidate(self, symbol: str | None = None) -> None:
-        """Invalidate cached QDII live quotes and official NAVs."""
+        """清理指定或全部 QDII 的实时估值缓存与官方净值缓存。"""
         if symbol is None:
             self._quote_cache.clear()
             self._nav_cache.clear()
@@ -310,7 +312,7 @@ class QdiiValuationService:
     ) -> QuoteData | None:
         sym = proxy_symbol.strip().upper()
         market = proxy_market.strip().upper()
-        # INDEX symbols (e.g. ^NDX, ^GSPC, NQ=F) route through US_STOCK Yahoo chart provider
+        # 指数代码（如 ^NDX、^GSPC、NQ=F）统一路由到 US_STOCK 链路（Yahoo chart）
         target_class = "US_STOCK" if market == "INDEX" else market
         quotes = await self._aggregator.get_live_quotes(
             target_class, [sym], force_refresh=force_refresh
@@ -332,7 +334,7 @@ class QdiiValuationService:
         prefetched_fx_live: dict[tuple[str, str], FxRateData] | None = None,
         force_refresh: bool = False,
     ) -> QuoteData | None:
-        """Compute live 3-tier quote for a CN_QDII fund with in-process TTL cache + singleflight."""
+        """计算单只 CN_QDII 的三级实时估值（含进程内 TTL 缓存与按基金单飞锁）。"""
         code = symbol.strip().upper()
         cfg_sig = self._config_signature(config)
 
@@ -386,7 +388,7 @@ class QdiiValuationService:
         force_refresh: bool = False,
         skip_bootstrap: bool = False,
     ) -> dict[uuid.UUID, QuoteData]:
-        """Batch-prefetch DB configs/NAVs/FX rates, then evaluate all QDII assets concurrently."""
+        """批量预取配置/官方净值/历史汇率，再跨基金去重并发预取成分股与汇率后统一估值。"""
         if not assets:
             return {}
 
@@ -401,7 +403,7 @@ class QdiiValuationService:
         if not skip_bootstrap:
             await self._bootstrap_missing_top10(db, assets, cfg_map, force_refresh=force_refresh)
 
-        # Pre-seed aggregator cache with persisted constituent quotes for offline/429 fallback
+        # 先将 DB 持久化成分股行情预填进聚合器（标过期），供离线或 429 时降级兜底
         from app.services.market.quote_cache import load_persisted_quotes
 
         constituent_keys: list[tuple[str, str]] = []
@@ -459,6 +461,7 @@ class QdiiValuationService:
                 fx_history_map.setdefault(key, []).append((row.rate_date, Decimal(row.rate)))
 
         def _fx_prev_for_nav_date(target_nav_date: date | None) -> dict[tuple[str, str], Decimal]:
+            # 按每只基金自身的 nav_date 匹配 rate_date <= nav_date 的最近基准汇率，防错日估算
             resolved: dict[tuple[str, str], Decimal] = {}
             for pair, history in fx_history_map.items():
                 if target_nav_date is not None:
@@ -471,7 +474,7 @@ class QdiiValuationService:
                     resolved[pair] = history[0][1]
             return resolved
 
-        # Deduplicate FX pairs and constituent symbols across all QDII funds into one wave
+        # 跨基金去重汇率对与成分股代码，合并为单波并发预取，避免串行重复打外网
         fx_pairs: set[tuple[str, str]] = set()
         fast_symbols_by_class: dict[str, set[str]] = {}
         proxy_symbols_by_class: dict[str, set[str]] = {}
@@ -551,7 +554,7 @@ class QdiiValuationService:
             if fx_data is not None:
                 prefetched_fx_live[pair] = fx_data
 
-        # Slow-provider fallback ONLY for Tier 1 proxy symbols missed by fast batch providers
+        # 慢速兜底源（Yahoo/Stooq）仅用于快速批量源未命中的 Tier 1 代理标的
         missing_proxies: list[tuple[str, list[str]]] = []
         for p_cls, p_syms in proxy_symbols_by_class.items():
             missed = [s for s in sorted(p_syms) if (p_cls, s) not in prefetched_quotes]
@@ -607,7 +610,10 @@ class QdiiValuationService:
         *,
         force_refresh: bool = False,
     ) -> None:
-        """Lazy-fetch & persist Tier 2 quarterly top-10 holdings for unconfigured active QDIIs."""
+        """为未配置的活跃 QDII 懒加载并落库季报重仓股。
+
+        先并发抓 HTTP 再顺序写库（保护 AsyncSession）；失败冷却 120s、成功冷却 6h。
+        """
         now_mono = time.monotonic()
         targets: list[Asset] = []
         for asset in assets:
@@ -778,7 +784,7 @@ class QdiiValuationService:
         status = market_status_for("CN_QDII", now_dt)
         display_name = name or code
 
-        # Tier 1: proxy index / overseas ETF mapping
+        # Tier 1：指数 / 海外 ETF 映射估值
         if mode in ("auto", "proxy_index") and proxy_symbol:
             p_sym = proxy_symbol.strip().upper()
             p_mkt = (proxy_market or "US_STOCK").strip().upper()
@@ -792,6 +798,7 @@ class QdiiValuationService:
                 proxy_quote = await self._fetch_proxy_quote(
                     proxy_symbol, proxy_market or "US_STOCK", force_refresh=force_refresh
                 )
+            # 防重算保护：代理标的交易日须严格晚于最新官方净值日，避免净值公布后叠加重复涨跌
             is_fresh_proxy = proxy_quote is not None and (
                 proxy_quote.trade_date is None or proxy_quote.trade_date > nav_date
             )
@@ -825,7 +832,7 @@ class QdiiValuationService:
                         nav_date=nav_date,
                     )
 
-        # Tier 2: quarterly top-10 holdings penetration
+        # Tier 2：季报/全量重仓股穿透估值
         if mode in ("auto", "top10_holdings") and top10_holdings:
             by_market: dict[str, list[str]] = {}
             parsed_holdings: list[tuple[str, str, Decimal]] = []
@@ -897,8 +904,7 @@ class QdiiValuationService:
                 else:
                     missing_high_weight.setdefault(h_mkt, []).append((h_wt, h_sym))
 
-            # Pass 2: only gap-fill top-8 highest-weight missing holdings via slow/Yahoo fallback
-            # when fast batch coverage is below 60% (and Yahoo trips instantly on first 429)
+            # 第二轮补洞：仅当快速批量覆盖率不足 60% 时，用慢源（Yahoo）补权重前 8 缺口
             if (
                 missing_high_weight
                 and total_parsed_weight > Decimal("0")
@@ -934,6 +940,7 @@ class QdiiValuationService:
                     latest_as_of = q_data.as_of
 
             covered_weight = sum((wt for wt, _ret in weighted_returns), Decimal("0"))
+            # 覆盖权重须达到 TIER2_MIN_WEIGHT_COVERAGE（0.50），防部分开盘市场提前覆写净值
             tier2_res = (
                 compute_tier2_estimate(
                     last_nav=last_nav,
@@ -972,7 +979,7 @@ class QdiiValuationService:
                     nav_date=nav_date,
                 )
 
-        # Tier 3: fallback to latest official NAV
+        # Tier 3：回退最新官方净值（is_estimated=False）
         change_amt = (last_nav - prev_nav).quantize(NAV_QUANT) if prev_nav else None
         change_pct = (
             ((change_amt / prev_nav) * Decimal("100")).quantize(PCT_QUANT)
@@ -1002,7 +1009,7 @@ class QdiiValuationService:
 async def recalculate_daily_snapshot(
     db: AsyncSession, user_id: uuid.UUID, trade_date: date
 ) -> bool:
-    """Delegate historical snapshot cascade recalculation to snapshot service."""
+    """委派快照服务执行受影响日期及次日的级联重算。"""
     from app.services.snapshot import recalculate_daily_snapshot as _full_recalc
 
     return await _full_recalc(db, user_id, trade_date, cascade_next_day=True)
@@ -1016,10 +1023,10 @@ async def backfill_official_fund_navs(
     nav_provider: EastMoneyFundNavProvider | None = None,
     recalc_hook: Any | None = None,
 ) -> QdiiBackfillSummary:
-    """Tier 3 backfill: poll last N trading days' official NAVs for CN_FUND / CN_QDII assets.
+    """Tier 3 官方净值回补：拉取 CN_FUND / CN_QDII 近 N 日东财官方净值。
 
-    Writes strictly by official `trade_date` with `is_estimated = False` and triggers
-    snapshot recalculation whenever an estimated price is finalized or an official NAV changes.
+    严格按官方 trade_date 落库并置 is_estimated=False；仅在估算价被转正或官方价被修正时
+    触发受影响用户与日期的快照级联重算。
     """
     provider = nav_provider or EastMoneyFundNavProvider()
     recalc_fn = recalc_hook or recalculate_daily_snapshot
@@ -1100,7 +1107,7 @@ async def backfill_official_fund_navs(
             await db.execute(upsert_stmt)
             bars_upserted += 1
 
-    # Trigger cascade recalculation for each affected (user_id, trade_date)
+    # 按受影响的 (user_id, trade_date) 去重并触发级联快照重算
     snapshots_triggered = 0
     triggered_pairs: set[tuple[uuid.UUID, date]] = set()
     for asset_id, trade_date in affected_asset_dates:

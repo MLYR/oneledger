@@ -30,7 +30,7 @@ class InvestmentsTabView extends ConsumerWidget {
           .read(investmentRepositoryProvider)
           .fetchPositions(forceRefresh: true);
     } catch (_) {
-      // Fall back to provider invalidation below so cached view stays intact.
+      // 强刷失败时回退到下方 Provider 失效刷新，确保既有缓存视图不被错误页覆盖。
     }
     ref.invalidate(positionsProvider);
     ref.invalidate(futuresOverviewProvider);
@@ -63,6 +63,7 @@ class InvestmentsTabView extends ConsumerWidget {
         ),
       ),
       data: (resp) {
+        // 按持仓品类拆分为股票（支持 A/港/美筛选）、基金、虚拟货币现货，第 4 子页为币安合约。
         final stockItems = resp.items
             .where(
               (p) =>

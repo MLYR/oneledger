@@ -1,4 +1,5 @@
 "use client";
+// 账户渠道图标徽标：按 account_type 映射 Lucide 图标与语义徽标样式。
 
 import {
   Banknote,

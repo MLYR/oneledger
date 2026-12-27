@@ -1,4 +1,5 @@
 "use client";
+// 币安只读 API 连接新增/编辑弹窗：支持凭证连通性与权限检测、代理覆盖及同步范围配置。
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Loader2, ShieldAlert } from "lucide-react";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/api/exchanges";
 import type { AccountOut } from "@/lib/api/ledger";
 
+// 占位哨兵值：新建连接时若未指定已有账户，则由后端自动创建对应 USDT 交易所资金户
 const AUTO_ACCOUNT_SENTINEL = "__AUTO_CREATE__";
 
 interface ExchangeConnectionDialogProps {

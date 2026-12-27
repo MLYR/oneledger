@@ -1,3 +1,4 @@
+// OneLedger 8 组 16 套原创亮暗双生金融主题预设色板定义。
 import 'package:material_ui/material_ui.dart';
 
 /// 金融主题预设数据（仅保留界面与光学玻璃渲染所需色彩，不含任何终端色盘）。

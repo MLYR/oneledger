@@ -1,3 +1,5 @@
+"""账本核心 Schema：定义十进制字符串类型、账户、分类、流水、预算及周期规则模型。"""
+
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -7,8 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 from app.schemas.settings import MarketRefreshMode
 
+# 统一将 Decimal 序列化为非科学计数法的十进制字符串，避免前端 JS Number 精度丢失。
 DecimalStr = Annotated[Decimal, PlainSerializer(lambda v: format(v, "f"), return_type=str)]
 
+# 账户类型：credit_card 归入负债组，券商/交易所资金归入投资组，其余归入现金组。
 AccountType = Literal[
     "cash",
     "bank",
@@ -66,6 +70,7 @@ class AccountReconcileResponse(BaseModel):
 AccountGroup = Literal["cash", "investment", "liability"]
 
 
+# 账户汇总项：现金、负债、持仓市值（含合约权益）与当月收支聚合。
 class AccountSummaryItem(BaseModel):
     id: uuid.UUID
     name: str
@@ -166,6 +171,7 @@ class CategoryTreeOut(CategoryOut):
     children: list[CategoryOut] = Field(default_factory=list)
 
 
+# 流水创建请求；occurred_at 须带时区，转账类型需同时传入 to_account_id。
 class TransactionCreate(BaseModel):
     tx_type: TxType
     account_id: uuid.UUID
@@ -213,6 +219,7 @@ class TransactionOut(BaseModel):
     created_at: datetime
 
 
+# 流水分页响应：额外返回当前筛选条件下的本位币收支合计与可用标签集。
 class TransactionPageOut(BaseModel):
     items: list[TransactionOut]
     total: int
@@ -256,6 +263,7 @@ class RecurringRuleCreate(BaseModel):
     is_active: bool = True
 
 
+# 周期账单规则：cron_expr 变更时后端自动按用户主时区重算 next_run_at。
 class RecurringRuleUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     tx_type: TxType | None = None

@@ -1,4 +1,5 @@
 "use client";
+// 投资持仓与流水删除确认弹窗：区分彻底撤销误录持仓（连带回滚资金）与删除单笔流水（触发重放）。
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { InvestmentTxOut, PositionItemOut } from "@/lib/api/investments";

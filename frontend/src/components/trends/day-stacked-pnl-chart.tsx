@@ -1,4 +1,5 @@
 "use client";
+// 区间每日多资产双向堆叠柱图：按股票/基金/加密现货/合约分色切片，固定左轴并支持自适应横滑。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, ChevronLeft, ChevronRight } from "lucide-react";
@@ -46,6 +47,7 @@ export function DayStackedPnlChart({
   const { showTooltip, moveTooltip, hideTooltip } = useChartTooltip();
 
   const { columns, presentClasses, maxAbsNum } = useMemo(() => {
+    // 排除休市日，避免空柱占用槽位；按 BigInt 定点缩放汇总正负堆叠高度杜绝浮点误差。
     const trading = points.filter((p) => p.settlement_status !== "non_trading");
     const seen = new Set<KnownAssetClass>();
     const cols: StackedDayColumn[] = [];
@@ -53,6 +55,7 @@ export function DayStackedPnlChart({
 
     for (const pt of trading) {
       const byClass = new Map<KnownAssetClass, bigint>();
+      // 优先按当日持仓明细精确拆分资产类别（如加密现货/合约）；无明细时回退为股/基汇总。
       if (pt.items && pt.items.length > 0) {
         for (const it of pt.items) {
           const val = parseDecimalScaled(it.pnl_base) ?? 0n;
@@ -93,6 +96,7 @@ export function DayStackedPnlChart({
     };
   }, [points]);
 
+  // 借助 ResizeObserver 动态跟踪可视容器宽度，窄窗下自动切换横滑模式。
   useLayoutEffect(() => {
     const el = scrollWrapRef.current;
     if (!el) return;
@@ -106,7 +110,7 @@ export function DayStackedPnlChart({
     return () => ro.disconnect();
   }, [columns.length]);
 
-  // Auto-scroll to latest trading day whenever time range updates
+  // 时间区间变更后自动滚到最新交易日，并重播堆叠柱条纵向缩放动画。
   useEffect(() => {
     const el = scrollWrapRef.current;
     if (el) el.scrollLeft = el.scrollWidth;
@@ -284,6 +288,7 @@ export function DayStackedPnlChart({
               const showLabel =
                 idx === 0 || idx === columns.length - 1 || idx % labelStep === 0;
 
+              // 从零轴分别向上累加盈利切片、向下累加亏损切片，保证双向堆叠不重叠。
               let posCursor = zeroY;
               let negCursor = zeroY;
               const segs: Array<{ key: string; y: number; h: number; color: string; isUp: boolean }> = [];
@@ -320,6 +325,7 @@ export function DayStackedPnlChart({
                     hideTooltip();
                   }}
                 >
+                  {/* 整列全高透明热区接收交互，柱体禁用指针事件防细切片闪烁失焦 */}
                   <rect
                     x={slotX}
                     y={padT}

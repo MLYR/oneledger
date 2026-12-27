@@ -1,3 +1,5 @@
+"""用户设置接口：读写本位币、时区、界面偏好、AI 密钥配置及轮换快捷记账 Token。"""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +24,7 @@ from app.schemas.settings import (
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 
+# 组装对外设置响应：AI Key 仅解密后脱敏展示；解密失败时回落为 "****" 防止接口报错。
 def _build_settings_response(user: User) -> SettingsResponse:
     raw_ai = user.ai_config_enc or {}
     api_key_masked: str | None = None
@@ -43,6 +46,7 @@ def _build_settings_response(user: User) -> SettingsResponse:
         has_api_key=has_api_key,
     )
     raw_prefs = dict(user.ui_preferences or {})
+    # 兼容历史脏值，将 TOTP 空闲免验证时长钳制在 [0, 10080] 分钟（默认 30 分钟）。
     raw_timeout = raw_prefs.get("totp_idle_timeout_minutes", 30)
     try:
         totp_idle_timeout_minutes = max(0, min(10080, int(raw_timeout)))
@@ -69,6 +73,7 @@ async def get_settings_endpoint(
     return _build_settings_response(current_user)
 
 
+# 增量更新用户设置：ui_preferences 合并写回，AI API Key 经 AES-GCM 加密或显式清空。
 @router.patch("", response_model=SettingsResponse, operation_id="updateSettings")
 async def update_settings_endpoint(
     payload: SettingsUpdateRequest,
@@ -105,6 +110,7 @@ async def update_settings_endpoint(
     return _build_settings_response(current_user)
 
 
+# 轮换快捷记账 Webhook Token：库中仅持久化 SHA-256 哈希，明文只在本次响应返回一次。
 @router.post(
     "/shortcut-token",
     response_model=ShortcutTokenResponse,

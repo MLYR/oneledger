@@ -25,6 +25,7 @@ class AutoPermissionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
+    // 权限状态机：无障碍与通知栏任一开启即可捕获；缺少悬浮窗权限时降级为页内确认。
     final statusLabel = !permissions.supported
         ? '仅支持 Android 原生监听'
         : permissions.allReady

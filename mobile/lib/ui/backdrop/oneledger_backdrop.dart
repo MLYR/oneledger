@@ -1,3 +1,4 @@
+// OneLedger 全局光学背景层：支持柔和色调渐变、纯色与本地/预览壁纸模式。
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -38,6 +39,7 @@ class OneLedgerBackdrop extends StatelessWidget {
       final dpr = MediaQuery.maybeDevicePixelRatioOf(context);
       int? decodeWidth;
       int? decodeHeight;
+      // 按当前逻辑尺寸与 DPR 限制壁纸解码像素（256~2048），避免大图占满纹理内存。
       if (size != null &&
           dpr != null &&
           size.width.isFinite &&
@@ -84,6 +86,7 @@ class OneLedgerBackdrop extends StatelessWidget {
             child: imageWidget,
           );
         }
+        // 在壁纸上方叠加主题底色 scrim，保证前景文字可读性。
         final scrimAlpha = (theme.backdropScrimAlpha / 255.0).clamp(0.0, 1.0);
         wallpaperLayer = Stack(
           fit: StackFit.expand,

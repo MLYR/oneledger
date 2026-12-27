@@ -1,3 +1,4 @@
+// 应用根级辅助组件：启动过渡页、多任务隐私遮罩与 `prism_ui` 中文本地化文案。
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -6,6 +7,7 @@ import 'core/config/app_config.dart';
 import 'ui/brand/oneledger_brand_mark.dart';
 import 'ui/theme/optical_theme.dart';
 
+/// 启动鉴权状态读取期间显示的过渡页。
 class AuthSplashScreen extends StatelessWidget {
   const AuthSplashScreen({super.key});
 
@@ -50,6 +52,7 @@ class AuthSplashScreen extends StatelessWidget {
   }
 }
 
+/// 应用切入后台/多任务切换器时覆盖全屏的隐私保护遮罩。
 class PrivacySwitcherCurtain extends StatelessWidget {
   const PrivacySwitcherCurtain({super.key});
 
@@ -79,6 +82,7 @@ class PrivacySwitcherCurtain extends StatelessWidget {
   }
 }
 
+/// 为 `prism_ui` 通用控件提供简体中文本地化文案的 Delegate。
 class PrismStringsDelegate
     extends LocalizationsDelegate<prism.UiLocalizations> {
   const PrismStringsDelegate();

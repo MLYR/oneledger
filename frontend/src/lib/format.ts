@@ -1,6 +1,6 @@
 /**
- * Pure-string decimal formatting utilities for financial values.
- * Zero Number() arithmetic is used to avoid IEEE-754 precision drift.
+ * 财务金额纯字符串千分位格式化与本地时区时间格式化工具。
+ * 数值展示禁用 Number() 转换，时间戳展示禁止直接 .slice() 截断 UTC 字符串。
  */
 
 export function isZeroAmount(value?: string | null): boolean {
@@ -42,8 +42,8 @@ export function formatSignedMaskedMoney(value?: string | null, hidden = false): 
 }
 
 /**
- * Compact display formatter for tight cells (e.g., 7-column daily PnL calendar).
- * Uses pure string slicing — zero floating-point conversion.
+ * 紧凑金额格式化（用于 7 列日盈亏日历等窄单元格）。
+ * 纯字符串切片实现“万”级缩写与小数位裁剪，零浮点转换。
  */
 export function formatCompactPnl(value?: string | null, hidden = false): string {
   if (hidden) return "****";
@@ -75,7 +75,8 @@ export function formatCompactPnl(value?: string | null, hidden = false): string 
 }
 
 /**
- * Timezone-safe local display formatters for ISO timestamps.
+ * ISO 时间戳本地时区安全格式化工具。
+ * 统一通过 Date 转换为浏览器本地时区；仅在解析失败时才回退截取原字符串。
  */
 export function formatLocalDate(iso?: string | null): string {
   if (!iso) return "";
@@ -118,6 +119,7 @@ export function formatLocalClockTime(dt?: Date | string | null, withSeconds = fa
   return `${hh}:${mm}:${ss}`;
 }
 
+// 流水来源枚举的中文展示映射；手工记账返回空串表示不额外展示角标
 const TX_SOURCE_LABEL_MAP: Record<string, string> = {
   manual: "",
   ai: "AI 记账",
@@ -139,6 +141,7 @@ export function formatTxSource(source?: string | null): string | null {
   return source;
 }
 
+// 投资事件类型枚举的中文展示映射
 const INVESTMENT_EVENT_LABEL_MAP: Record<string, string> = {
   INITIAL: "快速建档",
   BUY: "买入",

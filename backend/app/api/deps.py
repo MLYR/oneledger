@@ -1,3 +1,5 @@
+"""FastAPI 认证依赖：解析 Bearer JWT 访问令牌及快捷记账 Webhook Token。"""
+
 import uuid
 
 from fastapi import Depends, HTTPException, status
@@ -19,6 +21,7 @@ def _unauthorized(message: str = "认证无效或已过期") -> HTTPException:
     )
 
 
+# 校验 type=access 的 Bearer JWT 并加载当前用户；缺失、过期或用户不存在统一返回 401。
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
@@ -38,6 +41,7 @@ async def get_current_user(
     return user
 
 
+# 快捷记账 Token 在库中仅保存 SHA-256 哈希，匹配前先对请求头明文令牌计算摘要。
 async def get_shortcut_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),

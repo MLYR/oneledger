@@ -1,3 +1,4 @@
+// 总览看板、资产走势、消费统计与快照回补 API 封装（类型直接派生自 openapi schema.d.ts）。
 import { authedFetch } from "./auth";
 import type { components } from "./schema";
 
@@ -77,7 +78,7 @@ export function backfillSnapshots(
   return authedFetch<SnapshotBackfillResponse>("/admin/snapshots/backfill", {
     method: "POST",
     body: JSON.stringify(payload),
-    timeoutMs: 30_000,
+    timeoutMs: 30_000, // 历史日快照回补耗时较长，放宽超时至 30s
   });
 }
 

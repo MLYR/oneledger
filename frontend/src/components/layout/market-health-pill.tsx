@@ -1,4 +1,5 @@
 "use client";
+// 顶栏行情健康状态胶囊：展示缓存/在线/异常状态，支持一键 5s 强刷与切换仅手动离线模式。
 
 import { useState } from "react";
 import { RefreshCw, Wifi, WifiOff } from "lucide-react";

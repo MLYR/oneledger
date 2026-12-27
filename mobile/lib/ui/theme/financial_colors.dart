@@ -1,3 +1,4 @@
+// 金融涨跌与业务语义色定义（独立于主题强调色，支持 CN 红涨绿跌与 Global 绿涨红跌）。
 import 'package:material_ui/material_ui.dart';
 
 /// 涨跌色语义（独立锁定，不随主题强调色变化，防止换色导致盈亏误读）。

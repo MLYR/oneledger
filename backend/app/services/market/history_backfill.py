@@ -1,3 +1,5 @@
+"""全资产历史日线回补服务（含股/基收盘回补及每日 08:10 独立的加密现货日 K 回补）。"""
+
 import asyncio
 import logging
 import uuid
@@ -37,7 +39,10 @@ async def backfill_all_active_asset_bars(
     asset_ids: list[uuid.UUID] | None = None,
     asset_classes: Sequence[str] | None = None,
 ) -> MultiMarketBackfillSummary:
-    """Fetch and upsert daily close bars into `asset_prices_daily` across all asset classes."""
+    """跨资产类别拉取官方日线并幂等写入 asset_prices_daily。
+
+    可通过 asset_classes 单独传入 ("CRYPTO",) 供每日 08:10 加密现货日 K 回补任务调用。
+    """
     if asset_ids is not None:
         stmt = select(Asset).where(Asset.id.in_(asset_ids))
     else:
@@ -95,7 +100,7 @@ async def backfill_all_active_asset_bars(
             row.trade_date: row for row in (await db.execute(existing_stmt)).scalars().all()
         }
 
-        # Fill missing prev_close from prior chronological bar
+        # 按时间正序扫描，用前一交易日收盘价补全缺失的 prev_close
         prev_close_running: Decimal | None = None
         for bar in bars_sorted:
             resolved_prev = bar.prev_close if bar.prev_close is not None else prev_close_running
@@ -153,7 +158,7 @@ async def trigger_snapshot_recalc_for_bars(
     affected_dates: set[date],
     user_ids: list[uuid.UUID] | None = None,
 ) -> int:
-    """Recalculate daily snapshots for both trade_date and publication_date (QDII next weekday)."""
+    """针对交易日与 QDII 公布日（next_cn_weekday）触发日快照重算，并截断至本地今日。"""
     if not affected_dates:
         return 0
     from app.db.models.user import User

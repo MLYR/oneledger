@@ -53,6 +53,7 @@ class OpticalDonutChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    // 遵循全局减动效设置，关闭动画时直接切换高亮半径。
     final motionOff = OpticalTheme.motionOff(context);
     final positive =
         slices.where((s) => s.value > Decimal.zero).toList(growable: false);
@@ -78,6 +79,7 @@ class OpticalDonutChart extends StatelessWidget {
       );
     }
 
+    // 占比与总额先经 Decimal 聚合，渲染层切片最小权重钳至 0.002 防止极小分类消失。
     final ratios = positive
         .map((s) => MoneyUtils.safeDivide(s.value, total, scale: 6))
         .toList(growable: false);

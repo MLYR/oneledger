@@ -1,4 +1,4 @@
-"""Binance read-only sync engine: fault-isolated wallet & futures sync and transfer-immune PnL."""
+"""币安只读同步编排引擎：局部故障隔离、多钱包/合约同步、划转免疫日盈亏与快照联动。"""
 
 import logging
 import uuid
@@ -80,7 +80,7 @@ def compute_transfer_immune_daily_pnl(
     unrealized_now_usd: Decimal,
     prev_unrealized_usd: Decimal | None,
 ) -> Decimal:
-    """Daily futures PnL excluding transfers: realized + funding + fee + delta(unrealized)."""
+    """计算剔除万向划转干扰的合约日盈亏：已实现盈亏 + 资金费 + 手续费 + 未实现盈亏净变动。"""
     delta_unr = (
         unrealized_now_usd - prev_unrealized_usd
         if prev_unrealized_usd is not None
@@ -101,7 +101,7 @@ async def test_binance_credentials(
     account_mode: str = "portfolio_margin",
     proxy_url: str | None = None,
 ) -> tuple[bool, str, dict[str, Any], list[str], Decimal | None, str | None]:
-    """Validate Binance read-only credentials and audit apiRestrictions."""
+    """校验币安只读 API 凭据，审计权限风险并尝试探测合约/统一账户权益。"""
     client = BinanceReadOnlyClient(
         api_key, api_secret, proxy_url=proxy_url, timeout_sec=6.0
     )
@@ -133,7 +133,7 @@ async def sync_exchange_connection(
     *,
     client: BinanceReadOnlyClient | None = None,
 ) -> SyncSummary:
-    """Sync one Binance connection end-to-end; preserve prior state on partial/hard failure."""
+    """端到端同步单个币安连接；发生局部或硬故障时保留既有数据，严禁误清持仓或余额。"""
     now_utc = datetime.now(UTC)
     today_local = now_utc.astimezone(_safe_tz(user.timezone)).date()
     summary = SyncSummary(connection_id=conn.id, status="ok", synced_at=now_utc)
@@ -152,7 +152,7 @@ async def sync_exchange_connection(
         summary.error_message = exc.message
         return summary
 
-    # 1. Four-wallet spot/funding/earn balances (skip destructive overwrite if ANY wallet fails)
+    # 1. 拉取现货/资金/理财钱包余额；任一钱包失败即跳过清仓归零与现金覆写，防局部故障误清。
     spot_bal: dict[str, Decimal] = {}
     funding_bal: dict[str, Decimal] = {}
     earn_bal: dict[str, Decimal] = {}
@@ -204,7 +204,7 @@ async def sync_exchange_connection(
     elif wallet_failed:
         summary.warnings.append("部分钱包拉取失败，已跳过现货清仓与资金余额覆写以防误清")
 
-    # 2. Portfolio Margin / Classic futures account, per-market positions & income
+    # 2. 拉取统一账户/经典合约概览、分市场持仓与今日/近 24h 收益流水。
     fut_ok = False
     fut_snap: FuturesAccountSnapshot | None = None
     succeeded_markets: set[str] = set()
@@ -247,7 +247,7 @@ async def sync_exchange_connection(
                 failed_markets.add(mtype)
                 summary.warnings.append(f"{mtype} 合约仓位同步失败（保留旧缓存）：{exc.message}")
 
-    # Replace active futures positions ONLY for markets that succeeded
+    # 严格仅替换本轮拉取成功的市场（UM/CM）持仓，失败市场保留数据库中原有缓存仓位。
     if succeeded_markets:
         await db.execute(
             delete(ExchangeFuturesPosition).where(
@@ -307,7 +307,7 @@ async def sync_exchange_connection(
                 income_failed = True
                 summary.warnings.append(f"{mtype} 合约收益流水失败：{exc.message}")
 
-        # Sum unrealized PnL across all retained + newly synced active positions in DB
+        # 汇总数据库中全部保留及新同步的活跃仓位未实现盈亏，保证局部失败时不丢失总额。
         all_unr_rows = (
             await db.execute(
                 select(ExchangeFuturesPosition.unrealized_pnl_usd).where(
@@ -378,6 +378,7 @@ async def sync_exchange_connection(
             )
             await db.execute(stmt)
 
+        # 持久化历史成交与资金流水（独立容错，避免历史回填异常影响主账户权益状态）。
         try:
             _t_cnt, _i_cnt, hist_warns = await sync_futures_history(
                 db,
@@ -416,7 +417,7 @@ async def _sync_crypto_daily_snapshots(
     conn_id: uuid.UUID,
     today_local: Any,
 ) -> None:
-    """Keep today's daily snapshot live for 7x24 crypto and seal yesterday's final close."""
+    """交易所同步成功后实时刷新今日 7×24 加密日快照，并按需封存昨日最终收盘快照。"""
     from app.db.models.market import NetWorthSnapshot
     from app.services.snapshot import recalculate_daily_snapshot
 

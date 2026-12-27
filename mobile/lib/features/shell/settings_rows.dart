@@ -1,5 +1,6 @@
 part of 'settings_screen.dart';
 
+/// 设置页生物识别解锁开关行（设备不支持时切换副标题提示）。
 class _BiometricSwitchRow extends StatelessWidget {
   const _BiometricSwitchRow({
     required this.available,
@@ -53,6 +54,7 @@ class _BiometricSwitchRow extends StatelessWidget {
   }
 }
 
+/// 设置页独立高亮入口卡片（如「外观与材质」）。
 class _SettingEntryCard extends StatelessWidget {
   const _SettingEntryCard({
     required this.icon,
@@ -110,6 +112,7 @@ class _SettingEntryCard extends StatelessWidget {
   }
 }
 
+/// 设置分组卡片内的单条可点击导航行。
 class _InlineSettingRow extends StatelessWidget {
   const _InlineSettingRow({
     required this.icon,

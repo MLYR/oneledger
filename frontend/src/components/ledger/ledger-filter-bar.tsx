@@ -1,4 +1,5 @@
 "use client";
+// 账单流水筛选栏：提供搜索、日期区间、账户/分类/类型/标签筛选及服务端全量合计槽。
 
 import { useMemo } from "react";
 import { Hash, RotateCcw, Search, X } from "lucide-react";
@@ -57,6 +58,7 @@ export function LedgerFilterBar({
   );
 
   const tagOptions = useMemo<UiSelectOption[]>(() => {
+    // 隐藏 transfer/recurring 内部系统标签，仅向用户暴露业务标签
     const uniq = Array.from(
       new Set(
         [...availableTags, ...(filters.tag ? [filters.tag] : [])].filter(
@@ -185,7 +187,7 @@ export function LedgerFilterBar({
         />
       </div>
 
-      {/* 服务端全量筛选汇总槽 */}
+      {/* 服务端全量筛选汇总槽（排除 investment_link，按主币种口径返回，非当前页小计） */}
       <div className="ol-metric-well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs tabular-nums">
         <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <span>

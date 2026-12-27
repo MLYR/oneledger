@@ -1,3 +1,4 @@
+// 光学玻璃滑动调节器：结合渐变主色轨道与 `prism.LiquidGlass` 按压抬升透镜手柄。
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -156,6 +157,7 @@ class _IntensitySliderState extends State<IntensitySlider> {
   }
 }
 
+/// 主色渐变轨道渲染器（高对比度纯色模式下退化为单色轨道且关闭模糊光晕）。
 class _TonalSliderTrack extends prism.SliderShape {
   _TonalSliderTrack(this.theme, this.plain);
 

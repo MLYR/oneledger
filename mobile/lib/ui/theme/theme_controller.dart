@@ -1,3 +1,4 @@
+// 主题设置状态、SharedPreferences 持久化控制器与 JSON 导入导出。
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'financial_colors.dart';
 import 'optical_theme_data.dart';
 import 'theme_catalog.dart';
 
+/// 用户外观与光学材质设置快照（不可变对象）。
 @immutable
 class ThemeSettings {
   const ThemeSettings({
@@ -151,11 +153,13 @@ class ThemeSettings {
       };
 }
 
+/// 启动时在 `main.dart` 覆盖注入预热的 SharedPreferences 实例。
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
-
+/// 全局主题控制器 Provider。
 final themeControllerProvider =
     NotifierProvider<ThemeController, ThemeSettings>(ThemeController.new);
 
+/// 主题设置控制器：同步写入 SharedPreferences，兼容旧家族 ID 迁移与 JSON 校验导入。
 class ThemeController extends Notifier<ThemeSettings> {
   static const _kFamilyId = 'ol_theme_family_id';
   static const _kThemeMode = 'ol_theme_mode';
@@ -317,6 +321,7 @@ class ThemeController extends Notifier<ThemeSettings> {
   String exportThemeJson() =>
       const JsonEncoder.withIndent('  ').convert(state.toExportJson());
 
+  /// 从 JSON 字符串导入外观配置，对枚举与数值范围做容错裁剪；返回错误文案或 null。
   String? importThemeJson(String raw) {
     try {
       final decoded = jsonDecode(raw);

@@ -1,4 +1,5 @@
 "use client";
+// 账户详情抽屉内嵌的币安统一账户/合约持仓列表：展示绑定连接的净权益与 UM/CM 头寸摘要。
 
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";

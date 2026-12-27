@@ -1,3 +1,5 @@
+"""收支分类接口：支持两级分类树查询、默认分类补种、增改及置空关联后删除。"""
+
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -14,6 +16,7 @@ from app.services.ledger import seed_default_categories, seed_missing_default_ca
 router = APIRouter(prefix="/categories", tags=["categories"])
 
 
+# 查询两级分类树并附带各分类交易计数；新用户首次查询时自动补种默认分类。
 @router.get("", response_model=list[CategoryTreeOut], operation_id="listCategories")
 async def list_categories(
     flow_type: str | None = Query(default=None),
@@ -44,6 +47,7 @@ async def list_categories(
         cat_id: int(cnt) for cat_id, cnt in count_rows if cat_id is not None
     }
 
+    # 若筛选后出现父节点不在结果集中的孤儿二级分类，单独平铺保留以防丢失展示。
     children_by_parent: dict[uuid.UUID, list[CategoryOut]] = {}
     root_rows: list[Category] = []
     orphan_rows: list[Category] = []
@@ -113,6 +117,7 @@ async def seed_default_categories_endpoint(
     return await list_categories(flow_type=None, current_user=current_user, db=db)
 
 
+# 仅允许两级结构：创建子分类时校验父分类存在且自身必须是顶级分类。
 @router.post(
     "",
     response_model=CategoryOut,
@@ -181,6 +186,7 @@ async def update_category(
     return CategoryOut.model_validate(cat)
 
 
+# 删除分类时会级联删除其子分类，并先将关联流水与周期规则的 category_id 置空。
 @router.delete(
     "/{category_id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteCategory"
 )
