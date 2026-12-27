@@ -1,0 +1,168 @@
+part of 'settings_screen.dart';
+
+class _BiometricSwitchRow extends StatelessWidget {
+  const _BiometricSwitchRow({
+    required this.available,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool available;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          OpticalIconBadge(
+            icon: LucideIcons.fingerprintPattern,
+            color: theme.primary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '指纹 / 面容解锁',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  available
+                      ? '重新打开应用时需验证本地生物识别'
+                      : '当前设备未启用系统生物识别',
+                  style: TextStyle(fontSize: 12, color: dimInk),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: enabled, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingEntryCard extends StatelessWidget {
+  const _SettingEntryCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final dimInk = OpticalSurfaceCard.inkOnCard(
+      context,
+      theme.textDim,
+      hero: highlighted,
+    );
+    return OpticalSurfaceCard(
+      highlighted: highlighted,
+      onTap: onTap,
+      child: Row(
+        children: [
+          OpticalIconBadge(icon: icon, color: theme.primary, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: theme.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12, color: dimInk),
+                ),
+              ],
+            ),
+          ),
+          Icon(LucideIcons.chevronRight, color: dimInk, size: 18),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineSettingRow extends StatelessWidget {
+  const _InlineSettingRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(
+            children: [
+              OpticalIconBadge(icon: icon, color: theme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 12, color: dimInk),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, color: dimInk, size: 17),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

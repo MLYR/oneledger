@@ -9,8 +9,13 @@ import '../../core/providers/core_providers.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../auth/auth_controller.dart';
+import '../settings/widgets/preferences_sheet.dart';
+import '../settings/widgets/totp_manage_sheet.dart';
+import '../shared/optical_state_widgets.dart';
 
-/// 4. 设置 Tab（直达外观与材质、自动记账中心与系统安全偏好）。
+part 'settings_rows.dart';
+
+/// 4. 设置 Tab（外观与自动同步、偏好与安全、数据与账号三组清晰层级）。
 class SettingsTab extends ConsumerWidget {
   const SettingsTab({super.key});
 
@@ -42,107 +47,158 @@ class SettingsTab extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
       children: [
-        OpticalSurfaceCard(
+        const OpticalSectionLabel('外观与自动同步'),
+        _SettingEntryCard(
           highlighted: true,
+          icon: LucideIcons.palette,
+          title: '外观与材质',
+          subtitle: theme.preset.displayName,
           onTap: () => context.push('/settings/theme-studio'),
-          child: Row(
-            children: [
-              Icon(LucideIcons.palette, color: theme.primary, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '外观与材质',
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      theme.preset.displayName,
-                      style: TextStyle(fontSize: 12.5, color: theme.textDim),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(LucideIcons.chevronRight, color: theme.textDim, size: 18),
-            ],
-          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         OpticalSurfaceCard(
-          onTap: () => context.push('/settings/auto-bookkeeping'),
-          child: Row(
-            children: [
-              Icon(LucideIcons.scanLine, color: theme.primary, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '自动记账中心（Android）',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: theme.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '无障碍 + 通知栏双通道监控 · 悬浮窗 1 秒确认（P2-M5）',
-                      style: TextStyle(fontSize: 12, color: theme.textDim),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(LucideIcons.chevronRight, color: theme.textDim, size: 18),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        OpticalSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _InlineSettingRow(
+                icon: LucideIcons.scanLine,
+                title: '自动记账中心（Android）',
+                subtitle: '无障碍 + 通知栏双通道监控 · 悬浮窗 1 秒确认',
+                onTap: () => context.push('/settings/auto-bookkeeping'),
+              ),
+              Divider(height: 1, color: theme.divider),
+              _InlineSettingRow(
+                icon: LucideIcons.link2,
+                title: '交易所同步（币安）',
+                subtitle: '只读 API · 统一账户、现货与合约历史',
+                onTap: () => context.push('/settings/exchanges'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const OpticalSectionLabel('偏好与安全'),
+        OpticalSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Column(
+            children: [
+              _InlineSettingRow(
+                icon: LucideIcons.slidersHorizontal,
+                title: '偏好设置',
+                subtitle: '主币种 · 主时区 · 离线手动刷新模式',
+                onTap: () => PreferencesSheet.show(context),
+              ),
+              Divider(height: 1, color: theme.divider),
+              _InlineSettingRow(
+                icon: LucideIcons.shieldCheck,
+                title: '双因素认证（2FA）',
+                subtitle: authState.user?.totpEnabled == true
+                    ? '已开启 TOTP 动态验证码保护'
+                    : '未开启，建议绑定动态口令提升安全',
+                onTap: () => TotpManageSheet.show(
+                  context,
+                  initialEnabled: authState.user?.totpEnabled,
+                ),
+              ),
+              Divider(height: 1, color: theme.divider),
+              _InlineSettingRow(
+                icon: LucideIcons.hardDrive,
+                title: '运维与备份',
+                subtitle: '历史日快照回补 · 本地加密备份管理',
+                onTap: () => context.push('/settings/ops'),
+              ),
+              Divider(height: 1, color: theme.divider),
+              _BiometricSwitchRow(
+                available: authState.biometricAvailable,
+                enabled: authState.biometricLockEnabled,
+                onChanged: authController.setBiometricLockEnabled,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const OpticalSectionLabel('数据与账号'),
+        OpticalSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    LucideIcons.fingerprintPattern,
-                    color: theme.primary,
-                    size: 20,
+                  OpticalIconBadge(
+                    icon: LucideIcons.database,
+                    color: pendingOutbox > 0
+                        ? theme.finance.warning
+                        : theme.textDim,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '指纹 / 面容解锁',
+                          '离线待发队列：$pendingOutbox 笔',
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: theme.text,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          authState.biometricAvailable
-                              ? '重新打开应用时需验证本地生物识别'
-                              : '当前设备未启用系统生物识别',
-                          style: TextStyle(fontSize: 12, color: theme.textDim),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(48, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                              onPressed: pendingOutbox > 0
+                                  ? () async {
+                                      final result = await ref
+                                          .read(outboxSyncServiceProvider)
+                                          .flushPending();
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            '离线补发完成：成功 ${result.succeeded} 笔，失败 ${result.failed} 笔',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                              child: const Text('立即补发'),
+                            ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(48, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                              onPressed: () async {
+                                await ref
+                                    .read(appDatabaseProvider)
+                                    .clearAllCache();
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('已清理本地读缓存')),
+                                );
+                              },
+                              child: const Text('清缓存'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ),
-                  Switch(
-                    value: authState.biometricLockEnabled,
-                    onChanged: (value) =>
-                        authController.setBiometricLockEnabled(value),
                   ),
                 ],
               ),
@@ -151,139 +207,67 @@ class SettingsTab extends ConsumerWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Icon(LucideIcons.database, color: theme.textDim, size: 18),
-                  const SizedBox(width: 10),
+                  OpticalIconBadge(
+                    icon: LucideIcons.userCheck,
+                    color: theme.primary,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      '离线待发队列：$pendingOutbox 笔',
-                      style: TextStyle(fontSize: 13, color: theme.text),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          authState.user?.email ?? '已登录会话',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: theme.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          kDebugMode
+                              ? AppConfig.apiBaseUrl
+                              : '加密同步连接 · ${authState.user?.baseCurrency ?? 'CNY'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.monoStyle(
+                            fontSize: 11.5,
+                            color: OpticalSurfaceCard.inkOnCard(
+                              context,
+                              theme.textDim,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  TextButton(
-                    onPressed: pendingOutbox > 0
-                        ? () async {
-                            final result = await ref
-                                .read(outboxSyncServiceProvider)
-                                .flushPending();
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '离线补发完成：成功 ${result.succeeded} 笔，失败 ${result.failed} 笔',
-                                ),
-                              ),
-                            );
-                          }
-                        : null,
-                    child: const Text('立即补发'),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      await ref.read(appDatabaseProvider).clearAllCache();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('已清理本地读缓存')),
-                      );
-                    },
-                    child: const Text('清缓存'),
+                  const SizedBox(width: 6),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: () =>
+                        _confirmLogout(context, authController, pendingOutbox),
+                    icon: Icon(
+                      LucideIcons.logOut,
+                      size: 16,
+                      color: theme.finance.danger,
+                    ),
+                    label: Text(
+                      '退出登录',
+                      style: TextStyle(color: theme.finance.danger),
+                    ),
                   ),
                 ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        OpticalSurfaceCard(
-          child: Row(
-            children: [
-              Icon(LucideIcons.userCheck, color: theme.primary, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      authState.user?.email ?? '已登录会话',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: theme.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      kDebugMode
-                          ? AppConfig.apiBaseUrl
-                          : '加密同步连接 · ${authState.user?.baseCurrency ?? 'CNY'}',
-                      style: theme.monoStyle(
-                        fontSize: 11.5,
-                        color: theme.textDim,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () =>
-                    _confirmLogout(context, authController, pendingOutbox),
-                icon: Icon(
-                  LucideIcons.logOut,
-                  size: 16,
-                  color: theme.finance.danger,
-                ),
-                label: Text(
-                  '退出登录',
-                  style: TextStyle(color: theme.finance.danger),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
-    );
-  }
-}
-
-/// 自动记账中心占位页（P2-M5 接入 Kotlin 原生无障碍与通知栏桥接）。
-class AutoBookkeepingPlaceholderScreen extends StatelessWidget {
-  const AutoBookkeepingPlaceholderScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const OneLedgerBackdrop(),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                OpticalPageBar(
-                  title: '自动记账中心',
-                  subtitle: '无障碍 + 通知栏双通道 · 本地规则引擎',
-                  onBack: () => Navigator.of(context).maybePop(),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: OpticalSurfaceCard(
-                    child: Text(
-                      '将在 P2-M5 通过 pigeon 桥接 Android Kotlin 原生层，支持微信支付、支付宝及银行/云闪付动账通知捕获，并弹出轻量悬浮窗 1 秒确认入账（支持白名单静默直写与离线 Outbox）。',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.5,
-                        color: theme.textDim,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

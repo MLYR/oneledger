@@ -11,10 +11,15 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'app_support_widgets.dart';
 import 'core/config/app_config.dart';
 import 'core/providers/core_providers.dart';
+import 'features/accounts/account_detail_screen.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_models.dart';
 import 'features/auth/biometric_lock_screen.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auto_bookkeeping/auto_bookkeeping_screen.dart';
+import 'features/investments/position_detail_screen.dart';
+import 'features/settings/exchange_connections_screen.dart';
+import 'features/settings/ops_tools_screen.dart';
 import 'features/shell/app_shell.dart';
 import 'features/shell/settings_screen.dart';
 import 'features/shell/shell_tabs.dart';
@@ -103,6 +108,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: '/investments/position/:id',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, state) => PositionDetailScreen(
+          positionId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/accounts/:id',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, state) => AccountDetailScreen(
+          accountId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
         path: '/settings/theme-studio',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, _) => const ThemeStudioScreen(),
@@ -110,7 +129,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings/auto-bookkeeping',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) => const AutoBookkeepingPlaceholderScreen(),
+        builder: (context, _) => AutoBookkeepingScreen(
+          onBack: () => context.pop(),
+        ),
+      ),
+      GoRoute(
+        path: '/settings/exchanges',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const ExchangeConnectionsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/ops',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const OpsToolsScreen(),
       ),
     ],
   );
