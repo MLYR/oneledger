@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -90,6 +90,34 @@ class AccountSummaryItem(BaseModel):
     month_expense_base: DecimalStr = Decimal("0.00")
     month_income_base: DecimalStr = Decimal("0.00")
     month_tx_count: int = 0
+
+
+class AccountDailyHistoryPoint(BaseModel):
+    date: date
+    inflow: DecimalStr
+    outflow: DecimalStr
+    net_change: DecimalStr
+    closing_balance: DecimalStr
+    invest_market_value_base: DecimalStr = Decimal("0.00")
+    total_asset_base: DecimalStr = Decimal("0.00")
+    total_asset_delta_base: DecimalStr = Decimal("0.00")
+    tx_count: int = 0
+
+
+class AccountDailyHistoryResponse(BaseModel):
+    account_id: uuid.UUID
+    account_name: str
+    account_type: str
+    group: AccountGroup
+    currency: str
+    base_currency: str
+    start_date: date
+    end_date: date
+    current_balance: DecimalStr
+    total_inflow: DecimalStr
+    total_outflow: DecimalStr
+    net_change: DecimalStr
+    points: list[AccountDailyHistoryPoint] = Field(default_factory=list)
 
 
 class AccountsSummaryResponse(BaseModel):

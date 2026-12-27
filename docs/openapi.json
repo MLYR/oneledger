@@ -1005,6 +1005,88 @@
         }
       }
     },
+    "/api/v1/accounts/{account_id}/daily-history": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Get Account Daily History",
+        "operationId": "getAccountDailyHistory",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDailyHistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/categories": {
       "get": {
         "tags": [
@@ -4220,6 +4302,143 @@
           "account_type"
         ],
         "title": "AccountCreate"
+      },
+      "AccountDailyHistoryPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "inflow": {
+            "type": "string",
+            "title": "Inflow"
+          },
+          "outflow": {
+            "type": "string",
+            "title": "Outflow"
+          },
+          "net_change": {
+            "type": "string",
+            "title": "Net Change"
+          },
+          "closing_balance": {
+            "type": "string",
+            "title": "Closing Balance"
+          },
+          "invest_market_value_base": {
+            "type": "string",
+            "title": "Invest Market Value Base",
+            "default": "0.00"
+          },
+          "total_asset_base": {
+            "type": "string",
+            "title": "Total Asset Base",
+            "default": "0.00"
+          },
+          "total_asset_delta_base": {
+            "type": "string",
+            "title": "Total Asset Delta Base",
+            "default": "0.00"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "inflow",
+          "outflow",
+          "net_change",
+          "closing_balance"
+        ],
+        "title": "AccountDailyHistoryPoint"
+      },
+      "AccountDailyHistoryResponse": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
+          },
+          "account_type": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "investment",
+              "liability"
+            ],
+            "title": "Group"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "current_balance": {
+            "type": "string",
+            "title": "Current Balance"
+          },
+          "total_inflow": {
+            "type": "string",
+            "title": "Total Inflow"
+          },
+          "total_outflow": {
+            "type": "string",
+            "title": "Total Outflow"
+          },
+          "net_change": {
+            "type": "string",
+            "title": "Net Change"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/AccountDailyHistoryPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "account_name",
+          "account_type",
+          "group",
+          "currency",
+          "base_currency",
+          "start_date",
+          "end_date",
+          "current_balance",
+          "total_inflow",
+          "total_outflow",
+          "net_change"
+        ],
+        "title": "AccountDailyHistoryResponse"
       },
       "AccountExpenseItem": {
         "properties": {

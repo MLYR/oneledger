@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -15,6 +15,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import (
     AccountCreate,
+    AccountDailyHistoryResponse,
     AccountGroup,
     AccountOut,
     AccountReconcileResponse,
@@ -22,6 +23,7 @@ from app.schemas.ledger import (
     AccountSummaryItem,
     AccountUpdate,
 )
+from app.services.account_history import build_account_daily_history
 from app.services.exchange.aggregation import get_user_futures_aggregate
 from app.services.ledger import reconcile_account
 from app.services.snapshot import (
@@ -329,4 +331,33 @@ async def reconcile_account_endpoint(
         diff=diff,
         is_balanced=diff == Decimal("0.00"),
         fixed=fixed,
+    )
+
+
+@router.get(
+    "/{account_id}/daily-history",
+    response_model=AccountDailyHistoryResponse,
+    operation_id="getAccountDailyHistory",
+)
+async def get_account_daily_history(
+    account_id: uuid.UUID,
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AccountDailyHistoryResponse:
+    acc = await db.scalar(
+        select(Account).where(Account.id == account_id, Account.user_id == current_user.id)
+    )
+    if not acc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "ACCOUNT_NOT_FOUND", "message": "账户不存在", "details": {}},
+        )
+    return await build_account_daily_history(
+        db,
+        current_user=current_user,
+        account=acc,
+        start_date=start_date,
+        end_date=end_date,
     )

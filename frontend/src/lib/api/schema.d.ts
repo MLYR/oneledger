@@ -296,6 +296,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account_id}/daily-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Account Daily History */
+        get: operations["getAccountDailyHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -1058,6 +1075,83 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+        };
+        /** AccountDailyHistoryPoint */
+        AccountDailyHistoryPoint: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Inflow */
+            inflow: string;
+            /** Outflow */
+            outflow: string;
+            /** Net Change */
+            net_change: string;
+            /** Closing Balance */
+            closing_balance: string;
+            /**
+             * Invest Market Value Base
+             * @default 0.00
+             */
+            invest_market_value_base: string;
+            /**
+             * Total Asset Base
+             * @default 0.00
+             */
+            total_asset_base: string;
+            /**
+             * Total Asset Delta Base
+             * @default 0.00
+             */
+            total_asset_delta_base: string;
+            /**
+             * Tx Count
+             * @default 0
+             */
+            tx_count: number;
+        };
+        /** AccountDailyHistoryResponse */
+        AccountDailyHistoryResponse: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Name */
+            account_name: string;
+            /** Account Type */
+            account_type: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "cash" | "investment" | "liability";
+            /** Currency */
+            currency: string;
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Current Balance */
+            current_balance: string;
+            /** Total Inflow */
+            total_inflow: string;
+            /** Total Outflow */
+            total_outflow: string;
+            /** Net Change */
+            net_change: string;
+            /** Points */
+            points?: components["schemas"]["AccountDailyHistoryPoint"][];
         };
         /** AccountExpenseItem */
         AccountExpenseItem: {
@@ -5060,6 +5154,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountReconcileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAccountDailyHistory: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDailyHistoryResponse"];
                 };
             };
             /** @description Validation Error */

@@ -45,6 +45,7 @@
 | `GET` / `POST` | `/accounts` | 获取账户列表 / 创建账户（现金、银行卡、支付宝、微信、信用卡、证券/交易所资金户） |
 | `GET` | `/accounts/summary` | 获取多账户资产聚合视图（含各账户可用资金、关联投资持仓市值、账户总资产、今日盈亏及本月收支流出/流入/笔数 `month_expense_base` / `month_income_base` / `month_tx_count`） |
 | `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息（含 `sort_order` 与恢复启用 `is_archived: false`）、归档或余额校准 |
+| `GET` | `/accounts/{id}/daily-history` | 获取单账户每日资金历史与日终余额（支持 `start_date` / `end_date`，默认本月并截断至用户主时区当日；返回 `inflow`、`outflow`、`net_change`、`closing_balance`、投资账户离线重放持仓与合约市值 `invest_market_value_base`、`total_asset_base` 及 `total_asset_delta_base`） |
 | `POST` | `/accounts/{id}/reconcile` | 校验并可选自动修复账户流水对账余额 |
 | `GET` / `POST` | `/categories` | 获取两级收支分类树（无分类用户自动初始化默认 46 个两级分类，含各分类 `tx_count` 笔数统计） / 新增分类 |
 | `POST` | `/categories/seed-defaults` | 幂等补全内置两级默认分类（已存在的用户自定义分类保持不动） |
