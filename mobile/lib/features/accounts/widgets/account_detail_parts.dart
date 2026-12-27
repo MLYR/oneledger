@@ -200,7 +200,7 @@ class AccountStatsCard extends StatelessWidget {
     }
     if (viewMode == 0) {
       return OpticalSurfaceCard(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
         child: CrossMonthCalendar(
           year: range.calendarYear,
           month: range.calendarMonth,

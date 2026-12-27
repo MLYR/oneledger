@@ -21,10 +21,8 @@ Future<bool> showHoldingTradeSheet(
   InvestmentTxItem? editingTx,
   String initialEventType = 'BUY',
 }) async {
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showOpticalBottomSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _HoldingTradeSheet(
       position: position,
       editingTx: editingTx,
@@ -183,8 +181,7 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottom = MediaQuery.viewInsetsOf(context).bottom +
-        MediaQuery.paddingOf(context).bottom;
+    final bottom = opticalSheetBottomPadding(context);
     final activeAccounts =
         (ref.watch(accountsSummaryProvider).valueOrNull?.items ?? [])
             .where((a) => !a.isArchived)
@@ -192,7 +189,7 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
     _accountId ??= activeAccounts.isNotEmpty ? activeAccounts.first.id : null;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom),
       child: OpticalSurfaceCard(
         borderRadius: theme.cornerRadius + 4,
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),

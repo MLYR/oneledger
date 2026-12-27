@@ -16,10 +16,8 @@ Future<bool> showQdiiConfigSheet(
   required String assetId,
   required String assetName,
 }) async {
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showOpticalBottomSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _QdiiConfigSheet(
       assetId: assetId,
       assetName: assetName,
@@ -151,8 +149,7 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottom = MediaQuery.viewInsetsOf(context).bottom +
-        MediaQuery.paddingOf(context).bottom;
+    final bottom = opticalSheetBottomPadding(context);
     final presets = _config?.presets ?? const <QdiiPresetItem>[];
     // 三级估值模式映射：auto 智能回退 / proxy_index 代理指数 / top10_holdings 季报重仓。
     final modeIdx = switch (_mode) {
@@ -162,7 +159,7 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
     };
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom),
       child: OpticalSurfaceCard(
         borderRadius: theme.cornerRadius + 4,
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),

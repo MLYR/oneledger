@@ -25,26 +25,11 @@ class AutoRuleEditorSheet extends StatefulWidget {
     AutoRule? initialRule,
     VoidCallback? onDelete,
   }) {
-    final optical = OpticalTheme.of(context);
-    final plain = OpticalTheme.plainSurfacesOf(context);
-    final plates = OpticalTheme.platesOf(context);
-    final frosted = OpticalTheme.frostedOf(context);
-    final motionOff = OpticalTheme.motionOff(context);
-
-    return showModalBottomSheet<AutoRule>(
+    return showOpticalBottomSheet<AutoRule>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => OpticalTheme(
-        data: optical,
-        preferPlainSurfaces: plain,
-        plateTransmission: plates,
-        frosted: frosted,
-        reduceMotion: motionOff,
-        child: AutoRuleEditorSheet(
-          initialRule: initialRule,
-          onDelete: onDelete,
-        ),
+      builder: (_) => AutoRuleEditorSheet(
+        initialRule: initialRule,
+        onDelete: onDelete,
       ),
     );
   }
@@ -173,11 +158,10 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottomInset =
-        MediaQuery.viewInsetsOf(context).bottom + MediaQuery.paddingOf(context).bottom;
+    final bottomInset = opticalSheetBottomPadding(context);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.86,

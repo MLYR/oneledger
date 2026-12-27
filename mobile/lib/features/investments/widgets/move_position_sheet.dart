@@ -13,10 +13,8 @@ Future<String?> showMovePositionAccountSheet(
   BuildContext context, {
   required PositionItem position,
 }) {
-  return showModalBottomSheet<String>(
+  return showOpticalBottomSheet<String>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _MoveAccountSheet(position: position),
   );
 }
@@ -39,7 +37,7 @@ class _MoveAccountSheetState extends ConsumerState<_MoveAccountSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottom = MediaQuery.paddingOf(context).bottom;
+    final bottom = opticalSheetBottomPadding(context);
     final candidates =
         (ref.watch(accountsSummaryProvider).valueOrNull?.items ?? [])
             .where((a) => !a.isArchived && a.id != widget.position.accountId)
@@ -47,7 +45,7 @@ class _MoveAccountSheetState extends ConsumerState<_MoveAccountSheet> {
     _targetId ??= candidates.isNotEmpty ? candidates.first.id : null;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom),
       child: OpticalSurfaceCard(
         borderRadius: theme.cornerRadius + 4,
         padding: const EdgeInsets.all(18),

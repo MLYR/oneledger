@@ -16,10 +16,8 @@ Future<bool> showAccountFormSheet(
   AccountSummaryItem? editing,
   bool focusCalibration = false,
 }) async {
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showOpticalBottomSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _AccountFormSheet(
       editing: editing,
       focusCalibration: focusCalibration,
@@ -174,14 +172,13 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottom = MediaQuery.viewInsetsOf(context).bottom +
-        MediaQuery.paddingOf(context).bottom;
+    final bottom = opticalSheetBottomPadding(context);
     final title = !_isEdit
         ? '新建账户'
         : (widget.focusCalibration ? '校准账户余额' : '编辑账户');
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom),
       child: OpticalSurfaceCard(
         borderRadius: theme.cornerRadius + 4,
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),

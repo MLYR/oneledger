@@ -96,7 +96,7 @@ class _CalendarDayTile extends StatelessWidget {
 
     final inner = Container(
       constraints: const BoxConstraints(minHeight: 54),
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),
       decoration: BoxDecoration(
         color: _fillColor(),
         borderRadius: radius,
@@ -132,33 +132,39 @@ class _CalendarDayTile extends StatelessWidget {
               ),
             ),
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              primaryDisplay,
-              maxLines: 1,
-              style: theme.monoStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: cell == null || nonTrading
-                    ? dimInk
-                    : _toneColor(cell.valueTone),
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                primaryDisplay,
+                maxLines: 1,
+                style: theme.monoStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: cell == null || nonTrading
+                      ? dimInk
+                      : _toneColor(cell.valueTone),
+                ),
               ),
             ),
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              secondaryDisplay,
-              maxLines: 1,
-              style: theme.monoStyle(
-                fontSize: 8.5,
-                fontWeight: FontWeight.w500,
-                color: !isFuture &&
-                        cell?.badge == null &&
-                        cell?.valueTone == CalendarValueTone.income
-                    ? theme.finance.income
-                    : dimInk,
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                secondaryDisplay,
+                maxLines: 1,
+                style: theme.monoStyle(
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w500,
+                  color: !isFuture &&
+                          cell?.badge == null &&
+                          cell?.valueTone == CalendarValueTone.income
+                      ? theme.finance.income
+                      : dimInk,
+                ),
               ),
             ),
           ),

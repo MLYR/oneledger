@@ -161,7 +161,7 @@ class _ExpenseBody extends ConsumerWidget {
         const SizedBox(height: 10),
         if (viewMode == 0)
           OpticalSurfaceCard(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
             child: CrossMonthCalendar(
               year: range.calendarYear,
               month: range.calendarMonth,

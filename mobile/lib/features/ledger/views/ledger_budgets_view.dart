@@ -154,7 +154,12 @@ class LedgerBudgetsView extends ConsumerWidget {
                         id: item.categoryId,
                         name: item.displayName,
                       );
-                      ref.read(ledgerBookSubTabProvider.notifier).state = 0;
+                      navigateInShell(
+                        ref,
+                        branchIndex: 1,
+                        ledgerPrimaryTab: 0,
+                        ledgerBookSubTab: 0,
+                      );
                     },
                     onEdit: () => BudgetEditDialog.show(
                       context,

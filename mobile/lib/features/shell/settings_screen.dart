@@ -9,8 +9,6 @@ import '../../core/providers/core_providers.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../auth/auth_controller.dart';
-import '../settings/widgets/preferences_sheet.dart';
-import '../settings/widgets/totp_manage_sheet.dart';
 import '../shared/optical_state_widgets.dart';
 
 part 'settings_rows.dart';
@@ -87,7 +85,7 @@ class SettingsTab extends ConsumerWidget {
                 icon: LucideIcons.slidersHorizontal,
                 title: '偏好设置',
                 subtitle: '主币种 · 主时区 · 离线手动刷新模式',
-                onTap: () => PreferencesSheet.show(context),
+                onTap: () => context.push('/settings/preferences'),
               ),
               Divider(height: 1, color: theme.divider),
               _InlineSettingRow(
@@ -96,10 +94,7 @@ class SettingsTab extends ConsumerWidget {
                 subtitle: authState.user?.totpEnabled == true
                     ? '已开启 TOTP 动态验证码保护'
                     : '未开启，建议绑定动态口令提升安全',
-                onTap: () => TotpManageSheet.show(
-                  context,
-                  initialEnabled: authState.user?.totpEnabled,
-                ),
+                onTap: () => context.push('/settings/totp'),
               ),
               Divider(height: 1, color: theme.divider),
               _InlineSettingRow(

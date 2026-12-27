@@ -27,10 +27,12 @@ class AccountsTabView extends ConsumerWidget {
 
   void _openPositions(WidgetRef ref, AccountSummaryItem item) {
     // 交易所资金户直达「投资 → 虚拟货币」，其余投资户直达股票持仓。
-    ref.read(ledgerPrimaryTabProvider.notifier).state = 1;
-    ref.read(ledgerInvestSubTabProvider.notifier).state =
-        item.isExchange ? 2 : 0;
-    ref.read(shellGoBranchCallbackProvider)?.call(1);
+    navigateInShell(
+      ref,
+      branchIndex: 1,
+      ledgerPrimaryTab: 1,
+      ledgerInvestSubTab: item.isExchange ? 2 : 0,
+    );
   }
 
   void _openQuickEntry(WidgetRef ref, AccountSummaryItem item) {

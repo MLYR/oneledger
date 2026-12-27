@@ -8,6 +8,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/date_range_state.dart';
+import '../../shared/optical_calendar_dialog.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
 
@@ -21,20 +22,9 @@ class TransactionDetailSheet extends ConsumerStatefulWidget {
     BuildContext context, {
     required LedgerTransaction transaction,
   }) {
-    // 显式透传 OpticalTheme 主题快照，避免 BottomSheet 路由丢失材质与减动效配置。
-    final optical = OpticalTheme.of(context);
-    return showModalBottomSheet<bool>(
+    return showOpticalBottomSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => OpticalTheme(
-        data: optical,
-        preferPlainSurfaces: OpticalTheme.plainSurfacesOf(context),
-        plateTransmission: OpticalTheme.platesOf(context),
-        frosted: OpticalTheme.frostedOf(context),
-        reduceMotion: OpticalTheme.motionOff(context),
-        child: TransactionDetailSheet(transaction: transaction),
-      ),
+      builder: (_) => TransactionDetailSheet(transaction: transaction),
     );
   }
 
@@ -87,12 +77,12 @@ class _TransactionDetailSheetState
       );
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showOpticalSingleDateDialog(
       context: context,
       initialDate: _occurredAt,
       firstDate: DateTime(2015, 1, 1),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      locale: OpticalThemeData.uiLocale,
+      title: '选择记账日期',
     );
     if (picked == null) return;
     setState(() {
@@ -213,7 +203,7 @@ class _TransactionDetailSheetState
         12,
         0,
         12,
-        MediaQuery.viewInsetsOf(context).bottom + 12,
+        opticalSheetBottomPadding(context),
       ),
       child: OpticalSurfaceCard(
         heroHighlight: true,

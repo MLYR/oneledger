@@ -28,7 +28,8 @@ void main() {
   group('DateRangeFilter', () {
     final today = DateTime(2026, 12, 26);
 
-    test('computes current month, last month, 7d, 30d, and custom swap', () {
+    test('computes current month, last month, and custom swap', () {
+      expect(DateRangePreset.values.map((e) => e.label).toList(), ['本月', '上月', '自定义']);
       final thisMonth = DateRangeFilter.forCurrentMonth(today);
       expect(thisMonth.startYmd, '2026-12-01');
       expect(thisMonth.endYmd, '2026-12-26');
@@ -40,16 +41,6 @@ void main() {
       expect(lastMonth.endYmd, '2026-11-30');
       expect(lastMonth.calendarYear, 2026);
       expect(lastMonth.calendarMonth, 11);
-
-      final d7 = thisMonth.withPreset(DateRangePreset.last7Days, now: today);
-      expect(d7.startYmd, '2026-12-20');
-      expect(d7.endYmd, '2026-12-26');
-      expect(d7.daysInRange().length, 7);
-
-      final d30 = thisMonth.withPreset(DateRangePreset.last30Days, now: today);
-      expect(d30.startYmd, '2026-11-27');
-      expect(d30.endYmd, '2026-12-26');
-      expect(d30.daysInRange().length, 30);
 
       final custom = thisMonth.withCustom(DateTime(2026, 12, 20), DateTime(2026, 12, 5));
       expect(custom.preset, DateRangePreset.custom);

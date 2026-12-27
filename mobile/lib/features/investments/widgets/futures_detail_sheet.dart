@@ -16,10 +16,8 @@ Future<void> showFuturesPositionDetailSheet(
   required String baseCurrency,
   required bool privacyMode,
 }) {
-  return showModalBottomSheet<void>(
+  return showOpticalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _FuturesDetailSheet(
       pos: pos,
       baseCurrency: baseCurrency,
@@ -42,7 +40,7 @@ class _FuturesDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottom = MediaQuery.paddingOf(context).bottom;
+    final bottom = opticalSheetBottomPadding(context);
     final sideColor = pos.isLong ? theme.finance.pnlUp : theme.finance.pnlDown;
     final pnlColor = pos.unrealizedPnlUsd > Decimal.zero
         ? theme.finance.pnlUp
@@ -100,7 +98,7 @@ class _FuturesDetailSheet extends StatelessWidget {
     ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom),
       child: OpticalSurfaceCard(
         borderRadius: theme.cornerRadius + 4,
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),

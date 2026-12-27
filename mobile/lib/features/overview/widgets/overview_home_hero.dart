@@ -6,11 +6,10 @@ import '../../../core/money/money_utils.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/date_range_state.dart';
-import '../../shared/line_curve_chart.dart';
 import '../overview_models.dart';
 import 'overview_cards.dart';
 
-/// 首页总净资产 Hero 卡（拆两行展示昨日结算与今日实时估 + 迷你趋势曲线）。
+/// 首页总净资产 Hero 卡（含今日支出、今日投资收益与昨日结算拆解，无内嵌曲线）。
 class HomeHeroNetWorthCard extends StatelessWidget {
   const HomeHeroNetWorthCard({
     super.key,
@@ -18,14 +17,12 @@ class HomeHeroNetWorthCard extends StatelessWidget {
     required this.privacyMode,
     required this.refreshing,
     required this.onRefresh,
-    required this.onOpenCurve,
   });
 
   final DashboardTodayData data;
   final bool privacyMode;
   final bool refreshing;
   final VoidCallback onRefresh;
-  final VoidCallback onOpenCurve;
 
   @override
   Widget build(BuildContext context) {
@@ -112,24 +109,34 @@ class HomeHeroNetWorthCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _PnlSplitLine(
-            label: data.latestSettledDate != null
-                ? '昨日结算 ${DateRangeFilter.formatMd(data.latestSettledDate!)}'
-                : '昨日结算',
-            amount: data.yesterdaySettledPnl,
-            pct: data.yesterdaySettledPct,
+            label: '今日支出',
+            amount: data.todayExpense,
+            showPlus: false,
+            forceNeutral: true,
             baseCurrency: data.baseCurrency,
             privacyMode: privacyMode,
             dimInk: dimInk,
           ),
           const SizedBox(height: 5),
           _PnlSplitLine(
-            label: '今日实时',
+            label: '今日投资收益',
             badge: data.hasEstimated ? '估' : null,
             amount: livePnl,
             pct: data.todayPnlPct,
             fallbackText: data.pendingNavCount > 0 && livePnl == Decimal.zero
                 ? '待更新 ${data.pendingNavCount} 支'
                 : null,
+            baseCurrency: data.baseCurrency,
+            privacyMode: privacyMode,
+            dimInk: dimInk,
+          ),
+          const SizedBox(height: 5),
+          _PnlSplitLine(
+            label: data.latestSettledDate != null
+                ? '昨日结算 ${DateRangeFilter.formatMd(data.latestSettledDate!)}'
+                : '昨日结算',
+            amount: data.yesterdaySettledPnl,
+            pct: data.yesterdaySettledPct,
             baseCurrency: data.baseCurrency,
             privacyMode: privacyMode,
             dimInk: dimInk,
@@ -186,66 +193,6 @@ class HomeHeroNetWorthCard extends StatelessWidget {
               ),
             ],
           ),
-          if (data.recentPoints.length >= 2) ...[
-            const SizedBox(height: 10),
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: onOpenCurve,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '近 30 日走势',
-                            style: TextStyle(fontSize: 11, color: dimInk),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '查看曲线',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: theme.primaryOnSurface,
-                            ),
-                          ),
-                          Icon(
-                            LucideIcons.chevronRight,
-                            size: 13,
-                            color: theme.primaryOnSurface,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      IgnorePointer(
-                        child: OpticalLineCurveChart(
-                          compact: true,
-                          height: 84,
-                          privacyMode: privacyMode,
-                          labels: data.recentPoints
-                              .map((p) => DateRangeFilter.formatMd(p.date))
-                              .toList(growable: false),
-                          series: [
-                            CurveSeries(
-                              label: '净资产走势',
-                              color: theme.primary,
-                              values: data.recentPoints
-                                  .map((p) => p.netWorth)
-                                  .toList(growable: false),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -262,6 +209,8 @@ class _PnlSplitLine extends StatelessWidget {
     this.amount,
     this.pct,
     this.fallbackText,
+    this.showPlus = true,
+    this.forceNeutral = false,
   });
 
   final String label;
@@ -272,12 +221,16 @@ class _PnlSplitLine extends StatelessWidget {
   final String baseCurrency;
   final bool privacyMode;
   final Color dimInk;
+  final bool showPlus;
+  final bool forceNeutral;
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final val = amount;
-    final tone = val != null ? overviewPnlColor(theme, val) : dimInk;
+    final tone = forceNeutral
+        ? theme.text
+        : (val != null ? overviewPnlColor(theme, val) : dimInk);
 
     return Row(
       children: [
@@ -322,7 +275,7 @@ class _PnlSplitLine extends StatelessWidget {
                               : MoneyUtils.formatCurrency(
                                   val,
                                   currency: baseCurrency,
-                                  showPlus: true,
+                                  showPlus: showPlus,
                                   privacyMode: privacyMode,
                                 ),
                           maxLines: 1,

@@ -70,6 +70,51 @@ class AssetSnapshotDetailCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: theme.surfaceRaised.withValues(alpha: theme.isDark ? 0.48 : 0.68),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  _MiniBreak(
+                    '当日投资',
+                    point.dailyPnl,
+                    baseCurrency,
+                    privacyMode,
+                    showPlus: true,
+                    valueColor: overviewPnlColor(theme, point.dailyPnl),
+                  ),
+                  VerticalDivider(width: 1, thickness: 0.7, color: theme.divider),
+                  _MiniBreak(
+                    '当日支出',
+                    point.dailyExpense > Decimal.zero
+                        ? -point.dailyExpense
+                        : Decimal.zero,
+                    baseCurrency,
+                    privacyMode,
+                    fractionDigits: 2,
+                    valueColor: theme.text,
+                  ),
+                  VerticalDivider(width: 1, thickness: 0.7, color: theme.divider),
+                  _MiniBreak(
+                    '当日收入',
+                    point.dailyIncome,
+                    baseCurrency,
+                    privacyMode,
+                    showPlus: point.dailyIncome > Decimal.zero,
+                    fractionDigits: 2,
+                    valueColor: point.dailyIncome > Decimal.zero
+                        ? theme.finance.income
+                        : theme.text,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
               _MiniBreak('可用现金', point.cashTotal, baseCurrency, privacyMode),
@@ -153,41 +198,57 @@ class AssetSnapshotDetailCard extends StatelessWidget {
 }
 
 class _MiniBreak extends StatelessWidget {
-  const _MiniBreak(this.label, this.value, this.currency, this.privacyMode);
+  const _MiniBreak(
+    this.label,
+    this.value,
+    this.currency,
+    this.privacyMode, {
+    this.showPlus = false,
+    this.fractionDigits = 0,
+    this.valueColor,
+  });
 
   final String label;
   final Decimal value;
   final String currency;
   final bool privacyMode;
+  final bool showPlus;
+  final int fractionDigits;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 11, color: dimInk)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              MoneyUtils.formatCurrency(
-                value,
-                currency: currency,
-                fractionDigits: 0,
-                privacyMode: privacyMode,
-              ),
-              style: theme.monoStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: theme.text,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(label, style: TextStyle(fontSize: 11, color: dimInk)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                MoneyUtils.formatCurrency(
+                  value,
+                  currency: currency,
+                  fractionDigits: fractionDigits,
+                  showPlus: showPlus,
+                  privacyMode: privacyMode,
+                ),
+                style: theme.monoStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: valueColor ?? theme.text,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

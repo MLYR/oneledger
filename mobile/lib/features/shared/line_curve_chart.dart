@@ -45,6 +45,7 @@ class OpticalLineCurveChart extends StatelessWidget {
     this.height = 176,
     this.compact = false,
     this.valueFormatter,
+    this.tooltipValueFormatter,
     this.onSelectIndex,
     this.emptyText = '当前日期范围暂无曲线数据',
   });
@@ -57,6 +58,7 @@ class OpticalLineCurveChart extends StatelessWidget {
   final double height;
   final bool compact;
   final String Function(Decimal value)? valueFormatter;
+  final String Function(Decimal value)? tooltipValueFormatter;
   final ValueChanged<int>? onSelectIndex;
   final String emptyText;
 
@@ -80,6 +82,11 @@ class OpticalLineCurveChart extends StatelessWidget {
       return '$prefix${MoneyUtils.roundHalfUp(abs, 2).toStringAsFixed(2)}';
     }
     return '$prefix${MoneyUtils.roundHalfUp(abs, 0).toStringAsFixed(0)}';
+  }
+
+  /// 悬浮窗完整两位小数格式化（不缩写成 w/k，纯 Decimal）。
+  static String defaultTooltipFormatValue(Decimal value) {
+    return MoneyUtils.formatAmount(value, fractionDigits: 2);
   }
 
   _DecimalBounds _computeBounds(List<CurveSeries> active, CurveRefLine? ref) {
@@ -143,6 +150,7 @@ class OpticalLineCurveChart extends StatelessWidget {
     // 单点时强设 maxX=1 并把点落于 0.5 居中，避免 fl_chart 除零或贴边裁剪。
     final maxX = count <= 1 ? 1.0 : (count - 1).toDouble();
     final formatter = valueFormatter ?? defaultFormatValue;
+    final tooltipFormatter = tooltipValueFormatter ?? defaultTooltipFormatValue;
     final clampedSel = selectedIndex?.clamp(0, count - 1);
     final xLabelIndices = <int>{0, if (count > 2) (count - 1) ~/ 2, count - 1};
 
@@ -321,7 +329,7 @@ class OpticalLineCurveChart extends StatelessWidget {
                     getTooltipItems: (touchedSpots) => touchedSpots.map((spot) {
                       final s = activeSeries[spot.barIndex];
                       final idx = count == 1 ? 0 : spot.x.round().clamp(0, s.values.length - 1);
-                      final valText = privacyMode ? '****' : formatter(s.values[idx]);
+                      final valText = privacyMode ? '****' : tooltipFormatter(s.values[idx]);
                       final datePrefix = spot.barIndex == 0 ? '${labels[idx]}\n' : '';
                       return LineTooltipItem(
                         '$datePrefix${s.label}: $valText',

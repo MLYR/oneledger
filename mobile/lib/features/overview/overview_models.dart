@@ -51,6 +51,7 @@ class AssetAllocationItem {
 class TopMoverItem {
   const TopMoverItem({
     required this.assetId,
+    this.positionId,
     required this.symbol,
     required this.name,
     required this.assetClass,
@@ -67,6 +68,7 @@ class TopMoverItem {
   });
 
   final String assetId;
+  final String? positionId;
   final String symbol;
   final String name;
   final String assetClass;
@@ -84,6 +86,7 @@ class TopMoverItem {
   factory TopMoverItem.fromJson(Map<String, dynamic> json) {
     return TopMoverItem(
       assetId: json['asset_id']?.toString() ?? '',
+      positionId: json['position_id']?.toString(),
       symbol: json['symbol']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       assetClass: json['asset_class']?.toString() ?? 'CN_STOCK',

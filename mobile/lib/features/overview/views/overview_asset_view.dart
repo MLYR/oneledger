@@ -165,7 +165,7 @@ class _AssetBody extends ConsumerWidget {
         const SizedBox(height: 10),
         if (viewMode == 0)
           OpticalSurfaceCard(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
             child: CrossMonthCalendar(
               year: range.calendarYear,
               month: range.calendarMonth,
@@ -242,13 +242,13 @@ class _AssetBody extends ConsumerWidget {
               ref.read(investRangeProvider.notifier).state = range;
               ref.read(selectedInvestDateProvider.notifier).state =
                   activePoint.date;
-              ref.read(overviewSubTabProvider.notifier).state = 2;
+              navigateInShell(ref, branchIndex: 0, overviewSubTab: 2);
             },
             onOpenExpense: () {
               ref.read(expenseRangeProvider.notifier).state = range;
               ref.read(selectedExpenseDateProvider.notifier).state =
                   activePoint.date;
-              ref.read(overviewSubTabProvider.notifier).state = 3;
+              navigateInShell(ref, branchIndex: 0, overviewSubTab: 3);
             },
           )
         else

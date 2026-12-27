@@ -1,10 +1,55 @@
 // 光学玻璃弹窗与确认框：继承当前主题上下文、支持 Esc 关闭并恢复触发控件焦点。
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../surfaces/optical_surface_card.dart';
 import '../theme/optical_tokens.dart';
+
+/// 底部抽屉安全留白（同时避开系统导航栏/手势条与软键盘）。
+double opticalSheetBottomPadding(BuildContext context, {double extra = 12}) {
+  final mq = MediaQuery.of(context);
+  return math.max(mq.viewInsets.bottom, mq.viewPadding.bottom) + extra;
+}
+
+/// 在根导航器弹出光学玻璃底部抽屉（高于悬浮底栏并完整透传 OpticalTheme）。
+Future<T?> showOpticalBottomSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = true,
+  bool isDismissible = true,
+  bool enableDrag = true,
+}) {
+  final optical = OpticalTheme.of(context);
+  final plain = OpticalTheme.plainSurfacesOf(context);
+  final plates = OpticalTheme.platesOf(context);
+  final frosted = OpticalTheme.frostedOf(context);
+  final motionOff = OpticalTheme.motionOff(context);
+  final artwork = OpticalTheme.artworkOf(context);
+  final backdropMode = OpticalTheme.backdropModeOf(context);
+  final wallpaperBlur = OpticalTheme.wallpaperBlurOf(context);
+  return showModalBottomSheet<T>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: isScrollControlled,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    backgroundColor: Colors.transparent,
+    builder: (sheetCtx) => OpticalTheme(
+      data: optical,
+      preferPlainSurfaces: plain,
+      plateTransmission: plates,
+      frosted: frosted,
+      reduceMotion: motionOff,
+      artworkVisible: artwork,
+      backdropMode: backdropMode,
+      wallpaperBlurSigma: wallpaperBlur,
+      child: builder(sheetCtx),
+    ),
+  );
+}
 
 /// 弹出继承 [OpticalTheme] 的模态对话框，支持 Esc 键关闭并在退出后恢复触发控件焦点。
 Future<T?> showOpticalDialog<T>({

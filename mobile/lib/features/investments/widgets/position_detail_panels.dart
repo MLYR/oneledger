@@ -114,7 +114,7 @@ class PositionCalendarCard extends StatelessWidget {
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     final m = detail.metrics;
     return OpticalSurfaceCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

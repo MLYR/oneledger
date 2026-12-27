@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,8 +33,8 @@ class CalendarCellData {
   final String? badge;
 }
 
-/// 完整周（周一~周日）跨月日历：首尾补全邻月日期，点击跨月日期触发跳月回调。
-class CrossMonthCalendar extends StatelessWidget {
+/// 完整周（周一~周日）跨月日历：首尾补全邻月日期，支持左右滑动平滑切换月份。
+class CrossMonthCalendar extends StatefulWidget {
   const CrossMonthCalendar({
     super.key,
     required this.year,
@@ -74,25 +75,51 @@ class CrossMonthCalendar extends StatelessWidget {
     );
   }
 
+  @override
+  State<CrossMonthCalendar> createState() => _CrossMonthCalendarState();
+}
+
+class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
+  int _slideDir = 1;
+
+  @override
+  void didUpdateWidget(CrossMonthCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final prevOrd = oldWidget.year * 12 + oldWidget.month;
+    final nextOrd = widget.year * 12 + widget.month;
+    if (nextOrd != prevOrd) {
+      _slideDir = nextOrd > prevOrd ? 1 : -1;
+    }
+  }
+
   bool _canShift(int delta, DateTime? limit) {
-    if (onShiftMonth == null) return false;
+    if (widget.onShiftMonth == null) return false;
     if (limit == null) return true;
-    final target = DateTime(year, month + delta, 1);
+    final target = DateTime(widget.year, widget.month + delta, 1);
     final bound = DateTime(limit.year, limit.month, 1);
     return delta < 0 ? !target.isBefore(bound) : !target.isAfter(bound);
+  }
+
+  void _triggerShift(int delta) {
+    final limit = delta < 0 ? widget.minMonth : widget.maxMonth;
+    if (!_canShift(delta, limit)) return;
+    HapticFeedback.selectionClick();
+    setState(() => _slideDir = delta >= 0 ? 1 : -1);
+    widget.onShiftMonth?.call(delta);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
-    final refToday = DateRangeFilter.dateOnly(today ?? DateTime.now());
-    final selected =
-        selectedDate != null ? DateRangeFilter.dateOnly(selectedDate!) : null;
-    final gridDates = buildGridDates(year, month);
-    final weekCount = gridDates.length ~/ 7;
-    final canPrev = _canShift(-1, minMonth);
-    final canNext = _canShift(1, maxMonth);
+    final motionOff = OpticalTheme.motionOff(context);
+    final refToday = DateRangeFilter.dateOnly(widget.today ?? DateTime.now());
+    final selected = widget.selectedDate != null
+        ? DateRangeFilter.dateOnly(widget.selectedDate!)
+        : null;
+    final canPrev = _canShift(-1, widget.minMonth);
+    final canNext = _canShift(1, widget.maxMonth);
+    final monthKey = ValueKey('${widget.year}-${widget.month}');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -104,24 +131,24 @@ class CrossMonthCalendar extends StatelessWidget {
               icon: LucideIcons.chevronLeft,
               tooltip: '上个月',
               enabled: canPrev,
-              onTap: () => onShiftMonth?.call(-1),
+              onTap: () => _triggerShift(-1),
             ),
             Text(
-              '$year年$month月',
+              '${widget.year}年${widget.month}月',
               style: theme.monoStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
             _NavButton(
               icon: LucideIcons.chevronRight,
               tooltip: '下个月',
               enabled: canNext,
-              onTap: () => onShiftMonth?.call(1),
+              onTap: () => _triggerShift(1),
             ),
           ],
         ),
         const SizedBox(height: 6),
         Row(
           children: [
-            for (final label in _weekHeaders)
+            for (final label in CrossMonthCalendar._weekHeaders)
               Expanded(
                 child: Text(
                   label,
@@ -136,12 +163,68 @@ class CrossMonthCalendar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 5),
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragEnd: (details) {
+            final v = details.primaryVelocity ?? 0;
+            if (v < -220) {
+              _triggerShift(1);
+            } else if (v > 220) {
+              _triggerShift(-1);
+            }
+          },
+          child: ClipRect(
+            child: AnimatedSwitcher(
+              duration: motionOff ? Duration.zero : const Duration(milliseconds: 240),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) {
+                final incoming = child.key == monthKey;
+                final begin = incoming
+                    ? Offset(0.18 * _slideDir, 0)
+                    : Offset(-0.18 * _slideDir, 0);
+                return FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(begin: begin, end: Offset.zero)
+                        .animate(anim),
+                    child: child,
+                  ),
+                );
+              },
+              child: _buildMonthGrid(
+                key: monthKey,
+                theme: theme,
+                dimInk: dimInk,
+                refToday: refToday,
+                selected: selected,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMonthGrid({
+    required Key key,
+    required OpticalThemeData theme,
+    required Color dimInk,
+    required DateTime refToday,
+    required DateTime? selected,
+  }) {
+    final gridDates = CrossMonthCalendar.buildGridDates(widget.year, widget.month);
+    final weekCount = gridDates.length ~/ 7;
+    return Column(
+      key: key,
+      mainAxisSize: MainAxisSize.min,
+      children: [
         for (var row = 0; row < weekCount; row++) ...[
-          if (row > 0) const SizedBox(height: 4),
+          if (row > 0) const SizedBox(height: 3.5),
           Row(
             children: [
               for (var col = 0; col < 7; col++) ...[
-                if (col > 0) const SizedBox(width: 3.5),
+                if (col > 0) const SizedBox(width: 2.0),
                 Expanded(
                   child: _buildDayTile(
                     theme: theme,
@@ -166,7 +249,7 @@ class CrossMonthCalendar extends StatelessWidget {
     required DateTime refToday,
     required DateTime? selected,
   }) {
-    final isOtherMonth = date.year != year || date.month != month;
+    final isOtherMonth = date.year != widget.year || date.month != widget.month;
     final isFuture = date.isAfter(refToday);
     final isToday = date.year == refToday.year &&
         date.month == refToday.month &&
@@ -175,20 +258,19 @@ class CrossMonthCalendar extends StatelessWidget {
         date.year == selected.year &&
         date.month == selected.month &&
         date.day == selected.day;
-    // 未来日期禁止点击，邻月有效日期回传 isOtherMonth=true 供外层自动切月。
     return _CalendarDayTile(
       date: date,
       isOtherMonth: isOtherMonth,
       isFuture: isFuture,
       isToday: isToday,
       isSelected: isSelected,
-      data: cells[DateRangeFilter.formatYmd(date)],
-      privacyMode: privacyMode,
+      data: widget.cells[DateRangeFilter.formatYmd(date)],
+      privacyMode: widget.privacyMode,
       theme: theme,
       dimInk: dimInk,
-      onTap: isFuture || onSelectDate == null
+      onTap: isFuture || widget.onSelectDate == null
           ? null
-          : () => onSelectDate!(date, isOtherMonth),
+          : () => widget.onSelectDate!(date, isOtherMonth),
     );
   }
 }

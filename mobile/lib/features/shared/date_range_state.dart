@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 日期范围快捷预设。
+/// 日期范围快捷预设（仅保留 本月 / 上月 / 自定义）。
 enum DateRangePreset {
   thisMonth('本月'),
   lastMonth('上月'),
-  last7Days('近7天'),
-  last30Days('近30天'),
   custom('自定义');
 
   const DateRangePreset(this.label);
@@ -104,22 +102,6 @@ class DateRangeFilter {
       case DateRangePreset.lastMonth:
         final prev = DateTime(today.year, today.month - 1, 1);
         return DateRangeFilter.forMonth(prev.year, prev.month, today: today);
-      case DateRangePreset.last7Days:
-        return DateRangeFilter(
-          preset: DateRangePreset.last7Days,
-          start: DateTime(today.year, today.month, today.day - 6),
-          end: today,
-          calendarYear: today.year,
-          calendarMonth: today.month,
-        );
-      case DateRangePreset.last30Days:
-        return DateRangeFilter(
-          preset: DateRangePreset.last30Days,
-          start: DateTime(today.year, today.month, today.day - 29),
-          end: today,
-          calendarYear: today.year,
-          calendarMonth: today.month,
-        );
       case DateRangePreset.custom:
         return copyWith(preset: DateRangePreset.custom);
     }

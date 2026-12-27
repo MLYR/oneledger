@@ -23,6 +23,9 @@ class RecentTxItem {
   const RecentTxItem({
     required this.id,
     required this.txType,
+    this.accountId,
+    this.toAccountId,
+    this.categoryId,
     required this.accountName,
     this.categoryName,
     this.categoryIcon,
@@ -36,6 +39,9 @@ class RecentTxItem {
 
   final String id;
   final String txType;
+  final String? accountId;
+  final String? toAccountId;
+  final String? categoryId;
   final String accountName;
   final String? categoryName;
   final String? categoryIcon;
@@ -50,6 +56,9 @@ class RecentTxItem {
     return RecentTxItem(
       id: json['id']?.toString() ?? '',
       txType: json['tx_type']?.toString() ?? 'expense',
+      accountId: json['account_id']?.toString(),
+      toAccountId: json['to_account_id']?.toString(),
+      categoryId: json['category_id']?.toString(),
       accountName: json['account_name']?.toString() ?? '账户',
       categoryName: json['category_name']?.toString(),
       categoryIcon: json['category_icon']?.toString(),

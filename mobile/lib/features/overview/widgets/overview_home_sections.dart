@@ -43,15 +43,27 @@ class HomeAllocationCard extends StatelessWidget {
             child: SizedBox(
               height: 10,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = 0; i < visible.length; i++)
+                  for (var i = 0; i < visible.length; i++) ...[
+                    if (i > 0)
+                      SizedBox(
+                        width: 1.5,
+                        child: ColoredBox(
+                          color: theme.surface.withValues(alpha: 0.72),
+                        ),
+                      ),
                     Expanded(
                       flex: _ratioToFlex(visible[i].ratio),
                       child: GestureDetector(
                         onTap: () => onTapCategory(visible[i].category),
-                        child: ColoredBox(color: palette[i % palette.length]),
+                        child: ColoredBox(
+                          color: palette[i % palette.length],
+                          child: const SizedBox.expand(),
+                        ),
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -133,11 +145,13 @@ class HomeRecentTxCard extends StatelessWidget {
     required this.items,
     required this.privacyMode,
     required this.onSeeAll,
+    required this.onTapItem,
   });
 
   final List<RecentTxItem> items;
   final bool privacyMode;
   final VoidCallback onSeeAll;
+  final ValueChanged<RecentTxItem> onTapItem;
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +183,11 @@ class HomeRecentTxCard extends StatelessWidget {
           else
             for (var i = 0; i < shown.length; i++) ...[
               if (i > 0) Divider(height: 12, color: theme.divider),
-              _RecentTxRow(item: shown[i], privacyMode: privacyMode),
+              _RecentTxRow(
+                item: shown[i],
+                privacyMode: privacyMode,
+                onTap: () => onTapItem(shown[i]),
+              ),
             ],
         ],
       ),
@@ -178,10 +196,15 @@ class HomeRecentTxCard extends StatelessWidget {
 }
 
 class _RecentTxRow extends StatelessWidget {
-  const _RecentTxRow({required this.item, required this.privacyMode});
+  const _RecentTxRow({
+    required this.item,
+    required this.privacyMode,
+    required this.onTap,
+  });
 
   final RecentTxItem item;
   final bool privacyMode;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -199,67 +222,77 @@ class _RecentTxRow extends StatelessWidget {
         : (isTransfer ? dimInk : theme.text);
     final prefix = isIncome ? '+' : (isTransfer ? '' : '−');
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: (isIncome ? theme.finance.income : theme.primary)
-                  .withValues(alpha: theme.isDark ? 0.16 : 0.11),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              isIncome
-                  ? LucideIcons.arrowDownLeft
-                  : (isTransfer
-                      ? LucideIcons.arrowLeftRight
-                      : LucideIcons.receiptText),
-              size: 16,
-              color: isIncome ? theme.finance.income : theme.primaryOnSurface,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.note?.isNotEmpty == true && item.note != label
-                      ? '$label · ${item.note}'
-                      : label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: theme.text,
-                  ),
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: (isIncome ? theme.finance.income : theme.primary)
+                      .withValues(alpha: theme.isDark ? 0.16 : 0.11),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  '${item.accountName} · ${formatLocalMdHm(item.occurredAt)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: dimInk),
+                child: Icon(
+                  isIncome
+                      ? LucideIcons.arrowDownLeft
+                      : (isTransfer
+                          ? LucideIcons.arrowLeftRight
+                          : LucideIcons.receiptText),
+                  size: 16,
+                  color: isIncome ? theme.finance.income : theme.primaryOnSurface,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.note?.isNotEmpty == true && item.note != label
+                          ? '$label · ${item.note}'
+                          : label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: theme.text,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      '${item.accountName} · ${formatLocalMdHm(item.occurredAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: dimInk),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                privacyMode
+                    ? '****'
+                    : '$prefix${MoneyUtils.formatCurrency(item.amount.abs(), currency: item.currency)}',
+                style: theme.monoStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: amtColor,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(LucideIcons.chevronRight, size: 14, color: dimInk),
+            ],
           ),
-          const SizedBox(width: 8),
-          Text(
-            privacyMode
-                ? '****'
-                : '$prefix${MoneyUtils.formatCurrency(item.amount.abs(), currency: item.currency)}',
-            style: theme.monoStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: amtColor,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 import 'date_range_state.dart';
+import 'optical_calendar_dialog.dart';
 
 /// 通用日期范围快捷切换栏（本月 / 上月 / 近7天 / 近30天 / 自定义 + MM-DD~MM-DD）。
 class DateRangeBar extends StatelessWidget {
@@ -21,7 +22,6 @@ class DateRangeBar extends StatelessWidget {
   final DateTime? lastDate;
 
   Future<void> _pickCustomRange(BuildContext context) async {
-    final theme = OpticalTheme.of(context);
     final today = DateRangeFilter.dateOnly(lastDate ?? DateTime.now());
     final minDate = DateRangeFilter.dateOnly(firstDate ?? DateTime(2020, 1, 1));
     final initialStart =
@@ -30,28 +30,13 @@ class DateRangeBar extends StatelessWidget {
         ? today
         : (filter.end.isBefore(initialStart) ? initialStart : filter.end);
 
-    final picked = await showDateRangePicker(
+    final picked = await showOpticalDateRangeDialog(
       context: context,
+      initialStart: initialStart,
+      initialEnd: initialEnd,
       firstDate: minDate,
       lastDate: today,
-      initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
-      locale: OpticalThemeData.uiLocale,
-      helpText: '选择统计日期范围',
-      saveText: '应用',
-      builder: (ctx, child) {
-        final base = theme.toMaterialTheme();
-        return Theme(
-          data: base.copyWith(
-            colorScheme: base.colorScheme.copyWith(
-              primary: theme.primary,
-              onPrimary: theme.onPrimary,
-              surface: theme.surface,
-              onSurface: theme.text,
-            ),
-          ),
-          child: child ?? const SizedBox.shrink(),
-        );
-      },
+      title: '选择日期范围',
     );
 
     if (picked == null) return;

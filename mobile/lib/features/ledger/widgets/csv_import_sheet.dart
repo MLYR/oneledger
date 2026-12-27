@@ -23,25 +23,9 @@ class CsvImportSheet extends ConsumerStatefulWidget {
       MethodChannel('com.oneledger/file_picker');
 
   static Future<bool?> show(BuildContext context) {
-    final optical = OpticalTheme.of(context);
-    final plain = OpticalTheme.plainSurfacesOf(context);
-    final plates = OpticalTheme.platesOf(context);
-    final frosted = OpticalTheme.frostedOf(context);
-    final motionOff = OpticalTheme.motionOff(context);
-
-    // 透传当前光学玻璃主题参数，确保 ModalBottomSheet 脱离父子树后材质一致。
-    return showModalBottomSheet<bool>(
+    return showOpticalBottomSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => OpticalTheme(
-        data: optical,
-        preferPlainSurfaces: plain,
-        plateTransmission: plates,
-        frosted: frosted,
-        reduceMotion: motionOff,
-        child: const CsvImportSheet(),
-      ),
+      builder: (_) => const CsvImportSheet(),
     );
   }
 
@@ -216,10 +200,10 @@ class _CsvImportSheetState extends ConsumerState<CsvImportSheet> {
         ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
     final effectiveAccountId = _defaultAccountId ?? accounts.firstOrNull?.id;
     final screenH = MediaQuery.sizeOf(context).height;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = opticalSheetBottomPadding(context);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: screenH * 0.86),
         child: OpticalSurfaceCard(

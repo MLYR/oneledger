@@ -189,7 +189,12 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
         ref.invalidate(positionDetailProvider(widget.positionId));
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          MediaQuery.viewPaddingOf(context).bottom + 28,
+        ),
         children: [
           PositionActionBar(
             isQdii: pos.assetClass == 'CN_QDII',

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/network/api_exception.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
+import '../shared/optical_calendar_dialog.dart';
 import '../shared/optical_state_widgets.dart';
 import 'settings_models.dart';
 import 'settings_providers.dart';
@@ -39,11 +40,12 @@ class _OpsToolsScreenState extends ConsumerState<OpsToolsScreen> {
 
   Future<void> _pickDate({required bool isStart}) async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showOpticalSingleDateDialog(
       context: context,
       initialDate: isStart ? _startDate : _endDate,
       firstDate: DateTime(2020, 1, 1),
       lastDate: DateTime(now.year, now.month, now.day),
+      title: isStart ? '选择起始日期' : '选择结束日期',
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -143,7 +145,12 @@ class _OpsToolsScreenState extends ConsumerState<OpsToolsScreen> {
                   child: RefreshIndicator(
                     onRefresh: () => ref.refresh(localBackupsProvider.future),
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        MediaQuery.viewPaddingOf(context).bottom + 28,
+                      ),
                       children: [
                         OpticalSurfaceCard(
                           child: Column(

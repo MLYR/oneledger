@@ -10,6 +10,7 @@ import '../../ui/theme/theme_controller.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/widgets/quick_entry_sections.dart';
+import '../shared/optical_calendar_dialog.dart';
 import 'quick_entry_keypad.dart';
 import 'shell_state.dart';
 
@@ -97,12 +98,12 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showOpticalSingleDateDialog(
       context: context,
       initialDate: _occurredAt,
       firstDate: DateTime(2015, 1, 1),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      locale: OpticalThemeData.uiLocale,
+      title: '选择记账日期',
     );
     if (picked == null) return;
     setState(() {
@@ -202,10 +203,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
     final activeParent = _selectedParentId != null
         ? catRoots.where((r) => r.id == _selectedParentId).firstOrNull
         : CategoryNode.findRootParent(catRoots, _selectedCategoryId);
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final padBottom = bottomInset > 0
-        ? bottomInset + 8
-        : MediaQuery.paddingOf(context).bottom + 8;
+    final padBottom = opticalSheetBottomPadding(context, extra: 10);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(10, 0, 10, padBottom),

@@ -71,6 +71,133 @@ final openQuickEntryCallbackProvider =
 final shellGoBranchCallbackProvider =
     StateProvider<ShellGoBranchCallback?>((ref) => null);
 
+/// 当前底栏活跃分支索引（供 [navigateInShell] / [popShellNavHistory] 读写）。
+final shellCurrentBranchProvider = StateProvider<int>((ref) => 0);
+
+/// 根据资产类别解析 `账本 → 投资` 子页索引（0 股票 / 1 基金 / 2 虚拟货币 / 3 合约）。
+int investSubTabForAssetClass(String assetClass) {
+  return switch (assetClass.toUpperCase()) {
+    'CRYPTO_FUTURES' => 3,
+    'CRYPTO' => 2,
+    'CN_FUND' || 'CN_QDII' => 1,
+    _ => 0,
+  };
+}
+
+/// 壳层导航状态快照（用于拦截 Android 系统返回键逐级回退，避免直退桌面）。
+@immutable
+class ShellRouteSnapshot {
+  const ShellRouteSnapshot({
+    required this.branchIndex,
+    required this.overviewSubTab,
+    required this.ledgerPrimaryTab,
+    required this.ledgerBookSubTab,
+    required this.ledgerInvestSubTab,
+  });
+
+  final int branchIndex;
+  final int overviewSubTab;
+  final int ledgerPrimaryTab;
+  final int ledgerBookSubTab;
+  final int ledgerInvestSubTab;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellRouteSnapshot &&
+      other.branchIndex == branchIndex &&
+      other.overviewSubTab == overviewSubTab &&
+      other.ledgerPrimaryTab == ledgerPrimaryTab &&
+      other.ledgerBookSubTab == ledgerBookSubTab &&
+      other.ledgerInvestSubTab == ledgerInvestSubTab;
+
+  @override
+  int get hashCode => Object.hash(
+        branchIndex,
+        overviewSubTab,
+        ledgerPrimaryTab,
+        ledgerBookSubTab,
+        ledgerInvestSubTab,
+      );
+}
+
+final shellNavHistoryProvider =
+    StateProvider<List<ShellRouteSnapshot>>((ref) => const []);
+
+ShellRouteSnapshot captureShellSnapshot(WidgetRef ref) {
+  return ShellRouteSnapshot(
+    branchIndex: ref.read(shellCurrentBranchProvider),
+    overviewSubTab: ref.read(overviewSubTabProvider),
+    ledgerPrimaryTab: ref.read(ledgerPrimaryTabProvider),
+    ledgerBookSubTab: ref.read(ledgerBookSubTabProvider),
+    ledgerInvestSubTab: ref.read(ledgerInvestSubTabProvider),
+  );
+}
+
+void pushShellHistory(WidgetRef ref, ShellRouteSnapshot prev) {
+  final list = ref.read(shellNavHistoryProvider);
+  if (list.isNotEmpty && list.last == prev) return;
+  final next = [...list, prev];
+  ref.read(shellNavHistoryProvider.notifier).state =
+      next.length > 30 ? next.sublist(next.length - 30) : next;
+}
+
+/// 统一壳层内跳转：自动记录来源页快照以支持返回上一页，并同步分支与子 Tab。
+void navigateInShell(
+  WidgetRef ref, {
+  int? branchIndex,
+  int? overviewSubTab,
+  int? ledgerPrimaryTab,
+  int? ledgerBookSubTab,
+  int? ledgerInvestSubTab,
+  bool recordHistory = true,
+}) {
+  final prev = captureShellSnapshot(ref);
+  final next = ShellRouteSnapshot(
+    branchIndex: branchIndex ?? prev.branchIndex,
+    overviewSubTab: overviewSubTab ?? prev.overviewSubTab,
+    ledgerPrimaryTab: ledgerPrimaryTab ?? prev.ledgerPrimaryTab,
+    ledgerBookSubTab: ledgerBookSubTab ?? prev.ledgerBookSubTab,
+    ledgerInvestSubTab: ledgerInvestSubTab ?? prev.ledgerInvestSubTab,
+  );
+  if (next == prev) return;
+  if (recordHistory) pushShellHistory(ref, prev);
+  if (overviewSubTab != null) {
+    ref.read(overviewSubTabProvider.notifier).state = overviewSubTab;
+  }
+  if (ledgerPrimaryTab != null) {
+    ref.read(ledgerPrimaryTabProvider.notifier).state = ledgerPrimaryTab;
+  }
+  if (ledgerBookSubTab != null) {
+    ref.read(ledgerBookSubTabProvider.notifier).state = ledgerBookSubTab;
+  }
+  if (ledgerInvestSubTab != null) {
+    ref.read(ledgerInvestSubTabProvider.notifier).state = ledgerInvestSubTab;
+  }
+  if (branchIndex != null && branchIndex != prev.branchIndex) {
+    ref.read(shellCurrentBranchProvider.notifier).state = branchIndex;
+    ref.read(shellGoBranchCallbackProvider)?.call(branchIndex);
+  }
+}
+
+/// 从壳层历史栈弹回上一状态（返回 true 表示已消费返回事件）。
+bool popShellNavHistory(WidgetRef ref) {
+  final list = ref.read(shellNavHistoryProvider);
+  if (list.isEmpty) return false;
+  final prev = list.last;
+  ref.read(shellNavHistoryProvider.notifier).state =
+      list.sublist(0, list.length - 1);
+  ref.read(overviewSubTabProvider.notifier).state = prev.overviewSubTab;
+  ref.read(ledgerPrimaryTabProvider.notifier).state = prev.ledgerPrimaryTab;
+  ref.read(ledgerBookSubTabProvider.notifier).state = prev.ledgerBookSubTab;
+  ref.read(ledgerInvestSubTabProvider.notifier).state = prev.ledgerInvestSubTab;
+  final currentBranch = ref.read(shellCurrentBranchProvider);
+  if (prev.branchIndex != currentBranch) {
+    ref.read(shellCurrentBranchProvider.notifier).state = prev.branchIndex;
+    ref.read(shellGoBranchCallbackProvider)?.call(prev.branchIndex);
+  }
+  return true;
+}
+
 /// 顶栏动态左上角标题信息。
 @immutable
 class ShellHeaderInfo {

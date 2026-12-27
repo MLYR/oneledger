@@ -111,8 +111,12 @@ class InvestmentsTabView extends ConsumerWidget {
                 compact: true,
                 labels: const ['股票', '基金', '虚拟货币', '合约'],
                 selectedIndex: investTab,
-                onSelected: (i) =>
-                    ref.read(ledgerInvestSubTabProvider.notifier).state = i,
+                onSelected: (i) => navigateInShell(
+                  ref,
+                  branchIndex: 1,
+                  ledgerPrimaryTab: 1,
+                  ledgerInvestSubTab: i,
+                ),
               ),
               const SizedBox(height: 10),
               if (investTab == 0) ...[

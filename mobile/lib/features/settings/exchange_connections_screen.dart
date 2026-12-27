@@ -173,7 +173,12 @@ class _ExchangeConnectionsScreenState
                           );
                         }
                         return ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            4,
+                            16,
+                            MediaQuery.viewPaddingOf(context).bottom + 28,
+                          ),
                           itemCount: items.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 12),
                           itemBuilder: (_, idx) {

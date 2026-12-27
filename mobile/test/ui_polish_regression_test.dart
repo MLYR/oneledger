@@ -14,9 +14,13 @@ import 'package:oneledger_mobile/features/investments/widgets/position_detail_se
 import 'package:oneledger_mobile/features/overview/overview_models.dart';
 import 'package:oneledger_mobile/features/overview/widgets/overview_cards.dart';
 import 'package:oneledger_mobile/features/overview/widgets/overview_home_hero.dart';
+import 'package:oneledger_mobile/features/overview/widgets/overview_home_sections.dart';
+import 'package:oneledger_mobile/features/overview/widgets/overview_invest_sections.dart';
 import 'package:oneledger_mobile/features/shared/cross_month_calendar.dart';
+import 'package:oneledger_mobile/features/shared/line_curve_chart.dart';
 import 'package:oneledger_mobile/features/shared/optical_state_widgets.dart';
 import 'package:oneledger_mobile/features/shell/settings_screen.dart';
+import 'package:oneledger_mobile/features/shell/shell_state.dart';
 import 'package:oneledger_mobile/ui/theme/optical_theme.dart';
 import 'package:oneledger_mobile/ui/theme/theme_controller.dart';
 
@@ -305,7 +309,6 @@ void main() {
               privacyMode: false,
               refreshing: false,
               onRefresh: () {},
-              onOpenCurve: () {},
             ),
             const SizedBox(height: 12),
             const OverviewKpiGrid(
@@ -349,7 +352,102 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('近 30 日走势'), findsOneWidget);
+    expect(find.text('今日支出'), findsOneWidget);
+    expect(find.text('今日投资收益'), findsOneWidget);
+    expect(find.text('近 30 日走势'), findsNothing);
     expect(find.text('外观与自动同步'), findsOneWidget);
+  });
+
+  test('Curve tooltip keeps 2 decimals and futures route targets tab 3', () {
+    expect(
+      OpticalLineCurveChart.defaultTooltipFormatValue(Decimal.parse('123456.789')),
+      '123,456.79',
+    );
+    expect(investSubTabForAssetClass('CRYPTO_FUTURES'), 3);
+    expect(investSubTabForAssetClass('CRYPTO'), 2);
+    expect(investSubTabForAssetClass('CN_QDII'), 1);
+    expect(investSubTabForAssetClass('CN_STOCK'), 0);
+  });
+
+  testWidgets('HomeAllocationCard renders non-zero bar and InvestDailyPnlDetailCard hides zero PnL items', (tester) async {
+    final allocItems = [
+      AssetAllocationItem(
+        category: 'cash',
+        label: '现金',
+        amount: Decimal.fromInt(30000),
+        ratio: Decimal.parse('0.3'),
+      ),
+      AssetAllocationItem(
+        category: 'CRYPTO_FUTURES',
+        label: '合约',
+        amount: Decimal.fromInt(70000),
+        ratio: Decimal.parse('0.7'),
+      ),
+    ];
+    final weekendPoint = TrendPointData(
+      date: DateTime(2026, 12, 27),
+      netWorth: Decimal.fromInt(100000),
+      cashTotal: Decimal.fromInt(30000),
+      investTotal: Decimal.fromInt(70000),
+      liabilityTotal: Decimal.zero,
+      dailyPnl: Decimal.parse('-53.74'),
+      dailyExpense: Decimal.zero,
+      dailyIncome: Decimal.zero,
+      stockPnl: Decimal.zero,
+      fundPnl: Decimal.zero,
+      cryptoPnl: Decimal.parse('-53.74'),
+      cumulativePnl: Decimal.parse('-53.74'),
+      settlementStatus: 'intraday',
+      items: [
+        DailyHoldingPnlData(
+          symbol: '600519',
+          name: '贵州茅台',
+          assetClass: 'CN_STOCK',
+          category: 'stock',
+          pnlBase: Decimal.zero,
+        ),
+        DailyHoldingPnlData(
+          symbol: 'BN_FUT',
+          name: '币安主账户',
+          assetClass: 'CRYPTO_FUTURES',
+          category: 'crypto',
+          pnlBase: Decimal.parse('-53.74'),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      _wrapNarrow(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HomeAllocationCard(
+              items: allocItems,
+              baseCurrency: 'CNY',
+              privacyMode: false,
+              onTapCategory: (_) {},
+            ),
+            const SizedBox(height: 12),
+            InvestDailyPnlDetailCard(
+              point: weekendPoint,
+              marketFilter: 0,
+              baseCurrency: 'CNY',
+              privacyMode: false,
+              posIdBySym: const {},
+            ),
+          ],
+        ),
+        theme: OpticalThemeData.darkDefault(),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final boxes = tester.widgetList<ColoredBox>(find.byType(ColoredBox));
+    expect(boxes.any((b) => tester.getSize(find.byWidget(b)).height == 10.0), isTrue);
+    expect(find.textContaining('贵州茅台'), findsNothing);
+    expect(find.textContaining('币安主账户'), findsOneWidget);
+    expect(find.text('股票'), findsNothing);
+    expect(find.text('基金'), findsNothing);
+    expect(find.text('虚拟币'), findsOneWidget);
   });
 }

@@ -25,7 +25,7 @@ class LedgerInvestTab extends ConsumerWidget {
             labels: const ['记账', '投资'],
             selectedIndex: primaryTab,
             onSelected: (i) =>
-                ref.read(ledgerPrimaryTabProvider.notifier).state = i,
+                navigateInShell(ref, branchIndex: 1, ledgerPrimaryTab: i),
           ),
         ),
         Expanded(

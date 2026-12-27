@@ -282,9 +282,12 @@ class ExpenseCategoryDrillCard extends ConsumerWidget {
   void _jumpToLedger(WidgetRef ref, {String? id, required String name}) {
     ref.read(ledgerCategoryFilterProvider.notifier).state =
         LedgerCategoryFilter(id: id, name: name);
-    ref.read(ledgerPrimaryTabProvider.notifier).state = 0;
-    ref.read(ledgerBookSubTabProvider.notifier).state = 0;
-    ref.read(shellGoBranchCallbackProvider)?.call(1);
+    navigateInShell(
+      ref,
+      branchIndex: 1,
+      ledgerPrimaryTab: 0,
+      ledgerBookSubTab: 0,
+    );
   }
 }
 

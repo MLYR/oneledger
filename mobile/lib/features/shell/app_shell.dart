@@ -72,6 +72,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
+  void _selectDockTab(int index) {
+    if (!mounted) return;
+    final current = widget.navigationShell.currentIndex;
+    if (index == current) {
+      _goBranch(index);
+      return;
+    }
+    navigateInShell(ref, branchIndex: index);
+  }
+
   void _onLedgerMutation() {
     if (!mounted) return;
     unawaited(refreshOverviewAll(ref));
@@ -80,10 +90,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   void _openQuickEntry(QuickEntryPrefill? prefill) {
     if (!mounted) return;
-    showModalBottomSheet<void>(
+    showOpticalBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => QuickEntrySheet(prefill: prefill),
     );
   }
@@ -95,9 +103,24 @@ class _AppShellState extends ConsumerState<AppShell> {
     final controller = ref.read(themeControllerProvider.notifier);
     final pendingOutbox = ref.watch(pendingOutboxCountProvider).valueOrNull ?? 0;
     final currentIndex = widget.navigationShell.currentIndex;
+    final navHistory = ref.watch(shellNavHistoryProvider);
     final header = resolveShellHeader(currentIndex, ref);
 
-    return Scaffold(
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(shellCurrentBranchProvider) != currentIndex) {
+        ref.read(shellCurrentBranchProvider.notifier).state = currentIndex;
+      }
+    });
+
+    return PopScope(
+      canPop: navHistory.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          popShellNavHistory(ref);
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.transparent,
       extendBody: true,
       body: Stack(
@@ -182,9 +205,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       // 底部方案 C：4 导航槽 + 中央独立 `+` 圆章（短按记一笔，长按直达自动记账中心）。
       bottomNavigationBar: FloatingGlassDock(
         currentIndex: currentIndex,
-        onSelectTab: _goBranch,
+        onSelectTab: _selectDockTab,
         onQuickEntryTap: () => _openQuickEntry(null),
         onQuickEntryLongPress: () => context.push('/settings/auto-bookkeeping'),
+      ),
       ),
     );
   }

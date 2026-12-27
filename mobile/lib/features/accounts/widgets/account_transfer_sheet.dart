@@ -18,10 +18,8 @@ Future<bool> showAccountTransferSheet(
   AccountSummaryItem? toAccount,
   bool isRepayment = false,
 }) async {
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showOpticalBottomSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _AccountTransferSheet(
       accounts: accounts.where((a) => !a.isArchived).toList(growable: false),
       initialFrom: fromAccount,
@@ -165,15 +163,14 @@ class _AccountTransferSheetState extends ConsumerState<_AccountTransferSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final bottom = MediaQuery.viewInsetsOf(context).bottom +
-        MediaQuery.paddingOf(context).bottom;
+    final bottom = opticalSheetBottomPadding(context);
     final from = _find(_fromId);
     final to = _find(_toId);
     final crossCurrency =
         from != null && to != null && from.currency != to.currency;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom + 12),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, bottom),
       child: OpticalSurfaceCard(
         borderRadius: theme.cornerRadius + 4,
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),

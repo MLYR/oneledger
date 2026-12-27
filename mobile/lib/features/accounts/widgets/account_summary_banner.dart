@@ -112,21 +112,31 @@ class AccountSummaryBanner extends StatelessWidget {
               child: totalAbs <= Decimal.zero
                   ? ColoredBox(color: theme.divider)
                   : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (cashFlex > 0)
                           Expanded(
                             flex: cashFlex,
-                            child: ColoredBox(color: theme.finance.income),
+                            child: ColoredBox(
+                              color: theme.finance.income,
+                              child: const SizedBox.expand(),
+                            ),
                           ),
                         if (investFlex > 0)
                           Expanded(
                             flex: investFlex,
-                            child: ColoredBox(color: theme.primary),
+                            child: ColoredBox(
+                              color: theme.primary,
+                              child: const SizedBox.expand(),
+                            ),
                           ),
                         if (debtFlex > 0)
                           Expanded(
                             flex: debtFlex,
-                            child: ColoredBox(color: theme.finance.warning),
+                            child: ColoredBox(
+                              color: theme.finance.warning,
+                              child: const SizedBox.expand(),
+                            ),
                           ),
                       ],
                     ),

@@ -75,11 +75,13 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   }
 
   void _openPositions(AccountSummaryItem acc) {
-    ref.read(ledgerPrimaryTabProvider.notifier).state = 1;
-    ref.read(ledgerInvestSubTabProvider.notifier).state =
-        acc.isExchange ? 2 : 0;
     context.pop();
-    ref.read(shellGoBranchCallbackProvider)?.call(1);
+    navigateInShell(
+      ref,
+      branchIndex: 1,
+      ledgerPrimaryTab: 1,
+      ledgerInvestSubTab: acc.isExchange ? 2 : 0,
+    );
   }
 
   @override
@@ -234,7 +236,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ref.invalidate(accountDetailTxProvider);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          MediaQuery.viewPaddingOf(context).bottom + 28,
+        ),
         children: [
           AccountDetailHeroCard(
             account: account,

@@ -35,9 +35,18 @@ class InvestDailyPnlDetailCard extends ConsumerWidget {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     final filtered = point.items
-        .where((e) => matchesInvestMarket(e.assetClass, marketFilter))
+        .where(
+          (e) =>
+              matchesInvestMarket(e.assetClass, marketFilter) &&
+              e.pnlBase != Decimal.zero,
+        )
         .toList()
       ..sort((a, b) => b.pnlBase.abs().compareTo(a.pnlBase.abs()));
+    final activeCatPills = <(String, Decimal)>[
+      if (point.stockPnl != Decimal.zero) ('股票', point.stockPnl),
+      if (point.fundPnl != Decimal.zero) ('基金', point.fundPnl),
+      if (point.cryptoPnl != Decimal.zero) ('虚拟币', point.cryptoPnl),
+    ];
 
     return OpticalSurfaceCard(
       padding: const EdgeInsets.all(14),
@@ -70,17 +79,31 @@ class InvestDailyPnlDetailCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _CatPill('股票', point.stockPnl, baseCurrency, privacyMode),
-              const SizedBox(width: 6),
-              _CatPill('基金', point.fundPnl, baseCurrency, privacyMode),
-              const SizedBox(width: 6),
-              _CatPill('虚拟币', point.cryptoPnl, baseCurrency, privacyMode),
-            ],
-          ),
-          if (filtered.isNotEmpty) ...[
+          if (activeCatPills.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 0; i < activeCatPills.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  _CatPill(
+                    activeCatPills[i].$1,
+                    activeCatPills[i].$2,
+                    baseCurrency,
+                    privacyMode,
+                  ),
+                ],
+              ],
+            ),
+          ],
+          if (filtered.isEmpty) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                '当日无产生收益的持仓',
+                style: TextStyle(fontSize: 12, color: dimInk),
+              ),
+            ),
+          ] else ...[
             const SizedBox(height: 10),
             for (var i = 0; i < filtered.length; i++) ...[
               if (i > 0) Divider(height: 10, color: theme.divider),
@@ -93,12 +116,13 @@ class InvestDailyPnlDetailCard extends ConsumerWidget {
                     if (pid != null) {
                       context.push('/investments/position/$pid');
                     } else {
-                      final sub = filtered[i].category == 'fund'
-                          ? 1
-                          : (filtered[i].category == 'crypto' ? 2 : 0);
-                      ref.read(ledgerPrimaryTabProvider.notifier).state = 1;
-                      ref.read(ledgerInvestSubTabProvider.notifier).state = sub;
-                      ref.read(shellGoBranchCallbackProvider)?.call(1);
+                      navigateInShell(
+                        ref,
+                        branchIndex: 1,
+                        ledgerPrimaryTab: 1,
+                        ledgerInvestSubTab:
+                            investSubTabForAssetClass(filtered[i].assetClass),
+                      );
                     }
                   },
                   child: Container(
@@ -236,9 +260,13 @@ class InvestHoldingRankingCard extends ConsumerWidget {
                     if (pid != null && pid.isNotEmpty) {
                       context.push('/investments/position/$pid');
                     } else {
-                      ref.read(ledgerPrimaryTabProvider.notifier).state = 1;
-                      ref.read(ledgerInvestSubTabProvider.notifier).state = 0;
-                      ref.read(shellGoBranchCallbackProvider)?.call(1);
+                      navigateInShell(
+                        ref,
+                        branchIndex: 1,
+                        ledgerPrimaryTab: 1,
+                        ledgerInvestSubTab:
+                            investSubTabForAssetClass(items[i].assetClass),
+                      );
                     }
                   },
                   child: Container(

@@ -1,11 +1,16 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
+import '../../investments/investment_providers.dart';
+import '../../ledger/ledger_models.dart';
+import '../../ledger/ledger_providers.dart';
+import '../../ledger/widgets/transaction_detail_sheet.dart';
 import '../../shared/optical_state_widgets.dart';
 import '../../shell/shell_state.dart';
 import '../overview_models.dart';
@@ -42,10 +47,6 @@ class OverviewHomeView extends ConsumerWidget {
             privacyMode: privacy,
             refreshing: refreshing,
             onRefresh: () => refreshOverviewAll(ref, forceRefresh: true),
-            onOpenCurve: () {
-              ref.read(assetViewModeProvider.notifier).state = 1;
-              ref.read(overviewSubTabProvider.notifier).state = 1;
-            },
           ),
           const SizedBox(height: 12),
           _MonthPulseDualCards(
@@ -54,12 +55,13 @@ class OverviewHomeView extends ConsumerWidget {
             overBudgetCount: data.overBudgetCount,
             privacyMode: privacy,
             onTapExpense: () =>
-                ref.read(overviewSubTabProvider.notifier).state = 3,
-            onTapBudget: () {
-              ref.read(ledgerPrimaryTabProvider.notifier).state = 0;
-              ref.read(ledgerBookSubTabProvider.notifier).state = 1;
-              ref.read(shellGoBranchCallbackProvider)?.call(1);
-            },
+                navigateInShell(ref, branchIndex: 0, overviewSubTab: 3),
+            onTapBudget: () => navigateInShell(
+              ref,
+              branchIndex: 1,
+              ledgerPrimaryTab: 0,
+              ledgerBookSubTab: 1,
+            ),
           ),
           const SizedBox(height: 12),
           HomeAllocationCard(
@@ -72,18 +74,20 @@ class OverviewHomeView extends ConsumerWidget {
           HomeRecentTxCard(
             items: data.recentTransactions,
             privacyMode: privacy,
-            onSeeAll: () {
-              ref.read(ledgerPrimaryTabProvider.notifier).state = 0;
-              ref.read(ledgerBookSubTabProvider.notifier).state = 0;
-              ref.read(shellGoBranchCallbackProvider)?.call(1);
-            },
+            onSeeAll: () => navigateInShell(
+              ref,
+              branchIndex: 1,
+              ledgerPrimaryTab: 0,
+              ledgerBookSubTab: 0,
+            ),
+            onTapItem: (item) => _openRecentTxDetail(context, ref, item),
           ),
           const SizedBox(height: 12),
           HomeTopMoversCard(
             items: data.topMovers,
             baseCurrency: data.baseCurrency,
             privacyMode: privacy,
-            onTapMover: (mover) => _jumpToAllocation(ref, mover.assetClass),
+            onTapMover: (mover) => _openMoverDetail(context, ref, mover),
           ),
           if (data.topMovers.isNotEmpty) const SizedBox(height: 12),
           HomeUpcomingRecurringCard(
@@ -106,21 +110,71 @@ class OverviewHomeView extends ConsumerWidget {
   }
 
   /// 资产分布与涨跌榜统一跳路由：现金跳账户 Tab，其余跳「投资」对应子页。
+  Future<void> _openRecentTxDetail(
+    BuildContext context,
+    WidgetRef ref,
+    RecentTxItem item,
+  ) async {
+    final accounts =
+        ref.read(accountsListProvider).valueOrNull ?? const <AccountOption>[];
+    final resolvedAccId = item.accountId ??
+        accounts.where((a) => a.name == item.accountName).firstOrNull?.id ??
+        '';
+    final tx = LedgerTransaction(
+      id: item.id,
+      txType: item.txType,
+      accountId: resolvedAccId,
+      toAccountId: item.toAccountId,
+      categoryId: item.categoryId,
+      amount: item.amount.abs(),
+      currency: item.currency,
+      occurredAt: item.occurredAt.toLocal(),
+      note: item.note,
+      source: item.source,
+      createdAt: item.occurredAt.toLocal(),
+    );
+    final changed = await TransactionDetailSheet.show(context, transaction: tx);
+    if (changed == true) {
+      await refreshOverviewAll(ref);
+    }
+  }
+
+  void _openMoverDetail(
+    BuildContext context,
+    WidgetRef ref,
+    TopMoverItem mover,
+  ) {
+    final cachedPositions =
+        ref.read(positionsProvider).valueOrNull?.items ?? const [];
+    final pid = (mover.positionId != null && mover.positionId!.isNotEmpty)
+        ? mover.positionId!
+        : cachedPositions
+            .where(
+              (p) =>
+                  p.assetId == mover.assetId ||
+                  p.symbol.toUpperCase() == mover.symbol.toUpperCase(),
+            )
+            .firstOrNull
+            ?.positionId;
+    if (pid != null && pid.isNotEmpty) {
+      context.push('/investments/position/$pid');
+      return;
+    }
+    _jumpToAllocation(ref, mover.assetClass);
+  }
+
   void _jumpToAllocation(WidgetRef ref, String assetClass) {
     final upper = assetClass.toUpperCase();
     if (upper == 'CASH') {
-      ref.read(shellGoBranchCallbackProvider)?.call(2);
+      navigateInShell(ref, branchIndex: 2);
       return;
     }
-    final investSub = switch (upper) {
-      'CN_FUND' || 'CN_QDII' => 1,
-      'CRYPTO' => 2,
-      'CRYPTO_FUTURES' => 3,
-      _ => 0,
-    };
-    ref.read(ledgerPrimaryTabProvider.notifier).state = 1;
-    ref.read(ledgerInvestSubTabProvider.notifier).state = investSub;
-    ref.read(shellGoBranchCallbackProvider)?.call(1);
+    navigateInShell(
+      ref,
+      branchIndex: 1,
+      ledgerPrimaryTab: 1,
+      ledgerInvestSubTab: investSubTabForAssetClass(upper),
+    );
   }
 }
 
@@ -256,17 +310,22 @@ class _MonthPulseDualCards extends StatelessWidget {
                     child: SizedBox(
                       height: 5,
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (progressInt > 0)
                             Expanded(
                               flex: progressInt,
-                              child: ColoredBox(color: barColor),
+                              child: ColoredBox(
+                                color: barColor,
+                                child: const SizedBox.expand(),
+                              ),
                             ),
                           if (progressInt < 100)
                             Expanded(
                               flex: 100 - progressInt,
                               child: ColoredBox(
                                 color: theme.divider.withValues(alpha: 0.45),
+                                child: const SizedBox.expand(),
                               ),
                             ),
                         ],

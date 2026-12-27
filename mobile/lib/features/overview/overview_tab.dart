@@ -36,7 +36,7 @@ class OverviewTab extends ConsumerWidget {
             labels: _labels,
             selectedIndex: subTab,
             onSelected: (i) =>
-                ref.read(overviewSubTabProvider.notifier).state = i,
+                navigateInShell(ref, branchIndex: 0, overviewSubTab: i),
           ),
           const SizedBox(height: 12),
           switch (subTab) {
