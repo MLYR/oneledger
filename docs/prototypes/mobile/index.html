@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-pnl="cn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OneLedger 移动端交互原型</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="workbench">
+    <main class="stage">
+      <div class="phone-frame" aria-label="OneLedger 手机原型">
+        <div class="phone-screen" id="phone-screen">
+          <div class="status-bar">
+            <span class="mono">20:38</span>
+            <span class="status-notch" aria-hidden="true"></span>
+            <span class="status-right">5G · 88%</span>
+          </div>
+
+          <header class="app-header" id="app-header"></header>
+          <div class="outbox-banner" id="outbox-banner" hidden></div>
+
+          <div class="page-scroll" id="page-content"></div>
+
+          <nav class="bottom-dock" id="bottom-dock" aria-label="底部主导航"></nav>
+
+          <div class="overlay-layer" id="overlay-layer" hidden></div>
+          <div class="toast-host" id="toast-host" aria-live="polite"></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-head">
+        <div>
+          <div class="inspector-title">原型联动与导览</div>
+          <div class="inspector-sub">假数据 · 2026年10月~12月26日</div>
+        </div>
+        <button type="button" class="btn-xs" id="toggle-inspector">收起</button>
+      </div>
+      <div class="inspector-body" id="inspector-body"></div>
+    </aside>
+    <button type="button" class="inspector-fab" id="open-inspector" hidden>展开导览</button>
+  </div>
+
+  <script defer src="./data.js"></script>
+  <script defer src="./charts.js"></script>
+  <script defer src="./details.js"></script>
+  <script defer src="./app.js"></script>
+</body>
+</html>
