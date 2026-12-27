@@ -1,0 +1,52 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../ui/core/optical_surface.dart';
+import '../../ui/theme/optical_theme.dart';
+import '../shell/shell_state.dart';
+import 'overview_providers.dart';
+import 'views/overview_asset_view.dart';
+import 'views/overview_expense_view.dart';
+import 'views/overview_home_view.dart';
+import 'views/overview_invest_view.dart';
+
+/// 总览主入口 Tab（4 子页：首页 / 总览 / 投资 / 收支，支持下拉强制刷新）。
+class OverviewTab extends ConsumerWidget {
+  const OverviewTab({super.key});
+
+  static const _labels = <String>['首页', '总览', '投资', '收支'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = OpticalTheme.of(context);
+    final subTab = ref.watch(overviewSubTabProvider);
+
+    return RefreshIndicator(
+      color: theme.primary,
+      backgroundColor: theme.surface,
+      onRefresh: () => refreshOverviewAll(ref, forceRefresh: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
+        children: [
+          TravelingGlassTabs(
+            compact: true,
+            labels: _labels,
+            selectedIndex: subTab,
+            onSelected: (i) =>
+                ref.read(overviewSubTabProvider.notifier).state = i,
+          ),
+          const SizedBox(height: 12),
+          switch (subTab) {
+            1 => const OverviewAssetView(),
+            2 => const OverviewInvestView(),
+            3 => const OverviewExpenseView(),
+            _ => const OverviewHomeView(),
+          },
+        ],
+      ),
+    );
+  }
+}

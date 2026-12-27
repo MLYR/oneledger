@@ -1,0 +1,238 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/providers/core_providers.dart';
+import '../shared/date_range_state.dart';
+import 'overview_models.dart';
+import 'overview_repository.dart';
+
+/// 总览仓库 Provider。
+final overviewRepositoryProvider = Provider<OverviewRepository>((ref) {
+  return OverviewRepository(
+    dio: ref.watch(apiDioProvider),
+    database: ref.watch(appDatabaseProvider),
+  );
+});
+
+/// 三个统计子页各自独立的日期范围（默认本月）。
+final assetRangeProvider = StateProvider<DateRangeFilter>(
+  (ref) => DateRangeFilter.forCurrentMonth(),
+);
+final investRangeProvider = StateProvider<DateRangeFilter>(
+  (ref) => DateRangeFilter.forCurrentMonth(),
+);
+final expenseRangeProvider = StateProvider<DateRangeFilter>(
+  (ref) => DateRangeFilter.forCurrentMonth(),
+);
+
+/// 视图切换与筛选状态。
+final assetViewModeProvider = StateProvider<int>((ref) => 0); // 0 日历 / 1 曲线
+final assetMetricFilterProvider = StateProvider<int>((ref) => 0); // 0 全部 / 1 净资产 / 2 投资 / 3 现金
+final investViewModeProvider = StateProvider<int>((ref) => 0); // 0 日历 / 1 曲线
+final investMarketFilterProvider = StateProvider<int>((ref) => 0); // 0 全部 / 1 A股 / 2 美股 / 3 QDII / 4 虚拟币
+final expenseViewModeProvider = StateProvider<int>((ref) => 0); // 0 日历 / 1 曲线
+final expenseCurveModeProvider = StateProvider<int>((ref) => 0); // 0 对比 / 1 支出 / 2 收入 / 3 结余
+final expenseDrillCategoryProvider = StateProvider<String?>((ref) => null);
+
+/// 各子页当前选中的日期。
+final selectedAssetDateProvider = StateProvider<DateTime?>(
+  (ref) => DateRangeFilter.dateOnly(DateTime.now()),
+);
+final selectedInvestDateProvider = StateProvider<DateTime?>(
+  (ref) => DateRangeFilter.dateOnly(DateTime.now()),
+);
+final selectedExpenseDateProvider = StateProvider<DateTime?>(
+  (ref) => DateRangeFilter.dateOnly(DateTime.now()),
+);
+
+/// 是否正在执行手动强刷行情（用于 Hero 右上按钮旋转指示）。
+final overviewRefreshingProvider = StateProvider<bool>((ref) => false);
+
+/// 首页总览 Notifier：Drift 缓存首帧秒开，后台静默刷新，支持强制刷新。
+class OverviewTodayNotifier extends AsyncNotifier<DashboardTodayData> {
+  @override
+  Future<DashboardTodayData> build() async {
+    final repo = ref.watch(overviewRepositoryProvider);
+    var alive = true;
+    ref.onDispose(() => alive = false);
+
+    final cached = await repo.readCachedToday();
+    if (cached != null) {
+      unawaited(_revalidate(repo, () => alive));
+      return cached;
+    }
+    return repo.fetchToday(forceRefresh: false);
+  }
+
+  Future<void> _revalidate(
+    OverviewRepository repo,
+    bool Function() isAlive,
+  ) async {
+    try {
+      final fresh = await repo.fetchToday(forceRefresh: false);
+      if (isAlive()) state = AsyncData(fresh);
+    } catch (_) {
+      // 保留本地缓存展示，弱网不覆盖错误页
+    }
+  }
+
+  Future<void> refresh({bool forceRefresh = false}) async {
+    final repo = ref.read(overviewRepositoryProvider);
+    final prev = state.valueOrNull;
+    try {
+      final fresh = await repo.fetchToday(forceRefresh: forceRefresh);
+      state = AsyncData(fresh);
+    } catch (e, st) {
+      if (prev != null) {
+        state = AsyncData(prev);
+      } else {
+        state = AsyncError(e, st);
+      }
+    }
+  }
+}
+
+final overviewTodayProvider =
+    AsyncNotifierProvider<OverviewTodayNotifier, DashboardTodayData>(
+  OverviewTodayNotifier.new,
+);
+
+/// 通用区间统计缓存优先 Notifier，避免三段重复逻辑。
+abstract class _RangeStatsNotifier<T> extends AsyncNotifier<T> {
+  DateRangeFilter readRange();
+  Future<T?> readCache(OverviewRepository repo, DateRangeFilter range);
+  Future<T> fetchRemote(OverviewRepository repo, DateRangeFilter range);
+
+  @override
+  Future<T> build() async {
+    final repo = ref.watch(overviewRepositoryProvider);
+    final range = readRange();
+    var alive = true;
+    ref.onDispose(() => alive = false);
+
+    final cached = await readCache(repo, range);
+    if (cached != null) {
+      unawaited(() async {
+        try {
+          final fresh = await fetchRemote(repo, range);
+          if (alive) state = AsyncData(fresh);
+        } catch (_) {
+          // 保留缓存兜底
+        }
+      }());
+      return cached;
+    }
+    return fetchRemote(repo, range);
+  }
+
+  Future<void> refresh() async {
+    final repo = ref.read(overviewRepositoryProvider);
+    final range = readRange();
+    final prev = state.valueOrNull;
+    try {
+      final fresh = await fetchRemote(repo, range);
+      state = AsyncData(fresh);
+    } catch (e, st) {
+      if (prev != null) {
+        state = AsyncData(prev);
+      } else {
+        state = AsyncError(e, st);
+      }
+    }
+  }
+}
+
+class AssetTrendsNotifier extends _RangeStatsNotifier<DashboardTrendsData> {
+  @override
+  DateRangeFilter readRange() => ref.watch(assetRangeProvider);
+
+  @override
+  Future<DashboardTrendsData?> readCache(
+    OverviewRepository repo,
+    DateRangeFilter range,
+  ) =>
+      repo.readCachedTrends(range);
+
+  @override
+  Future<DashboardTrendsData> fetchRemote(
+    OverviewRepository repo,
+    DateRangeFilter range,
+  ) =>
+      repo.fetchTrends(range);
+}
+
+class InvestStatsNotifier extends _RangeStatsNotifier<DashboardTrendsData> {
+  @override
+  DateRangeFilter readRange() => ref.watch(investRangeProvider);
+
+  @override
+  Future<DashboardTrendsData?> readCache(
+    OverviewRepository repo,
+    DateRangeFilter range,
+  ) =>
+      repo.readCachedInvestStats(range);
+
+  @override
+  Future<DashboardTrendsData> fetchRemote(
+    OverviewRepository repo,
+    DateRangeFilter range,
+  ) =>
+      repo.fetchInvestmentStats(range);
+}
+
+class ExpenseStatsNotifier extends _RangeStatsNotifier<DashboardExpensesData> {
+  @override
+  DateRangeFilter readRange() => ref.watch(expenseRangeProvider);
+
+  @override
+  Future<DashboardExpensesData?> readCache(
+    OverviewRepository repo,
+    DateRangeFilter range,
+  ) =>
+      repo.readCachedExpenses(range);
+
+  @override
+  Future<DashboardExpensesData> fetchRemote(
+    OverviewRepository repo,
+    DateRangeFilter range,
+  ) =>
+      repo.fetchExpenses(range);
+}
+
+final assetTrendsProvider =
+    AsyncNotifierProvider<AssetTrendsNotifier, DashboardTrendsData>(
+  AssetTrendsNotifier.new,
+);
+
+final investStatsProvider =
+    AsyncNotifierProvider<InvestStatsNotifier, DashboardTrendsData>(
+  InvestStatsNotifier.new,
+);
+
+final expenseStatsProvider =
+    AsyncNotifierProvider<ExpenseStatsNotifier, DashboardExpensesData>(
+  ExpenseStatsNotifier.new,
+);
+
+/// 并发刷新全部总览与统计子页数据。
+Future<void> refreshOverviewAll(
+  WidgetRef ref, {
+  bool forceRefresh = false,
+}) async {
+  ref.read(overviewRefreshingProvider.notifier).state = true;
+  try {
+    await Future.wait<void>([
+      ref
+          .read(overviewTodayProvider.notifier)
+          .refresh(forceRefresh: forceRefresh),
+      ref.read(assetTrendsProvider.notifier).refresh(),
+      ref.read(investStatsProvider.notifier).refresh(),
+      ref.read(expenseStatsProvider.notifier).refresh(),
+    ]);
+  } finally {
+    if (ref.context.mounted) {
+      ref.read(overviewRefreshingProvider.notifier).state = false;
+    }
+  }
+}

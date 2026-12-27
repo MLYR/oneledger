@@ -1,0 +1,289 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../ui/surfaces/optical_surface_card.dart';
+import '../../../ui/theme/optical_theme.dart';
+import '../../shared/optical_state_widgets.dart';
+
+export 'overview_format.dart';
+
+/// 估算/待还/休市等紧凑语义徽标。
+class OverviewBadge extends StatelessWidget {
+  const OverviewBadge({
+    super.key,
+    required this.label,
+    this.color,
+    this.solid = false,
+  });
+
+  final String label;
+  final Color? color;
+  final bool solid;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final tone = color ?? theme.primary;
+    final solidFg = Color(OpticalColorMath.onColorArgb(tone.toARGB32()));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: solid ? tone : tone.withValues(alpha: theme.isDark ? 0.2 : 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: solid
+            ? null
+            : Border.all(color: tone.withValues(alpha: 0.35), width: 0.8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          height: 1.1,
+          color: solid ? solidFg : tone,
+        ),
+      ),
+    );
+  }
+}
+
+/// 2×2 紧凑 KPI 数据格数据模型。
+@immutable
+class OverviewKpiItem {
+  const OverviewKpiItem({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.subtitle,
+    this.badge,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final String? subtitle;
+  final String? badge;
+}
+
+/// 2×2 紧凑 KPI 卡片网格（同行等高对齐）。
+class OverviewKpiGrid extends StatelessWidget {
+  const OverviewKpiGrid({
+    super.key,
+    required this.items,
+  });
+
+  final List<OverviewKpiItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _KpiCell(item: items[i], theme: theme)),
+                const SizedBox(width: 8),
+                if (i + 1 < items.length)
+                  Expanded(child: _KpiCell(item: items[i + 1], theme: theme))
+                else
+                  const Expanded(child: SizedBox.shrink()),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _KpiCell extends StatelessWidget {
+  const _KpiCell({required this.item, required this.theme});
+
+  final OverviewKpiItem item;
+  final OpticalThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    return OpticalSurfaceCard(
+      flat: true,
+      borderRadius: (theme.cardCornerRadius - 4).clamp(10.0, 16.0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: dimInk),
+                ),
+              ),
+              if (item.badge != null) ...[
+                const SizedBox(width: 4),
+                OverviewBadge(label: item.badge!, color: theme.finance.warning),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              item.value,
+              style: theme.monoStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: item.valueColor ?? theme.text,
+              ),
+            ),
+          ),
+          if (item.subtitle != null && item.subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              item.subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: dimInk),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 筛选胶囊按钮（复用全局 [OpticalFilterPill]）。
+class OverviewPillChip extends StatelessWidget {
+  const OverviewPillChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OpticalFilterPill(
+      label: label,
+      selected: selected,
+      onTap: onTap,
+    );
+  }
+}
+
+/// 区块标题栏 + 可选右侧跳转链接。
+class OverviewSectionHeader extends StatelessWidget {
+  const OverviewSectionHeader({
+    super.key,
+    required this.title,
+    this.trailingLabel,
+    this.onTrailingTap,
+  });
+
+  final String title;
+  final String? trailingLabel;
+  final VoidCallback? onTrailingTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: theme.text,
+            ),
+          ),
+        ),
+        if (trailingLabel != null && onTrailingTap != null)
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTrailingTap,
+              borderRadius: BorderRadius.circular(999),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      trailingLabel!,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.primaryOnSurface,
+                      ),
+                    ),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 13,
+                      color: theme.primaryOnSurface,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 统一的加载骨架 / 异常重试 / 空状态容器。
+class OverviewStateBox extends StatelessWidget {
+  const OverviewStateBox.loading({super.key, this.message = '正在加载数据...'})
+      : isLoading = true,
+        isError = false,
+        onRetry = null;
+
+  const OverviewStateBox.error({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  })  : isLoading = false,
+        isError = true;
+
+  const OverviewStateBox.empty({super.key, required this.message})
+      : isLoading = false,
+        isError = false,
+        onRetry = null;
+
+  final String message;
+  final bool isLoading;
+  final bool isError;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return OpticalSkeletonView(
+        preset: OpticalSkeletonPreset.analyticsPage,
+        caption: message,
+      );
+    }
+    if (isError && onRetry != null) {
+      return OpticalErrorStateCard(
+        message: message,
+        onRetry: onRetry!,
+      );
+    }
+    return OpticalEmptyStateCard(title: message);
+  }
+}
