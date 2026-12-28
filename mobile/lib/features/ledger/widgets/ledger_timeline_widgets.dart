@@ -104,9 +104,8 @@ class LedgerWeekGroupCard extends StatelessWidget {
                   ),
                   AnimatedRotation(
                     turns: collapsed ? -0.25 : 0,
-                    duration: OpticalTheme.motionOff(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 160),
+                    duration: OpticalMotion.resolveFeedback(context),
+                    curve: OpticalMotion.standardCurve,
                     child: Icon(
                       LucideIcons.chevronDown,
                       size: 18,
@@ -117,21 +116,27 @@ class LedgerWeekGroupCard extends StatelessWidget {
               ),
             ),
           ),
-          if (!collapsed) ...[
-            Divider(height: 1, thickness: 0.8, color: theme.divider),
-            for (var dIdx = 0; dIdx < week.days.length; dIdx++) ...[
-              if (dIdx > 0)
-                Divider(height: 1, thickness: 0.6, color: theme.divider),
-              _DayBlock(
-                day: week.days[dIdx],
-                baseCurrency: baseCurrency,
-                privacyMode: privacyMode,
-                accountNames: accountNames,
-                categories: categories,
-                onTapTransaction: onTapTransaction,
-              ),
-            ],
-          ],
+          OpticalExpandable(
+            expanded: !collapsed,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Divider(height: 1, thickness: 0.8, color: theme.divider),
+                for (var dIdx = 0; dIdx < week.days.length; dIdx++) ...[
+                  if (dIdx > 0)
+                    Divider(height: 1, thickness: 0.6, color: theme.divider),
+                  _DayBlock(
+                    day: week.days[dIdx],
+                    baseCurrency: baseCurrency,
+                    privacyMode: privacyMode,
+                    accountNames: accountNames,
+                    categories: categories,
+                    onTapTransaction: onTapTransaction,
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

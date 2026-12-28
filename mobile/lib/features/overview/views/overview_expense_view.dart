@@ -7,10 +7,10 @@ import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
 import '../../shared/cross_month_calendar.dart';
-import '../../shared/date_range_bar.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/line_curve_chart.dart';
 import '../../shared/optical_state_widgets.dart';
+import '../../shared/stats_date_range_bar.dart';
 import '../../shell/shell_state.dart';
 import '../overview_models.dart';
 import '../overview_providers.dart';
@@ -37,9 +37,8 @@ class OverviewExpenseView extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DateRangeBar(
+        StatsDateRangeBar(
           filter: range,
-          presets: DateRangePreset.statsPresets,
           onChanged: (next) {
             ref.read(expenseRangeProvider.notifier).state = next;
             ref.read(expenseDrillCategoryProvider.notifier).state = null;
@@ -51,24 +50,33 @@ class OverviewExpenseView extends ConsumerWidget {
           },
         ),
         const SizedBox(height: 12),
-        if (data == null && asyncData.isLoading)
-          const OverviewStateBox.loading(message: '正在加载收支统计...')
-        else if (data == null && asyncData.hasError)
-          OverviewStateBox.error(
-            message: formatFriendlyError(asyncData.error!),
-            onRetry: () => ref.read(expenseStatsProvider.notifier).refresh(),
-          )
-        else if (data != null)
-          _ExpenseBody(
-            data: data,
-            range: range,
-            viewMode: viewMode,
-            curveMode: curveMode,
-            drillCategory: drillCategory,
-            selectedDate: selectedDate,
-            privacyMode: privacy,
-            isRefreshing: isRefreshing,
+        OpticalFadeThrough(
+          contentKey: ValueKey(
+            data != null
+                ? 'expense_ready'
+                : (asyncData.hasError ? 'expense_error' : 'expense_loading'),
           ),
+          child: data == null && asyncData.isLoading
+              ? const OverviewStateBox.loading(message: '正在加载收支统计...')
+              : data == null && asyncData.hasError
+                  ? OverviewStateBox.error(
+                      message: formatFriendlyError(asyncData.error!),
+                      onRetry: () =>
+                          ref.read(expenseStatsProvider.notifier).refresh(),
+                    )
+                  : data != null
+                      ? _ExpenseBody(
+                          data: data,
+                          range: range,
+                          viewMode: viewMode,
+                          curveMode: curveMode,
+                          drillCategory: drillCategory,
+                          selectedDate: selectedDate,
+                          privacyMode: privacy,
+                          isRefreshing: isRefreshing,
+                        )
+                      : const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -120,6 +128,9 @@ class _ExpenseBody extends ConsumerWidget {
                 fractionDigits: 0,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: data.totalExpense,
+              rollingCurrency: data.baseCurrency,
+              privacyMode: privacyMode,
               subtitle: '共 ${data.txCount} 笔',
             ),
             OverviewKpiItem(
@@ -130,6 +141,9 @@ class _ExpenseBody extends ConsumerWidget {
                 fractionDigits: 0,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: data.totalIncome,
+              rollingCurrency: data.baseCurrency,
+              privacyMode: privacyMode,
               valueColor: theme.finance.income,
             ),
             OverviewKpiItem(
@@ -141,6 +155,10 @@ class _ExpenseBody extends ConsumerWidget {
                 showPlus: true,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: data.netCashflow,
+              rollingCurrency: data.baseCurrency,
+              rollingShowPlus: true,
+              privacyMode: privacyMode,
               valueColor: data.netCashflow >= Decimal.zero
                   ? theme.finance.income
                   : theme.text,
@@ -158,93 +176,106 @@ class _ExpenseBody extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        if (viewMode == 0)
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            child: CrossMonthCalendar(
-              year: range.calendarYear,
-              month: range.calendarMonth,
-              selectedDate: activeDate,
-              maxMonth: DateTime.now(),
-              privacyMode: privacyMode,
-              isLoading: isRefreshing,
-              cells: _buildCalendarCells(daily),
-              onShiftMonth: (delta) {
-                final next = range.shiftMonth(delta);
-                ref.read(expenseRangeProvider.notifier).state = next;
-                if (!next.isAll) {
-                  ref.read(expenseDrillCategoryProvider.notifier).state = null;
-                  ref.read(selectedExpenseDateProvider.notifier).state =
-                      next.end;
-                }
-              },
-              onSelectDate: (date, isOtherMonth) {
-                ref.read(selectedExpenseDateProvider.notifier).state = date;
-                if (isOtherMonth) {
-                  ref.read(expenseRangeProvider.notifier).state = range.isAll
-                      ? range.copyWith(
-                          calendarYear: date.year,
-                          calendarMonth: date.month,
-                        )
-                      : DateRangeFilter.forMonth(date.year, date.month);
-                  if (!range.isAll) {
-                    ref.read(expenseDrillCategoryProvider.notifier).state =
-                        null;
-                  }
-                }
-              },
-            ),
-          )
-        else
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+        OpticalFadeThrough(
+          contentKey: ValueKey('expense_view_$viewMode'),
+          child: viewMode == 0
+              ? OpticalSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 10,
+                  ),
+                  child: CrossMonthCalendar(
+                    year: range.calendarYear,
+                    month: range.calendarMonth,
+                    selectedDate: activeDate,
+                    maxMonth: DateTime.now(),
+                    privacyMode: privacyMode,
+                    isLoading: isRefreshing,
+                    cells: _buildCalendarCells(daily),
+                    onShiftMonth: (delta) {
+                      final next = range.shiftMonth(delta);
+                      ref.read(expenseRangeProvider.notifier).state = next;
+                      if (!next.isAll) {
+                        ref.read(expenseDrillCategoryProvider.notifier).state =
+                            null;
+                        ref.read(selectedExpenseDateProvider.notifier).state =
+                            next.end;
+                      }
+                    },
+                    onSelectDate: (date, isOtherMonth) {
+                      ref.read(selectedExpenseDateProvider.notifier).state =
+                          date;
+                      if (isOtherMonth) {
+                        ref.read(expenseRangeProvider.notifier).state =
+                            range.isAll
+                                ? range.copyWith(
+                                    calendarYear: date.year,
+                                    calendarMonth: date.month,
+                                  )
+                                : DateRangeFilter.forMonth(
+                                    date.year,
+                                    date.month,
+                                  );
+                        if (!range.isAll) {
+                          ref
+                              .read(expenseDrillCategoryProvider.notifier)
+                              .state = null;
+                        }
+                      }
+                    },
+                  ),
+                )
+              : OpticalSurfaceCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final entry in const [
-                        (0, '收支对比'),
-                        (1, '仅看支出'),
-                        (2, '仅看收入'),
-                        (3, '日结余'),
-                      ]) ...[
-                        if (entry.$1 > 0) const SizedBox(width: 6),
-                        OverviewPillChip(
-                          label: entry.$2,
-                          selected: curveMode == entry.$1,
-                          onTap: () => ref
-                              .read(expenseCurveModeProvider.notifier)
-                              .state = entry.$1,
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final entry in const [
+                              (0, '收支对比'),
+                              (1, '仅看支出'),
+                              (2, '仅看收入'),
+                              (3, '日结余'),
+                            ]) ...[
+                              if (entry.$1 > 0) const SizedBox(width: 6),
+                              OverviewPillChip(
+                                label: entry.$2,
+                                selected: curveMode == entry.$1,
+                                onTap: () => ref
+                                    .read(expenseCurveModeProvider.notifier)
+                                    .state = entry.$1,
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
+                      ),
+                      const SizedBox(height: 10),
+                      OpticalLineCurveChart(
+                        height: 196,
+                        privacyMode: privacyMode,
+                        labels: daily
+                            .map((p) => DateRangeFilter.formatMd(p.date))
+                            .toList(growable: false),
+                        series: _buildSeries(theme, daily),
+                        refLine: curveMode == 3
+                            ? CurveRefLine(value: Decimal.zero, label: '0')
+                            : null,
+                        selectedIndex: _selectedIndex(daily, activeYmd),
+                        onSelectIndex: (idx) {
+                          if (idx >= 0 && idx < daily.length) {
+                            ref
+                                .read(selectedExpenseDateProvider.notifier)
+                                .state = daily[idx].date;
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                OpticalLineCurveChart(
-                  height: 196,
-                  privacyMode: privacyMode,
-                  labels: daily
-                      .map((p) => DateRangeFilter.formatMd(p.date))
-                      .toList(growable: false),
-                  series: _buildSeries(theme, daily),
-                  refLine: curveMode == 3
-                      ? CurveRefLine(value: Decimal.zero, label: '0')
-                      : null,
-                  selectedIndex: _selectedIndex(daily, activeYmd),
-                  onSelectIndex: (idx) {
-                    if (idx >= 0 && idx < daily.length) {
-                      ref.read(selectedExpenseDateProvider.notifier).state =
-                          daily[idx].date;
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
+        ),
         const SizedBox(height: 10),
         ExpenseSelectedDayCard(
           date: activeDate,

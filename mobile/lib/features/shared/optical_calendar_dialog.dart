@@ -146,7 +146,6 @@ class _OpticalCalendarDialogState extends State<_OpticalCalendarDialog> {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim, hero: true);
-    final motionOff = OpticalTheme.motionOff(context);
     final today = DateRangeFilter.dateOnly(DateTime.now());
     final preview = widget.isRange
         ? (_start == null
@@ -240,12 +239,15 @@ class _OpticalCalendarDialogState extends State<_OpticalCalendarDialog> {
                 },
                 child: ClipRect(
                   child: AnimatedSwitcher(
-                    duration: motionOff ? Duration.zero : const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
+                    duration: OpticalMotion.resolveAxisIn(context),
+                    reverseDuration: OpticalMotion.resolveAxisOut(context),
+                    switchInCurve: OpticalMotion.enterCurve,
+                    switchOutCurve: OpticalMotion.exitCurve,
                     transitionBuilder: (child, anim) {
-                      final key = child.key;
-                      final isIncoming = key == ValueKey('$_year-$_month');
+                      if (!OpticalMotion.spatialAllowed(context)) {
+                        return FadeTransition(opacity: anim, child: child);
+                      }
+                      final isIncoming = child.key == ValueKey('$_year-$_month');
                       final offset = isIncoming
                           ? Offset(0.18 * _slideDir, 0)
                           : Offset(-0.18 * _slideDir, 0);

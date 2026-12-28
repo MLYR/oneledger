@@ -234,7 +234,6 @@ class _HeaderViewModeToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final motionOff = OpticalTheme.motionOff(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
 
     Widget buildOption(int index, IconData icon, String label) {
@@ -253,9 +252,8 @@ class _HeaderViewModeToggle extends StatelessWidget {
               onChanged(index);
             },
             child: AnimatedContainer(
-              duration:
-                  motionOff ? Duration.zero : const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
+              duration: OpticalMotion.resolveFeedback(context),
+              curve: OpticalMotion.standardCurve,
               height: 32,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(

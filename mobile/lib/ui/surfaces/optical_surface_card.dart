@@ -5,7 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../glass/optical_feature_lens.dart';
+import '../motion/motion_tokens.dart';
 import '../motion/optical_breathing_rim.dart';
+import '../motion/optical_transitions.dart';
 import '../theme/optical_tokens.dart';
 
 /// 光学焦点卡片共享单层裁切底材；普通列表不分配滤镜、不捕获纹理、不复制光场。
@@ -212,19 +214,14 @@ class _OpticalDisclosureState extends State<OpticalDisclosure> {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final ink = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
-    final duration = OpticalTheme.motionOff(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
-    final details = _open
-        ? Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(56, 0, 18, 16),
-            child: Text(
-              widget.detail,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: ink, height: 1.6),
-            ),
-          )
-        : const SizedBox.shrink();
+    final details = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(56, 0, 18, 16),
+      child: Text(
+        widget.detail,
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: ink, height: 1.6),
+      ),
+    );
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -283,8 +280,8 @@ class _OpticalDisclosureState extends State<OpticalDisclosure> {
                   ),
                   AnimatedRotation(
                     turns: _open ? .5 : 0,
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
+                    duration: OpticalMotion.resolveFeedback(context),
+                    curve: OpticalMotion.standardCurve,
                     child: Icon(
                       LucideIcons.chevronDown,
                       color: ink,
@@ -296,15 +293,7 @@ class _OpticalDisclosureState extends State<OpticalDisclosure> {
             ),
           ),
         ),
-        if (duration == Duration.zero)
-          details
-        else
-          AnimatedSize(
-            duration: duration,
-            alignment: Alignment.topCenter,
-            curve: Curves.easeOutCubic,
-            child: details,
-          ),
+        OpticalExpandable(expanded: _open, child: details),
       ],
     );
     if (widget.embedded) return body;

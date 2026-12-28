@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 import 'date_range_state.dart';
@@ -114,7 +115,7 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
-    final motionOff = OpticalTheme.motionOff(context);
+    final allowSpatial = OpticalMotion.spatialAllowed(context);
     final refToday = DateRangeFilter.dateOnly(widget.today ?? DateTime.now());
     final selected = widget.selectedDate != null
         ? DateRangeFilter.dateOnly(widget.selectedDate!)
@@ -136,20 +137,22 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
               onTap: () => _triggerShift(-1),
             ),
             AnimatedSwitcher(
-              duration:
-                  motionOff ? Duration.zero : const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, anim) => FadeTransition(
-                opacity: anim,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: Offset(0.12 * _slideDir, 0),
-                    end: Offset.zero,
-                  ).animate(anim),
-                  child: child,
-                ),
-              ),
+              duration: OpticalMotion.resolveAxisIn(context),
+              reverseDuration: OpticalMotion.resolveAxisOut(context),
+              switchInCurve: OpticalMotion.enterCurve,
+              switchOutCurve: OpticalMotion.exitCurve,
+              transitionBuilder: (child, anim) => !allowSpatial
+                  ? FadeTransition(opacity: anim, child: child)
+                  : FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: Offset(0.12 * _slideDir, 0),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: child,
+                      ),
+                    ),
               child: Text(
                 '${widget.year}年${widget.month}月',
                 key: monthKey,
@@ -189,8 +192,7 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
         SizedBox(
           height: 2,
           child: AnimatedSwitcher(
-            duration:
-                motionOff ? Duration.zero : const Duration(milliseconds: 180),
+            duration: OpticalMotion.resolveFeedback(context),
             child: widget.isLoading
                 ? ClipRRect(
                     key: const ValueKey('cal_loading'),
@@ -216,16 +218,14 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
           },
           child: ClipRect(
             child: AnimatedSize(
-              duration:
-                  motionOff ? Duration.zero : const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
+              duration: allowSpatial ? OpticalMotion.axisIn : Duration.zero,
+              curve: OpticalMotion.enterCurve,
               alignment: Alignment.topCenter,
               child: AnimatedSwitcher(
-                duration: motionOff
-                    ? Duration.zero
-                    : const Duration(milliseconds: 260),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
+                duration: OpticalMotion.resolveAxisIn(context),
+                reverseDuration: OpticalMotion.resolveAxisOut(context),
+                switchInCurve: OpticalMotion.enterCurve,
+                switchOutCurve: OpticalMotion.exitCurve,
                 layoutBuilder: (currentChild, previousChildren) => Stack(
                   alignment: Alignment.topCenter,
                   children: [
@@ -234,10 +234,13 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
                   ],
                 ),
                 transitionBuilder: (child, anim) {
+                  if (!allowSpatial) {
+                    return FadeTransition(opacity: anim, child: child);
+                  }
                   final incoming = child.key == monthKey;
                   final begin = incoming
-                      ? Offset(0.26 * _slideDir, 0)
-                      : Offset(-0.26 * _slideDir, 0);
+                      ? Offset(0.24 * _slideDir, 0)
+                      : Offset(-0.24 * _slideDir, 0);
                   return FadeTransition(
                     opacity: anim,
                     child: SlideTransition(

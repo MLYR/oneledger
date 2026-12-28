@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../motion/motion_tokens.dart';
 import '../theme/optical_tokens.dart';
 import 'dock_optics.dart';
 
@@ -109,6 +110,7 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
     final labels = widget.labels;
     if (labels.isEmpty) return const SizedBox.shrink();
     final still = widget.reduceMotion || OpticalTheme.motionOff(context);
+    final elastic = !still && OpticalTheme.elasticOf(context);
     final optics = DockOptics.of(
       context,
       enabled: widget.enabled && !still && widget.refractionEnabled,
@@ -296,8 +298,8 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
                         tween: Tween(end: target),
                         duration: still || _dragging || target < 0 || index < 0
                             ? Duration.zero
-                            : DockOptics.travelTime,
-                        curve: DockOptics.travel,
+                            : (elastic ? DockOptics.travelTime : OpticalMotion.axisIn),
+                        curve: elastic ? DockOptics.travel : OpticalMotion.enterCurve,
                         builder: (context, position, _) {
                           final lifted = liquid &&
                               target >= 0 &&
@@ -341,7 +343,7 @@ class _TravelingGlassTabsState extends State<TravelingGlassTabs> {
         bool slides(Offset point) =>
             !narrow || (pitch <= viewport - 48 && slot(point).round() == index);
         final interactive = prism.ElasticPress(
-          enabled: liquid && !narrow,
+          enabled: liquid && !narrow && elastic,
           pullPastEdges: true,
           child: Listener(
             onPointerDown: (event) {

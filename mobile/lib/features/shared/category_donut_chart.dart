@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/money/money_utils.dart';
+import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 import 'line_curve_chart.dart';
@@ -53,8 +54,6 @@ class OpticalDonutChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
-    // 遵循全局减动效设置，关闭动画时直接切换高亮半径。
-    final motionOff = OpticalTheme.motionOff(context);
     final positive =
         slices.where((s) => s.value > Decimal.zero).toList(growable: false);
     final total =
@@ -135,9 +134,8 @@ class OpticalDonutChart extends StatelessWidget {
                     },
                   ),
                 ),
-                duration: motionOff
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
+                duration: OpticalMotion.resolveState(context),
+                curve: OpticalMotion.enterCurve,
               ),
               IgnorePointer(
                 child: Padding(

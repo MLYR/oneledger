@@ -39,12 +39,15 @@ class OverviewTab extends ConsumerWidget {
                 navigateInShell(ref, branchIndex: 0, overviewSubTab: i),
           ),
           const SizedBox(height: 12),
-          switch (subTab) {
-            1 => const OverviewAssetView(),
-            2 => const OverviewInvestView(),
-            3 => const OverviewExpenseView(),
-            _ => const OverviewHomeView(),
-          },
+          OpticalAxisSwitcher(
+            index: subTab,
+            child: switch (subTab) {
+              1 => const OverviewAssetView(),
+              2 => const OverviewInvestView(),
+              3 => const OverviewExpenseView(),
+              _ => const OverviewHomeView(),
+            },
+          ),
         ],
       ),
     );

@@ -4,9 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../ui/glass/traveling_glass_tabs.dart';
-import '../../ui/overlays/optical_overlays.dart';
-import '../../ui/surfaces/optical_page_bar.dart';
+import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_tokens.dart';
 import '../../ui/theme/theme_controller.dart';
 import 'widgets/studio_controls.dart';
@@ -155,30 +153,33 @@ class _ThemeStudioScreenState extends ConsumerState<ThemeStudioScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 32),
                     children: [
-                      switch (_activeTab) {
-                        AppearanceTab.palette => ThemePaletteTab(
-                            glassGroup: _glassGroup,
-                            settings: settings,
-                            controller: controller,
-                            canRefract: canRefract,
-                          ),
-                        AppearanceTab.backdrop => ThemeBackdropTab(
-                            glassGroup: _glassGroup,
-                            settings: settings,
-                            controller: controller,
-                            canRefract: canRefract,
-                            onPickWallpaper: () => _pickWallpaper(controller),
-                            onToast: _showToast,
-                          ),
-                        AppearanceTab.material => ThemeMaterialTab(
-                            glassGroup: _glassGroup,
-                            settings: settings,
-                            controller: controller,
-                            canRefract: canRefract,
-                            onImportJson: () => _handleImportJson(controller),
-                            onExportJson: () => _handleExportJson(controller),
-                          ),
-                      },
+                      OpticalAxisSwitcher(
+                        index: _activeTab.index,
+                        child: switch (_activeTab) {
+                          AppearanceTab.palette => ThemePaletteTab(
+                              glassGroup: _glassGroup,
+                              settings: settings,
+                              controller: controller,
+                              canRefract: canRefract,
+                            ),
+                          AppearanceTab.backdrop => ThemeBackdropTab(
+                              glassGroup: _glassGroup,
+                              settings: settings,
+                              controller: controller,
+                              canRefract: canRefract,
+                              onPickWallpaper: () => _pickWallpaper(controller),
+                              onToast: _showToast,
+                            ),
+                          AppearanceTab.material => ThemeMaterialTab(
+                              glassGroup: _glassGroup,
+                              settings: settings,
+                              controller: controller,
+                              canRefract: canRefract,
+                              onImportJson: () => _handleImportJson(controller),
+                              onExportJson: () => _handleExportJson(controller),
+                            ),
+                        },
+                      ),
                     ],
                   ),
                 ),

@@ -74,6 +74,40 @@ void main() {
       expect(custom.preset, DateRangePreset.custom);
       expect(custom.startYmd, '2026-12-05');
       expect(custom.endYmd, '2026-12-20');
+      expect(custom.fullRangeLabel, '2026.12.05-2026.12.20');
+      expect(custom.modeBadge, '自定义');
+
+      // 按周（周一至周日，本周自动截断至 today）。
+      final thisWeek = DateRangeFilter.forWeek(today, today: today);
+      expect(thisWeek.preset, DateRangePreset.week);
+      expect(thisWeek.startYmd, '2026-12-21');
+      expect(thisWeek.endYmd, '2026-12-26');
+      expect(thisWeek.modeBadge, '按周');
+      expect(thisWeek.fullRangeLabel, '2026.12.21-2026.12.26');
+
+      final pastWeek = DateRangeFilter.forWeek(DateTime(2026, 12, 16), today: today);
+      expect(pastWeek.startYmd, '2026-12-14');
+      expect(pastWeek.endYmd, '2026-12-20');
+
+      // 按年（当年截断至 today，往年完整 12-31）。
+      final thisYear = DateRangeFilter.forYear(2026, today: today);
+      expect(thisYear.preset, DateRangePreset.year);
+      expect(thisYear.startYmd, '2026-01-01');
+      expect(thisYear.endYmd, '2026-12-26');
+      expect(thisYear.modeBadge, '按年');
+
+      final pastYear = DateRangeFilter.forYear(2025, today: today);
+      expect(pastYear.startYmd, '2025-01-01');
+      expect(pastYear.endYmd, '2025-12-31');
+
+      // 历史整月虽保留 custom preset，但 isSingleFullMonth 与 modeBadge 正确识别按月。
+      final oct = DateRangeFilter.forMonth(2026, 10, today: today);
+      expect(oct.preset, DateRangePreset.custom);
+      expect(oct.isSingleFullMonth, isTrue);
+      expect(oct.modeBadge, '按月');
+      expect(DateRangeFilter.formatDotYmd(today), '2026.12.26');
+      expect(allRange.fullRangeLabel, '全部历史');
+      expect(todayRange.fullRangeLabel, '2026.12.26');
     });
 
     test('shifts months cleanly and formats Monday-Sunday helpers', () {

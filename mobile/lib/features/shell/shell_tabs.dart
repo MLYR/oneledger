@@ -29,15 +29,19 @@ class LedgerInvestTab extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: primaryTab == 0
-              ? ListView(
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 116),
-                  children: const [LedgerBookView()],
-                )
-              : const InvestmentsTabView(),
+          child: OpticalAxisSwitcher(
+            index: primaryTab,
+            alignment: Alignment.center,
+            child: primaryTab == 0
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 116),
+                    children: const [LedgerBookView()],
+                  )
+                : const InvestmentsTabView(),
+          ),
         ),
       ],
     );

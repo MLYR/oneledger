@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 
@@ -73,7 +74,6 @@ class OpticalFilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final motionOff = OpticalTheme.motionOff(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     final fg = selected ? theme.primaryOnContainer : dimInk;
 
@@ -90,7 +90,8 @@ class OpticalFilterPill extends StatelessWidget {
             onTap();
           },
           child: AnimatedContainer(
-            duration: motionOff ? Duration.zero : const Duration(milliseconds: 150),
+            duration: OpticalMotion.resolveFeedback(context),
+            curve: OpticalMotion.standardCurve,
             constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(

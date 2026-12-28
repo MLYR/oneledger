@@ -7,10 +7,10 @@ import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
 import '../../shared/cross_month_calendar.dart';
-import '../../shared/date_range_bar.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/line_curve_chart.dart';
 import '../../shared/optical_state_widgets.dart';
+import '../../shared/stats_date_range_bar.dart';
 import '../overview_providers.dart';
 import '../overview_trend_models.dart';
 import '../widgets/overview_cards.dart';
@@ -35,9 +35,8 @@ class OverviewInvestView extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DateRangeBar(
+        StatsDateRangeBar(
           filter: range,
-          presets: DateRangePreset.statsPresets,
           onChanged: (next) {
             ref.read(investRangeProvider.notifier).state = next;
             if (selectedDate == null ||
@@ -65,23 +64,32 @@ class OverviewInvestView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (data == null && asyncData.isLoading)
-          const OverviewStateBox.loading(message: '正在加载投资统计...')
-        else if (data == null && asyncData.hasError)
-          OverviewStateBox.error(
-            message: formatFriendlyError(asyncData.error!),
-            onRetry: () => ref.read(investStatsProvider.notifier).refresh(),
-          )
-        else if (data != null)
-          _InvestBody(
-            data: data,
-            range: range,
-            viewMode: viewMode,
-            marketFilter: marketFilter,
-            selectedDate: selectedDate,
-            privacyMode: privacy,
-            isRefreshing: isRefreshing,
+        OpticalFadeThrough(
+          contentKey: ValueKey(
+            data != null
+                ? 'invest_ready'
+                : (asyncData.hasError ? 'invest_error' : 'invest_loading'),
           ),
+          child: data == null && asyncData.isLoading
+              ? const OverviewStateBox.loading(message: '正在加载投资统计...')
+              : data == null && asyncData.hasError
+                  ? OverviewStateBox.error(
+                      message: formatFriendlyError(asyncData.error!),
+                      onRetry: () =>
+                          ref.read(investStatsProvider.notifier).refresh(),
+                    )
+                  : data != null
+                      ? _InvestBody(
+                          data: data,
+                          range: range,
+                          viewMode: viewMode,
+                          marketFilter: marketFilter,
+                          selectedDate: selectedDate,
+                          privacyMode: privacy,
+                          isRefreshing: isRefreshing,
+                        )
+                      : const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -148,6 +156,10 @@ class _InvestBody extends ConsumerWidget {
                 showPlus: true,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: metrics.cumulativePnl,
+              rollingCurrency: data.baseCurrency,
+              rollingShowPlus: true,
+              privacyMode: privacyMode,
               valueColor: overviewPnlColor(theme, metrics.cumulativePnl),
             ),
             OverviewKpiItem(
@@ -180,64 +192,74 @@ class _InvestBody extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        if (viewMode == 0)
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            child: CrossMonthCalendar(
-              year: range.calendarYear,
-              month: range.calendarMonth,
-              selectedDate: activeDate,
-              maxMonth: DateTime.now(),
-              privacyMode: privacyMode,
-              isLoading: isRefreshing,
-              cells: _buildCalendarCells(points),
-              onShiftMonth: (delta) {
-                final next = range.shiftMonth(delta);
-                ref.read(investRangeProvider.notifier).state = next;
-                if (!next.isAll) {
-                  ref.read(selectedInvestDateProvider.notifier).state =
-                      next.end;
-                }
-              },
-              onSelectDate: (date, isOtherMonth) {
-                ref.read(selectedInvestDateProvider.notifier).state = date;
-                if (isOtherMonth) {
-                  ref.read(investRangeProvider.notifier).state = range.isAll
-                      ? range.copyWith(
-                          calendarYear: date.year,
-                          calendarMonth: date.month,
-                        )
-                      : DateRangeFilter.forMonth(date.year, date.month);
-                }
-              },
-            ),
-          )
-        else
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.all(12),
-            child: OpticalLineCurveChart(
-              height: 196,
-              privacyMode: privacyMode,
-              labels: points
-                  .map((p) => DateRangeFilter.formatMd(p.date))
-                  .toList(growable: false),
-              series: [
-                CurveSeries(
-                  label: '累计收益（${investMarketLabels[marketFilter]}）',
-                  color: overviewPnlColor(theme, metrics.cumulativePnl),
-                  values: buildCumulativeSeries(points, marketFilter),
+        OpticalFadeThrough(
+          contentKey: ValueKey('invest_view_$viewMode'),
+          child: viewMode == 0
+              ? OpticalSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 10,
+                  ),
+                  child: CrossMonthCalendar(
+                    year: range.calendarYear,
+                    month: range.calendarMonth,
+                    selectedDate: activeDate,
+                    maxMonth: DateTime.now(),
+                    privacyMode: privacyMode,
+                    isLoading: isRefreshing,
+                    cells: _buildCalendarCells(points),
+                    onShiftMonth: (delta) {
+                      final next = range.shiftMonth(delta);
+                      ref.read(investRangeProvider.notifier).state = next;
+                      if (!next.isAll) {
+                        ref.read(selectedInvestDateProvider.notifier).state =
+                            next.end;
+                      }
+                    },
+                    onSelectDate: (date, isOtherMonth) {
+                      ref.read(selectedInvestDateProvider.notifier).state =
+                          date;
+                      if (isOtherMonth) {
+                        ref.read(investRangeProvider.notifier).state =
+                            range.isAll
+                                ? range.copyWith(
+                                    calendarYear: date.year,
+                                    calendarMonth: date.month,
+                                  )
+                                : DateRangeFilter.forMonth(
+                                    date.year,
+                                    date.month,
+                                  );
+                      }
+                    },
+                  ),
+                )
+              : OpticalSurfaceCard(
+                  padding: const EdgeInsets.all(12),
+                  child: OpticalLineCurveChart(
+                    height: 196,
+                    privacyMode: privacyMode,
+                    labels: points
+                        .map((p) => DateRangeFilter.formatMd(p.date))
+                        .toList(growable: false),
+                    series: [
+                      CurveSeries(
+                        label: '累计收益（${investMarketLabels[marketFilter]}）',
+                        color: overviewPnlColor(theme, metrics.cumulativePnl),
+                        values: buildCumulativeSeries(points, marketFilter),
+                      ),
+                    ],
+                    refLine: CurveRefLine(value: Decimal.zero, label: '0'),
+                    selectedIndex: _selectedIndex(points, activeYmd),
+                    onSelectIndex: (idx) {
+                      if (idx >= 0 && idx < points.length) {
+                        ref.read(selectedInvestDateProvider.notifier).state =
+                            points[idx].date;
+                      }
+                    },
+                  ),
                 ),
-              ],
-              refLine: CurveRefLine(value: Decimal.zero, label: '0'),
-              selectedIndex: _selectedIndex(points, activeYmd),
-              onSelectIndex: (idx) {
-                if (idx >= 0 && idx < points.length) {
-                  ref.read(selectedInvestDateProvider.notifier).state =
-                      points[idx].date;
-                }
-              },
-            ),
-          ),
+        ),
         const SizedBox(height: 10),
         if (activePoint != null)
           InvestDailyPnlDetailCard(

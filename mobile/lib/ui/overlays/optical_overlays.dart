@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../motion/motion_tokens.dart';
 import '../surfaces/optical_surface_card.dart';
 import '../theme/optical_tokens.dart';
 
@@ -14,7 +15,7 @@ double opticalSheetBottomPadding(BuildContext context, {double extra = 12}) {
   return math.max(mq.viewInsets.bottom, mq.viewPadding.bottom) + extra;
 }
 
-/// 在根导航器弹出光学玻璃底部抽屉（高于悬浮底栏并完整透传 OpticalTheme）。
+/// 在根导航器弹出光学玻璃底部抽屉（高于悬浮底栏、进慢退快并完整透传 OpticalTheme）。
 Future<T?> showOpticalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -26,16 +27,23 @@ Future<T?> showOpticalBottomSheet<T>({
   final plain = OpticalTheme.plainSurfacesOf(context);
   final plates = OpticalTheme.platesOf(context);
   final frosted = OpticalTheme.frostedOf(context);
-  final motionOff = OpticalTheme.motionOff(context);
+  final appReduce = OpticalTheme.appReduceMotionOf(context);
+  final elastic = OpticalTheme.elasticOf(context);
   final artwork = OpticalTheme.artworkOf(context);
   final backdropMode = OpticalTheme.backdropModeOf(context);
   final wallpaperBlur = OpticalTheme.wallpaperBlurOf(context);
+  final enterDuration = OpticalMotion.resolveSheetIn(context);
+  final exitDuration = OpticalMotion.resolveSheetOut(context);
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
+    sheetAnimationStyle: AnimationStyle(
+      duration: enterDuration,
+      reverseDuration: exitDuration,
+    ),
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: optical.isDark ? 0.62 : 0.44),
     builder: (sheetCtx) => OpticalTheme(
@@ -43,7 +51,8 @@ Future<T?> showOpticalBottomSheet<T>({
       preferPlainSurfaces: plain,
       plateTransmission: plates,
       frosted: frosted,
-      reduceMotion: motionOff,
+      reduceMotion: appReduce,
+      elasticMotion: elastic,
       artworkVisible: artwork,
       backdropMode: backdropMode,
       wallpaperBlurSigma: wallpaperBlur,
@@ -53,7 +62,7 @@ Future<T?> showOpticalBottomSheet<T>({
   );
 }
 
-/// 弹出继承 [OpticalTheme] 的模态对话框，支持 Esc 键关闭并在退出后恢复触发控件焦点。
+/// 弹出继承 [OpticalTheme] 的模态对话框（进慢退快缩放淡入、支持 Esc 关闭并恢复焦点）。
 Future<T?> showOpticalDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -62,25 +71,34 @@ Future<T?> showOpticalDialog<T>({
   final plain = OpticalTheme.plainSurfacesOf(context);
   final plates = OpticalTheme.platesOf(context);
   final frosted = OpticalTheme.frostedOf(context);
-  final motionOff = OpticalTheme.motionOff(context);
+  final appReduce = OpticalTheme.appReduceMotionOf(context);
+  final elastic = OpticalTheme.elasticOf(context);
+  final allowSpatial = OpticalMotion.spatialAllowed(context);
+  final enterDuration = OpticalMotion.resolveDialogIn(context);
+  final exitDuration = OpticalMotion.resolveDialogOut(context);
   final artwork = OpticalTheme.artworkOf(context);
   final backdropMode = OpticalTheme.backdropModeOf(context);
   final wallpaperBlur = OpticalTheme.wallpaperBlurOf(context);
   final triggerFocus = FocusManager.instance.primaryFocus;
-  final result = await showDialog<T>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: optical.isDark ? 0.64 : 0.46),
-    builder: (dialogCtx) => OpticalTheme(
-      data: optical,
-      preferPlainSurfaces: plain,
-      plateTransmission: plates,
-      frosted: frosted,
-      reduceMotion: motionOff,
-      artworkVisible: artwork,
-      backdropMode: backdropMode,
-      wallpaperBlurSigma: wallpaperBlur,
-      isOverlay: true,
-      child: OpticalDialogShell(child: builder(dialogCtx)),
+  final result = await Navigator.of(context, rootNavigator: true).push<T>(
+    _OpticalDialogRoute<T>(
+      barrierColor: Colors.black.withValues(alpha: optical.isDark ? 0.64 : 0.46),
+      enterDuration: enterDuration,
+      exitDuration: exitDuration,
+      allowSpatial: allowSpatial,
+      pageBuilder: (dialogCtx) => OpticalTheme(
+        data: optical,
+        preferPlainSurfaces: plain,
+        plateTransmission: plates,
+        frosted: frosted,
+        reduceMotion: appReduce,
+        elasticMotion: elastic,
+        artworkVisible: artwork,
+        backdropMode: backdropMode,
+        wallpaperBlurSigma: wallpaperBlur,
+        isOverlay: true,
+        child: OpticalDialogShell(child: builder(dialogCtx)),
+      ),
     ),
   );
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -91,6 +109,71 @@ Future<T?> showOpticalDialog<T>({
     }
   });
   return result;
+}
+
+/// 独立控制进/退时长的光学对话框路由（退场快于进场，减弱动效下去除缩放仅留淡切）。
+class _OpticalDialogRoute<T> extends PopupRoute<T> {
+  _OpticalDialogRoute({
+    required Color barrierColor,
+    required this.enterDuration,
+    required this.exitDuration,
+    required this.allowSpatial,
+    required this.pageBuilder,
+  }) : _barrierColor = barrierColor;
+
+  final Color _barrierColor;
+  final Duration enterDuration;
+  final Duration exitDuration;
+  final bool allowSpatial;
+  final WidgetBuilder pageBuilder;
+
+  @override
+  Color get barrierColor => _barrierColor;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String get barrierLabel => '关闭弹窗';
+
+  @override
+  Duration get transitionDuration => enterDuration;
+
+  @override
+  Duration get reverseTransitionDuration => exitDuration;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) =>
+      pageBuilder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (enterDuration == Duration.zero) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: OpticalMotion.enterCurve,
+      reverseCurve: OpticalMotion.exitCurve,
+    );
+    if (!allowSpatial) {
+      return FadeTransition(opacity: curved, child: child);
+    }
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// 弹窗键盘快捷键外壳：将 Escape 键映射为 `DismissIntent`。

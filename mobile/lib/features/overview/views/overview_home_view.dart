@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/motion/optical_transitions.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
@@ -30,7 +31,7 @@ class OverviewHomeView extends ConsumerWidget {
     final privacy = ref.watch(themeControllerProvider).privacyMode;
     final refreshing = ref.watch(overviewRefreshingProvider);
 
-    return asyncData.when(
+    final Widget stateChild = asyncData.when(
       loading: () => const OpticalSkeletonView(
         preset: OpticalSkeletonPreset.homeOverview,
         caption: '正在加载首页总览...',
@@ -107,6 +108,12 @@ class OverviewHomeView extends ConsumerWidget {
         ],
       ),
     );
+    final stateKey = asyncData.hasValue
+        ? const ValueKey('home_ready')
+        : asyncData.hasError
+            ? const ValueKey('home_error')
+            : const ValueKey('home_loading');
+    return OpticalFadeThrough(contentKey: stateKey, child: stateChild);
   }
 
   /// 资产分布与涨跌榜统一跳路由：现金跳账户 Tab，其余跳「投资」对应子页。

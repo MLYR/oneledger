@@ -46,6 +46,7 @@ class OpticalTheme extends InheritedWidget {
     this.plateTransmission = true,
     this.frosted = false,
     this.reduceMotion = false,
+    this.elasticMotion = true,
     this.backdropMode = OpticalBackdropMode.tonal,
     this.wallpaperBlurSigma = 0.0,
     this.isOverlay = false,
@@ -57,6 +58,9 @@ class OpticalTheme extends InheritedWidget {
   final bool plateTransmission;
   final bool frosted;
   final bool reduceMotion;
+
+  /// 是否允许物理弹性按压与弹簧过冲曲线（独立于 [reduceMotion]，关闭时不降级底栏）。
+  final bool elasticMotion;
   final OpticalBackdropMode backdropMode;
   final double wallpaperBlurSigma;
   final bool isOverlay;
@@ -101,12 +105,29 @@ class OpticalTheme extends InheritedWidget {
           ?.plateTransmission ??
       true;
 
+  /// 系统级无障碍“移除动画”开关（开启时全站严格退回零帧过渡）。
+  static bool systemDisableAnimationsOf(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// 应用内“减少动效”开关状态（不包含系统级开关，用于区分分级淡切与零帧）。
+  static bool appReduceMotionOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<OpticalTheme>()
+          ?.reduceMotion ??
+      false;
+
+  /// 是否应停用空间位移、循环动画与折射底栏（应用内减少动效或系统移除动画任一开启）。
   static bool motionOff(BuildContext context) =>
-      (context
-              .dependOnInheritedWidgetOfExactType<OpticalTheme>()
-              ?.reduceMotion ??
-          false) ||
-      MediaQuery.disableAnimationsOf(context);
+      appReduceMotionOf(context) || systemDisableAnimationsOf(context);
+
+  /// 是否允许物理弹性按压与弹簧过冲（需开启弹性开关且未处于减少动效态）。
+  static bool elasticOf(BuildContext context) {
+    if (motionOff(context)) return false;
+    return context
+            .dependOnInheritedWidgetOfExactType<OpticalTheme>()
+            ?.elasticMotion ??
+        true;
+  }
 
   static bool artworkOf(BuildContext context, {bool fallback = false}) =>
       context
@@ -137,6 +158,7 @@ class OpticalTheme extends InheritedWidget {
       oldWidget.plateTransmission != plateTransmission ||
       oldWidget.frosted != frosted ||
       oldWidget.reduceMotion != reduceMotion ||
+      oldWidget.elasticMotion != elasticMotion ||
       oldWidget.backdropMode != backdropMode ||
       oldWidget.wallpaperBlurSigma != wallpaperBlurSigma ||
       oldWidget.isOverlay != isOverlay;

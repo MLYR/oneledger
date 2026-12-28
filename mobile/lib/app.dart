@@ -31,6 +31,7 @@ import 'features/shell/settings_screen.dart';
 import 'features/shell/shell_tabs.dart';
 import 'features/theme_studio/theme_studio_screen.dart';
 import 'ui/glass/optical_glass_host.dart';
+import 'ui/motion/motion_tokens.dart';
 import 'ui/theme/optical_theme.dart';
 import 'ui/theme/theme_controller.dart';
 
@@ -275,10 +276,10 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
     final opticalTheme = settings.resolve(platformBrightness);
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final reduceMotion =
-        settings.reduceMotion ||
-        !settings.elasticMotionEnabled ||
-        disableAnimations;
+    // 将应用内「减少动效」与「弹性动效」彻底解耦：关弹性只去弹簧过冲，不再误降级底栏与淡切。
+    final appReduceMotion = settings.reduceMotion;
+    final motionOff = appReduceMotion || disableAnimations;
+    final elasticMotion = settings.elasticMotionEnabled && !motionOff;
 
     if (_glassController.requestedTier != settings.glassTier) {
       _glassController.setRequestedTier(settings.glassTier);
@@ -295,7 +296,8 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
     // Debug 模式下关闭自动帧率降级采样，避免调试卡顿误锁死低档玻璃。
     return OpticalTheme(
       data: opticalTheme,
-      reduceMotion: reduceMotion,
+      reduceMotion: appReduceMotion,
+      elasticMotion: elasticMotion,
       preferPlainSurfaces: highContrast,
       plateTransmission: plateTransmission,
       frosted: frosted,
@@ -313,11 +315,17 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
           title: AppConfig.appName,
           debugShowCheckedModeBanner: false,
           themeMode: settings.themeMode,
-          theme: settings.resolve(Brightness.light).toMaterialTheme(),
-          darkTheme: settings.resolve(Brightness.dark).toMaterialTheme(),
-          themeAnimationDuration: reduceMotion
+          theme: settings
+              .resolve(Brightness.light)
+              .toMaterialTheme(reduceMotion: appReduceMotion),
+          darkTheme: settings
+              .resolve(Brightness.dark)
+              .toMaterialTheme(reduceMotion: appReduceMotion),
+          themeAnimationDuration: disableAnimations
               ? Duration.zero
-              : const Duration(milliseconds: 240),
+              : (appReduceMotion
+                  ? OpticalMotion.reducedFade
+                  : const Duration(milliseconds: 240)),
           localizationsDelegates: const [
             PrismStringsDelegate(),
             GlobalMaterialLocalizations.delegate,
@@ -341,7 +349,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
                     enabled: liquidEnabled,
                     child: OpticalThemeCrossFade(
                       theme: prismTheme,
-                      animationsDisabled: reduceMotion,
+                      animationsDisabled: motionOff,
                       child: prism.ViewScope(
                         size: size,
                         isMobile: size.width < 780,

@@ -105,7 +105,7 @@ class CenterQuickEntryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final motionOff = OpticalTheme.motionOff(context);
+    final elastic = OpticalTheme.elasticOf(context);
     final diameter = compact ? 44.0 : size;
 
     return Semantics(
@@ -113,7 +113,7 @@ class CenterQuickEntryButton extends StatelessWidget {
       label: '记一笔',
       hint: onLongPress != null ? '长按打开自动记账中心' : null,
       child: prism.ElasticPress(
-        enabled: !motionOff,
+        enabled: elastic,
         maxGrowth: 2.5,
         maxPull: 1.5,
         child: GestureDetector(

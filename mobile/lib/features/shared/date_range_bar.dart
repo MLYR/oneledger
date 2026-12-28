@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 import 'date_range_state.dart';
@@ -113,7 +114,6 @@ class _PresetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final motionOff = OpticalTheme.motionOff(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
 
     return Semantics(
@@ -129,7 +129,8 @@ class _PresetChip extends StatelessWidget {
             onTap();
           },
           child: AnimatedContainer(
-            duration: motionOff ? Duration.zero : const Duration(milliseconds: 150),
+            duration: OpticalMotion.resolveFeedback(context),
+            curve: OpticalMotion.standardCurve,
             height: 32,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             alignment: Alignment.center,

@@ -1,11 +1,19 @@
+// 记一笔内置纯 `Decimal` 数字计算键盘（4×4 单手排布：含日期键、长按退格清零与主色完成键）。
 import 'package:decimal/decimal.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/theme/optical_theme.dart';
+import '../shared/date_range_state.dart';
 
 /// 记一笔内置纯 `Decimal` 数字计算键盘（支持 `+` / `−` 加减表达式，零 `double`）。
+///
+/// 布局：
+/// - `7 | 8 | 9 | 日期(今天/昨天/MM-dd)`
+/// - `4 | 5 | 6 | +`
+/// - `1 | 2 | 3 | −`
+/// - `. | 0 | 退格(长按清零) | 完成`
 class QuickEntryKeypad extends StatelessWidget {
   const QuickEntryKeypad({
     super.key,
@@ -14,8 +22,10 @@ class QuickEntryKeypad extends StatelessWidget {
     required this.onBackspace,
     required this.onClear,
     required this.onSave,
+    required this.occurredAt,
+    required this.onPickDate,
     this.isSaving = false,
-    this.saveLabel = '保存',
+    this.saveLabel = '完成',
   });
 
   final ValueChanged<String> onDigit;
@@ -23,6 +33,8 @@ class QuickEntryKeypad extends StatelessWidget {
   final VoidCallback onBackspace;
   final VoidCallback onClear;
   final VoidCallback onSave;
+  final DateTime occurredAt;
+  final VoidCallback onPickDate;
   final bool isSaving;
   final String saveLabel;
 
@@ -63,9 +75,7 @@ class QuickEntryKeypad extends StatelessWidget {
       } else if (ch == '.') {
         if (!hasDot) {
           hasDot = true;
-          if (token.isEmpty) {
-            token.write('0');
-          }
+          if (token.isEmpty) token.write('0');
           token.write('.');
         }
       } else if (ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57) {
@@ -84,10 +94,19 @@ class QuickEntryKeypad extends StatelessWidget {
     return body.contains('+') || body.contains('-');
   }
 
+  String _dateLabel() {
+    final target = DateRangeFilter.dateOnly(occurredAt);
+    final today = DateRangeFilter.dateOnly(DateTime.now());
+    final diff = today.difference(target).inDays;
+    if (diff == 0) return '今天';
+    if (diff == 1) return '昨天';
+    return DateRangeFilter.formatMd(target);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    const gap = 8.0;
+    const gap = 7.0;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -100,12 +119,7 @@ class QuickEntryKeypad extends StatelessWidget {
             const SizedBox(width: gap),
             _keyBtn(theme, label: '9', onTap: () => onDigit('9')),
             const SizedBox(width: gap),
-            _iconBtn(
-              theme,
-              tooltip: '退格',
-              icon: LucideIcons.delete,
-              onTap: onBackspace,
-            ),
+            _dateBtn(theme),
           ],
         ),
         const SizedBox(height: gap),
@@ -135,11 +149,11 @@ class QuickEntryKeypad extends StatelessWidget {
         const SizedBox(height: gap),
         Row(
           children: [
-            _opBtn(theme, label: '清零', fontSize: 13.5, onTap: onClear),
+            _keyBtn(theme, label: '.', onTap: () => onDigit('.')),
             const SizedBox(width: gap),
             _keyBtn(theme, label: '0', onTap: () => onDigit('0')),
             const SizedBox(width: gap),
-            _keyBtn(theme, label: '.', onTap: () => onDigit('.')),
+            _backspaceBtn(theme),
             const SizedBox(width: gap),
             _saveBtn(theme),
           ],
@@ -174,12 +188,15 @@ class QuickEntryKeypad extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: theme.rimBorder, width: 0.8),
             ),
-            child: Text(
-              label,
-              style: theme.monoStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w600,
-                color: theme.text,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: theme.monoStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  color: theme.text,
+                ),
               ),
             ),
           ),
@@ -192,7 +209,6 @@ class QuickEntryKeypad extends StatelessWidget {
     OpticalThemeData theme, {
     required String label,
     required VoidCallback onTap,
-    double fontSize = 20,
   }) {
     return Expanded(
       child: Material(
@@ -220,7 +236,7 @@ class QuickEntryKeypad extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: fontSize,
+                fontSize: 20,
                 fontWeight: FontWeight.w600,
                 color: theme.primaryOnContainer,
               ),
@@ -231,16 +247,70 @@ class QuickEntryKeypad extends StatelessWidget {
     );
   }
 
-  Widget _iconBtn(
-    OpticalThemeData theme, {
-    required String tooltip,
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
+  Widget _dateBtn(OpticalThemeData theme) {
+    final label = _dateLabel();
     return Expanded(
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: '选择日期，当前$label',
+        child: Material(
+          color: theme.primaryContainer.withValues(alpha: theme.isDark ? 0.6 : 0.85),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            key: const ValueKey('keypad_date_btn'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: isSaving
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onPickDate();
+                  },
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: theme.primary.withValues(alpha: 0.25),
+                  width: 0.8,
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.calendar,
+                      size: 14,
+                      color: theme.primaryOnContainer,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.primaryOnContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _backspaceBtn(OpticalThemeData theme) {
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: '退格',
+        hint: '长按清零',
         child: Material(
           color: theme.surfaceRaised,
           borderRadius: BorderRadius.circular(14),
@@ -251,7 +321,13 @@ class QuickEntryKeypad extends StatelessWidget {
                 ? null
                 : () {
                     HapticFeedback.selectionClick();
-                    onTap();
+                    onBackspace();
+                  },
+            onLongPress: isSaving
+                ? null
+                : () {
+                    HapticFeedback.mediumImpact();
+                    onClear();
                   },
             child: Container(
               height: 48,
@@ -260,7 +336,7 @@ class QuickEntryKeypad extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: theme.rimBorder, width: 0.8),
               ),
-              child: Icon(icon, size: 19, color: theme.text),
+              child: Icon(LucideIcons.delete, size: 19, color: theme.text),
             ),
           ),
         ),
@@ -294,12 +370,15 @@ class QuickEntryKeypad extends StatelessWidget {
                       color: theme.onPrimary,
                     ),
                   )
-                : Text(
-                    saveLabel,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: theme.onPrimary,
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      saveLabel,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: theme.onPrimary,
+                      ),
                     ),
                   ),
           ),

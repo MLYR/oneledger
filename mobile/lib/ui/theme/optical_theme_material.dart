@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../motion/motion_tokens.dart';
 import 'optical_theme.dart';
 
 /// 光学主题向 `prism_ui` 与 Flutter Material 3 映射扩展。
@@ -91,8 +92,8 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
         ),
       );
 
-  /// 映射为 Flutter Material 3 `ThemeData`（统一圆角、输入框、SnackBar、开关与排版）。
-  ThemeData toMaterialTheme() {
+  /// 映射为 Flutter Material 3 `ThemeData`（统一圆角、输入框、SnackBar、开关与平台转场）。
+  ThemeData toMaterialTheme({bool reduceMotion = false}) {
     final brightness = isDark ? Brightness.dark : Brightness.light;
     final scheme = ColorScheme(
       brightness: brightness,
@@ -115,6 +116,16 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
       scaffoldBackgroundColor: background,
       fontFamily: fontFamily,
       focusColor: focusRing.withValues(alpha: .22),
+      // 正常模式保留平台原生转场（Android 预测性返回 + iOS 边缘右滑）；减少动效下退回纯淡切。
+      pageTransitionsTheme: reduceMotion
+          ? const PageTransitionsTheme(
+              builders: <TargetPlatform, PageTransitionsBuilder>{
+                TargetPlatform.android: _ReducedFadePageTransitionsBuilder(),
+                TargetPlatform.iOS: _ReducedFadePageTransitionsBuilder(),
+                TargetPlatform.macOS: _ReducedFadePageTransitionsBuilder(),
+              },
+            )
+          : const PageTransitionsTheme(),
       dividerTheme: DividerThemeData(
         color: divider,
         thickness: 0.8,
@@ -293,6 +304,30 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
       );
 }
 
+/// 应用内“减少动效”态的二级页纯淡切转场（去除位移与缩放，保留导航状态感知）。
+class _ReducedFadePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _ReducedFadePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (OpticalMotion.tierOf(context) == OpticalMotionTier.off) return child;
+    return FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: OpticalMotion.standardCurve,
+        reverseCurve: OpticalMotion.exitCurve,
+      ),
+      child: child,
+    );
+  }
+}
+
 /// 为可用按钮提供轻量弹性按压形变反馈。
 Widget opticalActionLayer(
   BuildContext context,
@@ -300,6 +335,7 @@ Widget opticalActionLayer(
   Widget? child,
 ) {
   final enabled = prism.LiquidGlassScope.of(context) &&
+      OpticalTheme.elasticOf(context) &&
       !states.contains(WidgetState.disabled) &&
       !states.contains(WidgetState.focused);
   return prism.ElasticPress(

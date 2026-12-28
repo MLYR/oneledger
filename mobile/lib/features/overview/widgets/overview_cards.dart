@@ -1,6 +1,8 @@
+import 'package:decimal/decimal.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/motion/optical_rolling_money.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/optical_state_widgets.dart';
@@ -47,7 +49,7 @@ class OverviewBadge extends StatelessWidget {
   }
 }
 
-/// 2×2 紧凑 KPI 数据格数据模型。
+/// 2×2 紧凑 KPI 数据格数据模型（传入 [rollingAmount] 时自动启用平滑滚动高光动效）。
 @immutable
 class OverviewKpiItem {
   const OverviewKpiItem({
@@ -56,6 +58,11 @@ class OverviewKpiItem {
     this.valueColor,
     this.subtitle,
     this.badge,
+    this.rollingAmount,
+    this.rollingCurrency = 'CNY',
+    this.rollingFractionDigits = 0,
+    this.rollingShowPlus = false,
+    this.privacyMode = false,
   });
 
   final String label;
@@ -63,6 +70,11 @@ class OverviewKpiItem {
   final Color? valueColor;
   final String? subtitle;
   final String? badge;
+  final Decimal? rollingAmount;
+  final String rollingCurrency;
+  final int rollingFractionDigits;
+  final bool rollingShowPlus;
+  final bool privacyMode;
 }
 
 /// 2×2 紧凑 KPI 卡片网格（同行等高对齐）。
@@ -137,14 +149,27 @@ class _KpiCell extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              item.value,
-              style: theme.monoStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: item.valueColor ?? theme.text,
-              ),
-            ),
+            child: item.rollingAmount != null
+                ? OpticalRollingMoney(
+                    amount: item.rollingAmount!,
+                    currency: item.rollingCurrency,
+                    fractionDigits: item.rollingFractionDigits,
+                    showPlus: item.rollingShowPlus,
+                    privacyMode: item.privacyMode,
+                    style: theme.monoStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: item.valueColor ?? theme.text,
+                    ),
+                  )
+                : Text(
+                    item.value,
+                    style: theme.monoStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: item.valueColor ?? theme.text,
+                    ),
+                  ),
           ),
           if (item.subtitle != null && item.subtitle!.isNotEmpty) ...[
             const SizedBox(height: 2),

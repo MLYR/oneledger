@@ -1,319 +1,376 @@
+// 极速记账抽屉配套区块：单行顶栏、转账双户面板、一体化备注金额栏与账户选择器。
 import 'package:decimal/decimal.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
-import '../../../ui/icons/oneledger_category_icon.dart';
+import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/account_channel_badge.dart';
 import '../../../ui/theme/optical_theme.dart';
-import '../../shared/date_range_state.dart';
-import '../../shared/optical_state_widgets.dart';
 import '../ledger_models.dart';
 
-/// 记一笔抽屉顶栏（标题 + 自动记账入口胶囊 + 关闭按钮）。
-class QuickEntryHeader extends StatelessWidget {
-  const QuickEntryHeader({super.key});
+export 'quick_entry_account_picker.dart';
+
+/// 记一笔抽屉单行顶栏：左关闭｜中支出/收入/转账滑块｜右自动记账入口。
+class QuickEntryTopBar extends StatelessWidget {
+  const QuickEntryTopBar({
+    super.key,
+    required this.txTypeIndex,
+    required this.onTypeChanged,
+  });
+
+  final int txTypeIndex;
+  final ValueChanged<int> onTypeChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     return Row(
       children: [
-        Text(
-          '手动记一笔',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: theme.text,
-          ),
-        ),
-        const SizedBox(width: 8),
-        InkWell(
-          key: const Key('quick_entry_auto_bookkeeping_chip'),
-          borderRadius: BorderRadius.circular(999),
-          onTap: () {
-            Navigator.of(context).pop();
-            context.push('/settings/auto-bookkeeping');
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: theme.primaryContainer,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: theme.primary.withValues(alpha: 0.35)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  LucideIcons.scanLine,
-                  size: 13,
-                  color: theme.primaryOnContainer,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '自动记账',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.primaryOnContainer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const Spacer(),
         IconButton(
           tooltip: '关闭',
           visualDensity: VisualDensity.compact,
           onPressed: () => Navigator.of(context).pop(),
-          icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
+          icon: Icon(LucideIcons.x, size: 20, color: theme.textDim),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: TravelingGlassTabs(
+            labels: const ['支出', '收入', '转账'],
+            compact: true,
+            selectedIndex: txTypeIndex,
+            onSelected: onTypeChanged,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Tooltip(
+          message: '自动记账',
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const Key('quick_entry_auto_bookkeeping_chip'),
+              borderRadius: BorderRadius.circular(999),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push('/settings/auto-bookkeeping');
+              },
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                decoration: BoxDecoration(
+                  color: theme.primaryContainer,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: theme.primary.withValues(alpha: 0.35),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.scanLine,
+                      size: 13,
+                      color: theme.primaryOnContainer,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '自动',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.primaryOnContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
-/// 记一笔金额展示栏（含实时表达式求值预览）。
-class QuickEntryAmountBar extends StatelessWidget {
-  const QuickEntryAmountBar({
+/// 转账模式中部主舞台：转出 / 转入双光学玻璃大卡 + 一键对调。
+class QuickEntryTransferBoard extends StatelessWidget {
+  const QuickEntryTransferBoard({
     super.key,
+    required this.fromAccount,
+    required this.toAccount,
+    required this.onPickFrom,
+    required this.onPickTo,
+    required this.onSwap,
+  });
+
+  final AccountOption? fromAccount;
+  final AccountOption? toAccount;
+  final VoidCallback onPickFrom;
+  final VoidCallback onPickTo;
+  final VoidCallback onSwap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _accountCard(context, theme, '转出账户', fromAccount, onPickFrom),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: IconButton(
+                  tooltip: '对调账户',
+                  style: IconButton.styleFrom(
+                    backgroundColor: theme.primaryContainer,
+                    minimumSize: const Size.square(40),
+                  ),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    onSwap();
+                  },
+                  icon: Icon(
+                    LucideIcons.arrowUpDown,
+                    size: 18,
+                    color: theme.primaryOnContainer,
+                  ),
+                ),
+              ),
+            ),
+            _accountCard(context, theme, '转入账户', toAccount, onPickTo),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _accountCard(
+    BuildContext context,
+    OpticalThemeData theme,
+    String role,
+    AccountOption? account,
+    VoidCallback onTap,
+  ) {
+    final dimInk =
+        OpticalSurfaceCard.inkOnCard(context, theme.textDim, hero: true);
+    return OpticalSurfaceCard(
+      flat: true,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          AccountChannelBadge(
+            accountType: account?.accountType ?? 'bank',
+            size: 40,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(role, style: TextStyle(fontSize: 11, color: dimInk)),
+                const SizedBox(height: 2),
+                Text(
+                  account?.name ?? '点击选择账户',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (account != null) ...[
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(account.currency, style: TextStyle(fontSize: 10.5, color: dimInk)),
+                Text(
+                  MoneyUtils.formatCurrency(
+                    account.currentBalance,
+                    currency: account.currency,
+                  ),
+                  style: theme.monoStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.text,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(width: 4),
+          Icon(LucideIcons.chevronRight, size: 16, color: dimInk),
+        ],
+      ),
+    );
+  }
+}
+
+/// 底部键盘上方一体化单手输入条：左账户圆钮 + 右胶囊（备注输入 | 实时金额）。
+class QuickEntryInputBar extends StatelessWidget {
+  const QuickEntryInputBar({
+    super.key,
+    required this.txType,
+    required this.activeAccount,
+    required this.summaryLabel,
+    required this.noteController,
     required this.currency,
     required this.expression,
     required this.evaluated,
     required this.hasOperator,
+    required this.onPickAccount,
   });
 
+  final String txType;
+  final AccountOption? activeAccount;
+  final String? summaryLabel;
+  final TextEditingController noteController;
   final String currency;
   final String expression;
   final Decimal evaluated;
   final bool hasOperator;
+  final VoidCallback onPickAccount;
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.surfaceRaised,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: theme.primary.withValues(alpha: 0.25),
-          width: 0.9,
-        ),
-      ),
-      child: Row(
-        children: [
-          Text(
-            MoneyUtils.currencySymbol(currency),
-            style: theme.monoStyle(fontSize: 20, color: theme.textDim),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                expression.isEmpty ? '0.00' : expression,
-                maxLines: 1,
-                style: theme.monoStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w700,
-                  color: expression.isEmpty ? theme.textDim : theme.text,
-                ),
-              ),
-            ),
-          ),
-          if (hasOperator)
-            Text(
-              '= ${MoneyUtils.formatAmount(evaluated, fractionDigits: 2)}',
-              style: theme.monoStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: theme.primary,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
+    final dimInk =
+        OpticalSurfaceCard.inkOnCard(context, theme.textDim, hero: true);
+    final symbol = MoneyUtils.currencySymbol(currency);
 
-/// 记一笔账户（含转账双账户）与日期选择行。
-class QuickEntryAccountDateRow extends StatelessWidget {
-  const QuickEntryAccountDateRow({
-    super.key,
-    required this.txType,
-    required this.accounts,
-    required this.activeAccountId,
-    required this.toAccountId,
-    required this.occurredAt,
-    required this.onAccountChanged,
-    required this.onToAccountChanged,
-    required this.onPickDate,
-  });
-
-  final String txType;
-  final List<AccountOption> accounts;
-  final String? activeAccountId;
-  final String? toAccountId;
-  final DateTime occurredAt;
-  final ValueChanged<String?> onAccountChanged;
-  final ValueChanged<String?> onToAccountChanged;
-  final VoidCallback onPickDate;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    final safeToId = toAccountId != null &&
-            accounts.any((a) => a.id == toAccountId && a.id != activeAccountId)
-        ? toAccountId
-        : accounts.where((a) => a.id != activeAccountId).firstOrNull?.id;
-
-    InputDecoration deco(String label) => InputDecoration(
-          labelText: label,
-          isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          filled: true,
-          fillColor: theme.surfaceRaised,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: theme.divider),
-          ),
-        );
-
-    return Row(
-      children: [
-        Expanded(
-          child: DropdownButtonFormField<String>(
-            initialValue: activeAccountId,
-            isExpanded: true,
-            decoration: deco(txType == 'transfer' ? '转出' : '账户'),
-            items: [
-              for (final a in accounts)
-                DropdownMenuItem(
-                  value: a.id,
-                  child: Text(a.name, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: onAccountChanged,
-          ),
-        ),
-        if (txType == 'transfer' && accounts.length > 1) ...[
-          const SizedBox(width: 8),
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              initialValue: safeToId,
-              isExpanded: true,
-              decoration: deco('转入'),
-              items: [
-                for (final a in accounts.where((a) => a.id != activeAccountId))
-                  DropdownMenuItem(
-                    value: a.id,
-                    child: Text(a.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: onToAccountChanged,
-            ),
-          ),
-        ],
-        const SizedBox(width: 8),
-        InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onPickDate,
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: theme.surfaceRaised,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: theme.divider),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.calendar, size: 14, color: theme.textDim),
-                const SizedBox(width: 4),
-                Text(
-                  DateRangeFilter.formatMd(occurredAt),
-                  style: theme.monoStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 记一笔两级分类级联选择器。
-class QuickEntryCategoryPicker extends StatelessWidget {
-  const QuickEntryCategoryPicker({
-    super.key,
-    required this.roots,
-    required this.activeParent,
-    required this.selectedCategoryId,
-    required this.onSelectParent,
-    required this.onSelectChild,
-  });
-
-  final List<CategoryNode> roots;
-  final CategoryNode? activeParent;
-  final String? selectedCategoryId;
-  final ValueChanged<CategoryNode> onSelectParent;
-  final void Function(CategoryNode parent, CategoryNode child, bool selected)
-      onSelectChild;
-
-  @override
-  Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var i = 0; i < roots.length; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                OpticalFilterPill(
-                  label: roots[i].name,
-                  leadingIcon: categoryIconData(roots[i].icon),
-                  selected: activeParent?.id == roots[i].id,
-                  onTap: () => onSelectParent(roots[i]),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (activeParent != null && activeParent!.children.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+        if (summaryLabel != null && summaryLabel!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 5, right: 4),
             child: Row(
               children: [
-                for (var i = 0; i < activeParent!.children.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  OpticalFilterPill(
-                    label: activeParent!.children[i].name,
-                    selected:
-                        selectedCategoryId == activeParent!.children[i].id,
-                    onTap: () {
-                      final child = activeParent!.children[i];
-                      onSelectChild(
-                        activeParent!,
-                        child,
-                        selectedCategoryId != child.id,
-                      );
-                    },
+                Expanded(
+                  child: Text(
+                    summaryLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: dimInk),
                   ),
-                ],
+                ),
+                if (hasOperator)
+                  Text(
+                    '= $symbol${MoneyUtils.formatAmount(evaluated, fractionDigits: 2)}',
+                    style: theme.monoStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: theme.primaryOnSurface,
+                    ),
+                  ),
               ],
             ),
           ),
-        ],
+        Row(
+          children: [
+            Tooltip(
+              message: activeAccount?.name ?? '选择账户',
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const ValueKey('quick_entry_account_btn'),
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onPickAccount();
+                  },
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.surfaceRaised,
+                      border: Border.all(color: theme.rimBorder, width: 0.9),
+                    ),
+                    child: txType == 'transfer'
+                        ? Icon(
+                            LucideIcons.arrowLeftRight,
+                            size: 18,
+                            color: theme.primaryOnSurface,
+                          )
+                        : AccountChannelIcon(
+                            accountType: activeAccount?.accountType ?? 'wallet',
+                            size: 20,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: theme.surfaceRaised,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: theme.primary.withValues(alpha: 0.28),
+                    width: 0.9,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: TextField(
+                        controller: noteController,
+                        textInputAction: TextInputAction.done,
+                        style: TextStyle(fontSize: 13.5, color: theme.text),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                          hintText: '点击输入备注...',
+                          hintStyle: TextStyle(fontSize: 13, color: dimInk),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 132),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          expression.isEmpty ? '${symbol}0.00' : '$symbol$expression',
+                          maxLines: 1,
+                          style: theme.monoStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: expression.isEmpty ? dimInk : theme.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

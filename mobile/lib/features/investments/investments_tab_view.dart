@@ -119,80 +119,98 @@ class InvestmentsTabView extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              if (investTab == 0) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _stockFilters.map((pair) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: OpticalFilterPill(
-                                label: pair.$2,
-                                selected: stockFilter == pair.$1,
-                                onTap: () => ref
-                                    .read(stockMarketFilterProvider.notifier)
-                                    .state = pair.$1,
+              OpticalAxisSwitcher(
+                index: investTab,
+                child: switch (investTab) {
+                  0 => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: _stockFilters.map((pair) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: OpticalFilterPill(
+                                        label: pair.$2,
+                                        selected: stockFilter == pair.$1,
+                                        onTap: () => ref
+                                            .read(
+                                              stockMarketFilterProvider.notifier,
+                                            )
+                                            .state = pair.$1,
+                                      ),
+                                    );
+                                  }).toList(growable: false),
+                                ),
                               ),
-                            );
-                          }).toList(growable: false),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => showHoldingTradeSheet(
+                                context,
+                                initialEventType: 'BUY',
+                              ),
+                              icon: const Icon(LucideIcons.plus, size: 15),
+                              label: const Text('建仓'),
+                            ),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        HoldingCompactList(
+                          items: stockItems,
+                          privacyMode: privacy,
+                          emptyText: '当前市场暂无股票持仓',
+                        ),
+                      ],
                     ),
-                    TextButton.icon(
-                      onPressed: () => showHoldingTradeSheet(
-                        context,
-                        initialEventType: 'BUY',
-                      ),
-                      icon: const Icon(LucideIcons.plus, size: 15),
-                      label: const Text('建仓'),
+                  1 => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () => showHoldingTradeSheet(
+                              context,
+                              initialEventType: 'BUY',
+                            ),
+                            icon: const Icon(LucideIcons.plus, size: 15),
+                            label: const Text('新增基金'),
+                          ),
+                        ),
+                        HoldingCompactList(
+                          items: fundItems,
+                          privacyMode: privacy,
+                          emptyText: '当前暂无公募 / QDII 基金持仓',
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                HoldingCompactList(
-                  items: stockItems,
-                  privacyMode: privacy,
-                  emptyText: '当前市场暂无股票持仓',
-                ),
-              ] else if (investTab == 1) ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => showHoldingTradeSheet(
-                      context,
-                      initialEventType: 'BUY',
+                  2 => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () => showHoldingTradeSheet(
+                              context,
+                              initialEventType: 'BUY',
+                            ),
+                            icon: const Icon(LucideIcons.plus, size: 15),
+                            label: const Text('录入现货'),
+                          ),
+                        ),
+                        HoldingCompactList(
+                          items: cryptoItems,
+                          privacyMode: privacy,
+                          emptyText: '当前暂无虚拟货币现货持仓',
+                        ),
+                      ],
                     ),
-                    icon: const Icon(LucideIcons.plus, size: 15),
-                    label: const Text('新增基金'),
-                  ),
-                ),
-                HoldingCompactList(
-                  items: fundItems,
-                  privacyMode: privacy,
-                  emptyText: '当前暂无公募 / QDII 基金持仓',
-                ),
-              ] else if (investTab == 2) ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => showHoldingTradeSheet(
-                      context,
-                      initialEventType: 'BUY',
-                    ),
-                    icon: const Icon(LucideIcons.plus, size: 15),
-                    label: const Text('录入现货'),
-                  ),
-                ),
-                HoldingCompactList(
-                  items: cryptoItems,
-                  privacyMode: privacy,
-                  emptyText: '当前暂无虚拟货币现货持仓',
-                ),
-              ] else
-                FuturesView(privacyMode: privacy),
+                  _ => FuturesView(privacyMode: privacy),
+                },
+              ),
             ],
           ),
         );

@@ -99,7 +99,7 @@ class GlassStepButton extends StatelessWidget {
       excludeSemantics: true,
       onTap: onPressed,
       child: prism.ElasticPress(
-        enabled: onPressed != null && !OpticalTheme.motionOff(context),
+        enabled: onPressed != null && OpticalTheme.elasticOf(context),
         maxGrowth: 2,
         maxPull: 1,
         child: prism.PressSurface(

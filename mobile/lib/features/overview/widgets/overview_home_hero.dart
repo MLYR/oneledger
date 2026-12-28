@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/motion/optical_rolling_money.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/date_range_state.dart';
@@ -98,12 +99,10 @@ class HomeHeroNetWorthCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              MoneyUtils.formatCurrency(
-                heroValue,
-                currency: data.baseCurrency,
-                privacyMode: privacyMode,
-              ),
+            child: OpticalRollingMoney(
+              amount: heroValue,
+              currency: data.baseCurrency,
+              privacyMode: privacyMode,
               style: theme.monoStyle(fontSize: 30, fontWeight: FontWeight.w700),
             ),
           ),
@@ -149,11 +148,9 @@ class HomeHeroNetWorthCard extends StatelessWidget {
               Expanded(
                 child: _AssetSubStat(
                   label: '总资产',
-                  value: MoneyUtils.formatCurrency(
-                    totalAssets,
-                    currency: data.baseCurrency,
-                    privacyMode: privacyMode,
-                  ),
+                  amount: totalAssets,
+                  currency: data.baseCurrency,
+                  privacyMode: privacyMode,
                 ),
               ),
               Expanded(
@@ -269,22 +266,28 @@ class _PnlSplitLine extends StatelessWidget {
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          val == null
-                              ? '—'
-                              : MoneyUtils.formatCurrency(
-                                  val,
-                                  currency: baseCurrency,
-                                  showPlus: showPlus,
-                                  privacyMode: privacyMode,
-                                ),
-                          maxLines: 1,
-                          style: theme.monoStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: tone,
+                        if (val == null)
+                          Text(
+                            '—',
+                            maxLines: 1,
+                            style: theme.monoStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: tone,
+                            ),
+                          )
+                        else
+                          OpticalRollingMoney(
+                            amount: val,
+                            currency: baseCurrency,
+                            showPlus: showPlus,
+                            privacyMode: privacyMode,
+                            style: theme.monoStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: tone,
+                            ),
                           ),
-                        ),
                         if (pct != null) ...[
                           const SizedBox(width: 5),
                           Text(
@@ -308,10 +311,17 @@ class _PnlSplitLine extends StatelessWidget {
 }
 
 class _AssetSubStat extends StatelessWidget {
-  const _AssetSubStat({required this.label, required this.value});
+  const _AssetSubStat({
+    required this.label,
+    required this.amount,
+    required this.currency,
+    required this.privacyMode,
+  });
 
   final String label;
-  final String value;
+  final Decimal amount;
+  final String currency;
+  final bool privacyMode;
 
   @override
   Widget build(BuildContext context) {
@@ -322,9 +332,10 @@ class _AssetSubStat extends StatelessWidget {
       children: [
         Text('$label ', style: TextStyle(fontSize: 11.5, color: dimInk)),
         Flexible(
-          child: Text(
-            value,
-            maxLines: 1,
+          child: OpticalRollingMoney(
+            amount: amount,
+            currency: currency,
+            privacyMode: privacyMode,
             overflow: TextOverflow.ellipsis,
             style: theme.monoStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
           ),

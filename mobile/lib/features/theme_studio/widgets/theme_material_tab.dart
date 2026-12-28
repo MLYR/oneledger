@@ -139,7 +139,7 @@ class ThemeMaterialTab extends StatelessWidget {
                 StudioToggleRow(
                   switchKey: const ValueKey('studio_elastic_motion_switch'),
                   title: '弹性动效',
-                  subtitle: '底栏透镜拖动、按压控件与弹层过渡使用弹性物理曲线',
+                  subtitle: '底栏滑块、按压控件与透镜切换使用物理弹簧曲线',
                   value: settings.elasticMotionEnabled,
                   onChanged: controller.setElasticMotionEnabled,
                 ),
@@ -165,7 +165,7 @@ class ThemeMaterialTab extends StatelessWidget {
                 StudioToggleRow(
                   switchKey: const ValueKey('studio_reduce_motion_switch'),
                   title: '减少动效',
-                  subtitle: '降级底栏为静态高对比栏，适合无障碍与省电',
+                  subtitle: '停用位移与滚动动效并降级静态底栏，仅保留轻柔淡切',
                   value: settings.reduceMotion,
                   onChanged: controller.setReduceMotion,
                 ),

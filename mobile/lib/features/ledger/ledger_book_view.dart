@@ -31,11 +31,14 @@ class LedgerBookView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        switch (subTab) {
-          1 => const LedgerBudgetsView(),
-          2 => const LedgerRecurringView(),
-          _ => const LedgerTimelineView(),
-        },
+        OpticalAxisSwitcher(
+          index: subTab,
+          child: switch (subTab) {
+            1 => const LedgerBudgetsView(),
+            2 => const LedgerRecurringView(),
+            _ => const LedgerTimelineView(),
+          },
+        ),
       ],
     );
   }

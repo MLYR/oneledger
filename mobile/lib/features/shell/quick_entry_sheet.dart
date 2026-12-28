@@ -1,3 +1,6 @@
+// 中央悬浮 `+` 呼出的手动记一笔抽屉：顶部三态、4 列大图标分类下钻、底部一体化输入条与键盘。
+import 'dart:math' as math;
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +12,7 @@ import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
+import '../ledger/widgets/quick_entry_category_grid.dart';
 import '../ledger/widgets/quick_entry_sections.dart';
 import '../shared/optical_calendar_dialog.dart';
 import 'quick_entry_keypad.dart';
@@ -34,7 +38,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   late final TextEditingController _noteCtrl;
   String? _accountId;
   String? _toAccountId;
-  String? _selectedParentId;
+  String? _drilledParentId;
   String? _selectedCategoryId;
   bool _saving = false;
   String? _error;
@@ -117,12 +121,47 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
     });
   }
 
+  Future<void> _pickAccount(
+    List<AccountOption> accounts, {
+    required bool isTarget,
+  }) async {
+    if (accounts.isEmpty) return;
+    final activeId = _resolveAccountId(accounts);
+    final options = isTarget
+        ? accounts.where((a) => a.id != activeId).toList(growable: false)
+        : accounts;
+    final picked = await showQuickEntryAccountPicker(
+      context: context,
+      accounts: options,
+      selectedId: isTarget ? _resolveToAccountId(accounts, activeId) : activeId,
+      title: isTarget ? '选择转入账户' : (_txType == 'transfer' ? '选择转出账户' : '选择账户'),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isTarget) {
+        _toAccountId = picked;
+      } else {
+        _accountId = picked;
+        if (_toAccountId == picked) _toAccountId = null;
+      }
+    });
+  }
+
   String? _resolveAccountId(List<AccountOption> accounts) {
     if (accounts.isEmpty) return null;
     if (_accountId != null && accounts.any((a) => a.id == _accountId)) {
       return _accountId;
     }
     return accounts.first.id;
+  }
+
+  String? _resolveToAccountId(List<AccountOption> accounts, String? fromId) {
+    if (_toAccountId != null &&
+        _toAccountId != fromId &&
+        accounts.any((a) => a.id == _toAccountId)) {
+      return _toAccountId;
+    }
+    return accounts.where((a) => a.id != fromId).firstOrNull?.id;
   }
 
   Future<void> _submit(List<AccountOption> accounts) async {
@@ -139,8 +178,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
     // 转账分支强制置空分类并校验转出/转入账户互异，防同户自转。
     String? toId;
     if (_txType == 'transfer') {
-      toId = _toAccountId ??
-          accounts.where((a) => a.id != activeId).firstOrNull?.id;
+      toId = _resolveToAccountId(accounts, activeId);
       if (toId == null || toId == activeId) {
         setState(() => _error = '转账需选择不同的转入账户');
         return;
@@ -167,7 +205,6 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
       ref
           .read(sharedPreferencesProvider)
           ?.setString(_kLastAccountIdKey, activeId);
-      // 写入成功或离线入 Outbox 均刷新关联视图与待发角标。
       invalidateAfterLedgerMutation(ref);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
@@ -191,120 +228,157 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
+    final mq = MediaQuery.of(context);
     final accounts =
         ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
     final categories =
         ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
     final activeId = _resolveAccountId(accounts);
-    final currency =
-        accounts.where((a) => a.id == activeId).firstOrNull?.currency ?? 'CNY';
+    final toId = _resolveToAccountId(accounts, activeId);
+    final activeAccount = accounts.where((a) => a.id == activeId).firstOrNull;
+    final toAccount = accounts.where((a) => a.id == toId).firstOrNull;
+    final currency = activeAccount?.currency ?? 'CNY';
     final catRoots =
         categories.where((c) => c.flowType == _txType).toList(growable: false);
-    final activeParent = _selectedParentId != null
-        ? catRoots.where((r) => r.id == _selectedParentId).firstOrNull
-        : CategoryNode.findRootParent(catRoots, _selectedCategoryId);
-    final padBottom = opticalSheetBottomPadding(context, extra: 10);
+    final drilledParent = _drilledParentId != null
+        ? catRoots.where((r) => r.id == _drilledParentId).firstOrNull
+        : null;
+    final catName = _txType == 'transfer'
+        ? (activeAccount != null && toAccount != null
+            ? '${activeAccount.name} → ${toAccount.name}'
+            : null)
+        : CategoryNode.findDisplayName(catRoots, _selectedCategoryId);
+    final summary = _txType == 'transfer'
+        ? catName
+        : [activeAccount?.name, catName].whereType<String>().join(' · ');
+
+    // 软键盘弹起输入备注时隐藏自绘数字键盘，防止双键盘挤压溢出。
+    final viewInset = mq.viewInsets.bottom;
+    final isKeyboardOpen = viewInset > 0;
+    final bottomPad = (isKeyboardOpen ? viewInset : mq.viewPadding.bottom) + 8;
+    final sheetHeight = isKeyboardOpen
+        ? math.min(mq.size.height - viewInset - 24, 340.0)
+        : math.min(mq.size.height * 0.86, 660.0);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(10, 0, 10, padBottom),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.90,
-        ),
+      padding: EdgeInsets.fromLTRB(8, 0, 8, bottomPad),
+      child: SizedBox(
+        height: sheetHeight,
         child: OpticalSurfaceCard(
-          borderRadius: theme.cornerRadius + 4,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.textDim.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(999),
+          borderRadius: theme.cornerRadius + 6,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.textDim.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              QuickEntryTopBar(
+                txTypeIndex: _txTypeIndex,
+                onTypeChanged: (i) => setState(() {
+                  _txTypeIndex = i;
+                  _drilledParentId = null;
+                  _selectedCategoryId = null;
+                  _error = null;
+                }),
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: OpticalAxisSwitcher(
+                  index: _txType == 'transfer' ? 1 : 0,
+                  alignment: Alignment.topCenter,
+                  child: _txType == 'transfer'
+                      ? QuickEntryTransferBoard(
+                          fromAccount: activeAccount,
+                          toAccount: toAccount,
+                          onPickFrom: () => _pickAccount(accounts, isTarget: false),
+                          onPickTo: () => _pickAccount(accounts, isTarget: true),
+                          onSwap: () {
+                            if (activeId == null || toId == null) return;
+                            setState(() {
+                              _accountId = toId;
+                              _toAccountId = activeId;
+                            });
+                          },
+                        )
+                      : QuickEntryCategoryGrid(
+                          txType: _txType,
+                          roots: catRoots,
+                          activeParent: drilledParent,
+                          selectedCategoryId: _selectedCategoryId,
+                          onTapRoot: (root) => setState(() {
+                            _selectedCategoryId = root.id;
+                            if (root.children.isNotEmpty) {
+                              _drilledParentId = root.id;
+                            }
+                          }),
+                          onBackToRoots: () =>
+                              setState(() => _drilledParentId = null),
+                          onSelectCategory: (id) =>
+                              setState(() => _selectedCategoryId = id),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                decoration: BoxDecoration(
+                  color: theme.surface.withValues(alpha: theme.isDark ? 0.55 : 0.72),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: theme.rimBorder, width: 0.8),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_error != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 6),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(fontSize: 12, color: theme.finance.danger),
+                        ),
+                      ),
+                    ],
+                    QuickEntryInputBar(
+                      txType: _txType,
+                      activeAccount: activeAccount,
+                      summaryLabel: summary,
+                      noteController: _noteCtrl,
+                      currency: currency,
+                      expression: _expr,
+                      evaluated: QuickEntryKeypad.evaluateAmountExpression(_expr),
+                      hasOperator: QuickEntryKeypad.hasExpressionOperator(_expr),
+                      onPickAccount: () => _pickAccount(accounts, isTarget: false),
                     ),
-                  ),
+                    if (!isKeyboardOpen) ...[
+                      const SizedBox(height: 8),
+                      QuickEntryKeypad(
+                        occurredAt: _occurredAt,
+                        onPickDate: _pickDate,
+                        onDigit: _onDigit,
+                        onOperator: _onOperator,
+                        onBackspace: _onBackspace,
+                        onClear: () => setState(() {
+                          _expr = '';
+                          _error = null;
+                        }),
+                        onSave: () => _submit(accounts),
+                        isSaving: _saving,
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 8),
-                const QuickEntryHeader(),
-                const SizedBox(height: 8),
-                TravelingGlassTabs(
-                  labels: const ['支出', '收入', '转账'],
-                  compact: true,
-                  selectedIndex: _txTypeIndex,
-                  onSelected: (i) => setState(() {
-                    _txTypeIndex = i;
-                    _selectedParentId = null;
-                    _selectedCategoryId = null;
-                  }),
-                ),
-                const SizedBox(height: 10),
-                QuickEntryAmountBar(
-                  currency: currency,
-                  expression: _expr,
-                  evaluated: QuickEntryKeypad.evaluateAmountExpression(_expr),
-                  hasOperator: QuickEntryKeypad.hasExpressionOperator(_expr),
-                ),
-                const SizedBox(height: 10),
-                QuickEntryAccountDateRow(
-                  txType: _txType,
-                  accounts: accounts,
-                  activeAccountId: activeId,
-                  toAccountId: _toAccountId,
-                  occurredAt: _occurredAt,
-                  onAccountChanged: (v) => setState(() => _accountId = v),
-                  onToAccountChanged: (v) => setState(() => _toAccountId = v),
-                  onPickDate: _pickDate,
-                ),
-                if (_txType != 'transfer' && catRoots.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  QuickEntryCategoryPicker(
-                    roots: catRoots,
-                    activeParent: activeParent,
-                    selectedCategoryId: _selectedCategoryId,
-                    onSelectParent: (parent) => setState(() {
-                      _selectedParentId = parent.id;
-                      _selectedCategoryId = parent.id;
-                    }),
-                    onSelectChild: (parent, child, selected) => setState(() {
-                      _selectedCategoryId = selected ? child.id : parent.id;
-                    }),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _noteCtrl,
-                  decoration: const InputDecoration(
-                    hintText: '添加备注...',
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _error!,
-                    style: TextStyle(fontSize: 12, color: theme.finance.danger),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                QuickEntryKeypad(
-                  onDigit: _onDigit,
-                  onOperator: _onOperator,
-                  onBackspace: _onBackspace,
-                  onClear: () => setState(() {
-                    _expr = '';
-                    _error = null;
-                  }),
-                  onSave: () => _submit(accounts),
-                  isSaving: _saving,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

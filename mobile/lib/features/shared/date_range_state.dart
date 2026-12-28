@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 日期范围快捷预设（统计页含全部/当日/昨日，账本与账户详情沿用默认三项）。
+/// 日期范围快捷预设（含按周/按月/按年/自定义与全部，兼容统计页与账本/账户详情）。
 enum DateRangePreset {
   all('全部'),
   today('当日'),
   yesterday('昨日'),
+  week('按周'),
   thisMonth('本月'),
   lastMonth('上月'),
+  year('按年'),
   custom('自定义');
 
   const DateRangePreset(this.label);
@@ -93,9 +95,60 @@ class DateRangeFilter {
     );
   }
 
+  /// 按自然周（周一至周日）构建范围；若周一不晚于 [today] 且周日超过 [today]，结束日截断至 [today]。
+  factory DateRangeFilter.forWeek(
+    DateTime anchor, {
+    DateTime? today,
+  }) {
+    final refToday = dateOnly(today ?? DateTime.now());
+    final monday = weekStartMonday(anchor);
+    final sunday = weekEndSunday(anchor);
+    final clampedEnd = !monday.isAfter(refToday) && sunday.isAfter(refToday)
+        ? refToday
+        : sunday;
+    return DateRangeFilter(
+      preset: DateRangePreset.week,
+      start: monday,
+      end: clampedEnd,
+      calendarYear: clampedEnd.year,
+      calendarMonth: clampedEnd.month,
+    );
+  }
+
+  /// 按自然年构建范围；若为当年则自动截断结束日至 [today]。
+  factory DateRangeFilter.forYear(
+    int year, {
+    DateTime? today,
+  }) {
+    final refToday = dateOnly(today ?? DateTime.now());
+    final start = DateTime(year, 1, 1);
+    final rawEnd = DateTime(year, 12, 31);
+    final clampedEnd =
+        year == refToday.year && rawEnd.isAfter(refToday) ? refToday : rawEnd;
+    return DateRangeFilter(
+      preset: DateRangePreset.year,
+      start: start,
+      end: clampedEnd,
+      calendarYear: clampedEnd.year,
+      calendarMonth: clampedEnd.month,
+    );
+  }
+
   bool get isAll => preset == DateRangePreset.all;
   String get startYmd => formatYmd(start);
   String get endYmd => formatYmd(end);
+
+  /// 判定当前区间是否为完整单一自然月（兼容历史月份 preset 为 custom 的情形）。
+  bool get isSingleFullMonth {
+    if (preset == DateRangePreset.thisMonth ||
+        preset == DateRangePreset.lastMonth) {
+      return true;
+    }
+    return start.year == end.year &&
+        start.month == end.month &&
+        start.day == 1 &&
+        end.day == DateTime(start.year, start.month + 1, 0).day;
+  }
 
   /// 缓存与请求监听键：全部模式固定为 `all`，避免切月引发重复网络请求。
   String get queryKey => isAll ? 'all' : '$startYmd:$endYmd';
@@ -104,6 +157,24 @@ class DateRangeFilter {
     if (isAll) return '全部历史';
     if (start == end) return formatMd(start);
     return '${formatMd(start)}~${formatMd(end)}';
+  }
+
+  /// 统计页时钟时间栏使用的完整点号日期区间文案（如 `2026.12.01-2026.12.28`）。
+  String get fullRangeLabel {
+    if (isAll) return '全部历史';
+    if (start == end) return formatDotYmd(start);
+    return '${formatDotYmd(start)}-${formatDotYmd(end)}';
+  }
+
+  /// 当前范围所属维度短徽标（供统计页时钟时间栏左侧展示）。
+  String get modeBadge {
+    if (preset == DateRangePreset.all) return '全部';
+    if (preset == DateRangePreset.today) return '当日';
+    if (preset == DateRangePreset.yesterday) return '昨日';
+    if (preset == DateRangePreset.week) return '按周';
+    if (isSingleFullMonth) return '按月';
+    if (preset == DateRangePreset.year) return '按年';
+    return '自定义';
   }
 
   DateRangeFilter copyWith({
@@ -151,11 +222,15 @@ class DateRangeFilter {
           calendarYear: y.year,
           calendarMonth: y.month,
         );
+      case DateRangePreset.week:
+        return DateRangeFilter.forWeek(today, today: today);
       case DateRangePreset.thisMonth:
         return DateRangeFilter.forCurrentMonth(today);
       case DateRangePreset.lastMonth:
         final prev = DateTime(today.year, today.month - 1, 1);
         return DateRangeFilter.forMonth(prev.year, prev.month, today: today);
+      case DateRangePreset.year:
+        return DateRangeFilter.forYear(today.year, today: today);
       case DateRangePreset.custom:
         return copyWith(preset: DateRangePreset.custom);
     }
@@ -211,6 +286,14 @@ class DateRangeFilter {
     final m = date.month.toString().padLeft(2, '0');
     final d = date.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
+  }
+
+  /// 输出点号分隔的完整年月日（如 `2026.12.01`）。
+  static String formatDotYmd(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y.$m.$d';
   }
 
   static String formatMd(DateTime date) {

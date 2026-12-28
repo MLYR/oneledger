@@ -7,10 +7,10 @@ import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
 import '../../shared/cross_month_calendar.dart';
-import '../../shared/date_range_bar.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/line_curve_chart.dart';
 import '../../shared/optical_state_widgets.dart';
+import '../../shared/stats_date_range_bar.dart';
 import '../../shell/shell_state.dart';
 import '../overview_providers.dart';
 import '../overview_trend_models.dart';
@@ -35,9 +35,8 @@ class OverviewAssetView extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DateRangeBar(
+        StatsDateRangeBar(
           filter: range,
-          presets: DateRangePreset.statsPresets,
           onChanged: (next) {
             ref.read(assetRangeProvider.notifier).state = next;
             if (selectedDate == null ||
@@ -48,24 +47,33 @@ class OverviewAssetView extends ConsumerWidget {
           },
         ),
         const SizedBox(height: 12),
-        if (data == null && asyncData.isLoading)
-          const OverviewStateBox.loading(message: '正在加载资产走势...')
-        else if (data == null && asyncData.hasError)
-          OverviewStateBox.error(
-            message: formatFriendlyError(asyncData.error!),
-            onRetry: () => ref.read(assetTrendsProvider.notifier).refresh(),
-          )
-        else if (data != null)
-          // 保持内容与日历组件始终挂载，切月期间不退回骨架屏杜绝闪烁。
-          _AssetBody(
-            data: data,
-            range: range,
-            viewMode: viewMode,
-            metricFilter: metricFilter,
-            selectedDate: selectedDate,
-            privacyMode: privacy,
-            isRefreshing: isRefreshing,
+        OpticalFadeThrough(
+          contentKey: ValueKey(
+            data != null
+                ? 'asset_ready'
+                : (asyncData.hasError ? 'asset_error' : 'asset_loading'),
           ),
+          child: data == null && asyncData.isLoading
+              ? const OverviewStateBox.loading(message: '正在加载资产走势...')
+              : data == null && asyncData.hasError
+                  ? OverviewStateBox.error(
+                      message: formatFriendlyError(asyncData.error!),
+                      onRetry: () =>
+                          ref.read(assetTrendsProvider.notifier).refresh(),
+                    )
+                  : data != null
+                      // 保持内容与日历组件始终挂载，切月期间不退回骨架屏杜绝闪烁。
+                      ? _AssetBody(
+                          data: data,
+                          range: range,
+                          viewMode: viewMode,
+                          metricFilter: metricFilter,
+                          selectedDate: selectedDate,
+                          privacyMode: privacy,
+                          isRefreshing: isRefreshing,
+                        )
+                      : const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -130,6 +138,9 @@ class _AssetBody extends ConsumerWidget {
                 fractionDigits: 0,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: endNw,
+              rollingCurrency: data.baseCurrency,
+              privacyMode: privacyMode,
             ),
             OverviewKpiItem(
               label: '区间净增',
@@ -140,6 +151,10 @@ class _AssetBody extends ConsumerWidget {
                 showPlus: true,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: periodDelta,
+              rollingCurrency: data.baseCurrency,
+              rollingShowPlus: true,
+              privacyMode: privacyMode,
               valueColor: overviewPnlColor(theme, periodDelta),
             ),
             OverviewKpiItem(
@@ -163,84 +178,90 @@ class _AssetBody extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        if (viewMode == 0)
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            child: CrossMonthCalendar(
-              year: range.calendarYear,
-              month: range.calendarMonth,
-              selectedDate: activeDate,
-              maxMonth: DateTime.now(),
-              privacyMode: privacyMode,
-              isLoading: isRefreshing,
-              cells: _buildCalendarCells(points),
-              onShiftMonth: (delta) {
-                final next = range.shiftMonth(delta);
-                ref.read(assetRangeProvider.notifier).state = next;
-                if (!next.isAll) {
-                  ref.read(selectedAssetDateProvider.notifier).state = next.end;
-                }
-              },
-              onSelectDate: (date, isOtherMonth) {
-                ref.read(selectedAssetDateProvider.notifier).state = date;
-                if (isOtherMonth) {
-                  ref.read(assetRangeProvider.notifier).state = range.isAll
-                      ? range.copyWith(
-                          calendarYear: date.year,
-                          calendarMonth: date.month,
-                        )
-                      : DateRangeFilter.forMonth(date.year, date.month);
-                }
-              },
-            ),
-          )
-        else
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+        OpticalFadeThrough(
+          contentKey: ValueKey('asset_view_$viewMode'),
+          child: viewMode == 0
+              ? OpticalSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 10,
+                  ),
+                  child: CrossMonthCalendar(
+                    year: range.calendarYear,
+                    month: range.calendarMonth,
+                    selectedDate: activeDate,
+                    maxMonth: DateTime.now(),
+                    privacyMode: privacyMode,
+                    isLoading: isRefreshing,
+                    cells: _buildCalendarCells(points),
+                    onShiftMonth: (delta) {
+                      final next = range.shiftMonth(delta);
+                      ref.read(assetRangeProvider.notifier).state = next;
+                      if (!next.isAll) {
+                        ref.read(selectedAssetDateProvider.notifier).state =
+                            next.end;
+                      }
+                    },
+                    onSelectDate: (date, isOtherMonth) {
+                      ref.read(selectedAssetDateProvider.notifier).state = date;
+                      if (isOtherMonth) {
+                        ref.read(assetRangeProvider.notifier).state = range.isAll
+                            ? range.copyWith(
+                                calendarYear: date.year,
+                                calendarMonth: date.month,
+                              )
+                            : DateRangeFilter.forMonth(date.year, date.month);
+                      }
+                    },
+                  ),
+                )
+              : OpticalSurfaceCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final entry in const [
-                        (0, '全部对比'),
-                        (1, '净资产'),
-                        (2, '投资'),
-                        (3, '现金'),
-                      ]) ...[
-                        if (entry.$1 > 0) const SizedBox(width: 6),
-                        OverviewPillChip(
-                          label: entry.$2,
-                          selected: metricFilter == entry.$1,
-                          onTap: () => ref
-                              .read(assetMetricFilterProvider.notifier)
-                              .state = entry.$1,
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final entry in const [
+                              (0, '全部对比'),
+                              (1, '净资产'),
+                              (2, '投资'),
+                              (3, '现金'),
+                            ]) ...[
+                              if (entry.$1 > 0) const SizedBox(width: 6),
+                              OverviewPillChip(
+                                label: entry.$2,
+                                selected: metricFilter == entry.$1,
+                                onTap: () => ref
+                                    .read(assetMetricFilterProvider.notifier)
+                                    .state = entry.$1,
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
+                      ),
+                      const SizedBox(height: 10),
+                      OpticalLineCurveChart(
+                        height: 196,
+                        privacyMode: privacyMode,
+                        labels: points
+                            .map((p) => DateRangeFilter.formatMd(p.date))
+                            .toList(growable: false),
+                        series: _buildSeries(theme, points),
+                        selectedIndex: _selectedIndex(points, activeYmd),
+                        onSelectIndex: (idx) {
+                          if (idx >= 0 && idx < points.length) {
+                            ref.read(selectedAssetDateProvider.notifier).state =
+                                points[idx].date;
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                OpticalLineCurveChart(
-                  height: 196,
-                  privacyMode: privacyMode,
-                  labels: points
-                      .map((p) => DateRangeFilter.formatMd(p.date))
-                      .toList(growable: false),
-                  series: _buildSeries(theme, points),
-                  selectedIndex: _selectedIndex(points, activeYmd),
-                  onSelectIndex: (idx) {
-                    if (idx >= 0 && idx < points.length) {
-                      ref.read(selectedAssetDateProvider.notifier).state =
-                          points[idx].date;
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
+        ),
         const SizedBox(height: 10),
         if (activePoint != null)
           AssetSnapshotDetailCard(

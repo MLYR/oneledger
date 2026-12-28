@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/money/money_utils.dart';
+import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 
@@ -120,7 +121,6 @@ class OpticalLineCurveChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
-    final motionOff = OpticalTheme.motionOff(context);
     final activeSeries =
         series.where((s) => s.values.isNotEmpty).toList(growable: false);
     if (labels.isEmpty || activeSeries.isEmpty) {
@@ -343,7 +343,8 @@ class OpticalLineCurveChart extends StatelessWidget {
                   ),
                 ),
               ),
-              duration: motionOff ? Duration.zero : const Duration(milliseconds: 220),
+              duration: OpticalMotion.resolveState(context),
+              curve: OpticalMotion.enterCurve,
             ),
           ),
         ),
