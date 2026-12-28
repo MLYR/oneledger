@@ -1992,7 +1992,7 @@ export interface components {
         };
         /**
          * ClientLogEntryIn
-         * @description 客户端（Web/移动端）单条诊断日志上报体。
+         * @description 客户端（Web/移动端）单条诊断或请求日志上报体。
          */
         ClientLogEntryIn: {
             /**
@@ -2030,6 +2030,8 @@ export interface components {
             traceback?: string | null;
             /** Occurred At */
             occurred_at?: string | null;
+            /** Persist Db */
+            persist_db?: boolean | null;
         };
         /** CsvImportConfirmItem */
         CsvImportConfirmItem: {
@@ -7530,6 +7532,12 @@ export interface operations {
                 source?: string | null;
                 /** @description 分类：http|exception|job|security|... */
                 category?: string | null;
+                /** @description 按 HTTP 方法过滤：GET|POST|PATCH|DELETE */
+                method?: string | null;
+                /** @description 按状态或耗时过滤：2xx|4xx|5xx|slow */
+                status_group?: string | null;
+                /** @description 仅看包含 SQL 执行记录的请求 */
+                has_sql?: boolean | null;
                 /** @description 按全链路追踪 ID 过滤 */
                 request_id?: string | null;
                 /** @description 按正文/模块/堆栈/上下文关键词搜索 */

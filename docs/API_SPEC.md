@@ -108,12 +108,12 @@
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
 | `GET` | `/admin/backups` | 按修改时间倒序查询本地加密备份文件列表 |
-| `GET` | `/admin/logs` | 分页筛选查询系统日志，默认 `scope=all` 直查宿主机全量实时 `api.jsonl*` 日志流（覆盖每一次 HTTP 请求、全部 `DEBUG/INFO/WARN/ERROR`、定时任务与镜像客户端上报，支持 `include_health`/`include_log_queries` 开关）；传 `scope=events` 查询 PostgreSQL 30 天关键告警表 |
-| `GET` | `/admin/logs/summary` | 获取近 24h 未读错误数（用于顶栏与移动端红点）、最近定时任务执行摘要、当前日志级别与临时 `DEBUG` 剩余倒计时、可下载日志文件列表 |
+| `GET` | `/admin/logs` | 分页筛选查询系统日志，默认 `scope=all` 按 `source`（`backend`/`web`/`mobile`/`scheduler`）精准直查对应物理分仓（`api.jsonl`/`web.jsonl`/`mobile.jsonl`/`scheduler.jsonl`），支持 `method`/`status_group`/`has_sql`/`include_health`/`include_log_queries` 筛选并返回完整脱敏请求参数、响应体与逐条执行 SQL；传 `scope=events` 查询 DB 30 天关键告警 |
+| `GET` | `/admin/logs/summary` | 获取近 24h 未读错误数（用于顶栏与移动端红点）、最近定时任务执行摘要、当前日志级别与临时 `DEBUG` 剩余倒计时、四应用可下载日志文件清单 |
 | `POST` | `/admin/logs/acknowledge` | 将当前用户错误日志已读游标推进至当前时刻（零行锁清空红点） |
-| `POST` | `/admin/logs/client` | 接收 Web 端与 Flutter 移动端单条/批量诊断日志上报（单批最多 200 条，服务端二次脱敏后写入 `system_logs`） |
-| `POST` | `/admin/logs/debug-mode` | 免重启临时开启或关闭后端 `DEBUG` 日志级别（`duration_minutes` 默认 30、上限 120，到期自动回落） |
-| `GET` | `/admin/logs/download` | 安全下载宿主机 `/logs` 下已脱敏的原始 `api.jsonl` 日志文件（可选 `?filename=`，严格校验文件名防路径穿越） |
+| `POST` | `/admin/logs/client` | 接收 Web 端与 Flutter 移动端单条/批量诊断或请求日志上报（全量脱敏路由写入 `web.jsonl`/`mobile.jsonl`，仅 `WARNING+` 或 `persist_db=true` 入库 DB） |
+| `POST` | `/admin/logs/debug-mode` | 免重启临时开启或关闭后端 `DEBUG` 日志级别并联动放开 `httpx` 外网请求日志（`duration_minutes` 默认 30、上限 120，到期自动回落） |
+| `GET` | `/admin/logs/download` | 安全下载宿主机 `/logs` 下已脱敏的原始四应用日志（`api.jsonl`/`web.jsonl`/`mobile.jsonl`/`scheduler.jsonl` 及其轮转文件，防路径穿越） |
 | `GET` | `/app/releases/latest?platform=android` | 查询最新已发布的自托管移动端安装包元信息（`version_name`/`version_code`/`file_size`/`sha256`/`changelog`/`published_at`；无发布返回 `404 RELEASE_NOT_FOUND`） |
 | `GET` | `/app/releases/download?platform=android` | 流式下载最新已发布的 Android APK（`application/vnd.android.package-archive`，附 `X-Release-Sha256` 响应头，复用 JWT 鉴权） |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |

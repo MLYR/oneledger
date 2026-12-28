@@ -207,11 +207,14 @@ async def ingest_client_log_batch(
     user: User,
     items: list[dict[str, Any]],
 ) -> int:
-    """批量校验、二次脱敏并入库来自 Web 或移动端的诊断日志。"""
+    """批量校验、二次脱敏并写入对应应用 JSONL 分仓；WARNING+ 或显式请求同步落库 DB。"""
     if not items:
         return 0
     now = datetime.now(UTC)
-    models: list[SystemLog] = []
+    db_models: list[SystemLog] = []
+    client_logger = logging.getLogger("app.client")
+    accepted = 0
+
     for raw in items[:200]:
         src = str(raw.get("source") or "mobile").strip().lower()
         if src not in {"web", "mobile"}:
@@ -241,36 +244,50 @@ async def ingest_client_log_batch(
         else:
             entry_ts = now
 
-        models.append(
-            SystemLog(
-                created_at=entry_ts,
-                level=lv,
-                source=src,
-                category=cat,
-                logger_name=str(raw.get("logger_name") or f"client.{src}")[:128],
-                request_id=rid,
-                user_id=user.id,
-                message=msg,
-                context=ctx,
-                traceback=tb,
-            )
-        )
-    db.add_all(models)
-    await db.commit()
+        logger_name = str(raw.get("logger_name") or f"client.{src}")[:128]
+        accepted += 1
 
-    # 同步镜像写入全量 JSONL 文件流（标记 skip_db=True 防重复落库），使全量日志视图覆盖三端。
-    client_logger = logging.getLogger("app.client")
-    for row in models:
-        py_level = getattr(logging, row.level, logging.INFO)
+        # 1. 全量路由写入宿主机对应应用分仓文件（web.jsonl / mobile.jsonl），零 DB 写放大。
+        py_level = getattr(logging, lv, logging.INFO)
+        ctx_for_file = dict(ctx)
+        if tb:
+            ctx_for_file["traceback"] = tb
         client_logger.log(
             py_level,
-            row.message,
+            msg,
             extra={
                 "skip_db": True,
-                "request_id": row.request_id,
-                "log_source": row.source,
-                "log_category": row.category,
-                "log_context": row.context,
+                "request_id": rid,
+                "log_source": src,
+                "log_category": cat,
+                "log_context": ctx_for_file,
             },
         )
-    return len(models)
+
+        # 2. 仅 WARNING 及以上级别或调用方显式要求 persist_db=True 时才入库 PostgreSQL。
+        persist_flag = raw.get("persist_db")
+        should_persist = (
+            bool(persist_flag)
+            if persist_flag is not None
+            else lv in {"WARNING", "ERROR", "CRITICAL"}
+        )
+        if should_persist:
+            db_models.append(
+                SystemLog(
+                    created_at=entry_ts,
+                    level=lv,
+                    source=src,
+                    category=cat,
+                    logger_name=logger_name,
+                    request_id=rid,
+                    user_id=user.id,
+                    message=msg,
+                    context=ctx,
+                    traceback=tb,
+                )
+            )
+
+    if db_models:
+        db.add_all(db_models)
+        await db.commit()
+    return accepted

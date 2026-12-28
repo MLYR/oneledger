@@ -17,6 +17,7 @@ import {
   Search,
   Settings,
   Sun,
+  Terminal,
   Wallet,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
@@ -415,18 +416,42 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
 
           <Link
-            href={unreadLogErrors > 0 ? "/settings#sec-logs" : "/settings"}
+            href="/logs"
             aria-label={
               unreadLogErrors > 0
-                ? `系统设置（近 24 小时有 ${unreadLogErrors} 条未读错误日志）`
-                : "系统设置"
+                ? `系统日志控制台（近 24 小时有 ${unreadLogErrors} 条未读错误）`
+                : "系统日志控制台"
             }
             title={
               unreadLogErrors > 0
-                ? `系统设置 · 近 24 小时有 ${unreadLogErrors} 条未读错误，点击前往系统日志`
-                : "系统设置（外观、涨跌色、2FA、AI 配置、系统日志）"
+                ? `系统日志控制台 · 近 24 小时有 ${unreadLogErrors} 条未读错误`
+                : "系统日志控制台（API / Web / 移动端 / SQL 追踪）"
             }
             className="ol-tool-btn relative w-[34px] px-0"
+            style={
+              pathname.startsWith("/logs")
+                ? {
+                    backgroundColor: "var(--accent-soft)",
+                    borderColor: "var(--accent-border)",
+                    color: "var(--accent-ink)",
+                  }
+                : undefined
+            }
+          >
+            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+            {unreadLogErrors > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-surface bg-danger"
+              />
+            ) : null}
+          </Link>
+
+          <Link
+            href="/settings"
+            aria-label="系统设置"
+            title="系统设置（外观、涨跌色、2FA、AI 配置）"
+            className="ol-tool-btn w-[34px] px-0"
             style={
               pathname.startsWith("/settings")
                 ? {
@@ -438,12 +463,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             }
           >
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-            {unreadLogErrors > 0 ? (
-              <span
-                aria-hidden="true"
-                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-surface bg-danger"
-              />
-            ) : null}
           </Link>
 
           <button

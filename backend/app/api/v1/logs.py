@@ -99,7 +99,7 @@ class AcknowledgeLogsResponse(BaseModel):
 
 
 class ClientLogEntryIn(BaseModel):
-    """客户端（Web/移动端）单条诊断日志上报体。"""
+    """客户端（Web/移动端）单条诊断或请求日志上报体。"""
 
     level: LogLevelLiteral = "ERROR"
     source: Literal["web", "mobile"] = "mobile"
@@ -110,6 +110,7 @@ class ClientLogEntryIn(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     traceback: str | None = Field(default=None, max_length=16000)
     occurred_at: datetime | None = None
+    persist_db: bool | None = None
 
 
 class ClientLogBatchRequest(BaseModel):
@@ -156,6 +157,11 @@ async def list_system_logs(
     ),
     source: str | None = Query(default=None, description="来源端：backend|scheduler|web|mobile"),
     category: str | None = Query(default=None, description="分类：http|exception|job|security|..."),
+    method: str | None = Query(default=None, description="按 HTTP 方法过滤：GET|POST|PATCH|DELETE"),
+    status_group: str | None = Query(
+        default=None, description="按状态或耗时过滤：2xx|4xx|5xx|slow"
+    ),
+    has_sql: bool | None = Query(default=None, description="仅看包含 SQL 执行记录的请求"),
     request_id: str | None = Query(default=None, description="按全链路追踪 ID 过滤"),
     q: str | None = Query(default=None, description="按正文/模块/堆栈/上下文关键词搜索"),
     start_at: datetime | None = Query(default=None, description="起始 UTC 时间"),
@@ -175,6 +181,9 @@ async def list_system_logs(
             level=level,
             source=source,
             category=category,
+            method=method,
+            status_group=status_group,
+            has_sql=has_sql,
             request_id=request_id,
             q=q,
             start_at=start_at,

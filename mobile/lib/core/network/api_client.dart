@@ -226,7 +226,11 @@ class DiagnosticLogInterceptor extends Interceptor {
         'path': opts.path,
         'status_code': response.statusCode,
         'duration_ms': elapsed,
-        if (opts.queryParameters.isNotEmpty) 'query': opts.queryParameters,
+        if (opts.queryParameters.isNotEmpty) 'query_params': opts.queryParameters,
+        if (opts.data is Map<String, dynamic>) 'request_body': opts.data,
+        if (response.data is Map<String, dynamic> &&
+            !opts.path.contains('/admin/logs'))
+          'response_body': response.data,
       };
       if (elapsed >= _slowThresholdMs) {
         AppLogger.instance.warning(

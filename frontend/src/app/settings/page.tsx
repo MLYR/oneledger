@@ -9,7 +9,6 @@ import { CategoryManagerSection } from "@/components/settings/category-manager-s
 import { ExchangeSyncSection } from "@/components/settings/exchange-sync-section";
 import { MarketRefreshModeControl } from "@/components/settings/market-refresh-section";
 import { SecuritySection } from "@/components/settings/security-section";
-import { SystemLogsSection } from "@/components/settings/system-logs-section";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { PageBanner } from "@/components/ui/page-banner";
 import { UiSelect } from "@/components/ui/ui-select";
@@ -152,7 +151,6 @@ export default function SettingsPage() {
           { href: "#sec-exchanges", label: "交易所同步" },
           { href: "#sec-security", label: "安全与快捷指令" },
           { href: "#sec-categories", label: "记账分类管理" },
-          { href: "#sec-logs", label: "系统日志与诊断" },
         ].map((item) => (
           <a key={item.href} href={item.href} className="rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent-soft hover:text-accent-ink">
             {item.label}
@@ -352,10 +350,6 @@ export default function SettingsPage() {
 
       <div id="sec-categories" data-settings-card className="scroll-mt-28">
         <CategoryManagerSection />
-      </div>
-
-      <div id="sec-logs" data-settings-card className="scroll-mt-28">
-        <SystemLogsSection />
       </div>
     </main>
   );

@@ -40,7 +40,9 @@ ERROR_LEVELS = ("ERROR", "CRITICAL")
 _MAX_BACKGROUND_LOG_TASKS = 128
 MAX_MESSAGE_LEN = 4000
 MAX_TRACEBACK_LEN = 16000
-_SAFE_LOG_FILENAME_RE = re.compile(r"^api\.jsonl(?:\.\d{1,3})?$")
+_SAFE_LOG_FILENAME_RE = re.compile(
+    r"^(?:api|web|mobile|scheduler)\.jsonl(?:\.\d{1,3})?$"
+)
 
 # 持有正在执行的异步写库 Task 引用，避免被垃圾回收，并在退出时取消。
 _pending_log_tasks: set[asyncio.Task[None]] = set()

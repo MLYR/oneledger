@@ -23,7 +23,7 @@ class _ServerLogsTabState extends ConsumerState<ServerLogsTab> {
   String _scope = 'all';
   bool _includeHealth = false;
   String _level = '';
-  String _source = '';
+  String _source = 'backend';
   String _query = '';
   int _page = 1;
   bool _loading = true;
@@ -240,11 +240,11 @@ class _ServerLogsTabState extends ConsumerState<ServerLogsTab> {
                   const SizedBox(width: 6),
                 ],
                 for (final src in const <(String, String)>[
-                  ('', '全端'),
-                  ('backend', '后端'),
-                  ('scheduler', '任务'),
+                  ('backend', 'API 端'),
+                  ('web', 'Web 端'),
                   ('mobile', '移动端'),
-                  ('web', 'Web'),
+                  ('scheduler', '后台任务'),
+                  ('', '全部应用'),
                 ]) ...[
                   OpticalFilterPill(
                     label: src.$2,

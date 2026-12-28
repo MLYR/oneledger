@@ -1,18 +1,21 @@
 "use client";
-// 顶栏未读错误徽标与全局前端异常监听 Hook：登录后拉取近 24h 未读错误数并订阅已读事件。
+// 顶栏未读错误徽标、前端请求观测器与全局异常监听 Hook。
 
 import { useEffect, useState } from "react";
+import { setApiFetchObserver } from "@/lib/api/client";
 import { getSystemLogsSummary, SYSTEM_LOGS_UPDATED_EVENT } from "@/lib/api/logs";
-import { installGlobalWebErrorHandlers } from "@/lib/client-logger";
+import { installGlobalWebErrorHandlers, recordWebHttpLog } from "@/lib/client-logger";
 
 export function useSystemLogsBadge(enabled: boolean): number {
   const [unreadErrors, setUnreadErrors] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
+      setApiFetchObserver(null);
       return;
     }
 
+    setApiFetchObserver(recordWebHttpLog);
     const cleanupHandlers = installGlobalWebErrorHandlers();
     let cancelled = false;
 
@@ -31,6 +34,7 @@ export function useSystemLogsBadge(enabled: boolean): number {
     window.addEventListener(SYSTEM_LOGS_UPDATED_EVENT, refreshCount);
     return () => {
       cancelled = true;
+      setApiFetchObserver(null);
       cleanupHandlers();
       window.clearInterval(timer);
       window.removeEventListener(SYSTEM_LOGS_UPDATED_EVENT, refreshCount);

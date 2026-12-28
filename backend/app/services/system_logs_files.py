@@ -1,4 +1,4 @@
-"""全量 JSONL 日志文件读取与筛选引擎：支撑日志页直查每一次 HTTP 请求与全部级别日志。"""
+"""全量 JSONL 日志文件读取与筛选引擎：按应用分仓（api/web/mobile/scheduler）直查。"""
 
 from __future__ import annotations
 
@@ -9,17 +9,19 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
-from app.core.logging import LOG_FILE_BASENAME, infer_source_and_category
+from app.core.logging import APP_LOG_FILES, infer_source_and_category
 from app.services.system_logs import VALID_CATEGORIES, VALID_LEVELS, VALID_SOURCES
 
-# 单次全量查询最多扫描最近 2 份轮转文件（api.jsonl + api.jsonl.1），确保毫秒级响应。
-_MAX_FILES_TO_SCAN = 2
+# 单应用最多扫描最近 2 份轮转文件，保障全量分页检索毫秒级响应。
+_MAX_FILES_PER_APP = 2
 _MAX_LINES_PER_FILE = 8000
+_VALID_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+_VALID_STATUS_GROUPS = frozenset({"2xx", "4xx", "5xx", "slow"})
 
 
 @dataclass(slots=True)
 class FileLogRecord:
-    """从宿主机 `api.jsonl*` 解析得到的单条标准化日志项（与 `SystemLogItem` 字段对齐）。"""
+    """从宿主机 `*.jsonl*` 解析得到的标准化日志项（与 `SystemLogItem` 字段对齐）。"""
 
     id: str
     created_at: datetime
@@ -43,18 +45,24 @@ def _parse_iso_ts(raw: Any) -> datetime:
     return datetime.now(UTC)
 
 
-def _iter_recent_log_files(log_dir: Path) -> list[Path]:
-    """按最新到较旧顺序返回待扫描日志文件列表：`api.jsonl`、`api.jsonl.1`..."""
+def _iter_app_log_files(log_dir: Path, source_filter: str | None) -> list[Path]:
+    """按应用来源定位待扫描物理文件：单应用直读分仓，全部应用合并扫描。"""
     if not log_dir.exists() or not log_dir.is_dir():
         return []
+    basenames = (
+        [APP_LOG_FILES[source_filter]]
+        if source_filter and source_filter in APP_LOG_FILES
+        else list(APP_LOG_FILES.values())
+    )
     ordered: list[Path] = []
-    active = log_dir / LOG_FILE_BASENAME
-    if active.is_file() and not active.is_symlink():
-        ordered.append(active)
-    for idx in range(1, _MAX_FILES_TO_SCAN):
-        rotated = log_dir / f"{LOG_FILE_BASENAME}.{idx}"
-        if rotated.is_file() and not rotated.is_symlink():
-            ordered.append(rotated)
+    for base in basenames:
+        active = log_dir / base
+        if active.is_file() and not active.is_symlink():
+            ordered.append(active)
+        for idx in range(1, _MAX_FILES_PER_APP):
+            rotated = log_dir / f"{base}.{idx}"
+            if rotated.is_file() and not rotated.is_symlink():
+                ordered.append(rotated)
     return ordered
 
 
@@ -99,12 +107,49 @@ def _parse_jsonl_line(filename: str, line_no: int, raw_line: str) -> FileLogReco
     )
 
 
+def _matches_http_filters(
+    rec: FileLogRecord,
+    *,
+    norm_method: str | None,
+    norm_status_group: str | None,
+    has_sql: bool | None,
+    slow_threshold_ms: int,
+) -> bool:
+    if norm_method:
+        rec_method = str(rec.context.get("method") or "").upper()
+        if rec_method != norm_method:
+            return False
+    if norm_status_group:
+        status_val = rec.context.get("status_code")
+        dur_val = rec.context.get("duration_ms")
+        if norm_status_group == "slow":
+            if not isinstance(dur_val, (int, float)) or dur_val < slow_threshold_ms:
+                return False
+        elif not isinstance(status_val, int):
+            return False
+        elif norm_status_group == "2xx" and not (200 <= status_val < 300):
+            return False
+        elif norm_status_group == "4xx" and not (400 <= status_val < 500):
+            return False
+        elif norm_status_group == "5xx" and status_val < 500:
+            return False
+    if has_sql is True:
+        sql_cnt = rec.context.get("sql_count")
+        if not isinstance(sql_cnt, int) or sql_cnt <= 0:
+            return False
+    return True
+
+
 def _matches_filters(
     rec: FileLogRecord,
     *,
     allowed_levels: set[str] | None,
     norm_source: str | None,
     norm_category: str | None,
+    norm_method: str | None,
+    norm_status_group: str | None,
+    has_sql: bool | None,
+    slow_threshold_ms: int,
     rid_filter: str | None,
     keyword_lower: str | None,
     start_at: datetime | None,
@@ -121,6 +166,14 @@ def _matches_filters(
     if norm_source and rec.source != norm_source:
         return False
     if norm_category and rec.category != norm_category:
+        return False
+    if not _matches_http_filters(
+        rec,
+        norm_method=norm_method,
+        norm_status_group=norm_status_group,
+        has_sql=has_sql,
+        slow_threshold_ms=slow_threshold_ms,
+    ):
         return False
     if rid_filter:
         if not rec.request_id or rid_filter not in rec.request_id.lower():
@@ -149,6 +202,9 @@ def query_file_system_logs(
     level: str | None = None,
     source: str | None = None,
     category: str | None = None,
+    method: str | None = None,
+    status_group: str | None = None,
+    has_sql: bool | None = None,
     request_id: str | None = None,
     q: str | None = None,
     start_at: datetime | None = None,
@@ -158,9 +214,12 @@ def query_file_system_logs(
     page: int = 1,
     page_size: int = 50,
 ) -> tuple[list[FileLogRecord], int]:
-    """倒序扫描宿主机 `api.jsonl*` 全量日志流，按多维条件筛选并分页返回。"""
-    directory = log_dir or Path(get_settings().log_dir)
-    files = _iter_recent_log_files(directory)
+    """倒序扫描指定应用或全量 `*.jsonl*` 日志流，按多维条件筛选并分页返回。"""
+    settings = get_settings()
+    directory = log_dir or Path(settings.log_dir)
+    raw_src = source.strip().lower() if source else ""
+    norm_source = raw_src if raw_src in VALID_SOURCES else None
+    files = _iter_app_log_files(directory, norm_source)
     if not files:
         return [], 0
 
@@ -171,12 +230,15 @@ def query_file_system_logs(
         if valid:
             allowed_levels = valid
 
-    raw_src = source.strip().lower() if source else ""
-    norm_source = raw_src if raw_src in VALID_SOURCES else None
     raw_cat = category.strip().lower() if category else ""
     norm_category = raw_cat if raw_cat in VALID_CATEGORIES else None
+    raw_method = method.strip().upper() if method else ""
+    norm_method = raw_method if raw_method in _VALID_METHODS else None
+    raw_sg = status_group.strip().lower() if status_group else ""
+    norm_status_group = raw_sg if raw_sg in _VALID_STATUS_GROUPS else None
     rid_filter = request_id.strip().lower() if request_id and request_id.strip() else None
     keyword_lower = q.strip().lower() if q and q.strip() else None
+    slow_ms = max(100, int(settings.log_slow_request_ms))
 
     matched: list[FileLogRecord] = []
     for path in files:
@@ -185,7 +247,6 @@ def query_file_system_logs(
         except OSError:
             continue
         start_idx = max(0, len(raw_lines) - _MAX_LINES_PER_FILE)
-        # 倒序遍历使最新日志排在最前。
         for line_no in range(len(raw_lines), start_idx, -1):
             rec = _parse_jsonl_line(path.name, line_no, raw_lines[line_no - 1])
             if rec is None:
@@ -195,6 +256,10 @@ def query_file_system_logs(
                 allowed_levels=allowed_levels,
                 norm_source=norm_source,
                 norm_category=norm_category,
+                norm_method=norm_method,
+                norm_status_group=norm_status_group,
+                has_sql=has_sql,
+                slow_threshold_ms=slow_ms,
                 rid_filter=rid_filter,
                 keyword_lower=keyword_lower,
                 start_at=start_at,
@@ -203,6 +268,10 @@ def query_file_system_logs(
                 include_log_queries=include_log_queries,
             ):
                 matched.append(rec)
+
+    # 当合并扫描多个应用分仓时，统一按时间戳倒序归并排序。
+    if norm_source is None and len(files) > 1:
+        matched.sort(key=lambda item: item.created_at, reverse=True)
 
     total = len(matched)
     offset = max(0, (page - 1) * page_size)

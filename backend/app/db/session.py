@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from app.core.sql_trace import install_sql_trace_listeners
 
 settings = get_settings()
 
@@ -15,6 +16,7 @@ engine = create_async_engine(
     echo=False,
     pool_pre_ping=True,
 )
+install_sql_trace_listeners(engine.sync_engine)
 
 # 关闭 expire_on_commit，防止事务提交后读取 ORM 主键或时间戳字段时触发隐式异步 IO。
 AsyncSessionLocal = async_sessionmaker(

@@ -1,4 +1,4 @@
-// 系统日志与诊断接口层：复用 OpenAPI 生成契约，封装检索、摘要、已读、上报、临时 DEBUG 与安全下载。
+// 系统日志与诊断接口层：支持四应用物理分仓直查、HTTP/SQL 多维筛选与安全文件下载。
 import { authedFetch, getAccessToken, refreshSession } from "./auth";
 import { ApiError, getApiBaseUrl } from "./client";
 import type { components } from "./schema";
@@ -21,12 +21,23 @@ export function notifySystemLogsUpdated(): void {
 }
 
 export type SystemLogScope = "all" | "events";
+export type LogAppSource = "" | "backend" | "web" | "mobile" | "scheduler";
+
+export const APP_SOURCE_LOG_FILE: Record<Exclude<LogAppSource, "">, string> = {
+  backend: "api.jsonl",
+  web: "web.jsonl",
+  mobile: "mobile.jsonl",
+  scheduler: "scheduler.jsonl",
+};
 
 export interface ListSystemLogsParams {
   scope?: SystemLogScope;
   level?: string;
   source?: string;
   category?: string;
+  method?: string;
+  status_group?: string;
+  has_sql?: boolean;
   request_id?: string;
   q?: string;
   include_health?: boolean;
@@ -41,6 +52,9 @@ export function listSystemLogs(params: ListSystemLogsParams = {}): Promise<Syste
   if (params.level) qs.set("level", params.level);
   if (params.source) qs.set("source", params.source);
   if (params.category) qs.set("category", params.category);
+  if (params.method) qs.set("method", params.method);
+  if (params.status_group) qs.set("status_group", params.status_group);
+  if (params.has_sql) qs.set("has_sql", "true");
   if (params.request_id) qs.set("request_id", params.request_id);
   if (params.q) qs.set("q", params.q);
   if (params.include_health) qs.set("include_health", "true");
@@ -84,7 +98,7 @@ export async function setSystemLogDebugMode(
 }
 
 /**
- * 携带当前会话 Bearer Token 下载宿主机脱敏 JSONL 原始日志文件并触发浏览器保存。
+ * 携带当前会话 Bearer Token 下载指定应用分仓的脱敏 JSONL 原始日志文件并触发浏览器保存。
  */
 export async function downloadSystemLogFile(filename?: string): Promise<void> {
   let token = getAccessToken();

@@ -13,6 +13,7 @@ import {
   Search,
   Settings,
   Sun,
+  Terminal,
   Wallet,
   X,
 } from "lucide-react";
@@ -30,6 +31,7 @@ const NAV_COMMANDS = [
   { id: "nav-investments", label: "前往投资", href: "/investments", keywords: "positions stock qdii 持仓 投资", icon: Briefcase },
   { id: "nav-accounts", label: "前往账户", href: "/accounts", keywords: "accounts wallet bank alipay wechat 账户 银行卡 支付宝 微信 券商", icon: Wallet },
   { id: "nav-ledger", label: "前往记账", href: "/ledger", keywords: "ledger expense 记账 账本 消费 预算 周期", icon: ReceiptText },
+  { id: "nav-logs", label: "前往系统日志控制台", href: "/logs", keywords: "logs trace sql debug api web mobile 日志 诊断 排查 请求", icon: Terminal },
   { id: "nav-settings", label: "前往系统设置", href: "/settings", keywords: "settings theme 2fa category 设置 主题 分类", icon: Settings },
 ];
 

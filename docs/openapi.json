@@ -4562,6 +4562,60 @@
             "description": "分类：http|exception|job|security|..."
           },
           {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "按 HTTP 方法过滤：GET|POST|PATCH|DELETE",
+              "title": "Method"
+            },
+            "description": "按 HTTP 方法过滤：GET|POST|PATCH|DELETE"
+          },
+          {
+            "name": "status_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "按状态或耗时过滤：2xx|4xx|5xx|slow",
+              "title": "Status Group"
+            },
+            "description": "按状态或耗时过滤：2xx|4xx|5xx|slow"
+          },
+          {
+            "name": "has_sql",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "仅看包含 SQL 执行记录的请求",
+              "title": "Has Sql"
+            },
+            "description": "仅看包含 SQL 执行记录的请求"
+          },
+          {
             "name": "request_id",
             "in": "query",
             "required": false,
@@ -6880,6 +6934,17 @@
               }
             ],
             "title": "Occurred At"
+          },
+          "persist_db": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persist Db"
           }
         },
         "type": "object",
@@ -6887,7 +6952,7 @@
           "message"
         ],
         "title": "ClientLogEntryIn",
-        "description": "客户端（Web/移动端）单条诊断日志上报体。"
+        "description": "客户端（Web/移动端）单条诊断或请求日志上报体。"
       },
       "CsvImportConfirmItem": {
         "properties": {

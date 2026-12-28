@@ -88,12 +88,31 @@ class _ExpandableLogEntryCardState extends State<ExpandableLogEntryCard> {
     );
   }
 
+  String _pretty(Object? value) {
+    if (value is String) return value;
+    try {
+      return const JsonEncoder.withIndent('  ').convert(value);
+    } catch (_) {
+      return value.toString();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     final lvColor = _levelColor(theme);
     final rid = widget.requestId?.trim();
+    final ctx = widget.contextMap;
+    final method = ctx['method']?.toString();
+    final statusCode = (ctx['status_code'] as num?)?.toInt();
+    final durationMs = (ctx['duration_ms'] as num?)?.toDouble();
+    final sqlList = ctx['sql_queries'] is List
+        ? (ctx['sql_queries'] as List).whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+    final reqBody = ctx['request_body'];
+    final queryParams = ctx['query_params'];
+    final respBody = ctx['response_body'];
 
     return OpticalSurfaceCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -104,7 +123,9 @@ class _ExpandableLogEntryCardState extends State<ExpandableLogEntryCard> {
           Row(
             children: [
               _TinyTag(
-                label: widget.level,
+                label: method != null && statusCode != null
+                    ? '$method $statusCode'
+                    : widget.level,
                 color: lvColor,
                 mono: true,
               ),
@@ -113,11 +134,22 @@ class _ExpandableLogEntryCardState extends State<ExpandableLogEntryCard> {
                 label: kLogSourceLabels[widget.source] ?? widget.source,
                 color: dimInk,
               ),
-              const SizedBox(width: 5),
-              _TinyTag(
-                label: kLogCategoryLabels[widget.category] ?? widget.category,
-                color: dimInk,
-              ),
+              if (durationMs != null) ...[
+                const SizedBox(width: 5),
+                _TinyTag(
+                  label: '${durationMs.round()}ms',
+                  color: durationMs >= 1500 ? theme.finance.warning : dimInk,
+                  mono: true,
+                ),
+              ],
+              if (sqlList.isNotEmpty) ...[
+                const SizedBox(width: 5),
+                _TinyTag(
+                  label: '${sqlList.length} SQL',
+                  color: theme.primary,
+                  mono: true,
+                ),
+              ],
               const Spacer(),
               Text(
                 formatLogTimestamp(widget.createdAt),
@@ -198,15 +230,55 @@ class _ExpandableLogEntryCardState extends State<ExpandableLogEntryCard> {
             const SizedBox(height: 8),
             Divider(height: 1, color: theme.divider),
             const SizedBox(height: 8),
-            if (widget.contextMap.isNotEmpty)
+            if (queryParams != null || reqBody != null) ...[
+              _CodeBlock(
+                title: '请求参数（已脱敏）',
+                content: _pretty(<String, dynamic>{
+                  'query': ?queryParams,
+                  'body': ?reqBody,
+                }),
+                accent: theme.primary,
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (respBody != null) ...[
+              _CodeBlock(
+                title: '响应体（已脱敏）',
+                content: _pretty(respBody),
+                accent: theme.primary,
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (sqlList.isNotEmpty) ...[
+              _CodeBlock(
+                title: '执行 SQL（共 ${sqlList.length} 条）',
+                content: sqlList
+                    .map((q) {
+                      final idx = q['index'] ?? '';
+                      final ms = q['duration_ms'] ?? 0;
+                      final sql = q['sql'] ?? '';
+                      final pStr = q['params'] != null
+                          ? '\n  params: ${_pretty(q['params'])}'
+                          : '';
+                      return '#$idx (${ms}ms) $sql$pStr';
+                    })
+                    .join('\n\n'),
+                accent: theme.finance.warning,
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (queryParams == null &&
+                reqBody == null &&
+                respBody == null &&
+                sqlList.isEmpty &&
+                widget.contextMap.isNotEmpty)
               _CodeBlock(
                 title: '结构化上下文',
-                content: const JsonEncoder.withIndent('  ')
-                    .convert(widget.contextMap),
+                content: _pretty(widget.contextMap),
                 accent: theme.primary,
               ),
             if (widget.traceback != null && widget.traceback!.trim().isNotEmpty) ...[
-              if (widget.contextMap.isNotEmpty) const SizedBox(height: 8),
+              const SizedBox(height: 8),
               _CodeBlock(
                 title: '异常堆栈（已脱敏）',
                 content: widget.traceback!.trim(),

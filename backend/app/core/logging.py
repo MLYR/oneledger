@@ -23,6 +23,14 @@ request_id_var: ContextVar[str | None] = ContextVar("oneledger_request_id", defa
 client_type_var: ContextVar[str | None] = ContextVar("oneledger_client_type", default=None)
 
 LOG_FILE_BASENAME = "api.jsonl"
+# 四个独立应用物理日志分仓映射：API 端 / Web 端 / 移动端 / 后台定时任务。
+APP_LOG_FILES: dict[str, str] = {
+    "backend": "api.jsonl",
+    "web": "web.jsonl",
+    "mobile": "mobile.jsonl",
+    "scheduler": "scheduler.jsonl",
+}
+ALL_LOG_BASENAMES: tuple[str, ...] = tuple(APP_LOG_FILES.values())
 _MAX_MESSAGE_LEN = 4000
 _MAX_TRACEBACK_LEN = 16000
 
@@ -246,13 +254,51 @@ def set_db_log_sink(sink: DbLogSink | None) -> None:
         _db_forwarding_handler.set_sink(sink)
 
 
+class AppRoutingFileHandler(logging.Handler):
+    """按应用来源分流写入独立轮转 JSONL 文件（api / web / mobile / scheduler）。"""
+
+    def __init__(
+        self,
+        log_dir: Path,
+        *,
+        max_bytes: int,
+        backup_count: int,
+        redacting_filter: logging.Filter,
+        formatter: logging.Formatter,
+    ) -> None:
+        super().__init__(level=logging.DEBUG)
+        self._handlers: dict[str, RotatingFileHandler] = {}
+        for source_key, filename in APP_LOG_FILES.items():
+            h = RotatingFileHandler(
+                filename=log_dir / filename,
+                maxBytes=max_bytes,
+                backupCount=backup_count,
+                encoding="utf-8",
+            )
+            h.setLevel(logging.DEBUG)
+            h.addFilter(redacting_filter)
+            h.setFormatter(formatter)
+            self._handlers[source_key] = h
+
+    def emit(self, record: logging.LogRecord) -> None:
+        inferred_src, _ = infer_source_and_category(record.name)
+        src = str(getattr(record, "log_source", None) or inferred_src).lower()
+        target = self._handlers.get(src) or self._handlers["backend"]
+        target.emit(record)
+
+    def close(self) -> None:
+        for h in self._handlers.values():
+            h.close()
+        super().close()
+
+
 def prune_old_log_files(
     log_dir: Path,
     *,
     retention_days: int = 14,
     now_utc: datetime | None = None,
 ) -> int:
-    """按保留天数清理过期轮转日志文件（保留当前活跃 `api.jsonl` 与无关文件）。"""
+    """按保留天数清理四应用超期轮转日志文件（保留活跃 `*.jsonl` 与无关文件）。"""
     if not log_dir.exists() or not log_dir.is_dir():
         return 0
     now = now_utc or datetime.now(UTC)
@@ -261,9 +307,9 @@ def prune_old_log_files(
     for entry in log_dir.iterdir():
         if not entry.is_file():
             continue
-        if entry.name == LOG_FILE_BASENAME:
+        if entry.name in ALL_LOG_BASENAMES:
             continue
-        if not entry.name.startswith(f"{LOG_FILE_BASENAME}."):
+        if not any(entry.name.startswith(f"{base}.") for base in ALL_LOG_BASENAMES):
             continue
         try:
             if entry.stat().st_mtime < cutoff_ts:
@@ -275,7 +321,7 @@ def prune_old_log_files(
 
 
 def configure_logging(*, force: bool = False) -> None:
-    """初始化全应用统一日志管线（stdout + JSONL 轮转文件 + 脱敏 + DB 转发）。"""
+    """初始化全应用统一日志管线（stdout + 四应用独立 JSONL 轮转 + 脱敏 + DB 转发）。"""
     global _base_log_level_name, _db_forwarding_handler, _configured
     if _configured and not force:
         return
@@ -285,6 +331,7 @@ def configure_logging(*, force: bool = False) -> None:
     base_level = getattr(logging, _base_log_level_name, logging.INFO)
 
     redacting_filter = RedactingFilter()
+    json_formatter = JsonLineFormatter()
     handlers: list[logging.Handler] = []
 
     # 1. stdout 处理器：供 docker logs 与本地开发查看。
@@ -292,27 +339,26 @@ def configure_logging(*, force: bool = False) -> None:
     console_handler.setLevel(logging.DEBUG)
     console_handler.addFilter(redacting_filter)
     console_handler.setFormatter(
-        JsonLineFormatter()
+        json_formatter
         if settings.app_env.lower() == "production"
         else ReadableConsoleFormatter()
     )
     handlers.append(console_handler)
 
-    # 2. JSONL 轮转文件处理器：目录不可写（如测试只读环境）时优雅降级仅输出 stdout。
+    # 2. 四应用独立轮转文件处理器：目录不可写（如测试只读环境）时优雅降级仅输出 stdout。
     log_dir = Path(settings.log_dir)
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
         if os.access(log_dir, os.W_OK):
-            file_handler = RotatingFileHandler(
-                filename=log_dir / LOG_FILE_BASENAME,
-                maxBytes=max(1024 * 1024, int(settings.log_file_max_bytes)),
-                backupCount=max(1, int(settings.log_file_retention_days)),
-                encoding="utf-8",
+            routing_handler = AppRoutingFileHandler(
+                log_dir,
+                max_bytes=max(1024 * 1024, int(settings.log_file_max_bytes)),
+                backup_count=max(1, int(settings.log_file_retention_days)),
+                redacting_filter=redacting_filter,
+                formatter=json_formatter,
             )
-            file_handler.setLevel(logging.DEBUG)
-            file_handler.addFilter(redacting_filter)
-            file_handler.setFormatter(JsonLineFormatter())
-            handlers.append(file_handler)
+            routing_handler.addFilter(redacting_filter)
+            handlers.append(routing_handler)
     except OSError:
         pass
 
@@ -341,18 +387,17 @@ def configure_logging(*, force: bool = False) -> None:
         ("sqlalchemy.engine", logging.WARNING),
         ("apscheduler.executors.default", logging.WARNING),
     ):
-        nl = logging.getLogger(noisy_name)
-        nl.setLevel(noisy_level)
+        logging.getLogger(noisy_name).setLevel(noisy_level)
 
-    # 关闭 uvicorn 默认访问日志避免与 RequestLoggingMiddleware 重复打印，但保留错误与启动日志。
-    for uvicorn_name in ("uvicorn", "uvicorn.error"):
+    # 关闭 uvicorn 默认访问日志避免与 RequestLoggingMiddleware 重复打印。
+    for uvicorn_name, lv in (
+        ("uvicorn", logging.INFO),
+        ("uvicorn.error", logging.INFO),
+        ("uvicorn.access", logging.WARNING),
+    ):
         ul = logging.getLogger(uvicorn_name)
         ul.handlers.clear()
-        ul.setLevel(logging.INFO)
+        ul.setLevel(lv)
         ul.propagate = True
-    uvicorn_access = logging.getLogger("uvicorn.access")
-    uvicorn_access.handlers.clear()
-    uvicorn_access.setLevel(logging.WARNING)
-    uvicorn_access.propagate = True
 
     _configured = True

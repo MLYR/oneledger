@@ -191,7 +191,7 @@ OneLedger/
 
 ### 7.1 混合分层存储（零外部重型中间件）
 1. **Docker 容器层**：`postgres` / `api` / `web` 统一配置 `json-file` 日志轮转（`max-size: 10m`, `max-file: 3`），防止长期运行撑爆磁盘；`api` 容器挂载宿主机 `./logs:/logs`（`.gitignore` 排除 `logs/`）。
-2. **后端文件层**：`backend/app/core/logging.py` 统一接管 `app.*` / `uvicorn` / `apscheduler` / `httpx` 日志器，同时输出至 `stdout` 与 `/logs/api.jsonl`（单文件 `10MB` / 保留 14 天轮转，可经 `LOG_DIR` / `LOG_LEVEL` / `LOG_RETENTION_DAYS` 覆盖），解决默认 uvicorn 吞掉业务 `INFO` 的问题。
+2. **后端四应用物理分仓文件层**：`backend/app/core/logging.py` 通过 `AppRoutingFileHandler` 将日志按来源端物理分仓写入 `/logs/api.jsonl`（API 端）、`/logs/web.jsonl`（Web 端）、`/logs/mobile.jsonl`（移动端）与 `/logs/scheduler.jsonl`（后台任务），各自独立 10MB / 14 天轮转，互不挤占；`backend/app/core/middleware.py` 旁路采集脱敏后的 Query 参数、安全请求头、Request Body（<=8KB）与 Response Body（<=16KB），联动 `backend/app/core/sql_trace.py`（SQLAlchemy 事件监听 + `compiled_parameters` 具名参数脱敏）收集单次请求执行的全部 SQL 与逐条耗时。
 3. **后端数据库层**：PostgreSQL 新增轻量表 `system_logs`（默认保留 `LOG_DB_RETENTION_DAYS=30` 天，随每日定时任务清理）。仅入库 `WARNING`/`ERROR`/`CRITICAL`、定时任务执行台账、慢请求（`>1500ms`）、安全与运维审计、外部行情/交易所/AI 失败降级及客户端上报；普通 `GET 200` 与 `/api/v1/health` 不入库。写库通过独立会话且异常降级至文件，绝不阻塞或污染业务事务。
 
 ### 7.2 全链路追踪、在线临时 DEBUG 与脱敏红线

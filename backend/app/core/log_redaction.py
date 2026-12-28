@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
+from urllib.parse import parse_qs
 
 MAX_REDACT_STR_LEN = 4000
 
@@ -28,6 +30,8 @@ _SENSITIVE_KEY_TOKENS: tuple[str, ...] = (
     "set-cookie",
     "secret_access_key",
     "private_key",
+    "token_hash",
+    "ai_config_enc",
 )
 
 # 匹配日志文本中的敏感凭据模式：Bearer/JWT、常见密钥参数及明文 key=value。
@@ -83,3 +87,62 @@ def redact_value(value: Any, *, depth: int = 0) -> Any:
     if isinstance(value, (list, tuple, set)):
         return [redact_value(item, depth=depth + 1) for item in list(value)[:50]]
     return redact_text(str(value))
+
+
+def parse_redacted_query_params(raw_qs: bytes) -> tuple[str, dict[str, Any]]:
+    """解析并脱敏 URL 查询字符串为原始脱敏串与结构化键值字典。"""
+    decoded = raw_qs.decode("latin-1", errors="ignore")
+    if not decoded:
+        return "", {}
+    parsed_raw = parse_qs(decoded, keep_blank_values=True)
+    flat: dict[str, Any] = {
+        k: (v[0] if len(v) == 1 else v) for k, v in parsed_raw.items()
+    }
+    redacted_map = redact_value(flat)
+    return redact_text(decoded)[:500], redacted_map if isinstance(redacted_map, dict) else {}
+
+
+def is_text_like_content_type(content_type: str | None) -> bool:
+    if not content_type:
+        return False
+    lowered = content_type.lower()
+    return (
+        "application/json" in lowered
+        or "+json" in lowered
+        or "application/x-www-form-urlencoded" in lowered
+        or lowered.startswith("text/")
+    )
+
+
+def decode_redacted_body(
+    raw: bytes,
+    *,
+    content_type: str | None,
+    total_bytes: int,
+    max_bytes: int,
+) -> Any:
+    """将捕获到的请求/响应字节安全解码并递归脱敏为可序列化对象。"""
+    if not raw:
+        return None
+    ct = (content_type or "").lower()
+    if "multipart/form-data" in ct:
+        return {"_omitted": "multipart upload", "size_bytes": total_bytes}
+    if not is_text_like_content_type(ct):
+        return {"_omitted": f"binary payload ({ct or 'unknown'})", "size_bytes": total_bytes}
+
+    text = raw.decode("utf-8", errors="replace")
+    truncated = total_bytes > max_bytes
+    if not truncated and ("json" in ct or text.lstrip().startswith(("{", "["))):
+        try:
+            return redact_value(json.loads(text))
+        except Exception:
+            pass
+    if not truncated and "x-www-form-urlencoded" in ct:
+        _, parsed_form = parse_redacted_query_params(raw)
+        if parsed_form:
+            return parsed_form
+
+    cleaned = redact_text(text)
+    if truncated:
+        return f"{cleaned}\n... [truncated, total {total_bytes} bytes]"
+    return cleaned

@@ -348,3 +348,114 @@ def test_file_log_stream_query_filters_and_noise_toggles(tmp_path: Path) -> None
     q_rows, q_total = query_file_system_logs(log_dir=tmp_path, q="sina_cn")
     assert q_total == 1
     assert q_rows[0].category == "market"
+
+
+def test_four_app_log_files_isolation_and_sql_http_filters(tmp_path: Path) -> None:
+    """验证 API/Web/移动端/任务四分仓物理隔离，以及 method/status_group/has_sql 筛选。"""
+    import json
+
+    from app.services.system_logs_files import query_file_system_logs
+
+    (tmp_path / "api.jsonl").write_text(
+        json.dumps(
+            {
+                "ts": "2026-12-28T03:00:00+00:00",
+                "level": "INFO",
+                "source": "backend",
+                "category": "http",
+                "logger": "app.http",
+                "request_id": "req-sql-001",
+                "message": "POST /api/v1/transactions -> 201 (22.0ms · 2 SQL 5.1ms)",
+                "context": {
+                    "method": "POST",
+                    "path": "/api/v1/transactions",
+                    "status_code": 201,
+                    "duration_ms": 22.0,
+                    "sql_count": 2,
+                    "sql_total_ms": 5.1,
+                    "sql_queries": [
+                        {"index": 1, "sql": "SELECT 1", "duration_ms": 1.1},
+                        {"index": 2, "sql": "INSERT INTO transactions ...", "duration_ms": 4.0},
+                    ],
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "web.jsonl").write_text(
+        json.dumps(
+            {
+                "ts": "2026-12-28T03:01:00+00:00",
+                "level": "INFO",
+                "source": "web",
+                "category": "http",
+                "logger": "web.api",
+                "request_id": "req-sql-001",
+                "message": "POST /transactions -> 201 (35ms)",
+                "context": {"method": "POST", "status_code": 201},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "mobile.jsonl").write_text(
+        json.dumps(
+            {
+                "ts": "2026-12-28T03:02:00+00:00",
+                "level": "ERROR",
+                "source": "mobile",
+                "category": "client",
+                "logger": "mobile.crash",
+                "message": "Sample mobile error",
+                "context": {},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    api_rows, api_total = query_file_system_logs(
+        log_dir=tmp_path, source="backend", method="POST", status_group="2xx", has_sql=True
+    )
+    assert api_total == 1
+    assert api_rows[0].context["sql_count"] == 2
+
+    web_rows, web_total = query_file_system_logs(log_dir=tmp_path, source="web")
+    assert web_total == 1
+    assert web_rows[0].source == "web"
+
+    mob_rows, mob_total = query_file_system_logs(log_dir=tmp_path, source="mobile")
+    assert mob_total == 1
+    assert mob_rows[0].source == "mobile"
+
+    # 允许下载 4 应用分仓日志文件。
+    assert resolve_safe_log_file("web.jsonl", tmp_path) is not None
+    assert resolve_safe_log_file("mobile.jsonl", tmp_path) is not None
+    assert resolve_safe_log_file("scheduler.jsonl", tmp_path) is None  # 不存在返回 None
+
+
+def test_sql_trace_context_captures_and_redacts() -> None:
+    """验证 SQLAlchemy 事件监听器能捕获请求内执行的 SQL 并对敏感参数脱敏。"""
+    from sqlalchemy import create_engine, text
+
+    from app.core.sql_trace import begin_sql_trace, end_sql_trace, install_sql_trace_listeners
+
+    mem_engine = create_engine("sqlite:///:memory:")
+    install_sql_trace_listeners(mem_engine)
+
+    token = begin_sql_trace()
+    try:
+        with mem_engine.connect() as conn:
+            conn.execute(text("SELECT :password AS secret_val, :name AS ok"), {
+                "password": "plain_password_123",
+                "name": "oneledger",
+            })
+    finally:
+        queries = end_sql_trace(token)
+
+    assert len(queries) == 1
+    assert "SELECT" in queries[0]["sql"]
+    assert queries[0]["params"]["password"] == "***"
+    assert queries[0]["params"]["name"] == "oneledger"
+    assert queries[0]["duration_ms"] >= 0
