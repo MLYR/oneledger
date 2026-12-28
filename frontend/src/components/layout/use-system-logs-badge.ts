@@ -1,13 +1,29 @@
 "use client";
-// 顶栏未读错误徽标、前端请求观测器与全局异常监听 Hook。
+// 顶栏未读错误徽标、前端轻量请求/路由观测与全局异常监听 Hook。
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { setApiFetchObserver } from "@/lib/api/client";
 import { getSystemLogsSummary, SYSTEM_LOGS_UPDATED_EVENT } from "@/lib/api/logs";
-import { installGlobalWebErrorHandlers, recordWebHttpLog } from "@/lib/client-logger";
+import {
+  installGlobalWebErrorHandlers,
+  recordWebHttpLog,
+  recordWebRouteChange,
+} from "@/lib/client-logger";
 
 export function useSystemLogsBadge(enabled: boolean): number {
+  const pathname = usePathname();
+  const prevPathRef = useRef<string | null>(null);
   const [unreadErrors, setUnreadErrors] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) {
+      prevPathRef.current = null;
+      return;
+    }
+    recordWebRouteChange(prevPathRef.current, pathname);
+    prevPathRef.current = pathname;
+  }, [enabled, pathname]);
 
   useEffect(() => {
     if (!enabled) {

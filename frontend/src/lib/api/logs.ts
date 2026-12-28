@@ -30,6 +30,8 @@ export const APP_SOURCE_LOG_FILE: Record<Exclude<LogAppSource, "">, string> = {
   scheduler: "scheduler.jsonl",
 };
 
+export type LogClientType = "" | "web" | "mobile";
+
 export interface ListSystemLogsParams {
   scope?: SystemLogScope;
   level?: string;
@@ -37,6 +39,7 @@ export interface ListSystemLogsParams {
   category?: string;
   method?: string;
   status_group?: string;
+  client_type?: LogClientType;
   has_sql?: boolean;
   request_id?: string;
   q?: string;
@@ -54,6 +57,7 @@ export function listSystemLogs(params: ListSystemLogsParams = {}): Promise<Syste
   if (params.category) qs.set("category", params.category);
   if (params.method) qs.set("method", params.method);
   if (params.status_group) qs.set("status_group", params.status_group);
+  if (params.client_type) qs.set("client_type", params.client_type);
   if (params.has_sql) qs.set("has_sql", "true");
   if (params.request_id) qs.set("request_id", params.request_id);
   if (params.q) qs.set("q", params.q);

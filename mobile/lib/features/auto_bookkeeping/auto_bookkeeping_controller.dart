@@ -233,6 +233,12 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
 
     final draft = AutoRuleEngine.matchEvent(event, state.rules);
     if (draft == null) {
+      AppLogger.instance.info(
+        '自动记账未命中规则（渠道：${event.channel}）',
+        loggerName: 'mobile.auto_bookkeeping',
+        context: <String, dynamic>{'channel': event.channel, 'matched': false},
+        autoEnqueueUpload: true,
+      );
       _prependRecord(AutoCaptureRecord(
         event: event, status: AutoCaptureStatus.unmatched,
         message: '未命中任何已启用规则', handledAt: DateTime.now(),
@@ -259,6 +265,12 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
 
     _pendingDrafts[draft.eventId] = draft;
     final shown = await ref.read(autoBookkeepingBridgeProvider).showQuickConfirmOverlay(draft);
+    AppLogger.instance.info(
+      '自动记账命中「${draft.ruleName}」，悬浮条${shown ? '已弹出' : '未弹出(缺权限)'}',
+      loggerName: 'mobile.auto_bookkeeping',
+      context: <String, dynamic>{'rule': draft.ruleName, 'channel': event.channel, 'overlay_shown': shown},
+      autoEnqueueUpload: true,
+    );
     state = state.copyWith(
       pendingConfirmDraft: draft,
       feedbackMessage: shown ? '已弹出 1 秒确认悬浮条' : '未开启悬浮窗权限，请在页内一键确认',

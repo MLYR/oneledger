@@ -223,9 +223,7 @@ class RequestLoggingMiddleware:
             slow_threshold = max(100, int(settings.log_slow_request_ms))
             is_slow = duration_ms >= slow_threshold
             is_health = path == _HEALTH_PATH
-            is_log_viewer = method == "GET" and (
-                path == _LOG_VIEWER_PREFIX or path == f"{_LOG_VIEWER_PREFIX}/summary"
-            )
+            is_log_viewer = path.startswith(_LOG_VIEWER_PREFIX) and status_code < 400
 
             req_payload = (
                 decode_redacted_body(

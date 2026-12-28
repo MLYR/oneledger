@@ -63,10 +63,11 @@ final clientLogReporterProvider = Provider<ClientLogReporter>((ref) {
     logger: AppLogger.instance,
   );
   AppLogger.instance.setOnPendingEnqueued(() {
-    reporter.flushPendingUploads();
+    reporter.scheduleAutoSync();
   });
   ref.onDispose(() {
     AppLogger.instance.setOnPendingEnqueued(null);
+    reporter.dispose();
   });
   return reporter;
 });

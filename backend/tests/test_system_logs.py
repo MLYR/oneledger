@@ -416,10 +416,43 @@ def test_four_app_log_files_isolation_and_sql_http_filters(tmp_path: Path) -> No
     )
 
     api_rows, api_total = query_file_system_logs(
-        log_dir=tmp_path, source="backend", method="POST", status_group="2xx", has_sql=True
+        log_dir=tmp_path,
+        source="backend",
+        method="POST",
+        status_group="2xx",
+        has_sql=True,
     )
     assert api_total == 1
     assert api_rows[0].context["sql_count"] == 2
+
+    # 支持按调用方 client_type 过滤 API 请求。
+    (tmp_path / "api.jsonl").write_text(
+        (tmp_path / "api.jsonl").read_text(encoding="utf-8")
+        + json.dumps(
+            {
+                "ts": "2026-12-28T03:00:30+00:00",
+                "level": "INFO",
+                "source": "backend",
+                "category": "http",
+                "logger": "app.http",
+                "request_id": "req-mob-001",
+                "message": "GET /api/v1/positions -> 200 [mobile]",
+                "context": {
+                    "method": "GET",
+                    "path": "/api/v1/positions",
+                    "status_code": 200,
+                    "client_type": "mobile",
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    mob_api_rows, mob_api_total = query_file_system_logs(
+        log_dir=tmp_path, source="backend", client_type="mobile"
+    )
+    assert mob_api_total == 1
+    assert mob_api_rows[0].request_id == "req-mob-001"
 
     web_rows, web_total = query_file_system_logs(log_dir=tmp_path, source="web")
     assert web_total == 1
@@ -459,3 +492,53 @@ def test_sql_trace_context_captures_and_redacts() -> None:
     assert queries[0]["params"]["password"] == "***"
     assert queries[0]["params"]["name"] == "oneledger"
     assert queries[0]["duration_ms"] >= 0
+
+
+def test_mobile_client_blocked_from_server_logs_but_allowed_to_ingest() -> None:
+    """确认移动端禁止查看/管理服务端日志（返回 403），但仍可上报本机诊断日志。"""
+
+    async def _fake_db():
+        yield object()
+
+    app.dependency_overrides[get_current_user] = lambda: _DUMMY_USER
+    app.dependency_overrides[get_db] = _fake_db
+    try:
+        client = TestClient(app)
+        mobile_headers = {"X-Client-Type": "mobile"}
+
+        for method, url, payload in (
+            ("GET", "/api/v1/admin/logs", None),
+            ("GET", "/api/v1/admin/logs/summary", None),
+            ("POST", "/api/v1/admin/logs/acknowledge", None),
+            ("POST", "/api/v1/admin/logs/debug-mode", {"enabled": True, "duration_minutes": 10}),
+            ("GET", "/api/v1/admin/logs/download?filename=api.jsonl", None),
+        ):
+            resp = client.request(method, url, json=payload, headers=mobile_headers)
+            assert resp.status_code == 403, f"{method} {url} should reject mobile client"
+            assert resp.json()["error"]["code"] == "WEB_ONLY_LOG_ACCESS"
+
+        # 移动端上报本机诊断日志仍允许通过（供 Web 端 /logs 查看）。
+        with patch(
+            "app.api.v1.logs.ingest_client_log_batch",
+            new=AsyncMock(return_value=1),
+        ) as mock_ingest:
+            ingest_resp = client.post(
+                "/api/v1/admin/logs/client",
+                headers=mobile_headers,
+                json={
+                    "items": [
+                        {
+                            "level": "INFO",
+                            "source": "mobile",
+                            "category": "client",
+                            "message": "mobile heartbeat",
+                        }
+                    ]
+                },
+            )
+            assert ingest_resp.status_code == 201
+            assert ingest_resp.json() == {"accepted": 1}
+            assert mock_ingest.await_count == 1
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_db, None)

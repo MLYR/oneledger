@@ -196,9 +196,21 @@ OneLedger/
 
 ### 7.2 全链路追踪、在线临时 DEBUG 与脱敏红线
 - **Request ID 透传**：HTTP 请求中间件为每次请求生成或透传 12 位 `X-Request-Id` 并注入 `contextvars`，附加至响应头、全部后端日志及统一错误响应体 `error.request_id`；Web 与移动端报错界面展示可复制短 `#request_id`。
-- **在线临时 DEBUG**：`POST /api/v1/admin/logs/debug-mode` 支持免重启容器临时开启 `app` 级别 `DEBUG` 并同步放开 `httpx` 外网请求日志（默认 30 分钟、上限 120 分钟），到期后自动回落至默认级别并记录审计日志；Web/移动端默认直查 `scope=all` 全量实时 JSONL 日志流（含每一次 HTTP 请求的方法/路径/脱敏查询串/状态码/耗时/IP/UA/字节数及客户端上报镜像），同时保留 `scope=events` 30 天 DB 关键事件检索。
+- **在线临时 DEBUG 与端侧访问边界**：`POST /api/v1/admin/logs/debug-mode` 支持免重启容器临时开启 `app` 级别 `DEBUG` 并同步放开 `httpx` 外网请求日志（默认 30 分钟、上限 120 分钟），到期后自动回落至默认级别并记录审计日志；服务端日志的查看、摘要、已读确认、临时 DEBUG 与下载接口（除 `/admin/logs/client` 上报外）均严格限制**仅 Web 端可访问**（服务端拦截 `X-Client-Type: mobile` 返回 `403 WEB_ONLY_LOG_ACCESS`）。Web `/logs` 控制台默认直查 `scope=all` 全量实时 JSONL 日志流，同时保留 `scope=events` 30 天 DB 关键事件检索。
 - **强制脱敏过滤器**：`RedactingFilter` 在写入 stdout、JSONL 文件与数据库三路出口前强制打码 `password`、`api_key`、`api_secret`、`totp_secret`、`shortcut_token`、`APP_ENCRYPTION_KEY`、`jwt_secret_key`、`refresh_token`、`access_token`、`Authorization`、`Cookie`、`passphrase` 等键名及 Bearer/JWT 凭据片段。
 
 ### 7.3 客户端采集与未读错误提醒
-- **Flutter 移动端**：`main.dart` 接入 `FlutterError.onError` / `PlatformDispatcher.instance.onError` / `runZonedGuarded`，`Dio` 增加轻量 `DiagnosticLogInterceptor`，并覆盖 Outbox 离线补发、自动记账与自托管应用更新关键节点。本机落盘双文件轮转日志（共上限 `2MB`）；未捕获崩溃与严重错误进入离线队列、联网后自动静默上报至 `POST /api/v1/admin/logs/client`；设置页「系统诊断与日志」提供服务端日志 + 本机日志双 Tab（支持复制、一键上传近 200 条）。
-- **Web 端**：`error.tsx` 与全局 `window.error`/`unhandledrejection` 去重节流后静默上报至 `/api/v1/admin/logs/client`；顶栏设置图标与移动端设置页基于用户级已读游标 `users.logs_acknowledged_at` 展示近 24h 未读错误红点，打开日志页可一键标为已读（零批量行锁）。
+- **Flutter 移动端**：`main.dart` 接入 `FlutterError.onError` / `PlatformDispatcher.instance.onError` / `runZonedGuarded`，`Dio` 增加轻量 `DiagnosticLogInterceptor`，并覆盖路由切页、Outbox 离线补发、自动记账与自托管应用更新关键节点。本机落盘双文件轮转日志（共上限 `2MB`），通过 `ClientLogReporter` 5 秒防抖自动静默同步至 `POST /api/v1/admin/logs/client` 供 Web 端排查；移动端设置页「本机诊断日志」（`/settings/logs`）**仅展示当前手机本机日志**（按级别筛选、复制全文、手动上传至服务端、清空），不展示也不请求任何服务端日志。
+- **Web 端**：`error.tsx` 与全局 `window.error`/`unhandledrejection` 去重节流后静默上报至 `/api/v1/admin/logs/client`；Web 顶栏终端图标基于用户级已读游标 `users.logs_acknowledged_at` 展示近 24h 未读错误红点，打开独立控制台 `/logs` 可一键标为已读（零批量行锁）。
+
+### 7.4 日志轮转、保留周期与自动清理策略
+系统采用四层自动轮转与每日定时清理机制，无需人工维护，避免长期运行撑爆磁盘：
+
+| 层级 | 上限与保留周期 | 触发时机 | 实现位置 |
+| :--- | :--- | :--- | :--- |
+| **Docker 容器控制台日志**（`postgres` / `api` / `web`） | `json-file` 单份 `10MB`、最多 `3` 份（单容器 `≤ 30MB`，三容器合计 `≤ 90MB`） | 写入时 Docker 自动覆盖 | `docker-compose.yml` |
+| **宿主机 `./logs/*.jsonl` 四应用分仓**（`api` / `web` / `mobile` / `scheduler`） | 单文件满 `LOG_FILE_MAX_BYTES`（默认 `10MB`）自动轮转，每仓最多 `LOG_FILE_RETENTION_DAYS`（默认 `14`）份旧档；超期轮转旧档按修改时间自动删除（当前活跃 `*.jsonl` 保留） | 写入时实时轮转 + 每日 `03:45`（`Asia/Shanghai`）定时清理 | `backend/app/core/logging.py`、`backend/app/jobs/scheduler.py` |
+| **PostgreSQL `system_logs` 表**（告警/错误/慢请求/任务台账/审计） | 保留 `LOG_DB_RETENTION_DAYS` 天（默认 `30` 天），超期按 `created_at` 自动 `DELETE` | 每日 `03:45`（`Asia/Shanghai`）定时任务 `daily_log_retention_cleanup` | `backend/app/services/system_logs.py`、`backend/app/jobs/scheduler.py` |
+| **Flutter 移动端本机日志** | 双文件轮转（`mobile_logs.jsonl` + `.1`，`1MB × 2 ≤ 2MB`），内存环上限 `300` 条，离线待上报队列 `pending_log_uploads.jsonl` 上限 `100` 条（上报成功即移除，超限按 FIFO 丢弃最旧）；另支持页内一键清空 | 写入时实时轮转/覆盖 + 手动清空 | `mobile/lib/core/logging/app_logger.dart` |
+
+- **环境变量调优**：在根目录 `.env` 调整 `LOG_FILE_MAX_BYTES`（默认 `10485760`）、`LOG_FILE_RETENTION_DAYS`（默认 `14`）、`LOG_DB_RETENTION_DAYS`（默认 `30`）与 `LOG_SLOW_REQUEST_MS`（默认 `1500`）后，执行 `docker compose up -d api` 即可生效。

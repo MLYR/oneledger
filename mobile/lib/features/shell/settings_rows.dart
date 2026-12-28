@@ -162,21 +162,19 @@ class _SettingEntryCard extends StatelessWidget {
   }
 }
 
-/// 设置分组卡片内的单条可点击导航行（可选右侧未读错误红点徽标）。
+/// 设置分组卡片内的单条可点击导航行。
 class _InlineSettingRow extends StatelessWidget {
   const _InlineSettingRow({
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -213,27 +211,6 @@ class _InlineSettingRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (badgeCount > 0) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.finance.danger,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    badgeCount > 99 ? '99+' : '$badgeCount',
-                    style: theme.monoStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFFFFFFFF),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
               Icon(LucideIcons.chevronRight, color: dimInk, size: 17),
             ],
           ),

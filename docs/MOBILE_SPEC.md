@@ -123,7 +123,6 @@
 - **P2-M4 · 投资、合约与账户全功能**：投资拆分为 **`股票 | 基金 | 虚拟货币 | 合约`**（紧凑 5 列无框统一持仓列表）、全屏持仓详情页（9 项指标/成本线价格曲线/单标跨月收益日历/买卖分红/迁移账户/QDII 估值配置）、币安合约全维度明细与成交/资金费率历史、账户汇总/划转/还款/对账与全屏账户详情页（范围/跨月日历/余额曲线/流水）、CSV 导入。
 - **P2-M5 · Android 自动记账原生引擎**：`pigeon` 桥接、Kotlin 无障碍服务 + 通知栏监听、本地 JSON 规则库、悬浮窗 1 秒确认与白名单静默直写。
 - **P2-M6 · 运维收尾与真机打磨**：交易所连接管理、快照回补/加密备份入口、亮/暗/OLED/壁纸/CN-Global 全组合回归、120Hz 滚动降级验收、Release APK 实机安装验收。
-- **全栈系统诊断与日志闭环（`/settings/logs`）**：
-  - `main.dart` 启用 `runZonedGuarded`、`FlutterError.onError` 与 `PlatformDispatcher.instance.onError` 全局捕获，结合 `DiagnosticLogInterceptor`（记录每一次 API 请求的方法/路径/脱敏查询参数/请求体/响应体/状态码/耗时/`#request_id`）、Outbox 补发、自动记账与自托管应用更新关键节点写入脱敏本地双文件轮转日志（`mobile_logs.jsonl` + `.1`，上限 `2MB`）；
-  - 未捕获崩溃与服务端 5xx 异常进入离线待上报队列，恢复前台且已登录时单飞静默补传至 `POST /api/v1/admin/logs/client`（全量写入 `mobile.jsonl` 分仓，严重异常同步落库 DB）；`ApiException` 与 `formatFriendlyError` 展示可定位的短 `#request_id`；
-  - 设置页「系统诊断与日志」行展示近 24h 未读错误红点，点入提供「服务端日志（按 API 端 / Web 端 / 移动端 / 后台任务 / 全部应用分仓切换，默认 `scope=all` 全量实时流，卡片展开分块展示请求参数、响应体与执行 SQL）+ 本机诊断日志（筛选、复制全文、一键上传近 200 条至 `mobile.jsonl`、清空）」双 Tab。
+- **移动端本机诊断日志与上报闭环（`/settings/logs`）**：
+  - `main.dart` 启用 `runZonedGuarded`、`FlutterError.onError` 与 `PlatformDispatcher.instance.onError` 全局捕获；遵循「清晰四分工」与「服务端日志仅 Web 端可见」边界，移动端本机仅聚焦手机独有现场（路由切页、自动记账命中/未命中与悬浮条状态、离线 Outbox 补发汇总、应用内更新、弱网慢请求 `>=2s` 与断网/报错、崩溃堆栈），写入双文件轮转（上限 `2MB`）并通过 `ClientLogReporter` 5 秒防抖 + 切后台/回前台自动静默同步至服务端 `mobile.jsonl` 供 Web 端 `/logs` 排查（普通行为零写 DB，严重错误同步落库）；
+  - 设置页提供「本机诊断日志」入口（不轮询也不展示服务端未读错误红点），点入 `/settings/logs` **仅展示当前手机本机诊断日志**（支持按级别筛选、展开脱敏上下文与堆栈、复制全文、一键上传最近 200 条至服务端供 Web 端排查、清空本机日志）；服务端日志查看、摘要、DEBUG 切换与下载能力仅保留在 Web 端，且后端对移动端 `X-Client-Type: mobile` 返回 `403 WEB_ONLY_LOG_ACCESS`。

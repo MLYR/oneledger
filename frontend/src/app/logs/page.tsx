@@ -11,6 +11,7 @@ import { PageBanner } from "@/components/ui/page-banner";
 import { formatApiError } from "@/lib/api/client";
 import {
   type LogAppSource,
+  type LogClientType,
   type SystemLogItem,
   type SystemLogScope,
   type SystemLogsSummaryResponse,
@@ -31,6 +32,7 @@ export default function LogsConsolePage() {
   const [page, setPage] = useState(1);
 
   const [appSource, setAppSource] = useState<LogAppSource>("backend");
+  const [clientType, setClientType] = useState<LogClientType>("");
   const [scope, setScope] = useState<SystemLogScope>("all");
   const [liveTail, setLiveTail] = useState(false);
   const [includeHealth, setIncludeHealth] = useState(false);
@@ -58,6 +60,8 @@ export default function LogsConsolePage() {
           listSystemLogs({
             scope,
             source: appSource || undefined,
+            client_type:
+              appSource === "backend" || appSource === "" ? clientType || undefined : undefined,
             level: level || undefined,
             category: category || undefined,
             method: method || undefined,
@@ -89,6 +93,7 @@ export default function LogsConsolePage() {
     [
       scope,
       appSource,
+      clientType,
       level,
       category,
       method,
@@ -184,6 +189,7 @@ export default function LogsConsolePage() {
       <LogConsoleToolbar
         summary={summary}
         appSource={appSource}
+        clientType={clientType}
         scope={scope}
         liveTail={liveTail}
         includeHealth={includeHealth}
@@ -198,6 +204,10 @@ export default function LogsConsolePage() {
         busyAction={busyAction}
         onAppSourceChange={(src) => {
           setAppSource(src);
+          setPage(1);
+        }}
+        onClientTypeChange={(ct) => {
+          setClientType(ct);
           setPage(1);
         }}
         onScopeChange={(nextScope) => {

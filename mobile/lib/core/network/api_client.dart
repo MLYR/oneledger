@@ -200,10 +200,11 @@ class AuthRefreshInterceptor extends Interceptor {
   }
 }
 
-/// 轻量网络诊断拦截器：记录慢请求与失败请求（绝不记录请求体明文、Token 或密钥）。
+/// 轻量网络诊断拦截器：聚焦移动端独有网络现场（断网、超时、4xx/5xx、慢请求 >=2s）。
+/// 正常 200 接口的完整参数、响应体与 SQL 统一在后端「请求与 SQL（仅移动端）」查阅，避免重复上传大 JSON。
 class DiagnosticLogInterceptor extends Interceptor {
   static const String _kStartTsKey = '_diagStartMs';
-  static const int _slowThresholdMs = 1500;
+  static const int _slowThresholdMs = 2000;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -215,38 +216,26 @@ class DiagnosticLogInterceptor extends Interceptor {
   void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
     final opts = response.requestOptions;
     if (opts.extra['skipDiagnosticLog'] != true &&
-        !opts.path.contains('/admin/logs/client')) {
+        !opts.path.contains('/admin/logs')) {
       final startMs = opts.extra[_kStartTsKey] as int?;
       final elapsed = startMs != null
           ? DateTime.now().millisecondsSinceEpoch - startMs
           : 0;
-      final rid = response.headers.value('x-request-id');
-      final ctx = <String, dynamic>{
-        'method': opts.method,
-        'path': opts.path,
-        'status_code': response.statusCode,
-        'duration_ms': elapsed,
-        if (opts.queryParameters.isNotEmpty) 'query_params': opts.queryParameters,
-        if (opts.data is Map<String, dynamic>) 'request_body': opts.data,
-        if (response.data is Map<String, dynamic> &&
-            !opts.path.contains('/admin/logs'))
-          'response_body': response.data,
-      };
       if (elapsed >= _slowThresholdMs) {
+        final rid = response.headers.value('x-request-id');
         AppLogger.instance.warning(
-          '慢请求 ${opts.method} ${opts.path} -> ${response.statusCode} (${elapsed}ms)',
+          '移动端弱网慢请求 ${opts.method} ${opts.path} -> ${response.statusCode} (${elapsed}ms)',
           category: 'http',
           loggerName: 'mobile.dio',
           requestId: rid,
-          context: ctx,
-        );
-      } else {
-        AppLogger.instance.info(
-          '${opts.method} ${opts.path} -> ${response.statusCode} (${elapsed}ms)',
-          category: 'http',
-          loggerName: 'mobile.dio',
-          requestId: rid,
-          context: ctx,
+          context: <String, dynamic>{
+            'method': opts.method,
+            'path': opts.path,
+            'status_code': response.statusCode,
+            'duration_ms': elapsed,
+            if (opts.queryParameters.isNotEmpty) 'query_params': opts.queryParameters,
+          },
+          autoEnqueueUpload: true,
         );
       }
     }
@@ -267,10 +256,11 @@ class DiagnosticLogInterceptor extends Interceptor {
       final ctx = <String, dynamic>{
         'method': opts.method,
         'path': opts.path,
-        'status_code': status,
+        'status_code': status ?? 0,
         'code': apiErr.code,
         'duration_ms': elapsed,
         'dio_type': err.type.name,
+        if (opts.queryParameters.isNotEmpty) 'query_params': opts.queryParameters,
       };
       if (status != null && status >= 500) {
         AppLogger.instance.error(
@@ -283,11 +273,12 @@ class DiagnosticLogInterceptor extends Interceptor {
         );
       } else if (err.type != DioExceptionType.cancel) {
         AppLogger.instance.warning(
-          '请求失败 ${opts.method} ${opts.path} (${status ?? err.type.name}): ${apiErr.message}',
+          '移动端请求失败 ${opts.method} ${opts.path} (${status ?? err.type.name}): ${apiErr.message}',
           category: 'http',
           loggerName: 'mobile.dio',
           requestId: apiErr.requestId,
           context: ctx,
+          autoEnqueueUpload: true,
         );
       }
     }

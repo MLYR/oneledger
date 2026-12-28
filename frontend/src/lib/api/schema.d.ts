@@ -7536,6 +7536,8 @@ export interface operations {
                 method?: string | null;
                 /** @description 按状态或耗时过滤：2xx|4xx|5xx|slow */
                 status_group?: string | null;
+                /** @description 按 API 调用方客户端过滤：web|mobile */
+                client_type?: ("web" | "mobile") | null;
                 /** @description 仅看包含 SQL 执行记录的请求 */
                 has_sql?: boolean | null;
                 /** @description 按全链路追踪 ID 过滤 */
@@ -7553,7 +7555,9 @@ export interface operations {
                 page?: number;
                 page_size?: number;
             };
-            header?: never;
+            header?: {
+                "X-Client-Type"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7582,7 +7586,9 @@ export interface operations {
     getSystemLogsSummary: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Client-Type"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7597,12 +7603,23 @@ export interface operations {
                     "application/json": components["schemas"]["SystemLogsSummaryResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     acknowledgeSystemLogs: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Client-Type"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7615,6 +7632,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcknowledgeLogsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7655,7 +7681,9 @@ export interface operations {
     setSystemLogDebugMode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Client-Type"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7691,7 +7719,9 @@ export interface operations {
                 /** @description 可选日志文件名，默认 api.jsonl */
                 filename?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Client-Type"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

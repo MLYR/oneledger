@@ -1,4 +1,4 @@
-// 系统日志页可展开单条卡片组件（复用服务端日志与本机诊断日志统一展示样式）。
+// 本机诊断日志可展开单条卡片组件（支持复制 `#request_id`、展开脱敏上下文与异常堆栈）。
 import 'dart:convert';
 
 import 'package:flutter/services.dart';

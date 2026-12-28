@@ -294,7 +294,12 @@ async def run_tracked_scheduler_job(
             job_id,
             message,
             duration_ms,
-            extra={"skip_db": True, "log_context": ctx},
+            extra={
+                "skip_db": True,
+                "log_source": "scheduler",
+                "log_category": "job",
+                "log_context": ctx,
+            },
         )
         if should_persist:
             await write_system_log_entry(
@@ -317,7 +322,16 @@ async def run_tracked_scheduler_job(
             "duration_ms": duration_ms,
             "exception_type": type(exc).__name__,
         }
-        logger.error(err_msg, exc_info=exc, extra={"skip_db": True, "log_context": ctx})
+        logger.error(
+            err_msg,
+            exc_info=exc,
+            extra={
+                "skip_db": True,
+                "log_source": "scheduler",
+                "log_category": "job",
+                "log_context": ctx,
+            },
+        )
         await write_system_log_entry(
             level="ERROR",
             source="scheduler",

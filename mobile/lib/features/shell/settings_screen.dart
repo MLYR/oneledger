@@ -10,7 +10,6 @@ import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
 import '../auth/auth_controller.dart';
-import '../settings/system_logs_repository.dart';
 import '../shared/optical_state_widgets.dart';
 import '../update/app_update_controller.dart';
 
@@ -50,8 +49,6 @@ class SettingsTab extends ConsumerWidget {
     final themeController = ref.read(themeControllerProvider.notifier);
     final pendingOutbox = ref.watch(pendingOutboxCountProvider).valueOrNull ?? 0;
     final updateState = ref.watch(appUpdateControllerProvider);
-    final unreadLogErrors =
-        ref.watch(systemLogsSummaryProvider).valueOrNull?.unreadErrors24h ?? 0;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
@@ -116,11 +113,8 @@ class SettingsTab extends ConsumerWidget {
               Divider(height: 1, color: theme.divider),
               _InlineSettingRow(
                 icon: LucideIcons.terminal,
-                title: '系统诊断与日志',
-                subtitle: unreadLogErrors > 0
-                    ? '近 24 小时有 $unreadLogErrors 条未读错误 · 点击排查'
-                    : '服务端异常台账 · 本机崩溃与网络诊断',
-                badgeCount: unreadLogErrors,
+                title: '本机诊断日志',
+                subtitle: '仅查看本机运行与崩溃日志 · 服务端日志请用 Web 端',
                 onTap: () => context.push('/settings/logs'),
               ),
               Divider(height: 1, color: theme.divider),

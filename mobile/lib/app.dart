@@ -11,6 +11,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'app_support_widgets.dart';
 import 'core/config/app_config.dart';
+import 'core/logging/app_logger.dart';
 import 'core/providers/core_providers.dart';
 import 'features/accounts/account_detail_screen.dart';
 import 'features/auth/auth_controller.dart';
@@ -38,6 +39,31 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 /// 是否在生物识别锁屏挂载时自动弹出系统认证弹窗（组件测试可 override 为 false）。
 final biometricAutoPromptProvider = Provider<bool>((ref) => true);
 
+/// 记录移动端二级页面路由切换面包屑（轻量落盘并自动同步至服务端 `mobile.jsonl`）。
+class _AppRouteLogObserver extends NavigatorObserver {
+  void _record(String action, Route<dynamic>? route) {
+    final name = route?.settings.name;
+    if (name == null || name.isEmpty || name == '/splash') return;
+    AppLogger.instance.info(
+      '移动端页面$action：$name',
+      category: 'client',
+      loggerName: 'mobile.route',
+      context: <String, dynamic>{'action': action, 'route': name},
+      autoEnqueueUpload: true,
+    );
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _record('进入', route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    _record('切换', newRoute);
+  }
+}
+
 /// 全局路由 Provider：依据认证状态重定向至启动页、登录页、生物识别锁屏或主壳。
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshListenable = ref.watch(authRouterRefreshProvider);
@@ -46,6 +72,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/overview',
+    observers: <NavigatorObserver>[_AppRouteLogObserver()],
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       final authStatus = ref.read(authControllerProvider).status;
@@ -216,6 +243,9 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
         state == AppLifecycleState.paused) {
       if (state == AppLifecycleState.paused) {
         _pausedAt = DateTime.now();
+        if (auth.status == AuthStatus.authenticated) {
+          unawaited(ref.read(clientLogReporterProvider).flushPendingUploads());
+        }
       }
       if (shouldObscure && !_obscuredInSwitcher) {
         setState(() => _obscuredInSwitcher = true);

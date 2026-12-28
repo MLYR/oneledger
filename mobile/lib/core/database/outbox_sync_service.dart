@@ -73,6 +73,7 @@ class OutboxSyncService {
               'status_code': apiError.statusCode,
               'is_network_error': apiError.isNetworkError,
             },
+            autoEnqueueUpload: true,
           );
           failed += 1;
           // 遇到断网/超时立即中断本轮循环，保留后续记录顺序待联网后重发。
@@ -93,6 +94,15 @@ class OutboxSyncService {
       }
       if (succeeded > 0) {
         await _database.purgeSyncedOutbox();
+      }
+      if (succeeded > 0 || failed > 0) {
+        AppLogger.instance.info(
+          '离线 Outbox 补发完成：成功 $succeeded 笔，失败 $failed 笔',
+          category: 'client',
+          loggerName: 'mobile.outbox',
+          context: <String, dynamic>{'succeeded': succeeded, 'failed': failed},
+          autoEnqueueUpload: true,
+        );
       }
     } finally {
       _isFlushing = false;

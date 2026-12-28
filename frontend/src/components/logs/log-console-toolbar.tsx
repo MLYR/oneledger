@@ -4,46 +4,27 @@
 import {
   Bug,
   CheckCheck,
-  Clock,
   Download,
-  Globe,
-  Layers,
   Radio,
   RefreshCw,
   Search,
-  Server,
-  Smartphone,
 } from "lucide-react";
+import { formatBytes, LOG_APP_TABS } from "@/components/logs/log-console-meta";
 import { UiSelect } from "@/components/ui/ui-select";
 import {
   APP_SOURCE_LOG_FILE,
   type LogAppSource,
+  type LogClientType,
   type SystemLogScope,
   type SystemLogsSummaryResponse,
 } from "@/lib/api/logs";
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-const APP_TABS: Array<{
-  id: LogAppSource;
-  label: string;
-  file?: string;
-  icon: typeof Server;
-}> = [
-  { id: "backend", label: "API 端", file: "api.jsonl", icon: Server },
-  { id: "web", label: "Web 端", file: "web.jsonl", icon: Globe },
-  { id: "mobile", label: "移动端", file: "mobile.jsonl", icon: Smartphone },
-  { id: "scheduler", label: "后台任务", file: "scheduler.jsonl", icon: Clock },
-  { id: "", label: "全部应用", icon: Layers },
-];
+export { formatBytes };
 
 export interface LogConsoleToolbarProps {
   summary: SystemLogsSummaryResponse | null;
   appSource: LogAppSource;
+  clientType: LogClientType;
   scope: SystemLogScope;
   liveTail: boolean;
   includeHealth: boolean;
@@ -57,6 +38,7 @@ export interface LogConsoleToolbarProps {
   loading: boolean;
   busyAction: string | null;
   onAppSourceChange: (src: LogAppSource) => void;
+  onClientTypeChange: (ct: LogClientType) => void;
   onScopeChange: (scope: SystemLogScope) => void;
   onToggleLiveTail: () => void;
   onIncludeHealthChange: (v: boolean) => void;
@@ -84,6 +66,7 @@ export function LogConsoleToolbar(props: LogConsoleToolbarProps) {
       ? APP_SOURCE_LOG_FILE[props.appSource]
       : props.summary?.log_files[0]?.filename ?? "api.jsonl";
   const canDownloadActive = fileSizeMap.has(activeDownloadFile);
+  const activeTabMeta = LOG_APP_TABS.find((t) => t.id === props.appSource) ?? LOG_APP_TABS[0];
 
   return (
     <section className="ol-surface-card space-y-3 p-4">
@@ -94,7 +77,7 @@ export function LogConsoleToolbar(props: LogConsoleToolbarProps) {
           aria-label="应用日志分仓"
           className="flex flex-wrap items-center gap-1.5"
         >
-          {APP_TABS.map((tab) => {
+          {LOG_APP_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = props.appSource === tab.id;
             const size = tab.file ? fileSizeMap.get(tab.file) : undefined;
@@ -199,6 +182,37 @@ export function LogConsoleToolbar(props: LogConsoleToolbarProps) {
             />
           </button>
         </div>
+      </div>
+
+      {/* 当前分仓职责提示 + API 调用方快速筛选（全部 / 仅 Web / 仅移动端） */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-surface-subtle/50 px-3 py-1.5 text-[11.5px] text-muted-foreground">
+        <span>{activeTabMeta.hint}</span>
+        {props.scope === "all" && (props.appSource === "backend" || props.appSource === "") ? (
+          <div className="flex items-center gap-1">
+            <span className="mr-1 text-[11px]">调用方：</span>
+            {(
+              [
+                { id: "", label: "全部" },
+                { id: "web", label: "仅 Web" },
+                { id: "mobile", label: "仅移动端" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id || "all"}
+                type="button"
+                aria-pressed={props.clientType === opt.id}
+                onClick={() => props.onClientTypeChange(opt.id)}
+                className={`rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  props.clientType === opt.id
+                    ? "border-accent-border bg-accent-soft text-accent-ink"
+                    : "border-transparent text-secondary-foreground hover:border-border hover:bg-surface"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* 第二行：数据源模式（全量实时文件 vs 30 天 DB 关键事件）+ 快捷过滤开关 */}

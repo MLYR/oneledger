@@ -4598,6 +4598,28 @@
             "description": "按状态或耗时过滤：2xx|4xx|5xx|slow"
           },
           {
+            "name": "client_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "web",
+                    "mobile"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "按 API 调用方客户端过滤：web|mobile",
+              "title": "Client Type"
+            },
+            "description": "按 API 调用方客户端过滤：web|mobile"
+          },
+          {
             "name": "has_sql",
             "in": "query",
             "required": false,
@@ -4736,6 +4758,22 @@
               "default": 50,
               "title": "Page Size"
             }
+          },
+          {
+            "name": "X-Client-Type",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Type"
+            }
           }
         ],
         "responses": {
@@ -4770,6 +4808,29 @@
         "summary": "Get Logs Summary",
         "description": "返回近 24h 未读错误数、最近定时任务状态、当前 DEBUG 状态与可下载日志文件。",
         "operationId": "getSystemLogsSummary",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Client-Type",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Type"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4780,13 +4841,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/admin/logs/acknowledge": {
@@ -4797,6 +4863,29 @@
         "summary": "Acknowledge Logs",
         "description": "标记当前用户已查阅系统错误日志（清空未读红点）。",
         "operationId": "acknowledgeSystemLogs",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Client-Type",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Type"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4807,13 +4896,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/admin/logs/client": {
@@ -4871,15 +4965,38 @@
         "summary": "Toggle Debug Mode",
         "description": "免重启容器临时切换后端 DEBUG 日志级别（到期自动回落）。",
         "operationId": "setSystemLogDebugMode",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Client-Type",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Type"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DebugModeRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4902,12 +5019,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/admin/logs/download": {
@@ -4941,6 +5053,22 @@
               "title": "Filename"
             },
             "description": "可选日志文件名，默认 api.jsonl"
+          },
+          {
+            "name": "X-Client-Type",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Type"
+            }
           }
         ],
         "responses": {

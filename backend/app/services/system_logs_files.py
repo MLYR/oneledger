@@ -17,6 +17,7 @@ _MAX_FILES_PER_APP = 2
 _MAX_LINES_PER_FILE = 8000
 _VALID_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 _VALID_STATUS_GROUPS = frozenset({"2xx", "4xx", "5xx", "slow"})
+_VALID_CLIENT_TYPES = frozenset({"web", "mobile"})
 
 
 @dataclass(slots=True)
@@ -112,12 +113,17 @@ def _matches_http_filters(
     *,
     norm_method: str | None,
     norm_status_group: str | None,
+    norm_client_type: str | None,
     has_sql: bool | None,
     slow_threshold_ms: int,
 ) -> bool:
     if norm_method:
         rec_method = str(rec.context.get("method") or "").upper()
         if rec_method != norm_method:
+            return False
+    if norm_client_type:
+        rec_ct = str(rec.context.get("client_type") or "").lower()
+        if rec_ct != norm_client_type:
             return False
     if norm_status_group:
         status_val = rec.context.get("status_code")
@@ -148,6 +154,7 @@ def _matches_filters(
     norm_category: str | None,
     norm_method: str | None,
     norm_status_group: str | None,
+    norm_client_type: str | None,
     has_sql: bool | None,
     slow_threshold_ms: int,
     rid_filter: str | None,
@@ -171,6 +178,7 @@ def _matches_filters(
         rec,
         norm_method=norm_method,
         norm_status_group=norm_status_group,
+        norm_client_type=norm_client_type,
         has_sql=has_sql,
         slow_threshold_ms=slow_threshold_ms,
     ):
@@ -204,6 +212,7 @@ def query_file_system_logs(
     category: str | None = None,
     method: str | None = None,
     status_group: str | None = None,
+    client_type: str | None = None,
     has_sql: bool | None = None,
     request_id: str | None = None,
     q: str | None = None,
@@ -236,6 +245,8 @@ def query_file_system_logs(
     norm_method = raw_method if raw_method in _VALID_METHODS else None
     raw_sg = status_group.strip().lower() if status_group else ""
     norm_status_group = raw_sg if raw_sg in _VALID_STATUS_GROUPS else None
+    raw_ct = client_type.strip().lower() if client_type else ""
+    norm_client_type = raw_ct if raw_ct in _VALID_CLIENT_TYPES else None
     rid_filter = request_id.strip().lower() if request_id and request_id.strip() else None
     keyword_lower = q.strip().lower() if q and q.strip() else None
     slow_ms = max(100, int(settings.log_slow_request_ms))
@@ -258,6 +269,7 @@ def query_file_system_logs(
                 norm_category=norm_category,
                 norm_method=norm_method,
                 norm_status_group=norm_status_group,
+                norm_client_type=norm_client_type,
                 has_sql=has_sql,
                 slow_threshold_ms=slow_ms,
                 rid_filter=rid_filter,

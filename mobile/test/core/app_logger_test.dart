@@ -1,11 +1,16 @@
-// 移动端日志系统回归测试：验证敏感凭据脱敏、双文件轮转、离线待上报队列与 Request ID 解析。
+// 移动端日志系统回归测试：验证敏感凭据脱敏、双文件轮转、离线待上报队列、Request ID 解析及纯本机日志页面。
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:oneledger_mobile/core/logging/app_logger.dart';
 import 'package:oneledger_mobile/core/network/api_exception.dart';
+import 'package:oneledger_mobile/features/settings/system_logs_screen.dart';
 import 'package:oneledger_mobile/features/shared/optical_state_widgets.dart';
+import 'package:oneledger_mobile/ui/theme/optical_theme.dart';
+import 'package:oneledger_mobile/ui/theme/theme_controller.dart';
 
 void main() {
   late Directory tempDir;
@@ -111,5 +116,39 @@ void main() {
     expect(parsed.message, '服务内部处理异常');
     expect(parsed.requestId, 'body12345678');
     expect(formatFriendlyError(parsed), '服务内部处理异常（#body12345678）');
+  });
+
+  testWidgets('SystemLogsScreen 仅展示本机诊断日志，不渲染服务端日志 Tab', (tester) async {
+    await tester.runAsync(() async {
+      AppLogger.instance.info(
+        '本机测试事件条目',
+        loggerName: 'mobile.local',
+      );
+      await AppLogger.instance.flush();
+    });
+
+    final theme = const ThemeSettings().resolve(Brightness.light);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: OpticalTheme(
+            data: theme,
+            child: const SystemLogsScreen(),
+          ),
+        ),
+      ),
+    );
+    // LocalLogsTab._load 连续执行两次磁盘异步读取（日志与待补传队列），需交替推进真实 IO 与微任务。
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.text('本机测试事件条目').evaluate().isNotEmpty) break;
+    }
+
+    expect(find.text('本机诊断日志'), findsOneWidget);
+    expect(find.text('服务端日志'), findsNothing);
+    expect(find.text('本机测试事件条目'), findsOneWidget);
   });
 }

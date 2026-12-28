@@ -1,51 +1,18 @@
 "use client";
-// 浏览器端全量日志采集与静默上报器：覆盖全局渲染/运行时异常及每次前端 API 请求追踪。
+// 浏览器端轻量现场日志采集器：只记录后端看不到的 Web 独有现场（路由轨迹、断网/超时、JS/渲染崩溃与 console.error）。
 
 import { getAccessToken } from "@/lib/api/auth";
 import { type ClientLogEntryIn, reportClientLogs } from "@/lib/api/logs";
 
-const DEDUP_WINDOW_MS = 30_000;
+const DEDUP_WINDOW_MS = 20_000;
 const BATCH_FLUSH_INTERVAL_MS = 4_000;
 const MAX_QUEUE_SIZE = 40;
-const SENSITIVE_KEY_TOKENS = [
-  "password",
-  "passphrase",
-  "api_key",
-  "api_secret",
-  "totp_secret",
-  "shortcut_token",
-  "refresh_token",
-  "access_token",
-  "authorization",
-  "cookie",
-];
+const SLOW_CLIENT_MS = 2_000;
 
 const recentFingerprints = new Map<string, number>();
 let pendingQueue: ClientLogEntryIn[] = [];
 let flushTimer: number | null = null;
 let flushing = false;
-
-function redactClientValue(input: unknown, depth = 0): unknown {
-  if (depth > 5) return "[TRUNCATED]";
-  if (input === null || input === undefined) return input;
-  if (typeof input === "string") {
-    return input.length > 2000 ? `${input.slice(0, 2000)}...` : input;
-  }
-  if (typeof input !== "object") return input;
-  if (Array.isArray(input)) {
-    return input.slice(0, 30).map((item) => redactClientValue(item, depth + 1));
-  }
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(input as Record<string, unknown>).slice(0, 50)) {
-    const lk = k.toLowerCase();
-    if (SENSITIVE_KEY_TOKENS.some((tok) => lk.includes(tok))) {
-      out[k] = "***";
-    } else {
-      out[k] = redactClientValue(v, depth + 1);
-    }
-  }
-  return out;
-}
 
 function shouldDropDuplicate(fingerprint: string): boolean {
   const now = Date.now();
@@ -73,15 +40,19 @@ async function flushQueue(): Promise<void> {
   try {
     await reportClientLogs(batch);
   } catch {
-    // 浏览器端日志上报失败时静默丢弃，避免循环触发网络请求或阻塞主界面。
+    // 浏览器端日志上报失败时静默丢弃，绝不循环触发网络请求。
   } finally {
     flushing = false;
   }
 }
 
-function scheduleFlush(immediate = false): void {
-  if (typeof window === "undefined") return;
-  if (immediate || pendingQueue.length >= 15) {
+function enqueue(entry: ClientLogEntryIn, immediate = false): void {
+  if (typeof window === "undefined" || !getAccessToken()) return;
+  pendingQueue.push(entry);
+  if (pendingQueue.length > MAX_QUEUE_SIZE) {
+    pendingQueue = pendingQueue.slice(-MAX_QUEUE_SIZE);
+  }
+  if (immediate || pendingQueue.length >= 10) {
     if (flushTimer !== null) {
       window.clearTimeout(flushTimer);
       flushTimer = null;
@@ -98,7 +69,29 @@ function scheduleFlush(immediate = false): void {
 }
 
 /**
- * 采集 Web 端每次 API 请求的完整摘要（含脱敏请求体/响应体、耗时与 request_id），落入 `web.jsonl`。
+ * 记录 Web 页面路由切换面包屑（每条 ~180B，仅落 web.jsonl 零 DB 压力），便于还原异常前操作路径。
+ */
+export function recordWebRouteChange(fromPath: string | null, toPath: string): void {
+  if (typeof window === "undefined" || !getAccessToken()) return;
+  if (!toPath || fromPath === toPath) return;
+  enqueue({
+    level: "INFO",
+    source: "web",
+    category: "client",
+    logger_name: "web.route",
+    message: fromPath ? `页面切换：${fromPath} → ${toPath}` : `进入页面：${toPath}`,
+    context: {
+      from_route: fromPath,
+      page_route: toPath,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    },
+    occurred_at: new Date().toISOString(),
+    persist_db: false,
+  });
+}
+
+/**
+ * 仅记录浏览器侧异常/断网/超时/前端视角慢请求（不再重复抄送正常 200 大 JSON，完整请求与 SQL 见 API 端）。
  */
 export function recordWebHttpLog(params: {
   method: string;
@@ -106,12 +99,9 @@ export function recordWebHttpLog(params: {
   statusCode: number;
   durationMs: number;
   requestId?: string | null;
-  requestBody?: unknown;
-  responseBody?: unknown;
   errorMessage?: string | null;
 }): void {
   if (typeof window === "undefined" || !getAccessToken()) return;
-  // 跳过日志控制台自身接口与健康探针，防止自激套娃循环。
   if (
     params.path.startsWith("/admin/logs") ||
     params.path === "/health" ||
@@ -119,64 +109,48 @@ export function recordWebHttpLog(params: {
   ) {
     return;
   }
+  const isNetworkFail = params.statusCode === 0;
+  const isHttpErr = params.statusCode >= 400;
+  const isSlow = params.durationMs >= SLOW_CLIENT_MS;
+  if (!isNetworkFail && !isHttpErr && !isSlow) {
+    return;
+  }
 
   const level: ClientLogEntryIn["level"] =
-    params.statusCode >= 500 || params.statusCode === 0
-      ? "ERROR"
-      : params.statusCode >= 400 || params.durationMs >= 1500
-        ? "WARNING"
-        : "INFO";
-
+    isNetworkFail || params.statusCode >= 500 ? "ERROR" : "WARNING";
   const [purePath, rawQuery] = params.path.split("?");
-  const queryParams: Record<string, string> = {};
-  if (rawQuery) {
-    const sp = new URLSearchParams(rawQuery);
-    sp.forEach((v, k) => {
-      queryParams[k] = SENSITIVE_KEY_TOKENS.some((tok) => k.toLowerCase().includes(tok))
-        ? "***"
-        : v;
-    });
-  }
+  const reason = isNetworkFail
+    ? "浏览器断网或请求超时"
+    : isSlow && !isHttpErr
+      ? "浏览器端响应偏慢"
+      : params.errorMessage || `HTTP ${params.statusCode}`;
 
-  const context: Record<string, unknown> = {
-    method: params.method.toUpperCase(),
-    path: purePath,
-    status_code: params.statusCode,
-    duration_ms: Math.round(params.durationMs * 10) / 10,
-    page_route: window.location.pathname,
-  };
-  if (rawQuery) context.query = rawQuery;
-  if (Object.keys(queryParams).length > 0) context.query_params = queryParams;
-  if (params.requestBody !== undefined) {
-    context.request_body = redactClientValue(params.requestBody);
-  }
-  if (params.responseBody !== undefined) {
-    context.response_body = redactClientValue(params.responseBody);
-  }
-  if (params.errorMessage) context.error_message = params.errorMessage;
-
-  const entry: ClientLogEntryIn = {
-    level,
-    source: "web",
-    category: "http",
-    logger_name: "web.fetch",
-    request_id: params.requestId ?? null,
-    message: `${params.method.toUpperCase()} ${params.path} -> ${params.statusCode} (${Math.round(params.durationMs)}ms)${params.errorMessage ? ` · ${params.errorMessage}` : ""}`,
-    context,
-    occurred_at: new Date().toISOString(),
-    // 仅严重服务端 5xx/网络中断入库 DB，普通请求仅写入 web.jsonl 零 DB 压力。
-    persist_db: level === "ERROR",
-  };
-
-  pendingQueue.push(entry);
-  if (pendingQueue.length > MAX_QUEUE_SIZE) {
-    pendingQueue = pendingQueue.slice(-MAX_QUEUE_SIZE);
-  }
-  scheduleFlush(level === "ERROR");
+  enqueue(
+    {
+      level,
+      source: "web",
+      category: "http",
+      logger_name: "web.fetch",
+      request_id: params.requestId ?? null,
+      message: `${reason}：${params.method.toUpperCase()} ${purePath} (${Math.round(params.durationMs)}ms)`,
+      context: {
+        method: params.method.toUpperCase(),
+        path: purePath,
+        ...(rawQuery ? { query: rawQuery } : {}),
+        status_code: params.statusCode,
+        duration_ms: Math.round(params.durationMs * 10) / 10,
+        page_route: window.location.pathname,
+        ...(params.errorMessage ? { error_message: params.errorMessage } : {}),
+      },
+      occurred_at: new Date().toISOString(),
+      persist_db: level === "ERROR",
+    },
+    level === "ERROR",
+  );
 }
 
 /**
- * 静默上报单条 Web 前端渲染/脚本异常至 `/api/v1/admin/logs/client`。
+ * 静默上报单条 Web 前端渲染/脚本异常至服务端。
  */
 export function reportWebError(
   message: string,
@@ -196,29 +170,29 @@ export function reportWebError(
   const fp = `${loggerName}|${cleanMsg.slice(0, 160)}`;
   if (shouldDropDuplicate(fp)) return;
 
-  const entry: ClientLogEntryIn = {
-    level: options.level ?? "ERROR",
-    source: "web",
-    category: "client",
-    logger_name: loggerName,
-    request_id: options.requestId ?? null,
-    message: cleanMsg.slice(0, 4000),
-    traceback: options.traceback ? options.traceback.slice(0, 16000) : null,
-    context: {
-      page_route: window.location.pathname,
-      user_agent: navigator.userAgent.slice(0, 200),
-      ...(options.context ?? {}),
+  enqueue(
+    {
+      level: options.level ?? "ERROR",
+      source: "web",
+      category: "client",
+      logger_name: loggerName,
+      request_id: options.requestId ?? null,
+      message: cleanMsg.slice(0, 4000),
+      traceback: options.traceback ? options.traceback.slice(0, 16000) : null,
+      context: {
+        page_route: window.location.pathname,
+        user_agent: navigator.userAgent.slice(0, 200),
+        ...(options.context ?? {}),
+      },
+      occurred_at: new Date().toISOString(),
+      persist_db: true,
     },
-    occurred_at: new Date().toISOString(),
-    persist_db: true,
-  };
-
-  pendingQueue.push(entry);
-  scheduleFlush(true);
+    true,
+  );
 }
 
 /**
- * 在全局壳层注册 `window.error` 与 `unhandledrejection` 监听，返回卸载清理函数。
+ * 注册全局 `window.error`、`unhandledrejection` 与 `console.error` 捕获，返回清理函数。
  */
 export function installGlobalWebErrorHandlers(): () => void {
   if (typeof window === "undefined") return () => {};
@@ -248,9 +222,30 @@ export function installGlobalWebErrorHandlers(): () => void {
     });
   };
 
+  const origConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    origConsoleError.apply(console, args);
+    try {
+      const rendered = args
+        .map((a) => (a instanceof Error ? a.message : typeof a === "string" ? a : JSON.stringify(a)))
+        .join(" ")
+        .trim();
+      if (rendered && !rendered.includes("/admin/logs")) {
+        const firstErr = args.find((a) => a instanceof Error) as Error | undefined;
+        reportWebError(rendered.slice(0, 800), {
+          loggerName: "web.console.error",
+          traceback: firstErr?.stack ?? null,
+        });
+      }
+    } catch {
+      // 忽略序列化失败
+    }
+  };
+
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onRejection);
   return () => {
+    console.error = origConsoleError;
     window.removeEventListener("error", onError);
     window.removeEventListener("unhandledrejection", onRejection);
   };

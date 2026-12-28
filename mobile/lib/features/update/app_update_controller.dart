@@ -111,6 +111,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         category: 'client',
         loggerName: 'mobile.app_update',
         requestId: apiErr.requestId,
+        autoEnqueueUpload: true,
       );
       state = state.copyWith(
         status: AppUpdateStatus.error,
@@ -222,6 +223,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         category: 'client',
         loggerName: 'mobile.app_update',
         requestId: apiErr.requestId,
+        autoEnqueueUpload: true,
       );
       state = state.copyWith(
         status: AppUpdateStatus.error,

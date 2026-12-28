@@ -71,6 +71,7 @@ class AppLogger {
     String loggerName = 'mobile',
     String? requestId,
     Map<String, dynamic> context = const <String, dynamic>{},
+    bool autoEnqueueUpload = false,
   }) =>
       log(
         level: 'INFO',
@@ -79,7 +80,7 @@ class AppLogger {
         message: message,
         requestId: requestId,
         context: context,
-        autoEnqueueUpload: false,
+        autoEnqueueUpload: autoEnqueueUpload,
       );
 
   void warning(
@@ -89,6 +90,7 @@ class AppLogger {
     String? requestId,
     Map<String, dynamic> context = const <String, dynamic>{},
     String? traceback,
+    bool autoEnqueueUpload = false,
   }) =>
       log(
         level: 'WARNING',
@@ -98,7 +100,7 @@ class AppLogger {
         requestId: requestId,
         context: context,
         traceback: traceback,
-        autoEnqueueUpload: false,
+        autoEnqueueUpload: autoEnqueueUpload,
       );
 
   void error(
@@ -166,8 +168,7 @@ class AppLogger {
     final dir = _logDir;
     if (dir == null) return;
     final line = '${jsonEncode(entry.toJson())}\n';
-    final shouldQueue =
-        autoEnqueueUpload && (normLevel == 'ERROR' || normLevel == 'CRITICAL');
+    final shouldQueue = autoEnqueueUpload;
 
     _writeChain = _writeChain.then((_) async {
       await _appendWithRotation(dir, line);

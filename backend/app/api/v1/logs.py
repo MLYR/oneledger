@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,10 +12,7 @@ from app.api.deps import get_current_user
 from app.core.logging import set_temporary_debug_mode
 from app.db.models.user import User
 from app.db.session import get_db
-from app.services.system_logs import (
-    record_audit_event,
-    resolve_safe_log_file,
-)
+from app.services.system_logs import record_audit_event, resolve_safe_log_file
 from app.services.system_logs_files import query_file_system_logs
 from app.services.system_logs_queries import (
     acknowledge_system_logs,
@@ -25,6 +22,21 @@ from app.services.system_logs_queries import (
 )
 
 router = APIRouter(prefix="/admin/logs", tags=["admin"])
+
+
+def _require_web_client(
+    x_client_type: str | None = Header(default=None, alias="X-Client-Type"),
+) -> None:
+    """拦截移动端访问服务端日志读取与管理接口（仅 Web 端可查服务端日志）。"""
+    if (x_client_type or "").strip().lower() == "mobile":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "WEB_ONLY_LOG_ACCESS",
+                "message": "服务端日志仅支持在 Web 端查看与管理，手机端仅可查看本机日志",
+                "details": {},
+            },
+        )
 
 LogLevelLiteral = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LogSourceLiteral = Literal["backend", "scheduler", "web", "mobile"]
@@ -146,6 +158,7 @@ class DebugModeResponse(BaseModel):
     "",
     response_model=SystemLogListResponse,
     operation_id="listSystemLogs",
+    dependencies=[Depends(_require_web_client)],
 )
 async def list_system_logs(
     scope: Literal["all", "events"] = Query(
@@ -160,6 +173,9 @@ async def list_system_logs(
     method: str | None = Query(default=None, description="按 HTTP 方法过滤：GET|POST|PATCH|DELETE"),
     status_group: str | None = Query(
         default=None, description="按状态或耗时过滤：2xx|4xx|5xx|slow"
+    ),
+    client_type: Literal["web", "mobile"] | None = Query(
+        default=None, description="按 API 调用方客户端过滤：web|mobile"
     ),
     has_sql: bool | None = Query(default=None, description="仅看包含 SQL 执行记录的请求"),
     request_id: str | None = Query(default=None, description="按全链路追踪 ID 过滤"),
@@ -183,6 +199,7 @@ async def list_system_logs(
             category=category,
             method=method,
             status_group=status_group,
+            client_type=client_type,
             has_sql=has_sql,
             request_id=request_id,
             q=q,
@@ -252,6 +269,7 @@ async def list_system_logs(
     "/summary",
     response_model=SystemLogsSummaryResponse,
     operation_id="getSystemLogsSummary",
+    dependencies=[Depends(_require_web_client)],
 )
 async def get_logs_summary(
     current_user: User = Depends(get_current_user),
@@ -272,9 +290,7 @@ async def get_logs_summary(
         recent_jobs=[RecentJobStatusItem(**job) for job in raw["recent_jobs"]],
         log_files=[
             DownloadableLogFileItem(
-                filename=f.filename,
-                size_bytes=f.size_bytes,
-                modified_at=f.modified_at,
+                filename=f.filename, size_bytes=f.size_bytes, modified_at=f.modified_at
             )
             for f in raw["log_files"]
         ],
@@ -285,6 +301,7 @@ async def get_logs_summary(
     "/acknowledge",
     response_model=AcknowledgeLogsResponse,
     operation_id="acknowledgeSystemLogs",
+    dependencies=[Depends(_require_web_client)],
 )
 async def acknowledge_logs(
     current_user: User = Depends(get_current_user),
@@ -319,6 +336,7 @@ async def post_client_logs(
     "/debug-mode",
     response_model=DebugModeResponse,
     operation_id="setSystemLogDebugMode",
+    dependencies=[Depends(_require_web_client)],
 )
 async def toggle_debug_mode(
     body: DebugModeRequest,
@@ -357,6 +375,7 @@ async def toggle_debug_mode(
 @router.get(
     "/download",
     operation_id="downloadSystemLogFile",
+    dependencies=[Depends(_require_web_client)],
 )
 async def download_log_file(
     filename: str | None = Query(default=None, description="可选日志文件名，默认 api.jsonl"),

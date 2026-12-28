@@ -1,4 +1,4 @@
-// 移动端「系统诊断与日志」本机诊断 Tab：查看手机双文件轮转日志、复制全文与一键上传诊断包。
+// 移动端「本机诊断日志」内容视图：查看手机双文件轮转日志、复制全文与上传供 Web 端排查。
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,7 +9,6 @@ import '../../../core/providers/core_providers.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/optical_state_widgets.dart';
-import '../system_logs_repository.dart';
 import 'system_log_tiles.dart';
 
 /// 手机端本地轮转日志诊断 Tab。
@@ -60,12 +59,11 @@ class _LocalLogsTabState extends ConsumerState<LocalLogsTab> {
       final count = await ref
           .read(clientLogReporterProvider)
           .uploadRecentDiagnostics(limit: 200);
-      ref.invalidate(systemLogsSummaryProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            count > 0 ? '已上传 $count 条本机诊断日志至服务端' : '本机暂无可上传日志',
+            count > 0 ? '已上传 $count 条本机日志至服务端，请在 Web 端查看' : '本机暂无可上传日志',
           ),
         ),
       );
@@ -125,8 +123,8 @@ class _LocalLogsTabState extends ConsumerState<LocalLogsTab> {
                 const SizedBox(height: 3),
                 Text(
                   _pendingUploadCount > 0
-                      ? '待静默补传严重错误 $_pendingUploadCount 条，联网后自动同步至服务端。'
-                      : '严重崩溃与 5xx 异常会自动离线排队补传，也可手动一键上传完整诊断包。',
+                      ? '待静默同步 $_pendingUploadCount 条本机日志，联网后自动上报供 Web 端排查。'
+                      : '异常与崩溃会自动静默上报供 Web 端排查；本页仅展示当前手机本机日志。',
                   style: TextStyle(fontSize: 11.5, color: dimInk),
                 ),
                 const SizedBox(height: 10),
@@ -139,7 +137,7 @@ class _LocalLogsTabState extends ConsumerState<LocalLogsTab> {
                           ? null
                           : _uploadToServer,
                       icon: const Icon(LucideIcons.upload, size: 15),
-                      label: Text(_uploading ? '上传中...' : '一键上传至服务端'),
+                      label: Text(_uploading ? '上传中...' : '上传供 Web 排查'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _entries.isEmpty ? null : _copyAll,
