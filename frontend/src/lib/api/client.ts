@@ -38,10 +38,24 @@ export class ApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly details: Record<string, unknown> = {},
+    public readonly requestId: string | null = null,
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/**
+ * 格式化展示给用户的错误消息；若服务端返回了 `requestId`，自动附带短 `#id` 方便到系统日志检索。
+ */
+export function formatApiError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    return err.requestId ? `${err.message}（请求 #${err.requestId}）` : err.message;
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
 }
 
 export class NetworkError extends Error {
@@ -112,17 +126,21 @@ export async function apiFetch<T>(
     let code = `HTTP_${res.status}`;
     let message = res.statusText;
     let details: Record<string, unknown> = {};
+    let requestId: string | null = res.headers.get("X-Request-Id");
     try {
       const data = await res.json();
       if (data?.error) {
         code = data.error.code ?? code;
         message = data.error.message ?? message;
         details = data.error.details ?? details;
+        if (typeof data.error.request_id === "string" && data.error.request_id.trim()) {
+          requestId = data.error.request_id.trim();
+        }
       }
     } catch {
       // 忽略非 JSON 格式的错误响应体
     }
-    throw new ApiError(res.status, code, message, details);
+    throw new ApiError(res.status, code, message, details, requestId);
   }
 
   if (res.status === 204) {
