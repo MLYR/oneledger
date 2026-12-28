@@ -211,7 +211,24 @@ flutter build apk --debug --dart-define-from-file=env.local.json
 | 模拟器系统镜像想更新 | AVD 系统版本落后 | 用 `~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager` 安装新 `system-images;...`，再改 `~/.android/avd/<avd>.avd/config.ini` 的 `image.sysdir.1` 与 `target`，用 `-wipe-data` 冷启动 |
 | 改动后界面没更新 | 设备里还有旧进程或旧包 | `adb uninstall com.oneledger.oneledger_mobile` 后重新 `flutter run`，或先 `flutter clean` |
 
-> 说明：当前 `release` 构建暂时沿用 debug 签名（`android/app/build.gradle.kts` 中为占位配置），仅适合内部真机验收，正式分发前需替换为自签名配置。
+> 说明：正式 Release 签名优先读取被 `.gitignore` 忽略的 `mobile/android/key.properties`（对应长期证书存放于 `~/.oneledger/oneledger-release.jks`，**请妥善备份**，覆盖安装要求前后签名一致）；未配置 `key.properties` 时自动回退 debug 签名。
+
+### 6.2 正式发版与「设置 → 应用更新」应用内升级
+
+服务端启用 `./releases:/releases` 挂载后，每次改完移动端执行一条命令即可递增构建号、打包正式签名 APK、计算 `SHA-256` 并写入 `releases/latest.json`（手机端打开「设置 → 应用更新」即可下载并覆盖安装）：
+
+```bash
+# 本地 Tailscale 测试发布
+./scripts/publish_mobile_release.sh \
+  --api-url https://zreomacbook-pro.tail2db290.ts.net:8443/api/v1 \
+  --changelog "本次更新说明"
+
+# 后续迁至云服务器后追加 --ssh 自动同步
+./scripts/publish_mobile_release.sh \
+  --api-url https://你的域名/api/v1 \
+  --changelog "本次更新说明" \
+  --ssh user@server:/opt/OneLedger/releases
+```
 
 ---
 

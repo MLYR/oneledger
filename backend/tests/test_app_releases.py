@@ -1,0 +1,121 @@
+"""移动端自托管发版与更新接口回归测试。"""
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_current_user
+from app.core.config import get_settings
+from app.main import app
+
+_DUMMY_USER = SimpleNamespace(id="00000000-0000-0000-0000-000000000001", email="u@example.com")
+
+
+def _write_manifest(
+    releases_dir: Path,
+    *,
+    file_name: str,
+    sha256: str,
+    file_size: int = 0,
+    version_name: str = "0.2.0",
+    version_code: int = 3,
+) -> None:
+    payload = {
+        "platform": "android",
+        "version_name": version_name,
+        "version_code": version_code,
+        "file_name": file_name,
+        "file_size": file_size,
+        "sha256": sha256,
+        "changelog": "新增应用内检查更新",
+        "force_update": False,
+        "published_at": datetime(2026, 12, 27, 16, 0, tzinfo=UTC).isoformat(),
+    }
+    (releases_dir / "latest.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_app_release_routes_registered() -> None:
+    paths = set(app.openapi()["paths"].keys())
+    assert "/api/v1/app/releases/latest" in paths
+    assert "/api/v1/app/releases/download" in paths
+
+
+def test_app_release_requires_auth() -> None:
+    app.dependency_overrides.pop(get_current_user, None)
+    client = TestClient(app)
+    assert client.get("/api/v1/app/releases/latest").status_code == 401
+    assert client.get("/api/v1/app/releases/download").status_code == 401
+
+
+def test_app_release_empty_dir_returns_404(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("MOBILE_RELEASES_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    app.dependency_overrides[get_current_user] = lambda: _DUMMY_USER
+    try:
+        client = TestClient(app)
+        resp = client.get("/api/v1/app/releases/latest?platform=android")
+        assert resp.status_code == 404
+        assert resp.json()["error"]["code"] == "RELEASE_NOT_FOUND"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        get_settings.cache_clear()
+
+
+def test_app_release_manifest_and_download_stream(monkeypatch, tmp_path: Path) -> None:
+    apk_bytes = b"PK\x03\x04dummy-oneledger-apk-payload" * 10
+    digest = hashlib.sha256(apk_bytes).hexdigest()
+    apk_name = "oneledger-android-0.2.0+3.apk"
+    (tmp_path / apk_name).write_bytes(apk_bytes)
+    _write_manifest(tmp_path, file_name=apk_name, sha256=digest.upper(), file_size=1)
+
+    monkeypatch.setenv("MOBILE_RELEASES_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    app.dependency_overrides[get_current_user] = lambda: _DUMMY_USER
+    try:
+        client = TestClient(app)
+        latest = client.get("/api/v1/app/releases/latest?platform=android")
+        assert latest.status_code == 200
+        body = latest.json()
+        assert body["version_name"] == "0.2.0"
+        assert body["version_code"] == 3
+        assert body["file_size"] == len(apk_bytes)
+        assert body["sha256"] == digest
+        assert body["download_path"] == "/app/releases/download"
+
+        dl = client.get("/api/v1/app/releases/download?platform=android")
+        assert dl.status_code == 200
+        assert dl.headers["content-type"] == "application/vnd.android.package-archive"
+        assert dl.headers["x-release-sha256"] == digest
+        assert dl.content == apk_bytes
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        get_settings.cache_clear()
+
+
+def test_app_release_blocks_path_traversal_and_non_apk(monkeypatch, tmp_path: Path) -> None:
+    secret_file = tmp_path.parent / "evil.apk"
+    secret_file.write_bytes(b"should-not-leak")
+    sub_dir = tmp_path / "sub"
+    sub_dir.mkdir()
+    (sub_dir / "nested.apk").write_bytes(b"nested")
+    (tmp_path / "notes.txt").write_bytes(b"text")
+    fake_sha = "a" * 64
+
+    monkeypatch.setenv("MOBILE_RELEASES_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    app.dependency_overrides[get_current_user] = lambda: _DUMMY_USER
+    try:
+        client = TestClient(app)
+        for bad_name in ("../evil.apk", "sub/nested.apk", "notes.txt"):
+            _write_manifest(tmp_path, file_name=bad_name, sha256=fake_sha)
+            assert client.get("/api/v1/app/releases/latest").status_code == 404
+            assert client.get("/api/v1/app/releases/download").status_code == 404
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        get_settings.cache_clear()
+        if secret_file.exists():
+            secret_file.unlink()

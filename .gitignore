@@ -20,11 +20,17 @@ mobile/env.local.json
 
 # Backups & Personal Financial Data (NEVER commit)
 backups/
+releases/
 *.dump
 *.sql.gz
 *.age
 *.csv
 !backend/tests/fixtures/*.csv
+
+# Android Release Signing (NEVER commit)
+mobile/android/key.properties
+*.jks
+*.keystore
 
 # Python / Backend
 backend/.venv/

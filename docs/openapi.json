@@ -4177,6 +4177,105 @@
         ]
       }
     },
+    "/api/v1/app/releases/latest": {
+      "get": {
+        "tags": [
+          "app_releases"
+        ],
+        "summary": "Get Latest Mobile Release",
+        "description": "获取当前平台最新已发布的移动端版本元信息。",
+        "operationId": "getLatestMobileRelease",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^android$",
+              "default": "android",
+              "title": "Platform"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileReleaseInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/releases/download": {
+      "get": {
+        "tags": [
+          "app_releases"
+        ],
+        "summary": "Download Latest Mobile Release",
+        "description": "流式下载当前平台最新已发布的 Android APK 安装包。",
+        "operationId": "downloadLatestMobileRelease",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^android$",
+              "default": "android",
+              "title": "Platform"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "最新 Android APK 安装包文件流",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/vnd.android.package-archive": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/backup/now": {
       "post": {
         "tags": [
@@ -9358,6 +9457,68 @@
           "net_worth"
         ],
         "title": "MiniTrendPoint"
+      },
+      "MobileReleaseInfo": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "title": "Platform",
+            "default": "android"
+          },
+          "version_name": {
+            "type": "string",
+            "title": "Version Name"
+          },
+          "version_code": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version Code"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "file_size": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "File Size"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "changelog": {
+            "type": "string",
+            "title": "Changelog",
+            "default": ""
+          },
+          "force_update": {
+            "type": "boolean",
+            "title": "Force Update",
+            "default": false
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "download_path": {
+            "type": "string",
+            "title": "Download Path",
+            "default": "/app/releases/download"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_name",
+          "version_code",
+          "file_name",
+          "file_size",
+          "sha256",
+          "published_at"
+        ],
+        "title": "MobileReleaseInfo",
+        "description": "服务端最新移动端安装包元信息。"
       },
       "MonthPulseSummary": {
         "properties": {

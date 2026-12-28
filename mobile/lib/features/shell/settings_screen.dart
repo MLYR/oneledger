@@ -10,6 +10,7 @@ import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../auth/auth_controller.dart';
 import '../shared/optical_state_widgets.dart';
+import '../update/app_update_controller.dart';
 
 part 'settings_rows.dart';
 
@@ -42,6 +43,7 @@ class SettingsTab extends ConsumerWidget {
     final authState = ref.watch(authControllerProvider);
     final authController = ref.read(authControllerProvider.notifier);
     final pendingOutbox = ref.watch(pendingOutboxCountProvider).valueOrNull ?? 0;
+    final updateState = ref.watch(appUpdateControllerProvider);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
@@ -102,6 +104,15 @@ class SettingsTab extends ConsumerWidget {
                 title: '运维与备份',
                 subtitle: '历史日快照回补 · 本地加密备份管理',
                 onTap: () => context.push('/settings/ops'),
+              ),
+              Divider(height: 1, color: theme.divider),
+              _InlineSettingRow(
+                icon: LucideIcons.download,
+                title: '应用更新',
+                subtitle: updateState.hasUpdate && updateState.remote != null
+                    ? '发现新版本 v${updateState.remote!.versionName} · 点击升级'
+                    : '检查服务端新版本 · 支持应用内下载安装',
+                onTap: () => context.push('/settings/update'),
               ),
               Divider(height: 1, color: theme.divider),
               _BiometricSwitchRow(

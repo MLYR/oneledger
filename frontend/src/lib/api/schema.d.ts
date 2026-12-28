@@ -1011,6 +1011,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/releases/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Latest Mobile Release
+         * @description 获取当前平台最新已发布的移动端版本元信息。
+         */
+        get: operations["getLatestMobileRelease"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/releases/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Latest Mobile Release
+         * @description 流式下载当前平台最新已发布的 Android APK 安装包。
+         */
+        get: operations["downloadLatestMobileRelease"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/backup/now": {
         parameters: {
             query?: never;
@@ -3156,6 +3196,47 @@ export interface components {
              * @default true
              */
             has_full_net_worth: boolean;
+        };
+        /**
+         * MobileReleaseInfo
+         * @description 服务端最新移动端安装包元信息。
+         */
+        MobileReleaseInfo: {
+            /**
+             * Platform
+             * @default android
+             */
+            platform: string;
+            /** Version Name */
+            version_name: string;
+            /** Version Code */
+            version_code: number;
+            /** File Name */
+            file_name: string;
+            /** File Size */
+            file_size: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Changelog
+             * @default
+             */
+            changelog: string;
+            /**
+             * Force Update
+             * @default false
+             */
+            force_update: boolean;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /**
+             * Download Path
+             * @default /app/releases/download
+             */
+            download_path: string;
         };
         /** MonthPulseSummary */
         MonthPulseSummary: {
@@ -6842,6 +6923,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SnapshotBackfillResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getLatestMobileRelease: {
+        parameters: {
+            query?: {
+                platform?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileReleaseInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    downloadLatestMobileRelease: {
+        parameters: {
+            query?: {
+                platform?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 最新 Android APK 安装包文件流 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/vnd.android.package-archive": unknown;
                 };
             };
             /** @description Validation Error */

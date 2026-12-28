@@ -23,6 +23,7 @@ import 'features/settings/exchange_connections_screen.dart';
 import 'features/settings/ops_tools_screen.dart';
 import 'features/settings/preferences_screen.dart';
 import 'features/settings/totp_manage_screen.dart';
+import 'features/update/app_update_screen.dart';
 import 'features/shell/app_shell.dart';
 import 'features/shell/settings_screen.dart';
 import 'features/shell/shell_tabs.dart';
@@ -156,6 +157,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings/ops',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, _) => const OpsToolsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/update',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const AppUpdateScreen(),
       ),
     ],
   );

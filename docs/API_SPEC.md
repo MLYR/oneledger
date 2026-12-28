@@ -104,6 +104,8 @@
 | `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
+| `GET` | `/app/releases/latest?platform=android` | 查询最新已发布的自托管移动端安装包元信息（`version_name`/`version_code`/`file_size`/`sha256`/`changelog`/`published_at`；无发布返回 `404 RELEASE_NOT_FOUND`） |
+| `GET` | `/app/releases/download?platform=android` | 流式下载最新已发布的 Android APK（`application/vnd.android.package-archive`，附 `X-Release-Sha256` 响应头，复用 JWT 鉴权） |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |
 
 ### 2.6 交易所同步与合约持仓 (`/exchanges/*`)

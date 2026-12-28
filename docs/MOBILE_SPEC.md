@@ -108,7 +108,8 @@
 6. **自动记账中心 (`auto_bookkeeping`，Android 原生双通道)**：
    - 权限体检卡、无障碍 + 通知栏双通道采集、本地 JSON 规则引擎（微信/支付宝/银行云闪付）、悬浮窗 1 秒确认与白名单静默直写。
 7. **设置 & 外观与材质 (`settings`)**：
-   - **全部子设置均为独立全屏页面**（`外观与材质` / `自动记账中心` / `交易所连接管理` / `偏好设置` / `双因素认证 (2FA)` / `运维与备份`），不再使用底部弹出抽屉；全部保留的业务底部抽屉统一经 `showOpticalBottomSheet`（`useRootNavigator: true`）弹出并适配系统导航栏/键盘安全区；壳层内跨 Tab/子页切换通过 `PopScope` + 导航历史栈逐级回退，避免按返回直退桌面。
+   - **全部子设置均为独立全屏页面**（`外观与材质` / `自动记账中心` / `交易所连接管理` / `偏好设置` / `双因素认证 (2FA)` / `运维与备份` / `应用更新`），不再使用底部弹出抽屉；全部保留的业务底部抽屉统一经 `showOpticalBottomSheet`（`useRootNavigator: true`）弹出并适配系统导航栏/键盘安全区；壳层内跨 Tab/子页切换通过 `PopScope` + 导航历史栈逐级回退，避免按返回直退桌面。
+   - **应用更新（`/settings/update`）**：复用当前后端 `/app/releases/latest` 与 `/app/releases/download` 实现自托管检查更新、进度条下载、`com.oneledger/app_update` 原生桥接（`FileProvider` + `REQUEST_INSTALL_PACKAGES` + `SHA-256` 完整性校验）与覆盖安装；Release 优先读取本地 `.gitignore` 忽略的 `mobile/android/key.properties` 长期正式签名证书（缺失时回退 debug 签名）。
 
 ---
 

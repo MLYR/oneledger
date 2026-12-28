@@ -19,14 +19,16 @@ import kotlin.concurrent.thread
 class MainActivity : FlutterFragmentActivity() {
 
     private var autoBookkeepingBridge: AutoBookkeepingBridge? = null
+    private var appUpdateBridge: AppUpdateBridge? = null
     private var filePickerChannel: MethodChannel? = null
     private var pendingCsvResult: MethodChannel.Result? = null
 
-    /** 绑定 Flutter 引擎并注册自动记账双通道与 `com.oneledger/file_picker` 通道。 */
+    /** 绑定 Flutter 引擎并注册自动记账双通道、应用更新通道与 `com.oneledger/file_picker` 通道。 */
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         autoBookkeepingBridge = AutoBookkeepingBridge(this, messenger)
+        appUpdateBridge = AppUpdateBridge(this, messenger)
 
         filePickerChannel = MethodChannel(messenger, FILE_PICKER_CHANNEL).apply {
             setMethodCallHandler { call, result ->
@@ -157,6 +159,8 @@ class MainActivity : FlutterFragmentActivity() {
         filePickerChannel = null
         autoBookkeepingBridge?.dispose()
         autoBookkeepingBridge = null
+        appUpdateBridge?.dispose()
+        appUpdateBridge = null
         super.onDestroy()
     }
 

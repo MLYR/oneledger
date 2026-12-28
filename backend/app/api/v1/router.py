@@ -6,6 +6,7 @@ from app.api.v1 import (
     accounts,
     admin,
     ai,
+    app_releases,
     auth,
     budgets,
     categories,
@@ -35,4 +36,5 @@ api_router.include_router(qdii.router)
 api_router.include_router(investments.router)
 api_router.include_router(exchanges.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(app_releases.router)
 api_router.include_router(admin.router)

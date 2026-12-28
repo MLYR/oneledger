@@ -46,6 +46,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 | `CORS_ORIGINS` | 允许访问的前端域名（逗号分隔，如 `https://ledger.example.com`） |
 | `MARKET_PROXY_URL` | 可选，海外行情源（Yahoo / Binance / CoinGecko）HTTP/SOCKS 代理 |
 | `BACKUP_ENCRYPTION_PASSPHRASE` | 可选，填写后每日备份启用 PBKDF2 + AES-256-GCM 加密（`.dump.gz.enc`） |
+| `MOBILE_RELEASES_DIR` | 可选，移动端自托管 APK 更新包目录（默认 `/releases`，由 `./releases:/releases` 挂载） |
 
 ### 2. 一键拉起服务
 
@@ -124,6 +125,17 @@ cd backend && PYTHONPATH=. uv run python scripts/restore_backup.py --file ../bac
 ## 安卓快捷记账 Webhook
 
 在设置页（`/settings`）生成独立的 `Shortcut Token`（仅存 SHA-256 哈希，限定记账写入权限），配合安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 调用 `POST /api/v1/transactions/shortcut`。详细配置模板见 [安卓快捷记账配置指南](./docs/ANDROID_SHORTCUTS.md)。
+
+## 移动端应用内更新发版
+
+`docker-compose.yml` 已挂载 `./releases:/releases` 供 `/api/v1/app/releases/*` 分发自托管 Android APK（目录与签名密钥均已加入 `.gitignore`）：
+
+```bash
+./scripts/publish_mobile_release.sh \
+  --api-url https://你的域名/api/v1 \
+  --changelog "更新说明" \
+  --ssh user@server:/opt/OneLedger/releases   # 可选：同步到云服务器
+```
 
 ---
 

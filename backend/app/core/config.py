@@ -36,6 +36,7 @@ class Settings(BaseSettings):
 
     # 备份存储、加密口令及远端同步（s3 | webdav）。
     backup_dir: str = "/backups"
+    mobile_releases_dir: str = "/releases"
     backup_retention_days: int = 30
     backup_encryption_passphrase: str | None = None
     backup_remote_enabled: bool = False
