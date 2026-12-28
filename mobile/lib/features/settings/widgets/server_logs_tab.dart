@@ -20,6 +20,8 @@ class ServerLogsTab extends ConsumerStatefulWidget {
 class _ServerLogsTabState extends ConsumerState<ServerLogsTab> {
   final TextEditingController _searchCtrl = TextEditingController();
 
+  String _scope = 'all';
+  bool _includeHealth = false;
   String _level = '';
   String _source = '';
   String _query = '';
@@ -54,11 +56,13 @@ class _ServerLogsTabState extends ConsumerState<ServerLogsTab> {
     }
     try {
       final res = await ref.read(systemLogsRepositoryProvider).fetchLogs(
+            scope: _scope,
             level: _level.isEmpty ? null : _level,
             source: _source.isEmpty ? null : _source,
             query: _query.isEmpty ? null : _query,
+            includeHealth: _includeHealth,
             page: 1,
-            pageSize: 25,
+            pageSize: 40,
           );
       if (!mounted) return;
       setState(() {
@@ -80,11 +84,13 @@ class _ServerLogsTabState extends ConsumerState<ServerLogsTab> {
     try {
       final nextPage = _page + 1;
       final res = await ref.read(systemLogsRepositoryProvider).fetchLogs(
+            scope: _scope,
             level: _level.isEmpty ? null : _level,
             source: _source.isEmpty ? null : _source,
             query: _query.isEmpty ? null : _query,
+            includeHealth: _includeHealth,
             page: nextPage,
-            pageSize: 25,
+            pageSize: 40,
           );
       if (!mounted) return;
       setState(() {
@@ -182,16 +188,46 @@ class _ServerLogsTabState extends ConsumerState<ServerLogsTab> {
             ),
             const SizedBox(height: 10),
           ],
-          // 筛选胶囊 + 搜索框
+          // 范围切换（全量实时 vs 关键告警）+ 级别/来源筛选胶囊
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                OpticalFilterPill(
+                  label: '全量实时',
+                  selected: _scope == 'all',
+                  onTap: () {
+                    setState(() => _scope = 'all');
+                    _reload(refreshSummary: false);
+                  },
+                ),
+                const SizedBox(width: 6),
+                OpticalFilterPill(
+                  label: '关键告警',
+                  selected: _scope == 'events',
+                  onTap: () {
+                    setState(() => _scope = 'events');
+                    _reload(refreshSummary: false);
+                  },
+                ),
+                if (_scope == 'all') ...[
+                  const SizedBox(width: 6),
+                  OpticalFilterPill(
+                    label: _includeHealth ? '含探针' : '隐藏探针',
+                    selected: _includeHealth,
+                    onTap: () {
+                      setState(() => _includeHealth = !_includeHealth);
+                      _reload(refreshSummary: false);
+                    },
+                  ),
+                ],
+                const SizedBox(width: 8),
                 for (final pair in const <(String, String)>[
                   ('', '全部级别'),
                   ('ERROR,CRITICAL', '仅错误'),
                   ('WARNING', '仅警告'),
                   ('INFO', 'INFO'),
+                  ('DEBUG', 'DEBUG'),
                 ]) ...[
                   OpticalFilterPill(
                     label: pair.$2,

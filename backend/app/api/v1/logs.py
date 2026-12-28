@@ -16,6 +16,7 @@ from app.services.system_logs import (
     record_audit_event,
     resolve_safe_log_file,
 )
+from app.services.system_logs_files import query_file_system_logs
 from app.services.system_logs_queries import (
     acknowledge_system_logs,
     get_system_logs_summary,
@@ -146,21 +147,64 @@ class DebugModeResponse(BaseModel):
     operation_id="listSystemLogs",
 )
 async def list_system_logs(
+    scope: Literal["all", "events"] = Query(
+        default="all",
+        description="all=全量实时日志流（含每次请求与全部级别）；events=数据库30天关键告警与台账",
+    ),
     level: str | None = Query(
         default=None, description="按级别过滤，支持逗号分隔如 ERROR,CRITICAL"
     ),
     source: str | None = Query(default=None, description="来源端：backend|scheduler|web|mobile"),
     category: str | None = Query(default=None, description="分类：http|exception|job|security|..."),
     request_id: str | None = Query(default=None, description="按全链路追踪 ID 过滤"),
-    q: str | None = Query(default=None, description="按正文/模块/堆栈关键词搜索"),
+    q: str | None = Query(default=None, description="按正文/模块/堆栈/上下文关键词搜索"),
     start_at: datetime | None = Query(default=None, description="起始 UTC 时间"),
     end_at: datetime | None = Query(default=None, description="截止 UTC 时间"),
+    include_health: bool = Query(default=False, description="全量模式下是否包含 /health 探针"),
+    include_log_queries: bool = Query(
+        default=False, description="全量模式下是否包含日志页自身查询请求"
+    ),
     page: int = Query(default=1, ge=1, le=500),
     page_size: int = Query(default=50, ge=1, le=200),
     _current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SystemLogListResponse:
-    """分页筛选查询持久化系统日志与诊断事件。"""
+    """分页筛选查询全量实时日志流（`scope=all`）或持久化关键事件表（`scope=events`）。"""
+    if scope == "all":
+        file_rows, total = query_file_system_logs(
+            level=level,
+            source=source,
+            category=category,
+            request_id=request_id,
+            q=q,
+            start_at=start_at,
+            end_at=end_at,
+            include_health=include_health,
+            include_log_queries=include_log_queries,
+            page=page,
+            page_size=page_size,
+        )
+        return SystemLogListResponse(
+            items=[
+                SystemLogItem(
+                    id=row.id,
+                    created_at=row.created_at,
+                    level=row.level,
+                    source=row.source,
+                    category=row.category,
+                    logger_name=row.logger_name,
+                    request_id=row.request_id,
+                    message=row.message,
+                    context=row.context,
+                    traceback=row.traceback,
+                )
+                for row in file_rows
+            ],
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
     rows, total = await query_system_logs(
         db,
         level=level,

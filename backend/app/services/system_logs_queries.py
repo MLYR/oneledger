@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -256,4 +257,20 @@ async def ingest_client_log_batch(
         )
     db.add_all(models)
     await db.commit()
+
+    # 同步镜像写入全量 JSONL 文件流（标记 skip_db=True 防重复落库），使全量日志视图覆盖三端。
+    client_logger = logging.getLogger("app.client")
+    for row in models:
+        py_level = getattr(logging, row.level, logging.INFO)
+        client_logger.log(
+            py_level,
+            row.message,
+            extra={
+                "skip_db": True,
+                "request_id": row.request_id,
+                "log_source": row.source,
+                "log_category": row.category,
+                "log_context": row.context,
+            },
+        )
     return len(models)

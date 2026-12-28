@@ -4483,7 +4483,7 @@
           "admin"
         ],
         "summary": "List System Logs",
-        "description": "分页筛选查询持久化系统日志与诊断事件。",
+        "description": "分页筛选查询全量实时日志流（`scope=all`）或持久化关键事件表（`scope=events`）。",
         "operationId": "listSystemLogs",
         "security": [
           {
@@ -4491,6 +4491,22 @@
           }
         ],
         "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "events"
+              ],
+              "type": "string",
+              "description": "all=全量实时日志流（含每次请求与全部级别）；events=数据库30天关键告警与台账",
+              "default": "all",
+              "title": "Scope"
+            },
+            "description": "all=全量实时日志流（含每次请求与全部级别）；events=数据库30天关键告警与台账"
+          },
           {
             "name": "level",
             "in": "query",
@@ -4576,10 +4592,10 @@
                   "type": "null"
                 }
               ],
-              "description": "按正文/模块/堆栈关键词搜索",
+              "description": "按正文/模块/堆栈/上下文关键词搜索",
               "title": "Q"
             },
-            "description": "按正文/模块/堆栈关键词搜索"
+            "description": "按正文/模块/堆栈/上下文关键词搜索"
           },
           {
             "name": "start_at",
@@ -4618,6 +4634,30 @@
               "title": "End At"
             },
             "description": "截止 UTC 时间"
+          },
+          {
+            "name": "include_health",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "全量模式下是否包含 /health 探针",
+              "default": false,
+              "title": "Include Health"
+            },
+            "description": "全量模式下是否包含 /health 探针"
+          },
+          {
+            "name": "include_log_queries",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "全量模式下是否包含日志页自身查询请求",
+              "default": false,
+              "title": "Include Log Queries"
+            },
+            "description": "全量模式下是否包含日志页自身查询请求"
           },
           {
             "name": "page",

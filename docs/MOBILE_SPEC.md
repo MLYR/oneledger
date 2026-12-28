@@ -123,6 +123,6 @@
 - **P2-M5 · Android 自动记账原生引擎**：`pigeon` 桥接、Kotlin 无障碍服务 + 通知栏监听、本地 JSON 规则库、悬浮窗 1 秒确认与白名单静默直写。
 - **P2-M6 · 运维收尾与真机打磨**：交易所连接管理、快照回补/加密备份入口、亮/暗/OLED/壁纸/CN-Global 全组合回归、120Hz 滚动降级验收、Release APK 实机安装验收。
 - **全栈系统诊断与日志闭环（`/settings/logs`）**：
-  - `main.dart` 启用 `runZonedGuarded`、`FlutterError.onError` 与 `PlatformDispatcher.instance.onError` 全局捕获，结合 `DiagnosticLogInterceptor`、Outbox 补发、自动记账与自托管应用更新关键节点写入脱敏本地双文件轮转日志（`mobile_logs.jsonl` + `.1`，上限 `2MB`）；
+  - `main.dart` 启用 `runZonedGuarded`、`FlutterError.onError` 与 `PlatformDispatcher.instance.onError` 全局捕获，结合 `DiagnosticLogInterceptor`（记录每一次 API 请求的方法/路径/参数/状态码/耗时/`#request_id`）、Outbox 补发、自动记账与自托管应用更新关键节点写入脱敏本地双文件轮转日志（`mobile_logs.jsonl` + `.1`，上限 `2MB`）；
   - 未捕获崩溃与服务端 5xx 异常进入离线待上报队列，恢复前台且已登录时单飞静默补传至 `POST /api/v1/admin/logs/client`；`ApiException` 与 `formatFriendlyError` 展示可定位的短 `#request_id`；
-  - 设置页「系统诊断与日志」行展示近 24h 未读错误红点，点入提供「服务端日志（24h 摘要、一键已读、临时 DEBUG 开关、任务台账、筛选检索）+ 本机诊断日志（筛选、复制全文、一键上传近 200 条、清空）」双 Tab。
+  - 设置页「系统诊断与日志」行展示近 24h 未读错误红点，点入提供「服务端日志（默认 `scope=all` 全量实时日志 + 一键切关键告警、24h 摘要、一键已读、临时 DEBUG 开关、任务台账、筛选检索）+ 本机诊断日志（筛选、复制全文、一键上传近 200 条、清空）」双 Tab。

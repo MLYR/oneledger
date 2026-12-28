@@ -175,7 +175,7 @@
    - 统一分类与标签选择器：全站 6 处分类入口统一复用 `CategoryCascader`；极速记一笔与编辑流水弹窗接入统一 `TagInput`。
 6. **系统设置 (`/settings`) · 交易所同步（币安）与系统日志诊断**：
    - **交易所同步**：吸顶导航 `#sec-exchanges`「交易所同步」，位于「账本与 AI 配置」与「安全与快捷指令」之间；支持多连接卡片（模式徽标、脱敏 Key、同步状态、权限高危红条告警、测试/立即同步/编辑/删除）与 Radix `Dialog` 配置弹窗（账户模式、同步范围、粉尘阈值、代理、只读权限指引与保存前测通）。账户页顶栏同步提供「同步币安 / 绑定币安」快捷入口。
-   - **系统日志与诊断 (`#sec-logs`)**：顶栏「设置」图标按钮在近 24 小时存在未读错误时显示 `--danger` 红点（点击直达 `/settings#sec-logs`）；面板展示 4 格诊断概览（24h 未读/总错误、24h 警告与慢请求、当前后端日志级别及临时 DEBUG 倒计时、宿主机轮转文件状态）、近期后台定时任务台账胶囊、一键「全部标已读」、免重启「临时开启 DEBUG (30m)」开关、鉴权流式「下载原始 JSONL」与多维筛选（级别/来源/分类/关键词或 `#request_id`）+ 可展开脱敏上下文与堆栈卡片；全站 `error.tsx` 与全局 `window.error`/`unhandledrejection` 自动去重节流静默上报，`ApiError` 附带可定位的 `#request_id`。
+   - **系统日志与诊断 (`#sec-logs`)**：顶栏「设置」图标按钮在近 24 小时存在未读错误时显示 `--danger` 红点（点击直达 `/settings#sec-logs`）；面板默认展示「全量实时日志（每一次 HTTP 请求 + 全部 `DEBUG/INFO/WARN/ERROR` + 客户端上报镜像）」，支持「实时刷新 (3s)」、一键切换「关键告警与台账（DB 30 天）」、「含 `/health` 探针 / 含日志页查询」降噪开关、HTTP 方法/状态码/耗时/IP 胶囊直显、4 格诊断概览、近期定时任务台账、一键「全部标已读」、免重启「临时开启 DEBUG (30m)」开关、鉴权流式「下载原始 JSONL」与可展开脱敏堆栈卡片；全站 `error.tsx` 与全局 `window.error`/`unhandledrejection` 自动去重节流静默上报，`ApiError` 附带可定位的 `#request_id`。
    - **极速记一笔弹窗 (`QuickEntryDialog`)**：Operate 模式 4 区紧凑布局——单行顶栏（标题 + `⌘J` + 自适应模式切换 `日常记账 | 投资持仓`）→ 焦点金额舞台（`SegmentedControl fullWidth` 收支/转账滑块 + 方向/货币符号前缀 + 无框大字号输入 + 尾部币种码）→ 2 列 `账户 / CategoryCascader`、全宽备注与 `TagInput` 标签输入 → 底部操作栏（左侧 `DateTimePicker compact` 时间胶囊 + 右侧取消/立即入账主按钮）；「投资持仓」Tab 同步复用 `SegmentedControl fullWidth`。
    - 其他快捷入口：**AI 一句话/截图解析确认卡片**、**支付宝/微信 CSV 导入向导（预览 → 去重确认 → 入库）**。
 

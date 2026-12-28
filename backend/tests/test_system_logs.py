@@ -276,3 +276,75 @@ async def test_client_ingest_clamps_future_timestamp_and_redacts() -> None:
     assert row.context["api_key"] == "***"
     assert row.context["screen"] == "login"
     assert row.created_at <= datetime.now(UTC) + timedelta(minutes=1)
+
+
+def test_file_log_stream_query_filters_and_noise_toggles(tmp_path: Path) -> None:
+    """验证全量 JSONL 日志流按级别/分类/关键词及探针/日志自查开关精准筛选。"""
+    import json
+
+    from app.services.system_logs_files import query_file_system_logs
+
+    lines = [
+        {
+            "ts": "2026-12-28T01:00:00+00:00",
+            "level": "INFO",
+            "source": "backend",
+            "category": "http",
+            "logger": "app.http",
+            "request_id": "req-health01",
+            "message": "GET /api/v1/health -> 200 (2.1ms)",
+            "context": {"path": "/api/v1/health", "is_health": True},
+        },
+        {
+            "ts": "2026-12-28T01:01:00+00:00",
+            "level": "INFO",
+            "source": "backend",
+            "category": "http",
+            "logger": "app.http",
+            "request_id": "req-logs0001",
+            "message": "GET /api/v1/admin/logs -> 200 (5.0ms)",
+            "context": {"path": "/api/v1/admin/logs", "is_log_viewer": True},
+        },
+        {
+            "ts": "2026-12-28T01:02:00+00:00",
+            "level": "INFO",
+            "source": "backend",
+            "category": "http",
+            "logger": "app.http",
+            "request_id": "req-pos00001",
+            "message": "GET /api/v1/positions?force_refresh=true -> 200 (48.2ms)",
+            "context": {"method": "GET", "path": "/api/v1/positions", "status_code": 200},
+        },
+        {
+            "ts": "2026-12-28T01:03:00+00:00",
+            "level": "DEBUG",
+            "source": "backend",
+            "category": "market",
+            "logger": "app.services.market.base",
+            "request_id": "req-pos00001",
+            "message": "Fetched quote batch from sina_cn",
+            "context": {"provider": "sina_cn"},
+        },
+    ]
+    (tmp_path / LOG_FILE_BASENAME).write_text(
+        "\n".join(json.dumps(item) for item in lines) + "\n",
+        encoding="utf-8",
+    )
+
+    # 默认隐藏 /health 与日志页自身轮询，返回最新 2 条全量业务日志。
+    rows, total = query_file_system_logs(log_dir=tmp_path)
+    assert total == 2
+    assert rows[0].level == "DEBUG"
+    assert rows[1].request_id == "req-pos00001"
+
+    # 打开 include_health 与 include_log_queries 后全部 4 条可见。
+    all_rows, all_total = query_file_system_logs(
+        log_dir=tmp_path, include_health=True, include_log_queries=True
+    )
+    assert all_total == 4
+    assert len(all_rows) == 4
+
+    # 支持按关键词匹配 context 字段内容。
+    q_rows, q_total = query_file_system_logs(log_dir=tmp_path, q="sina_cn")
+    assert q_total == 1
+    assert q_rows[0].category == "market"

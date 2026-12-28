@@ -214,24 +214,35 @@ class DiagnosticLogInterceptor extends Interceptor {
   @override
   void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
     final opts = response.requestOptions;
-    if (opts.extra['skipDiagnosticLog'] != true) {
+    if (opts.extra['skipDiagnosticLog'] != true &&
+        !opts.path.contains('/admin/logs/client')) {
       final startMs = opts.extra[_kStartTsKey] as int?;
       final elapsed = startMs != null
           ? DateTime.now().millisecondsSinceEpoch - startMs
           : 0;
+      final rid = response.headers.value('x-request-id');
+      final ctx = <String, dynamic>{
+        'method': opts.method,
+        'path': opts.path,
+        'status_code': response.statusCode,
+        'duration_ms': elapsed,
+        if (opts.queryParameters.isNotEmpty) 'query': opts.queryParameters,
+      };
       if (elapsed >= _slowThresholdMs) {
-        final rid = response.headers.value('x-request-id');
         AppLogger.instance.warning(
           '慢请求 ${opts.method} ${opts.path} -> ${response.statusCode} (${elapsed}ms)',
           category: 'http',
           loggerName: 'mobile.dio',
           requestId: rid,
-          context: <String, dynamic>{
-            'method': opts.method,
-            'path': opts.path,
-            'status_code': response.statusCode,
-            'duration_ms': elapsed,
-          },
+          context: ctx,
+        );
+      } else {
+        AppLogger.instance.info(
+          '${opts.method} ${opts.path} -> ${response.statusCode} (${elapsed}ms)',
+          category: 'http',
+          loggerName: 'mobile.dio',
+          requestId: rid,
+          context: ctx,
         );
       }
     }

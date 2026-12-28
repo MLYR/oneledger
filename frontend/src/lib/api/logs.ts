@@ -20,23 +20,31 @@ export function notifySystemLogsUpdated(): void {
   window.dispatchEvent(new CustomEvent(SYSTEM_LOGS_UPDATED_EVENT));
 }
 
+export type SystemLogScope = "all" | "events";
+
 export interface ListSystemLogsParams {
+  scope?: SystemLogScope;
   level?: string;
   source?: string;
   category?: string;
   request_id?: string;
   q?: string;
+  include_health?: boolean;
+  include_log_queries?: boolean;
   page?: number;
   page_size?: number;
 }
 
 export function listSystemLogs(params: ListSystemLogsParams = {}): Promise<SystemLogListResponse> {
   const qs = new URLSearchParams();
+  if (params.scope) qs.set("scope", params.scope);
   if (params.level) qs.set("level", params.level);
   if (params.source) qs.set("source", params.source);
   if (params.category) qs.set("category", params.category);
   if (params.request_id) qs.set("request_id", params.request_id);
   if (params.q) qs.set("q", params.q);
+  if (params.include_health) qs.set("include_health", "true");
+  if (params.include_log_queries) qs.set("include_log_queries", "true");
   if (params.page) qs.set("page", String(params.page));
   if (params.page_size) qs.set("page_size", String(params.page_size));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";

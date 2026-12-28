@@ -66,23 +66,28 @@ class RedactingFilter(logging.Filter):
 
 
 class JsonLineFormatter(logging.Formatter):
-    """JSONL 行格式化器：每条日志输出单行 UTF-8 JSON，便于 grep、解析与下载。"""
+    """JSONL 行格式化器：每条日志输出完整单行 UTF-8 JSON，供前端全量日志流直查与下载。"""
 
     def format(self, record: logging.LogRecord) -> str:
         ts = datetime.fromtimestamp(record.created, tz=UTC).isoformat()
+        inferred_src, inferred_cat = infer_source_and_category(record.name)
+        source = getattr(record, "log_source", None) or inferred_src
+        category = getattr(record, "log_category", None) or inferred_cat
+        extra_ctx = getattr(record, "log_context", None)
+        context: dict[str, Any] = redact_value(extra_ctx) if isinstance(extra_ctx, dict) else {}
+        client_type = getattr(record, "client_type", None)
+        if client_type and "client_type" not in context:
+            context["client_type"] = client_type
         payload: dict[str, Any] = {
             "ts": ts,
             "level": record.levelname,
+            "source": source,
+            "category": category,
             "logger": record.name,
             "request_id": getattr(record, "request_id", None),
             "message": redact_text(record.getMessage())[:_MAX_MESSAGE_LEN],
+            "context": context,
         }
-        client_type = getattr(record, "client_type", None)
-        if client_type:
-            payload["client_type"] = client_type
-        extra_ctx = getattr(record, "log_context", None)
-        if isinstance(extra_ctx, dict) and extra_ctx:
-            payload["context"] = redact_value(extra_ctx)
         if record.exc_info:
             raw_tb = "".join(tb_module.format_exception(*record.exc_info))
             payload["traceback"] = redact_text(raw_tb)[:_MAX_TRACEBACK_LEN]
@@ -182,9 +187,12 @@ def _normalize_level(level_name: str) -> str:
 
 
 def _apply_app_logger_level(level_name: str) -> None:
-    level = getattr(logging, _normalize_level(level_name), logging.INFO)
+    norm = _normalize_level(level_name)
+    level = getattr(logging, norm, logging.INFO)
     logging.getLogger("app").setLevel(level)
     logging.getLogger().setLevel(level)
+    # 临时开启 DEBUG 时同步放开 httpx 外网请求日志，关闭后自动回落 WARNING 防止日常刷屏。
+    logging.getLogger("httpx").setLevel(logging.INFO if norm == "DEBUG" else logging.WARNING)
 
 
 def refresh_debug_mode_expiry(*, now_utc: datetime | None = None) -> DebugModeState:

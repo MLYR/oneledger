@@ -58,6 +58,11 @@ export function SystemLogRow({
   const hasDetails =
     Boolean(item.traceback) ||
     (item.context && Object.keys(item.context).length > 0);
+  const ctx = item.context ?? {};
+  const httpMethod = typeof ctx.method === "string" ? ctx.method : null;
+  const httpStatus = typeof ctx.status_code === "number" ? ctx.status_code : null;
+  const durationMs = typeof ctx.duration_ms === "number" ? ctx.duration_ms : null;
+  const clientIp = typeof ctx.client_ip === "string" ? ctx.client_ip : null;
 
   async function handleCopyRequestId(e: React.MouseEvent) {
     e.stopPropagation();
@@ -105,6 +110,29 @@ export function SystemLogRow({
               <span className="rounded-[var(--radius-sm)] border border-border bg-surface px-1.5 py-0.5 text-muted-foreground">
                 {CATEGORY_LABELS[item.category] ?? item.category}
               </span>
+              {httpMethod && httpStatus !== null ? (
+                <span
+                  className={`rounded-[var(--radius-sm)] border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${
+                    httpStatus >= 500
+                      ? "border-danger-border bg-danger-soft text-danger"
+                      : httpStatus >= 400
+                        ? "border-warning-border bg-warning-soft text-warning"
+                        : "border-accent-border bg-accent-soft text-accent-ink"
+                  }`}
+                >
+                  {httpMethod} {httpStatus}
+                </span>
+              ) : null}
+              {durationMs !== null ? (
+                <span className="rounded-[var(--radius-sm)] border border-border bg-surface px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                  {Math.round(durationMs)}ms
+                </span>
+              ) : null}
+              {clientIp ? (
+                <span className="hidden rounded-[var(--radius-sm)] border border-border bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground sm:inline">
+                  {clientIp}
+                </span>
+              ) : null}
               {item.logger_name ? (
                 <span className="truncate font-mono text-[11px] text-muted-foreground">
                   {item.logger_name}

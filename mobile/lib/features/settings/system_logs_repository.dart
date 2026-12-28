@@ -15,15 +15,19 @@ class SystemLogsRepository {
   final Dio _dio;
 
   Future<SystemLogPageData> fetchLogs({
+    String scope = 'all',
     String? level,
     String? source,
     String? category,
     String? query,
+    bool includeHealth = false,
+    bool includeLogQueries = false,
     int page = 1,
-    int pageSize = 30,
+    int pageSize = 40,
   }) async {
     return _guard(() async {
       final params = <String, dynamic>{
+        'scope': scope,
         'page': page,
         'page_size': pageSize,
       };
@@ -31,6 +35,8 @@ class SystemLogsRepository {
       if (source != null && source.isNotEmpty) params['source'] = source;
       if (category != null && category.isNotEmpty) params['category'] = category;
       if (query != null && query.trim().isNotEmpty) params['q'] = query.trim();
+      if (includeHealth) params['include_health'] = true;
+      if (includeLogQueries) params['include_log_queries'] = true;
 
       final resp = await _dio.get<Map<String, dynamic>>(
         '/admin/logs',

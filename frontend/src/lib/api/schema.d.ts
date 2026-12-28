@@ -1128,7 +1128,7 @@ export interface paths {
         };
         /**
          * List System Logs
-         * @description 分页筛选查询持久化系统日志与诊断事件。
+         * @description 分页筛选查询全量实时日志流（`scope=all`）或持久化关键事件表（`scope=events`）。
          */
         get: operations["listSystemLogs"];
         put?: never;
@@ -7522,6 +7522,8 @@ export interface operations {
     listSystemLogs: {
         parameters: {
             query?: {
+                /** @description all=全量实时日志流（含每次请求与全部级别）；events=数据库30天关键告警与台账 */
+                scope?: "all" | "events";
                 /** @description 按级别过滤，支持逗号分隔如 ERROR,CRITICAL */
                 level?: string | null;
                 /** @description 来源端：backend|scheduler|web|mobile */
@@ -7530,12 +7532,16 @@ export interface operations {
                 category?: string | null;
                 /** @description 按全链路追踪 ID 过滤 */
                 request_id?: string | null;
-                /** @description 按正文/模块/堆栈关键词搜索 */
+                /** @description 按正文/模块/堆栈/上下文关键词搜索 */
                 q?: string | null;
                 /** @description 起始 UTC 时间 */
                 start_at?: string | null;
                 /** @description 截止 UTC 时间 */
                 end_at?: string | null;
+                /** @description 全量模式下是否包含 /health 探针 */
+                include_health?: boolean;
+                /** @description 全量模式下是否包含日志页自身查询请求 */
+                include_log_queries?: boolean;
                 page?: number;
                 page_size?: number;
             };

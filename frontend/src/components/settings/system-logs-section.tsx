@@ -6,20 +6,21 @@ import {
   Bug,
   CheckCheck,
   Download,
+  Radio,
   RefreshCw,
-  Search,
   Terminal,
 } from "lucide-react";
 import { SystemLogRow } from "@/components/settings/system-log-row";
+import { SystemLogsFilterBar } from "@/components/settings/system-logs-filter-bar";
 import {
   formatLogFileBytes,
   SystemLogsSummaryBar,
 } from "@/components/settings/system-logs-summary-bar";
 import { NoticeBanner } from "@/components/ui/notice-banner";
-import { UiSelect } from "@/components/ui/ui-select";
 import { formatApiError } from "@/lib/api/client";
 import {
   type SystemLogItem,
+  type SystemLogScope,
   type SystemLogsSummaryResponse,
   acknowledgeSystemLogs,
   downloadSystemLogFile,
@@ -28,7 +29,7 @@ import {
   setSystemLogDebugMode,
 } from "@/lib/api/logs";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 50;
 
 export function SystemLogsSection() {
   const [summary, setSummary] = useState<SystemLogsSummaryResponse | null>(null);
@@ -36,6 +37,10 @@ export function SystemLogsSection() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
 
+  const [scope, setScope] = useState<SystemLogScope>("all");
+  const [includeHealth, setIncludeHealth] = useState(false);
+  const [includeLogQueries, setIncludeLogQueries] = useState(false);
+  const [liveTail, setLiveTail] = useState(false);
   const [level, setLevel] = useState("");
   const [source, setSource] = useState("");
   const [category, setCategory] = useState("");
@@ -48,17 +53,20 @@ export function SystemLogsSection() {
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(
-    async (targetPage: number, queryKeyword: string) => {
-      setLoading(true);
+    async (targetPage: number, queryKeyword: string, silent = false) => {
+      if (!silent) setLoading(true);
       setError(null);
       try {
         const [sumRes, listRes] = await Promise.all([
           getSystemLogsSummary(),
           listSystemLogs({
+            scope,
             level: level || undefined,
             source: source || undefined,
             category: category || undefined,
             q: queryKeyword.trim() || undefined,
+            include_health: includeHealth,
+            include_log_queries: includeLogQueries,
             page: targetPage,
             page_size: PAGE_SIZE,
           }),
@@ -67,17 +75,26 @@ export function SystemLogsSection() {
         setItems(listRes.items);
         setTotal(listRes.total);
       } catch (err) {
-        setError(formatApiError(err, "加载系统日志失败"));
+        if (!silent) setError(formatApiError(err, "加载系统日志失败"));
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     },
-    [level, source, category],
+    [scope, level, source, category, includeHealth, includeLogQueries],
   );
 
   useEffect(() => {
     void loadAll(page, appliedKeyword);
   }, [loadAll, page, appliedKeyword]);
+
+  // 实时跟踪模式：开启后仅在第 1 页每 3 秒静默拉取最新日志。
+  useEffect(() => {
+    if (!liveTail || page !== 1) return;
+    const timer = window.setInterval(() => {
+      void loadAll(1, appliedKeyword, true);
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [liveTail, page, appliedKeyword, loadAll]);
 
   async function handleAcknowledge() {
     setBusyAction("ack");
@@ -154,11 +171,29 @@ export function SystemLogsSection() {
             ) : null}
           </div>
           <p className="text-xs text-muted-foreground">
-            聚合服务端异常堆栈、定时任务执行台账、安全运维审计及 Web/移动端上报诊断事件（全通道自动脱敏）。
+            默认展示全量实时日志流（每一次 HTTP 请求、所有 DEBUG/INFO/WARN/ERROR、定时任务与客户端上报，全通道自动脱敏），也可切至 30 天关键告警表。
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={liveTail}
+            onClick={() => {
+              setPage(1);
+              setLiveTail((v) => !v);
+            }}
+            className={`ol-tool-btn h-8 px-2.5 text-xs ${
+              liveTail ? "border-accent-border bg-accent-soft text-accent-ink" : ""
+            }`}
+          >
+            <Radio
+              className={`h-3.5 w-3.5 ${liveTail ? "animate-pulse" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{liveTail ? "实时刷新中 (3s)" : "实时刷新"}</span>
+          </button>
+
           <button
             type="button"
             disabled={busyAction !== null || (summary?.unread_errors_24h ?? 0) === 0}
@@ -217,81 +252,41 @@ export function SystemLogsSection() {
 
       {summary ? <SystemLogsSummaryBar summary={summary} /> : null}
 
-      {/* 多维筛选工具栏 */}
-      <form
-        onSubmit={handleSearchSubmit}
-        className="grid gap-2 sm:grid-cols-[130px_130px_140px_1fr_auto]"
-      >
-        <UiSelect
-          ariaLabel="按日志级别筛选"
-          value={level}
-          onValueChange={(val) => {
-            setLevel(val);
-            setPage(1);
-          }}
-          options={[
-            { value: "", label: "全部级别" },
-            { value: "ERROR,CRITICAL", label: "仅错误 (ERROR+)" },
-            { value: "WARNING", label: "仅警告 (WARN)" },
-            { value: "INFO", label: "信息 (INFO)" },
-            { value: "DEBUG", label: "调试 (DEBUG)" },
-          ]}
-        />
-
-        <UiSelect
-          ariaLabel="按来源端筛选"
-          value={source}
-          onValueChange={(val) => {
-            setSource(val);
-            setPage(1);
-          }}
-          options={[
-            { value: "", label: "全部来源" },
-            { value: "backend", label: "后端 API" },
-            { value: "scheduler", label: "定时任务" },
-            { value: "web", label: "Web 端" },
-            { value: "mobile", label: "移动端" },
-          ]}
-        />
-
-        <UiSelect
-          ariaLabel="按日志分类筛选"
-          value={category}
-          onValueChange={(val) => {
-            setCategory(val);
-            setPage(1);
-          }}
-          options={[
-            { value: "", label: "全部分类" },
-            { value: "exception", label: "服务异常" },
-            { value: "http", label: "HTTP / 慢请求" },
-            { value: "job", label: "定时任务" },
-            { value: "security", label: "安全审计" },
-            { value: "market", label: "行情估值" },
-            { value: "exchange", label: "交易所" },
-            { value: "backup", label: "备份运维" },
-            { value: "client", label: "客户端诊断" },
-          ]}
-        />
-
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索关键词、模块名或 #request_id..."
-            className="ol-input h-9 w-full pl-8 pr-3 text-xs"
-          />
-        </div>
-
-        <button type="submit" className="ol-tool-btn-primary h-9 px-3.5 text-xs">
-          查询
-        </button>
-      </form>
+      <SystemLogsFilterBar
+        scope={scope}
+        includeHealth={includeHealth}
+        includeLogQueries={includeLogQueries}
+        level={level}
+        source={source}
+        category={category}
+        keyword={keyword}
+        onScopeChange={(val) => {
+          setScope(val);
+          setPage(1);
+        }}
+        onIncludeHealthChange={(val) => {
+          setIncludeHealth(val);
+          setPage(1);
+        }}
+        onIncludeLogQueriesChange={(val) => {
+          setIncludeLogQueries(val);
+          setPage(1);
+        }}
+        onLevelChange={(val) => {
+          setLevel(val);
+          setPage(1);
+        }}
+        onSourceChange={(val) => {
+          setSource(val);
+          setPage(1);
+        }}
+        onCategoryChange={(val) => {
+          setCategory(val);
+          setPage(1);
+        }}
+        onKeywordChange={setKeyword}
+        onSubmitSearch={handleSearchSubmit}
+      />
 
       <NoticeBanner
         message={notice}

@@ -196,7 +196,7 @@ OneLedger/
 
 ### 7.2 全链路追踪、在线临时 DEBUG 与脱敏红线
 - **Request ID 透传**：HTTP 请求中间件为每次请求生成或透传 12 位 `X-Request-Id` 并注入 `contextvars`，附加至响应头、全部后端日志及统一错误响应体 `error.request_id`；Web 与移动端报错界面展示可复制短 `#request_id`。
-- **在线临时 DEBUG**：`POST /api/v1/admin/logs/debug-mode` 支持免重启容器临时开启 `app` 级别 `DEBUG`（默认 30 分钟、上限 120 分钟），到期后自动惰性/定时回落至默认级别并记录审计日志。
+- **在线临时 DEBUG**：`POST /api/v1/admin/logs/debug-mode` 支持免重启容器临时开启 `app` 级别 `DEBUG` 并同步放开 `httpx` 外网请求日志（默认 30 分钟、上限 120 分钟），到期后自动回落至默认级别并记录审计日志；Web/移动端默认直查 `scope=all` 全量实时 JSONL 日志流（含每一次 HTTP 请求的方法/路径/脱敏查询串/状态码/耗时/IP/UA/字节数及客户端上报镜像），同时保留 `scope=events` 30 天 DB 关键事件检索。
 - **强制脱敏过滤器**：`RedactingFilter` 在写入 stdout、JSONL 文件与数据库三路出口前强制打码 `password`、`api_key`、`api_secret`、`totp_secret`、`shortcut_token`、`APP_ENCRYPTION_KEY`、`jwt_secret_key`、`refresh_token`、`access_token`、`Authorization`、`Cookie`、`passphrase` 等键名及 Bearer/JWT 凭据片段。
 
 ### 7.3 客户端采集与未读错误提醒
