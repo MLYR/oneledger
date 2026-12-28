@@ -115,7 +115,7 @@
 | `POST` | `/admin/logs/debug-mode` | **仅限 Web 端**（移动端返回 `403`）；免重启临时开启或关闭后端 `DEBUG` 日志级别并联动放开 `httpx` 外网请求日志（`duration_minutes` 默认 30、上限 120，到期自动回落） |
 | `GET` | `/admin/logs/download` | **仅限 Web 端**（移动端返回 `403`）；安全下载宿主机 `/logs` 下已脱敏的原始四应用日志（`api.jsonl`/`web.jsonl`/`mobile.jsonl`/`scheduler.jsonl` 及其轮转文件，防路径穿越） |
 | `GET` | `/app/releases/latest?platform=android` | 查询最新已发布的自托管移动端安装包元信息（`version_name`/`version_code`/`file_size`/`sha256`/`changelog`/`published_at`；无发布返回 `404 RELEASE_NOT_FOUND`） |
-| `GET` | `/app/releases/download?platform=android` | 流式下载最新已发布的 Android APK（`application/vnd.android.package-archive`，附 `X-Release-Sha256` 响应头，复用 JWT 鉴权） |
+| `GET` / `HEAD` | `/app/releases/download?platform=android` | 流式下载/探测最新已发布的 Android APK（`application/vnd.android.package-archive`，512 KiB 分块流式读取；支持 `Accept-Ranges: bytes`、强 `ETag: "<sha256>"`、`Range` / `If-Range` 断点续传返回 `206 Partial Content` 或 `416 Range Not Satisfiable`，`If-Range` 不匹配自动回退 `200` 全量流，附 `X-Release-Sha256`、`Content-Disposition` 响应头，复用 JWT 鉴权） |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |
 
 ### 2.6 交易所同步与合约持仓 (`/exchanges/*`)

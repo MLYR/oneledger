@@ -50,8 +50,8 @@ final ledgerTransactionsProvider =
   final txType = ref.watch(ledgerTxTypeFilterProvider);
   final catFilter = ref.watch(ledgerCategoryFilterProvider);
   return ref.watch(ledgerRepositoryProvider).fetchTransactions(
-        start: range.start,
-        end: range.end,
+        start: range.isAll ? null : range.start,
+        end: range.isAll ? null : range.end,
         txType: txType,
         categoryId: catFilter?.id,
         pageSize: 200,

@@ -92,7 +92,8 @@ class _RemoteReleaseCard extends StatelessWidget {
     required this.state,
     required this.publishedLabel,
     required this.onDownload,
-    required this.onCancel,
+    required this.onPause,
+    required this.onRestart,
     required this.onInstall,
     required this.onOpenPermission,
   });
@@ -101,16 +102,47 @@ class _RemoteReleaseCard extends StatelessWidget {
   final AppUpdateState state;
   final String publishedLabel;
   final VoidCallback onDownload;
-  final VoidCallback onCancel;
+  final VoidCallback onPause;
+  final VoidCallback onRestart;
   final VoidCallback onInstall;
   final VoidCallback onOpenPermission;
+
+  String _progressCaption(String pct) {
+    final total = state.totalBytes > 0 ? state.totalBytes : remote.fileSize;
+    final sizeText =
+        '${formatUpdateBytes(state.receivedBytes)} / ${formatUpdateBytes(total)}';
+    if (state.status == AppUpdateStatus.verifying) {
+      return '正在校验安装包完整性...';
+    }
+    if (state.isReconnecting) {
+      return '网络波动，正在自动重连（第 ${state.retryAttempt}/${state.maxRetries} 次）'
+          '· 已保存 $sizeText';
+    }
+    if (state.status == AppUpdateStatus.paused) {
+      return '已暂停 $pct%（已保留 $sizeText）';
+    }
+    if (state.status == AppUpdateStatus.error && state.hasPartialDownload) {
+      return '下载中断 $pct%（已保留 $sizeText，支持断点续传）';
+    }
+    final speed = state.formattedSpeed;
+    return speed.isNotEmpty
+        ? '下载中 $pct% · $speed（$sizeText）'
+        : '下载中 $pct%（$sizeText）';
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     final isDownloading = state.status == AppUpdateStatus.downloading;
+    final isPaused = state.status == AppUpdateStatus.paused;
     final isVerifying = state.status == AppUpdateStatus.verifying;
+    final showResumeButtons =
+        isPaused || (state.status == AppUpdateStatus.error && state.hasPartialDownload);
+    final showProgressBar = isDownloading ||
+        isVerifying ||
+        isPaused ||
+        (state.status == AppUpdateStatus.error && state.hasPartialDownload);
     final hasDownloadedFile =
         state.downloadedPath != null && state.downloadedPath!.isNotEmpty;
     final pct = (state.progress * 100).clamp(0, 100).toStringAsFixed(0);
@@ -130,7 +162,7 @@ class _RemoteReleaseCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '发现新版本 v${remote.versionName} (${remote.versionCode})',
+                      '发现新版本 ${remote.displayLabel}',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -167,7 +199,7 @@ class _RemoteReleaseCard extends StatelessWidget {
               style: TextStyle(fontSize: 13, height: 1.5, color: dimInk),
             ),
           ],
-          if (isDownloading || isVerifying) ...[
+          if (showProgressBar) ...[
             const SizedBox(height: 14),
             LinearProgressIndicator(
               value: isVerifying ? null : state.progress.clamp(0.0, 1.0),
@@ -176,19 +208,33 @@ class _RemoteReleaseCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              isVerifying
-                  ? '正在校验安装包完整性...'
-                  : '下载中 $pct%（${formatUpdateBytes(state.receivedBytes)} / '
-                      '${formatUpdateBytes(state.totalBytes > 0 ? state.totalBytes : remote.fileSize)}）',
+              _progressCaption(pct),
               style: theme.monoStyle(fontSize: 11.5, color: dimInk),
             ),
           ],
           const SizedBox(height: 14),
           if (isDownloading)
             OutlinedButton.icon(
-              onPressed: onCancel,
-              icon: const Icon(LucideIcons.x, size: 16),
-              label: const Text('取消下载'),
+              onPressed: onPause,
+              icon: const Icon(LucideIcons.pause, size: 16),
+              label: const Text('暂停下载'),
+            )
+          else if (showResumeButtons)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: onDownload,
+                  icon: const Icon(LucideIcons.play, size: 16),
+                  label: const Text('继续下载'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onRestart,
+                  icon: const Icon(LucideIcons.rotateCcw, size: 16),
+                  label: const Text('重新下载'),
+                ),
+              ],
             )
           else if (state.status == AppUpdateStatus.permissionRequired)
             Wrap(

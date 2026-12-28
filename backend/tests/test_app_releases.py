@@ -90,7 +90,91 @@ def test_app_release_manifest_and_download_stream(monkeypatch, tmp_path: Path) -
         assert dl.status_code == 200
         assert dl.headers["content-type"] == "application/vnd.android.package-archive"
         assert dl.headers["x-release-sha256"] == digest
+        assert dl.headers["accept-ranges"] == "bytes"
+        assert dl.headers["etag"] == f'"{digest}"'
+        assert dl.headers["content-length"] == str(len(apk_bytes))
+        assert f'filename="{apk_name}"' in dl.headers["content-disposition"]
         assert dl.content == apk_bytes
+
+        head = client.head("/api/v1/app/releases/download?platform=android")
+        assert head.status_code == 200
+        assert head.content == b""
+        assert head.headers["content-length"] == str(len(apk_bytes))
+        assert head.headers["etag"] == f'"{digest}"'
+        assert head.headers["accept-ranges"] == "bytes"
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        get_settings.cache_clear()
+
+
+def test_app_release_range_resume_and_if_range(monkeypatch, tmp_path: Path) -> None:
+    apk_bytes = bytes(range(256)) + b"oneledger-range-tail"
+    total = len(apk_bytes)
+    digest = hashlib.sha256(apk_bytes).hexdigest()
+    etag = f'"{digest}"'
+    apk_name = "oneledger-android-0.2.1+4.apk"
+    (tmp_path / apk_name).write_bytes(apk_bytes)
+    _write_manifest(tmp_path, file_name=apk_name, sha256=digest, file_size=total)
+
+    monkeypatch.setenv("MOBILE_RELEASES_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    app.dependency_overrides[get_current_user] = lambda: _DUMMY_USER
+    try:
+        client = TestClient(app)
+
+        # 首段切片 + 开放尾段切片拼接应严格等于完整 APK。
+        p1 = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Range": "bytes=0-99"},
+        )
+        assert p1.status_code == 206
+        assert p1.headers["content-range"] == f"bytes 0-99/{total}"
+        assert p1.headers["content-length"] == "100"
+        assert p1.headers["accept-ranges"] == "bytes"
+        assert p1.headers["etag"] == etag
+        assert p1.content == apk_bytes[:100]
+
+        p2 = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Range": "bytes=100-", "If-Range": etag},
+        )
+        assert p2.status_code == 206
+        assert p2.headers["content-range"] == f"bytes 100-{total - 1}/{total}"
+        assert p2.content == apk_bytes[100:]
+        assert p1.content + p2.content == apk_bytes
+
+        # 后缀区间请求：bytes=-10
+        tail = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Range": "bytes=-10"},
+        )
+        assert tail.status_code == 206
+        assert tail.headers["content-range"] == f"bytes {total - 10}-{total - 1}/{total}"
+        assert tail.content == apk_bytes[-10:]
+
+        # If-Range 不匹配（服务端已发布新版本）须回退 200 全量下载，防止拼接损坏包。
+        mismatch = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Range": "bytes=100-", "If-Range": f'"{"0" * 64}"'},
+        )
+        assert mismatch.status_code == 200
+        assert "content-range" not in mismatch.headers
+        assert mismatch.content == apk_bytes
+
+        # 越界与倒置区间必须返回 416 并声明文件总长。
+        oob = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Range": f"bytes={total + 10}-"},
+        )
+        assert oob.status_code == 416
+        assert oob.headers["content-range"] == f"bytes */{total}"
+
+        inverted = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Range": "bytes=50-10"},
+        )
+        assert inverted.status_code == 416
+        assert inverted.headers["content-range"] == f"bytes */{total}"
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         get_settings.cache_clear()

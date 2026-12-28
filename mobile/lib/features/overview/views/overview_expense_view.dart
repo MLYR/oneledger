@@ -315,24 +315,41 @@ class _ExpenseBody extends ConsumerWidget {
   Map<String, CalendarCellData> _buildCalendarCells(
     List<DailyExpensePoint> daily,
   ) {
-    var maxExp = Decimal.zero;
+    var maxAbsNet = Decimal.zero;
     for (final p in daily) {
-      if (p.amount > maxExp) maxExp = p.amount;
+      final abs = p.netAmount.abs();
+      if (abs > maxAbsNet) maxAbsNet = abs;
     }
     final map = <String, CalendarCellData>{};
     for (final p in daily) {
       final hasExp = p.amount > Decimal.zero;
       final hasInc = p.incomeAmount > Decimal.zero;
+      final net = p.netAmount;
+      // 统一按净收支正负映射涨跌语义色（CN 红正绿负 / Global 绿正红负）。
+      final tone = (hasExp || hasInc)
+          ? (net > Decimal.zero
+              ? CalendarValueTone.up
+              : (net < Decimal.zero
+                  ? CalendarValueTone.down
+                  : CalendarValueTone.neutral))
+          : CalendarValueTone.none;
+      final primary = hasExp
+          ? overviewCompactAmount(-p.amount)
+          : (hasInc
+              ? overviewCompactAmount(p.incomeAmount, showPlus: true)
+              : null);
+      final secondary = hasExp && hasInc
+          ? overviewCompactAmount(p.incomeAmount, showPlus: true)
+          : null;
       map[DateRangeFilter.formatYmd(p.date)] = CalendarCellData(
         date: p.date,
-        primaryText: hasExp ? overviewCompactAmount(-p.amount) : null,
-        secondaryText: hasInc
-            ? overviewCompactAmount(p.incomeAmount, showPlus: true)
-            : null,
-        valueTone: hasExp
-            ? CalendarValueTone.neutral
-            : (hasInc ? CalendarValueTone.income : CalendarValueTone.none),
-        backgroundIntensity: computeHeatIntensity(p.amount, maxExp),
+        primaryText: primary,
+        secondaryText: secondary,
+        valueTone: tone,
+        backgroundIntensity:
+            tone == CalendarValueTone.up || tone == CalendarValueTone.down
+                ? computeHeatIntensity(net, maxAbsNet)
+                : 0,
       );
     }
     return map;

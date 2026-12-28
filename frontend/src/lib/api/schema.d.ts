@@ -1074,14 +1074,18 @@ export interface paths {
         };
         /**
          * Download Latest Mobile Release
-         * @description 流式下载当前平台最新已发布的 Android APK 安装包。
+         * @description 流式下载当前平台最新已发布的 Android APK（支持 Range / If-Range / ETag 断点续传）。
          */
         get: operations["downloadLatestMobileRelease"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /**
+         * Head Latest Mobile Release
+         * @description 探测最新已发布 Android APK 的元信息与断点续传能力（空响应体）。
+         */
+        head: operations["headLatestMobileRelease"];
         patch?: never;
         trace?: never;
     };
@@ -7460,7 +7464,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 最新 Android APK 安装包文件流 */
+            /** @description 最新 Android APK 安装包全量文件流 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7468,6 +7472,53 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "application/vnd.android.package-archive": unknown;
+                };
+            };
+            /** @description 最新 Android APK 安装包分片断点续传文件流 */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.android.package-archive": unknown;
+                };
+            };
+            /** @description 请求的字节区间越界或语法非法 */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    headLatestMobileRelease: {
+        parameters: {
+            query?: {
+                platform?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 返回最新 APK 的大小、强 ETag、SHA-256 与 Range 支持能力 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

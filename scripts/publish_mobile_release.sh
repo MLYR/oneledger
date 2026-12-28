@@ -6,6 +6,9 @@
 #     --api-url https://zreomacbook-pro.tail2db290.ts.net:8443/api/v1 \
 #     --changelog "修复已知问题并优化加载速度"
 #
+# 默认仅打包 android-arm64（体积约 25 MiB，兼容绝大多数近 8 年真机）；
+# 如需同时包含 armeabi-v7a / x86_64 全架构胖包，追加 --universal。
+#
 # 部署到云服务器后，追加 --ssh 即可自动同步：
 #   ./scripts/publish_mobile_release.sh \
 #     --api-url https://ledger.example.com/api/v1 \
@@ -24,6 +27,7 @@ CHANGELOG="常规功能优化与问题修复"
 OVERRIDE_VERSION=""
 NO_BUMP=0
 FORCE_UPDATE=0
+UNIVERSAL=0
 SSH_TARGET=""
 
 while [[ $# -gt 0 ]]; do
@@ -48,12 +52,16 @@ while [[ $# -gt 0 ]]; do
       FORCE_UPDATE=1
       shift
       ;;
+    --universal)
+      UNIVERSAL=1
+      shift
+      ;;
     --ssh)
       SSH_TARGET="${2:-}"
       shift 2
       ;;
     -h|--help)
-      sed -n '2,15p' "$0"
+      sed -n '2,18p' "$0"
       exit 0
       ;;
     *)
@@ -107,7 +115,15 @@ echo "=> 准备构建 OneLedger Android v${VERSION_NAME} (${VERSION_CODE})"
 echo "=> 后端地址: ${API_URL}"
 
 cd "$MOBILE_DIR"
-flutter build apk --release --dart-define="API_BASE_URL=${API_URL}"
+if [[ "$UNIVERSAL" -eq 1 ]]; then
+  ARCH_LABEL="universal"
+  echo "=> 目标架构: 全架构通用包（arm64-v8a / armeabi-v7a / x86_64）"
+  flutter build apk --release --dart-define="API_BASE_URL=${API_URL}"
+else
+  ARCH_LABEL="arm64-v8a"
+  echo "=> 目标架构: arm64-v8a 精简包（体积减少约 64%）"
+  flutter build apk --release --target-platform android-arm64 --dart-define="API_BASE_URL=${API_URL}"
+fi
 
 BUILT_APK="$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk"
 if [[ ! -f "$BUILT_APK" ]]; then
@@ -175,7 +191,13 @@ for stale in apks[2:]:
     stale.unlink(missing_ok=True)
 PY
 
-echo "=> 已发布至本地: $DEST_APK"
+APK_SIZE_MIB="$(python3 - "$DEST_APK" <<'PY'
+import sys
+from pathlib import Path
+print(f"{Path(sys.argv[1]).stat().st_size / (1024 * 1024):.2f} MiB")
+PY
+)"
+echo "=> 已发布至本地: $DEST_APK (${ARCH_LABEL}, ${APK_SIZE_MIB})"
 echo "=> SHA-256: $SHA256"
 
 if [[ -n "$SSH_TARGET" ]]; then

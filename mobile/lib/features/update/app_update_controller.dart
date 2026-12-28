@@ -1,10 +1,9 @@
-// 应用内更新状态控制器：版本检查、断点取消下载、SHA-256 校验与安装调起。
+// 应用内更新状态控制器：版本检查、断点续传/自动重连下载、SHA-256 校验与安装调起。
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/logging/app_logger.dart';
@@ -12,27 +11,21 @@ import '../../core/network/api_exception.dart';
 import '../../core/providers/core_providers.dart';
 import '../shared/optical_state_widgets.dart';
 import 'app_update_channel.dart';
+import 'app_update_downloader.dart';
 import 'app_update_models.dart';
 
-/// 原生更新桥接 Provider（测试中可覆写为 Fake 实现）。
-final appUpdatePlatformProvider = Provider<AppUpdatePlatform>((ref) {
-  return MethodChannelAppUpdatePlatform();
-});
-
-/// 更新包缓存目录获取函数 Provider（测试中可覆写为临时目录）。
-final appUpdateTempDirProvider = Provider<Future<Directory> Function()>((ref) {
-  return getTemporaryDirectory;
-});
-
-/// 全局应用更新控制器 Provider（不在构造函数内自动联网，避免影响无关测试）。
+/// 应用内更新状态控制器与 Riverpod Providers。
+final appUpdatePlatformProvider = Provider<AppUpdatePlatform>((_) => MethodChannelAppUpdatePlatform());
+final appUpdateTempDirProvider = Provider<Future<Directory> Function()>((_) => getTemporaryDirectory);
+final appUpdateDownloaderProvider =
+    Provider<AppUpdateDownloader>((ref) => AppUpdateDownloader(dio: ref.watch(apiDioProvider)));
 final appUpdateControllerProvider =
-    StateNotifierProvider<AppUpdateController, AppUpdateState>((ref) {
-  return AppUpdateController(
-    dio: ref.watch(apiDioProvider),
-    platform: ref.watch(appUpdatePlatformProvider),
-    tempDirLoader: ref.watch(appUpdateTempDirProvider),
-  );
-});
+    StateNotifierProvider<AppUpdateController, AppUpdateState>((ref) => AppUpdateController(
+          dio: ref.watch(apiDioProvider),
+          platform: ref.watch(appUpdatePlatformProvider),
+          tempDirLoader: ref.watch(appUpdateTempDirProvider),
+          downloader: ref.watch(appUpdateDownloaderProvider),
+        ));
 
 /// 应用内更新业务控制器。
 class AppUpdateController extends StateNotifier<AppUpdateState> {
@@ -40,27 +33,28 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     required Dio dio,
     required AppUpdatePlatform platform,
     required Future<Directory> Function() tempDirLoader,
+    AppUpdateDownloader? downloader,
   })  : _dio = dio,
         _platform = platform,
         _tempDirLoader = tempDirLoader,
+        _downloader = downloader ?? AppUpdateDownloader(dio: dio),
         super(const AppUpdateState());
 
   final Dio _dio;
   final AppUpdatePlatform _platform;
   final Future<Directory> Function() _tempDirLoader;
+  final AppUpdateDownloader _downloader;
   CancelToken? _cancelToken;
 
   /// 读取当前设备已安装的本地版本（幂等）。
   Future<LocalAppVersion> loadLocalVersion() async {
     if (state.local != null) return state.local!;
     final version = await _platform.getAppVersion();
-    if (mounted) {
-      state = state.copyWith(local: version);
-    }
+    if (mounted) state = state.copyWith(local: version);
     return version;
   }
 
-  /// 检查服务端 `/app/releases/latest` 是否有更高版本安装包。
+  /// 检查服务端 `/app/releases/latest` 是否有更高版本安装包并探测本地断点缓存。
   Future<void> checkForUpdate() async {
     if (state.isBusy) return;
     state = state.copyWith(
@@ -84,56 +78,43 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         return;
       }
       final remote = MobileReleaseInfo.fromJson(data);
-      final hasNew = remote.versionCode > local.versionCode;
-      state = state.copyWith(
-        status: hasNew ? AppUpdateStatus.available : AppUpdateStatus.upToDate,
-        local: local,
-        remote: remote,
-        progress: 0,
-        receivedBytes: 0,
-        totalBytes: remote.fileSize,
-        clearDownloadedPath: true,
-        infoMessage: hasNew ? null : '当前已是最新版本',
-        clearErrorMessage: true,
-      );
+      if (remote.versionCode <= local.versionCode) {
+        _applyRemoteReset(AppUpdateStatus.upToDate, local, remote, info: '当前已是最新版本');
+        return;
+      }
+      final tempDir = await _tempDirLoader();
+      final cache = await _downloader.inspectCache(tempDir, remote);
+      if (!mounted) return;
+      if (cache.completedApkPath != null) {
+        _applyRemoteReset(AppUpdateStatus.readyToInstall, local, remote,
+            progress: 1, received: remote.fileSize, downloadedPath: cache.completedApkPath,
+            info: '已检测到本地缓存安装包，可直接安装');
+      } else if (cache.partialBytes > 0) {
+        _applyRemoteReset(AppUpdateStatus.paused, local, remote,
+            progress: _ratio(cache.partialBytes, remote.fileSize), received: cache.partialBytes,
+            info: '检测到上次未完成下载（已保存 ${formatUpdateBytes(cache.partialBytes)}），可继续下载');
+      } else {
+        _applyRemoteReset(AppUpdateStatus.available, local, remote);
+      }
     } on DioException catch (e) {
       final apiErr = ApiException.fromDio(e);
       if (apiErr.statusCode == 404 || apiErr.code == 'RELEASE_NOT_FOUND') {
-        state = state.copyWith(
-          status: AppUpdateStatus.upToDate,
-          infoMessage: '服务端暂未发布移动端更新包',
-          clearErrorMessage: true,
-        );
+        state = state.copyWith(status: AppUpdateStatus.upToDate,
+            infoMessage: '服务端暂未发布移动端更新包', clearErrorMessage: true);
         return;
       }
-      AppLogger.instance.warning(
-        '检查应用更新失败：${apiErr.message}',
-        category: 'client',
-        loggerName: 'mobile.app_update',
-        requestId: apiErr.requestId,
-        autoEnqueueUpload: true,
-      );
-      state = state.copyWith(
-        status: AppUpdateStatus.error,
-        errorMessage: formatFriendlyError(apiErr, fallback: '检查更新失败，请稍后重试'),
-      );
+      _logWarn('检查应用更新失败：${apiErr.message}', requestId: apiErr.requestId);
+      state = state.copyWith(status: AppUpdateStatus.error,
+          errorMessage: formatFriendlyError(apiErr, fallback: '检查更新失败，请稍后重试'));
     } catch (e, st) {
-      AppLogger.instance.error(
-        '检查应用更新异常：$e',
-        category: 'client',
-        loggerName: 'mobile.app_update',
-        error: e,
-        stackTrace: st,
-      );
-      state = state.copyWith(
-        status: AppUpdateStatus.error,
-        errorMessage: formatFriendlyError(e, fallback: '检查更新失败，请稍后重试'),
-      );
+      _logError('检查应用更新异常：$e', e, st);
+      state = state.copyWith(status: AppUpdateStatus.error,
+          errorMessage: formatFriendlyError(e, fallback: '检查更新失败，请稍后重试'));
     }
   }
 
-  /// 下载最新 APK 至应用缓存 `updates/` 目录，并自动校验 SHA-256 后调起安装。
-  Future<void> downloadAndInstall() async {
+  /// 下载最新 APK（支持断点续传与弱网自动重连），完成后校验 SHA-256 并调起安装。
+  Future<void> downloadAndInstall({bool forceRestart = false}) async {
     final remote = state.remote;
     if (remote == null || state.isBusy) return;
     if (!_platform.isAndroidSupported) {
@@ -144,112 +125,99 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
       return;
     }
 
-    File? partFile;
+    final cancelToken = CancelToken();
+    _cancelToken = cancelToken;
+    final startReceived = forceRestart ? 0 : state.receivedBytes;
+    final startTotal = state.totalBytes > 0 ? state.totalBytes : remote.fileSize;
+    state = state.copyWith(
+      status: AppUpdateStatus.downloading,
+      progress: forceRestart ? 0.0 : _ratio(startReceived, startTotal),
+      receivedBytes: startReceived,
+      totalBytes: startTotal,
+      bytesPerSecond: 0,
+      retryAttempt: 0,
+      maxRetries: 0,
+      clearDownloadedPath: true,
+      clearInfoMessage: true,
+      clearErrorMessage: true,
+    );
+
     try {
       final tempDir = await _tempDirLoader();
-      final updatesDir = Directory(p.join(tempDir.path, 'updates'));
-      if (!updatesDir.existsSync()) {
-        await updatesDir.create(recursive: true);
-      }
-      await _cleanOldFiles(updatesDir);
-
-      final safeName = p.basename(remote.fileName);
-      final targetPath = p.join(updatesDir.path, safeName);
-      final partPath = '$targetPath.part';
-      partFile = File(partPath);
-      final cancelToken = CancelToken();
-      _cancelToken = cancelToken;
-
-      state = state.copyWith(
-        status: AppUpdateStatus.downloading,
-        progress: 0,
-        receivedBytes: 0,
-        totalBytes: remote.fileSize,
-        clearDownloadedPath: true,
-        clearInfoMessage: true,
-        clearErrorMessage: true,
-      );
-
-      await _dio.download(
-        remote.downloadPath,
-        partPath,
-        queryParameters: <String, dynamic>{'platform': remote.platform},
+      final targetPath = await _downloader.download(
+        remote: remote,
+        tempDir: tempDir,
         cancelToken: cancelToken,
-        // APK 体积约 70MB，覆盖默认 15s 读取超时以防弱网下载中断。
-        options: Options(receiveTimeout: const Duration(minutes: 5)),
-        onReceiveProgress: (received, total) {
+        forceRestart: forceRestart,
+        onProgress: (snapshot) {
           if (!mounted) return;
-          final effectiveTotal = total > 0 ? total : remote.fileSize;
-          final ratio = effectiveTotal > 0
-              ? (received / effectiveTotal).clamp(0.0, 1.0)
-              : 0.0;
+          final total = snapshot.totalBytes > 0 ? snapshot.totalBytes : remote.fileSize;
           state = state.copyWith(
-            receivedBytes: received,
-            totalBytes: effectiveTotal,
-            progress: ratio,
+            receivedBytes: snapshot.receivedBytes,
+            totalBytes: total,
+            progress: _ratio(snapshot.receivedBytes, total),
+            bytesPerSecond: snapshot.bytesPerSecond,
+            retryAttempt: snapshot.retryAttempt,
+            maxRetries: snapshot.maxRetries,
           );
         },
       );
-
-      final targetFile = File(targetPath);
-      if (targetFile.existsSync()) {
-        await targetFile.delete();
-      }
-      await partFile.rename(targetPath);
       _cancelToken = null;
-
+      if (!mounted) return;
       state = state.copyWith(
         status: AppUpdateStatus.verifying,
         progress: 1,
+        bytesPerSecond: 0,
+        retryAttempt: 0,
+        maxRetries: 0,
         downloadedPath: targetPath,
       );
       await installDownloadedApk();
+    } on DownloadPausedException catch (e) {
+      _cancelToken = null;
+      if (!mounted) return;
+      final total = e.totalBytes > 0 ? e.totalBytes : remote.fileSize;
+      state = state.copyWith(
+        status: AppUpdateStatus.paused,
+        progress: _ratio(e.receivedBytes, total),
+        receivedBytes: e.receivedBytes,
+        totalBytes: total,
+        bytesPerSecond: 0,
+        retryAttempt: 0,
+        maxRetries: 0,
+        infoMessage: e.receivedBytes > 0
+            ? '已暂停下载（已保留 ${formatUpdateBytes(e.receivedBytes)}），可随时继续'
+            : '已暂停下载',
+        clearErrorMessage: true,
+      );
+    } on ReleaseChangedException {
+      _cancelToken = null;
+      if (!mounted) return;
+      await _refreshReleaseAfterChange();
     } on DioException catch (e) {
       _cancelToken = null;
-      await _safeDelete(partFile);
-      if (CancelToken.isCancel(e)) {
-        state = state.copyWith(
-          status: AppUpdateStatus.available,
-          progress: 0,
-          receivedBytes: 0,
-          infoMessage: '已取消下载',
-          clearErrorMessage: true,
-        );
-        return;
-      }
+      if (!mounted) return;
       final apiErr = ApiException.fromDio(e);
-      AppLogger.instance.warning(
-        '安装包下载失败：${apiErr.message}',
-        category: 'client',
-        loggerName: 'mobile.app_update',
-        requestId: apiErr.requestId,
-        autoEnqueueUpload: true,
-      );
-      state = state.copyWith(
-        status: AppUpdateStatus.error,
-        errorMessage: formatFriendlyError(apiErr, fallback: '安装包下载失败，请稍后重试'),
-      );
+      _logWarn('安装包下载失败：${apiErr.message}', requestId: apiErr.requestId);
+      await _enterErrorWithPartial(
+          remote, formatFriendlyError(apiErr, fallback: '安装包下载失败，请稍后重试'));
     } catch (e, st) {
       _cancelToken = null;
-      await _safeDelete(partFile);
-      AppLogger.instance.error(
-        '安装包下载异常：$e',
-        category: 'client',
-        loggerName: 'mobile.app_update',
-        error: e,
-        stackTrace: st,
-      );
-      state = state.copyWith(
-        status: AppUpdateStatus.error,
-        errorMessage: formatFriendlyError(e, fallback: '安装包下载失败，请稍后重试'),
-      );
+      if (!mounted) return;
+      _logError('安装包下载异常：$e', e, st);
+      await _enterErrorWithPartial(
+          remote, formatFriendlyError(e, fallback: '安装包下载失败，请稍后重试'));
     }
   }
 
-  /// 取消当前正在进行的 APK 下载。
-  void cancelDownload() {
-    _cancelToken?.cancel('user_cancelled');
-  }
+  /// 暂停当前正在进行的下载（保留 `.part` 分片以便随时断点续传）。
+  void pauseDownload() => _cancelToken?.cancel('user_paused');
+
+  /// 兼容旧调用名：等同于暂停下载并保留已下载进度。
+  void cancelDownload() => pauseDownload();
+
+  /// 清理当前版本分片并从 0 字节重新下载。
+  Future<void> restartDownload() => downloadAndInstall(forceRestart: true);
 
   /// 使用已下载的安装包触发原生 SHA-256 校验与系统安装器。
   Future<void> installDownloadedApk() async {
@@ -288,7 +256,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     } on PlatformException catch (e) {
       if (!mounted) return;
       if (e.code == 'SHA256_MISMATCH') {
-        await _safeDelete(File(path));
+        await AppUpdateCacheStore.safeDelete(File(path));
         state = state.copyWith(
           status: AppUpdateStatus.error,
           clearDownloadedPath: true,
@@ -312,30 +280,88 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
   }
 
   /// 打开 Android「安装未知应用」系统授权设置页。
-  Future<void> openInstallPermissionSettings() async {
-    await _platform.openInstallPermissionSettings();
-  }
+  Future<void> openInstallPermissionSettings() => _platform.openInstallPermissionSettings();
 
-  Future<void> _cleanOldFiles(Directory dir) async {
-    if (!dir.existsSync()) return;
-    await for (final entity in dir.list()) {
-      if (entity is File &&
-          (entity.path.endsWith('.apk') || entity.path.endsWith('.part'))) {
-        await _safeDelete(entity);
-      }
+  Future<void> _refreshReleaseAfterChange() async {
+    state = state.copyWith(
+      status: AppUpdateStatus.idle,
+      progress: 0,
+      receivedBytes: 0,
+      bytesPerSecond: 0,
+      retryAttempt: 0,
+      maxRetries: 0,
+      clearDownloadedPath: true,
+      clearErrorMessage: true,
+    );
+    await checkForUpdate();
+    if (!mounted) return;
+    if (state.status == AppUpdateStatus.available) {
+      state = state.copyWith(
+        infoMessage: '服务端已发布新版本，已自动刷新版本信息',
+        clearErrorMessage: true,
+      );
     }
   }
 
-  Future<void> _safeDelete(File? file) async {
-    if (file == null) return;
+  Future<void> _enterErrorWithPartial(MobileReleaseInfo remote, String baseMsg) async {
+    var partial = state.receivedBytes;
     try {
-      if (file.existsSync()) {
-        await file.delete();
-      }
+      final tempDir = await _tempDirLoader();
+      partial = (await _downloader.inspectCache(tempDir, remote)).partialBytes;
     } catch (_) {
-      // 忽略清理临时文件失败，避免覆盖主异常状态。
+      // 忽略读取磁盘进度失败。
     }
+    if (!mounted) return;
+    state = state.copyWith(
+      status: AppUpdateStatus.error,
+      progress: partial > 0 ? _ratio(partial, remote.fileSize) : 0.0,
+      receivedBytes: partial,
+      totalBytes: remote.fileSize,
+      bytesPerSecond: 0,
+      retryAttempt: 0,
+      maxRetries: 0,
+      errorMessage: partial > 0
+          ? '$baseMsg（已保留 ${formatUpdateBytes(partial)}，点击继续下载即可续传）'
+          : baseMsg,
+    );
   }
+
+  void _applyRemoteReset(
+    AppUpdateStatus status,
+    LocalAppVersion local,
+    MobileReleaseInfo remote, {
+    double progress = 0,
+    int received = 0,
+    String? downloadedPath,
+    String? info,
+  }) {
+    state = state.copyWith(
+      status: status,
+      local: local,
+      remote: remote,
+      progress: progress,
+      receivedBytes: received,
+      totalBytes: remote.fileSize,
+      bytesPerSecond: 0,
+      retryAttempt: 0,
+      maxRetries: 0,
+      downloadedPath: downloadedPath,
+      clearDownloadedPath: downloadedPath == null,
+      infoMessage: info,
+      clearInfoMessage: info == null,
+      clearErrorMessage: true,
+    );
+  }
+
+  void _logWarn(String msg, {String? requestId}) => AppLogger.instance.warning(
+      msg, category: 'client', loggerName: 'mobile.app_update',
+      requestId: requestId, autoEnqueueUpload: true);
+
+  void _logError(String msg, Object err, StackTrace st) => AppLogger.instance.error(
+      msg, category: 'client', loggerName: 'mobile.app_update', error: err, stackTrace: st);
+
+  double _ratio(int received, int total) =>
+      total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
 
   @override
   void dispose() {

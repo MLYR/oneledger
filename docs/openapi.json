@@ -4373,12 +4373,58 @@
       }
     },
     "/api/v1/app/releases/download": {
+      "head": {
+        "tags": [
+          "app_releases"
+        ],
+        "summary": "Head Latest Mobile Release",
+        "description": "探测最新已发布 Android APK 的元信息与断点续传能力（空响应体）。",
+        "operationId": "headLatestMobileRelease",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^android$",
+              "default": "android",
+              "title": "Platform"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回最新 APK 的大小、强 ETag、SHA-256 与 Range 支持能力",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "tags": [
           "app_releases"
         ],
         "summary": "Download Latest Mobile Release",
-        "description": "流式下载当前平台最新已发布的 Android APK 安装包。",
+        "description": "流式下载当前平台最新已发布的 Android APK（支持 Range / If-Range / ETag 断点续传）。",
         "operationId": "downloadLatestMobileRelease",
         "security": [
           {
@@ -4400,13 +4446,22 @@
         ],
         "responses": {
           "200": {
-            "description": "最新 Android APK 安装包文件流",
+            "description": "最新 Android APK 安装包全量文件流",
             "content": {
               "application/json": {
                 "schema": {}
               },
               "application/vnd.android.package-archive": {}
             }
+          },
+          "206": {
+            "content": {
+              "application/vnd.android.package-archive": {}
+            },
+            "description": "最新 Android APK 安装包分片断点续传文件流"
+          },
+          "416": {
+            "description": "请求的字节区间越界或语法非法"
           },
           "422": {
             "description": "Validation Error",

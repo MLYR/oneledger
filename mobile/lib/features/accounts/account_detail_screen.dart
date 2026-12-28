@@ -10,9 +10,9 @@ import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
 import '../shared/cross_month_calendar.dart';
-import '../shared/date_range_bar.dart';
 import '../shared/date_range_state.dart';
 import '../shared/optical_state_widgets.dart';
+import '../shared/stats_date_range_bar.dart';
 import '../shell/shell_state.dart';
 import 'account_models.dart';
 import 'account_providers.dart';
@@ -101,12 +101,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         CrossMonthCalendar.buildGridDates(range.calendarYear, range.calendarMonth);
     final gridFirst = gridDates.first;
     final gridLast = gridDates.last.isAfter(today) ? today : gridDates.last;
-    // 日历视图把历史查询区间扩至完整 6×7 跨月网格，并截断至 today 防拉未来日期。
-    final histStart = viewMode == 0 && gridFirst.isBefore(range.start) ? gridFirst : range.start;
-    final histEnd = viewMode == 0 && gridLast.isAfter(range.end)
-        ? gridLast
-        : (range.end.isAfter(today) ? today : range.end);
-    final safeHistStart = histStart.isAfter(histEnd) ? histEnd : histStart;
+    // 日历视图直查当前 6×7 网格（≤42天）；曲线视图钳制 ≤366 天防后端 400。
+    final clampedEnd = range.end.isAfter(today) ? today : range.end;
+    final histEnd = viewMode == 0 ? gridLast : clampedEnd;
+    final rawStart = viewMode == 0
+        ? gridFirst
+        : (histEnd.difference(range.start).inDays > 365
+            ? DateTime(histEnd.year, histEnd.month, histEnd.day - 365)
+            : range.start);
+    final safeHistStart = rawStart.isAfter(histEnd) ? histEnd : rawStart;
     final historyAsync = ref.watch(accountDailyHistoryProvider((accountId: widget.accountId, start: safeHistStart, end: histEnd)));
     final txAsync = ref.watch(accountDetailTxProvider((accountId: widget.accountId, start: range.start, end: range.end)));
     final calibrationsAsync = ref.watch(accountCalibrationsProvider(widget.accountId));
@@ -251,6 +254,18 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           MediaQuery.viewPaddingOf(context).bottom + 28,
         ),
         children: [
+          // 统一置顶时钟时间范围栏，切周/月/年/自定义或全部历史即时联动全页指标。
+          StatsDateRangeBar(
+            filter: range,
+            onChanged: (next) {
+              ref.read(accountDetailRangeProvider.notifier).state = next;
+              setState(() {
+                _selectedDate = null;
+                _onlySelectedDay = false;
+              });
+            },
+          ),
+          const SizedBox(height: 10),
           AccountDetailHeroCard(
             account: account,
             baseCurrency: baseCurrency,
@@ -271,17 +286,6 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             onReconcile: () => _reconcile(account),
           ),
           const SizedBox(height: 12),
-          DateRangeBar(
-            filter: range,
-            onChanged: (next) {
-              ref.read(accountDetailRangeProvider.notifier).state = next;
-              setState(() {
-                _selectedDate = null;
-                _onlySelectedDay = false;
-              });
-            },
-          ),
-          const SizedBox(height: 10),
           TravelingGlassTabs(
             compact: true,
             labels: const ['日历统计', '曲线统计'],
@@ -302,8 +306,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             isLoading: historyAsync.isLoading || historyAsync.isRefreshing,
             onSelectDate: (date, isOtherMonth) {
               if (isOtherMonth) {
-                ref.read(accountDetailRangeProvider.notifier).state =
-                    DateRangeFilter.forMonth(date.year, date.month);
+                ref.read(accountDetailRangeProvider.notifier).state = range.isAll
+                    ? range.copyWith(calendarYear: date.year, calendarMonth: date.month)
+                    : DateRangeFilter.forMonth(date.year, date.month);
               }
               setState(() {
                 _selectedDate = date;

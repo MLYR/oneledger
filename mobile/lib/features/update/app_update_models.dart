@@ -10,8 +10,8 @@ class LocalAppVersion {
   final String versionName;
   final int versionCode;
 
-  /// 便于界面展示的版本标签，例如 `v0.1.1 (2)`。
-  String get displayLabel => 'v$versionName ($versionCode)';
+  /// 便于界面展示的干净版本标签（如 `v0.1.6`；底层仍以 [versionCode] 比大小）。
+  String get displayLabel => 'v$versionName';
 }
 
 /// 服务端 `/api/v1/app/releases/latest` 返回的发版清单。
@@ -57,6 +57,9 @@ class MobileReleaseInfo {
     );
   }
 
+  /// 便于界面展示的干净版本标签（如 `v0.1.6`；底层仍以 [versionCode] 判定更新）。
+  String get displayLabel => 'v$versionName';
+
   /// 格式化安装包体积为可读字符串（MB / KB）。
   String get formattedSize => formatUpdateBytes(fileSize);
 
@@ -76,6 +79,12 @@ String formatUpdateBytes(int bytes) {
   return '$bytes B';
 }
 
+/// 将下载速率格式化为可读字符串（MB/s / KB/s）。
+String formatUpdateSpeed(int bytesPerSecond) {
+  if (bytesPerSecond <= 0) return '';
+  return '${formatUpdateBytes(bytesPerSecond)}/s';
+}
+
 /// 应用内更新状态机枚举。
 enum AppUpdateStatus {
   idle,
@@ -83,6 +92,7 @@ enum AppUpdateStatus {
   upToDate,
   available,
   downloading,
+  paused,
   verifying,
   permissionRequired,
   readyToInstall,
@@ -105,6 +115,9 @@ class AppUpdateState {
     this.progress = 0,
     this.receivedBytes = 0,
     this.totalBytes = 0,
+    this.bytesPerSecond = 0,
+    this.retryAttempt = 0,
+    this.maxRetries = 0,
     this.downloadedPath,
     this.infoMessage,
     this.errorMessage,
@@ -116,6 +129,9 @@ class AppUpdateState {
   final double progress;
   final int receivedBytes;
   final int totalBytes;
+  final int bytesPerSecond;
+  final int retryAttempt;
+  final int maxRetries;
   final String? downloadedPath;
   final String? infoMessage;
   final String? errorMessage;
@@ -123,6 +139,17 @@ class AppUpdateState {
   /// 当远端构建号严格大于本地构建号时判定存在新版本。
   bool get hasUpdate =>
       remote != null && local != null && remote!.versionCode > local!.versionCode;
+
+  /// 是否处于弱网断流后的自动重连阶段。
+  bool get isReconnecting =>
+      status == AppUpdateStatus.downloading && retryAttempt > 0;
+
+  /// 是否存在本地未完成分片，可用于断点续传。
+  bool get hasPartialDownload =>
+      receivedBytes > 0 && (downloadedPath == null || downloadedPath!.isEmpty);
+
+  /// 格式化后的实时下载速率文案。
+  String get formattedSpeed => formatUpdateSpeed(bytesPerSecond);
 
   /// 是否处于不可中断的检查/下载/校验阶段。
   bool get isBusy =>
@@ -137,6 +164,9 @@ class AppUpdateState {
     double? progress,
     int? receivedBytes,
     int? totalBytes,
+    int? bytesPerSecond,
+    int? retryAttempt,
+    int? maxRetries,
     String? downloadedPath,
     bool clearDownloadedPath = false,
     String? infoMessage,
@@ -151,6 +181,9 @@ class AppUpdateState {
       progress: progress ?? this.progress,
       receivedBytes: receivedBytes ?? this.receivedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
+      bytesPerSecond: bytesPerSecond ?? this.bytesPerSecond,
+      retryAttempt: retryAttempt ?? this.retryAttempt,
+      maxRetries: maxRetries ?? this.maxRetries,
       downloadedPath:
           clearDownloadedPath ? null : (downloadedPath ?? this.downloadedPath),
       infoMessage: clearInfoMessage ? null : (infoMessage ?? this.infoMessage),

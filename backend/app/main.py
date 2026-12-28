@@ -71,7 +71,15 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Request-Id", "X-Release-Sha256", "Content-Disposition"],
+    expose_headers=[
+        "X-Request-Id",
+        "X-Release-Sha256",
+        "Content-Disposition",
+        "Accept-Ranges",
+        "Content-Range",
+        "ETag",
+        "Content-Length",
+    ],
 )
 
 

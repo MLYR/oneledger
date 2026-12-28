@@ -16,6 +16,7 @@ import '../overview_providers.dart';
 import '../overview_trend_models.dart';
 import '../widgets/overview_asset_snapshot.dart';
 import '../widgets/overview_cards.dart';
+import 'overview_invest_helpers.dart';
 
 /// 总览 · 资产总览子页（日历/曲线 + 4-KPI + 当日快照联动）。
 class OverviewAssetView extends ConsumerWidget {
@@ -290,6 +291,11 @@ class _AssetBody extends ConsumerWidget {
   Map<String, CalendarCellData> _buildCalendarCells(
     List<TrendPointData> points,
   ) {
+    var maxAbs = Decimal.zero;
+    for (final p in points) {
+      final abs = (p.netWorthDelta ?? p.dailyPnl).abs();
+      if (abs > maxAbs) maxAbs = abs;
+    }
     final map = <String, CalendarCellData>{};
     for (final p in points) {
       final delta = p.netWorthDelta ?? p.dailyPnl;
@@ -303,6 +309,7 @@ class _AssetBody extends ConsumerWidget {
         primaryText: overviewCompactAmount(p.netWorth),
         secondaryText: overviewCompactAmount(delta, showPlus: true),
         valueTone: tone,
+        backgroundIntensity: computeHeatIntensity(delta, maxAbs),
         badge: p.hasEstimated ? '估' : null,
       );
     }

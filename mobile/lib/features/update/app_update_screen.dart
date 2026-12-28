@@ -42,12 +42,14 @@ class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen> {
   }
 
   String _statusBadgeLabel(AppUpdateState state) {
+    if (state.isReconnecting) return '重连中';
     return switch (state.status) {
       AppUpdateStatus.idle => '待检查',
       AppUpdateStatus.checking => '检查中',
       AppUpdateStatus.upToDate => '已是最新',
       AppUpdateStatus.available => '发现新版',
       AppUpdateStatus.downloading => '下载中',
+      AppUpdateStatus.paused => '已暂停',
       AppUpdateStatus.verifying => '校验中',
       AppUpdateStatus.permissionRequired => '需授权',
       AppUpdateStatus.readyToInstall => '待安装',
@@ -56,13 +58,16 @@ class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen> {
   }
 
   Color _statusBadgeColor(OpticalThemeData theme, AppUpdateState state) {
+    if (state.isReconnecting) return theme.finance.warning;
     return switch (state.status) {
       AppUpdateStatus.available ||
       AppUpdateStatus.downloading ||
       AppUpdateStatus.readyToInstall =>
         theme.primary,
       AppUpdateStatus.upToDate => theme.finance.income,
-      AppUpdateStatus.permissionRequired => theme.finance.warning,
+      AppUpdateStatus.paused ||
+      AppUpdateStatus.permissionRequired =>
+        theme.finance.warning,
       AppUpdateStatus.error => theme.finance.danger,
       _ => theme.textDim,
     };
@@ -77,6 +82,7 @@ class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen> {
     final showRemoteCard = state.remote != null &&
         (state.hasUpdate ||
             state.status == AppUpdateStatus.downloading ||
+            state.status == AppUpdateStatus.paused ||
             state.status == AppUpdateStatus.verifying ||
             state.status == AppUpdateStatus.permissionRequired ||
             state.status == AppUpdateStatus.readyToInstall);
@@ -116,7 +122,8 @@ class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen> {
                           publishedLabel:
                               _formatPublishedAt(state.remote!.publishedAt),
                           onDownload: ctrl.downloadAndInstall,
-                          onCancel: ctrl.cancelDownload,
+                          onPause: ctrl.pauseDownload,
+                          onRestart: ctrl.restartDownload,
                           onInstall: ctrl.installDownloadedApk,
                           onOpenPermission: ctrl.openInstallPermissionSettings,
                         ),
@@ -148,8 +155,9 @@ class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen> {
                       OpticalSurfaceCard(
                         padding: const EdgeInsets.all(14),
                         child: Text(
-                          '更新包直接从当前连接的 OneLedger 后端下载，安装前自动校验 '
-                          'SHA-256 摘要。覆盖安装不会清除本地登录态与离线账单。',
+                          '更新包直接从当前连接的 OneLedger 后端下载，支持 HTTP Range '
+                          '断点续传与弱网自动重连，安装前自动校验 SHA-256 摘要。'
+                          '覆盖安装不会清除本地登录态与离线账单。',
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.5,

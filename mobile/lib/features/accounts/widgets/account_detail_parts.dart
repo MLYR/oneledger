@@ -170,18 +170,20 @@ class AccountStatsCard extends StatelessWidget {
           : (absDelta >= Decimal.fromInt(2000)
               ? 3
               : (absDelta >= Decimal.fromInt(300) ? 2 : 1));
+      final formattedDelta = delta == Decimal.zero
+          ? null
+          : (delta > Decimal.zero
+              ? '+${OpticalLineCurveChart.defaultFormatValue(delta)}'
+              : OpticalLineCurveChart.defaultFormatValue(delta));
+      // 所有账户日历统一跟随设置中的涨跌语义色（CN 正红负绿 / Global 正绿负红）。
       map[key] = CalendarCellData(
         date: p.date,
-        primaryText: delta == Decimal.zero
-            ? null
-            : OpticalLineCurveChart.defaultFormatValue(delta),
+        primaryText: formattedDelta,
         secondaryText: p.txCount > 0 ? '${p.txCount}笔' : null,
         valueTone: delta > Decimal.zero
-            ? (isInvestment ? CalendarValueTone.up : CalendarValueTone.income)
+            ? CalendarValueTone.up
             : (delta < Decimal.zero
-                ? (isInvestment
-                    ? CalendarValueTone.down
-                    : CalendarValueTone.neutral)
+                ? CalendarValueTone.down
                 : CalendarValueTone.none),
         backgroundIntensity: intensity,
       );

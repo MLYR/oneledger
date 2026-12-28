@@ -34,25 +34,28 @@ class _CalendarDayTile extends StatelessWidget {
         CalendarValueTone.none => dimInk,
       };
 
-  /// 按 0..3 档热力强度计算填充透明度；非交易日退回中性底色防干扰读数。
+  /// 按 0..3 档热力强度计算填充透明度；正/负涨跌格未传强度时兜底 1 档，非交易日保持中性。
   Color _fillColor() {
     if (isFuture || data == null) {
       return isOtherMonth
           ? theme.surfaceLow.withValues(alpha: 0.35)
           : theme.surfaceRaised.withValues(alpha: theme.isDark ? 0.30 : 0.45);
     }
-    final intensity = data!.backgroundIntensity.clamp(0, 3);
-    if (intensity > 0 && !data!.isNonTrading) {
+    final isUpDown = data!.valueTone == CalendarValueTone.up ||
+        data!.valueTone == CalendarValueTone.down;
+    final rawIntensity = data!.backgroundIntensity.clamp(0, 3);
+    final effIntensity = (isUpDown && rawIntensity == 0) ? 1 : rawIntensity;
+    if (effIntensity > 0 && !data!.isNonTrading) {
       final base = switch (data!.valueTone) {
         CalendarValueTone.up => theme.finance.pnlUp,
         CalendarValueTone.down => theme.finance.pnlDown,
         CalendarValueTone.income => theme.finance.income,
         _ => theme.primary,
       };
-      final alpha = switch (intensity) {
-        1 => theme.isDark ? 0.14 : 0.09,
-        2 => theme.isDark ? 0.22 : 0.17,
-        _ => theme.isDark ? 0.32 : 0.26,
+      final alpha = switch (effIntensity) {
+        1 => theme.isDark ? 0.16 : 0.11,
+        2 => theme.isDark ? 0.24 : 0.19,
+        _ => theme.isDark ? 0.34 : 0.28,
       };
       return base.withValues(alpha: alpha);
     }
@@ -61,15 +64,16 @@ class _CalendarDayTile extends StatelessWidget {
         : theme.surfaceRaised.withValues(alpha: theme.isDark ? 0.50 : 0.72);
   }
 
-  /// 边框优先级：选中态 > 今日淡高亮 > 热力色调描边 > 默认光学边缘。
+  /// 边框优先级：选中态 > 今日淡高亮 > 正负/热力色调描边 > 默认光学边缘。
   Color _borderColor() {
     if (isSelected) return theme.primary;
     if (isToday) return theme.primary.withValues(alpha: 0.45);
-    if (!isFuture &&
-        data != null &&
-        !data!.isNonTrading &&
-        data!.backgroundIntensity > 0) {
-      return _toneColor(data!.valueTone).withValues(alpha: 0.28);
+    if (!isFuture && data != null && !data!.isNonTrading) {
+      final isUpDown = data!.valueTone == CalendarValueTone.up ||
+          data!.valueTone == CalendarValueTone.down;
+      if (isUpDown || data!.backgroundIntensity > 0) {
+        return _toneColor(data!.valueTone).withValues(alpha: 0.30);
+      }
     }
     return theme.rimBorder;
   }

@@ -6,15 +6,15 @@ import '../../../core/providers/core_providers.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
-import '../../shared/date_range_bar.dart';
 import '../../shared/optical_state_widgets.dart';
+import '../../shared/stats_date_range_bar.dart';
 import '../../shell/shell_state.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
 import '../widgets/ledger_timeline_widgets.dart';
 import '../widgets/transaction_detail_sheet.dart';
 
-/// 账单流水时间轴：DateRangeBar + 3-KPI + 筛选胶囊 + 周块（可折叠）→ 天块 → 明细行。
+/// 账单流水时间轴：StatsDateRangeBar + 3-KPI + 筛选胶囊 + 周块（可折叠）→ 天块 → 明细行。
 class LedgerTimelineView extends ConsumerWidget {
   const LedgerTimelineView({super.key});
 
@@ -41,7 +41,7 @@ class LedgerTimelineView extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DateRangeBar(
+        StatsDateRangeBar(
           filter: range,
           onChanged: (next) {
             ref.read(ledgerRangeProvider.notifier).state = next;
