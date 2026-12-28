@@ -1,6 +1,7 @@
 package com.oneledger.oneledger_mobile
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -69,6 +70,40 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         )
     }
 
+    /** 服务成功绑定后置位在线状态并主动通知 Flutter 刷新权限展示。 */
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        isConnected = true
+        AutoEventHub.emit(
+            mapOf(
+                "kind" to "permission_changed",
+                "channel" to "accessibility",
+                "enabled" to true,
+                "timestampMs" to System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    /** 服务解绑时清除在线标志并推送权限变更事件。 */
+    override fun onUnbind(intent: Intent?): Boolean {
+        isConnected = false
+        AutoEventHub.emit(
+            mapOf(
+                "kind" to "permission_changed",
+                "channel" to "accessibility",
+                "enabled" to false,
+                "timestampMs" to System.currentTimeMillis(),
+            ),
+        )
+        return super.onUnbind(intent)
+    }
+
+    /** 服务销毁时确保在线状态复位。 */
+    override fun onDestroy() {
+        isConnected = false
+        super.onDestroy()
+    }
+
     override fun onInterrupt() {
         // 无需额外中断状态。
     }
@@ -118,6 +153,10 @@ class OneLedgerAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        // 实时绑定状态：用于规避部分国产 ROM 异步回写 Settings.Secure 造成的误判。
+        @Volatile
+        var isConnected: Boolean = false
+
         private const val MAX_NODES = 160
         private const val MAX_DEPTH = 14
         private const val MAX_TEXT_LENGTH = 900

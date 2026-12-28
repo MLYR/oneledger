@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/providers/core_providers.dart';
 import '../shared/optical_state_widgets.dart';
@@ -105,11 +106,24 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         );
         return;
       }
+      AppLogger.instance.warning(
+        '检查应用更新失败：${apiErr.message}',
+        category: 'client',
+        loggerName: 'mobile.app_update',
+        requestId: apiErr.requestId,
+      );
       state = state.copyWith(
         status: AppUpdateStatus.error,
         errorMessage: formatFriendlyError(apiErr, fallback: '检查更新失败，请稍后重试'),
       );
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.instance.error(
+        '检查应用更新异常：$e',
+        category: 'client',
+        loggerName: 'mobile.app_update',
+        error: e,
+        stackTrace: st,
+      );
       state = state.copyWith(
         status: AppUpdateStatus.error,
         errorMessage: formatFriendlyError(e, fallback: '检查更新失败，请稍后重试'),
@@ -203,13 +217,26 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         return;
       }
       final apiErr = ApiException.fromDio(e);
+      AppLogger.instance.warning(
+        '安装包下载失败：${apiErr.message}',
+        category: 'client',
+        loggerName: 'mobile.app_update',
+        requestId: apiErr.requestId,
+      );
       state = state.copyWith(
         status: AppUpdateStatus.error,
         errorMessage: formatFriendlyError(apiErr, fallback: '安装包下载失败，请稍后重试'),
       );
-    } catch (e) {
+    } catch (e, st) {
       _cancelToken = null;
       await _safeDelete(partFile);
+      AppLogger.instance.error(
+        '安装包下载异常：$e',
+        category: 'client',
+        loggerName: 'mobile.app_update',
+        error: e,
+        stackTrace: st,
+      );
       state = state.copyWith(
         status: AppUpdateStatus.error,
         errorMessage: formatFriendlyError(e, fallback: '安装包下载失败，请稍后重试'),

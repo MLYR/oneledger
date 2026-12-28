@@ -11,6 +11,7 @@
 - **QDII 三级实时估值与自动回补**：优先按跟踪指数 / 海外 ETF 映射估算，自动降级至季报前十大重仓股穿透 + 汇率叠加（UI 标注“估”）；官方 T+1 / T+2 净值发布后按实际交易日自动回补覆盖历史快照。
 - **高效记账体验**：重构后的 `⌘J` 3 秒极速记账弹窗与全站统一两级分类联动下拉（`CategoryCascader`）、快捷记账 Webhook（适配安卓 HTTP Shortcuts / Tasker / MacroDroid 等）、Web 端支付宝 / 微信 CSV 账单导入与指纹去重、自配 OpenAI 兼容接口的 AI 一句话 / 截图识别记账（先预览确认再入账）。
 - **个人自托管与安全备份**：Docker Compose 一键部署，支持 JWT + 可选 TOTP 二次验证、敏感配置 AES-GCM 加密存储、每日 `03:30` 自动加密备份（本地 30 天滚动留存 + 可选 S3 / Cloudflare R2 / WebDAV 同步）。
+- **全栈系统日志与诊断闭环**：Docker 容器日志轮转防爆盘 + 宿主机 `./logs/api.jsonl` 脱敏落盘 + PostgreSQL `system_logs` 关键日志与定时任务台账；支持全链路 `X-Request-Id`、免重启 30 分钟临时 `DEBUG` 模式、Web/移动端未读错误红点与在线日志检索、移动端崩溃离线队列补传与本机诊断包一键上传。
 
 ## 技术栈（一期）
 
@@ -47,6 +48,8 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 | `MARKET_PROXY_URL` | 可选，海外行情源（Yahoo / Binance / CoinGecko）HTTP/SOCKS 代理 |
 | `BACKUP_ENCRYPTION_PASSPHRASE` | 可选，填写后每日备份启用 PBKDF2 + AES-256-GCM 加密（`.dump.gz.enc`） |
 | `MOBILE_RELEASES_DIR` | 可选，移动端自托管 APK 更新包目录（默认 `/releases`，由 `./releases:/releases` 挂载） |
+| `LOG_DIR` / `LOG_LEVEL` | 可选，后端脱敏 JSONL 轮转日志目录（默认 `/logs`，挂载 `./logs:/logs`）与基础日志级别（默认 `INFO`） |
+| `LOG_DB_RETENTION_DAYS` / `LOG_SLOW_REQUEST_MS` | 可选，PostgreSQL `system_logs` 保留天数（默认 `30`）与慢请求入库阈值毫秒数（默认 `1500`） |
 
 ### 2. 一键拉起服务
 
@@ -54,7 +57,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up -d --build
 ```
 
-容器启动后，`api` 会自动执行 `alembic upgrade head` 完成 15 张核心表建表与迁移（含 `market_quote_cache` 行情持久化缓存表）。访问 `/setup` 页面完成首次管理员初始化即可使用。
+容器启动后，`api` 会自动执行 `alembic upgrade head` 完成 21 张核心表建表与迁移（含 `market_quote_cache`、`exchange_*` 与 `system_logs`）。访问 `/setup` 页面完成首次管理员初始化即可使用。
 
 ### 3. HTTPS 反向代理与零端口暴露方案
 

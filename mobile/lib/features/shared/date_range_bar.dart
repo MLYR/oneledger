@@ -6,18 +6,20 @@ import '../../ui/theme/optical_theme.dart';
 import 'date_range_state.dart';
 import 'optical_calendar_dialog.dart';
 
-/// 通用日期范围快捷切换栏（本月 / 上月 / 近7天 / 近30天 / 自定义 + MM-DD~MM-DD）。
+/// 通用日期范围快捷切换栏（支持自定义预设集合，右侧展示当前区间简标）。
 class DateRangeBar extends StatelessWidget {
   const DateRangeBar({
     super.key,
     required this.filter,
     required this.onChanged,
+    this.presets = DateRangePreset.defaultPresets,
     this.firstDate,
     this.lastDate,
   });
 
   final DateRangeFilter filter;
   final ValueChanged<DateRangeFilter> onChanged;
+  final List<DateRangePreset> presets;
   final DateTime? firstDate;
   final DateTime? lastDate;
 
@@ -61,13 +63,13 @@ class DateRangeBar extends StatelessWidget {
               physics: const BouncingScrollPhysics(),
               child: Row(
                 children: [
-                  for (var i = 0; i < DateRangePreset.values.length; i++) ...[
+                  for (var i = 0; i < presets.length; i++) ...[
                     if (i > 0) const SizedBox(width: 5),
                     _PresetChip(
-                      label: DateRangePreset.values[i].label,
-                      selected: filter.preset == DateRangePreset.values[i],
+                      label: presets[i].label,
+                      selected: filter.preset == presets[i],
                       onTap: () {
-                        final preset = DateRangePreset.values[i];
+                        final preset = presets[i];
                         if (preset == DateRangePreset.custom) {
                           _pickCustomRange(context);
                         } else {

@@ -165,6 +165,50 @@ class AccountsSummaryResponse {
   }
 }
 
+/// 账户余额校准审计记录模型（后端 `AccountCalibrationOut`）。
+@immutable
+class AccountCalibrationItem {
+  const AccountCalibrationItem({
+    required this.id,
+    required this.accountId,
+    required this.previousBalance,
+    required this.newBalance,
+    required this.delta,
+    required this.currency,
+    required this.source,
+    this.note,
+    required this.calibratedAt,
+  });
+
+  final String id;
+  final String accountId;
+  final Decimal previousBalance;
+  final Decimal newBalance;
+  final Decimal delta;
+  final String currency;
+  final String source;
+  final String? note;
+  final DateTime calibratedAt;
+
+  String get sourceLabel => source == 'reconcile_fix' ? '对账修正' : '手动校准';
+
+  factory AccountCalibrationItem.fromJson(Map<String, dynamic> json) {
+    return AccountCalibrationItem(
+      id: json['id']?.toString() ?? '',
+      accountId: json['account_id']?.toString() ?? '',
+      previousBalance: MoneyUtils.parse(json['previous_balance']),
+      newBalance: MoneyUtils.parse(json['new_balance']),
+      delta: MoneyUtils.parse(json['delta']),
+      currency: (json['currency']?.toString() ?? 'CNY').toUpperCase(),
+      source: json['source']?.toString() ?? 'manual',
+      note: json['note']?.toString(),
+      calibratedAt:
+          DateTime.tryParse(json['calibrated_at']?.toString() ?? '') ??
+              DateTime.now(),
+    );
+  }
+}
+
 /// 后端 `AccountReconcileResponse` 模型。
 @immutable
 class AccountReconcileResult {

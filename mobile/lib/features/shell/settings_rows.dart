@@ -1,5 +1,55 @@
 part of 'settings_screen.dart';
 
+/// 设置页全站隐私隐藏开关行（控制全站金额与盈亏打码 `****`）。
+class _PrivacySwitchRow extends StatelessWidget {
+  const _PrivacySwitchRow({
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          OpticalIconBadge(
+            icon: enabled ? LucideIcons.eyeOff : LucideIcons.eye,
+            color: theme.primary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '隐私隐藏模式',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '开启后全站金额与盈亏以 **** 遮挡',
+                  style: TextStyle(fontSize: 12, color: dimInk),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: enabled, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
 /// 设置页生物识别解锁开关行（设备不支持时切换副标题提示）。
 class _BiometricSwitchRow extends StatelessWidget {
   const _BiometricSwitchRow({
@@ -112,19 +162,21 @@ class _SettingEntryCard extends StatelessWidget {
   }
 }
 
-/// 设置分组卡片内的单条可点击导航行。
+/// 设置分组卡片内的单条可点击导航行（可选右侧未读错误红点徽标）。
 class _InlineSettingRow extends StatelessWidget {
   const _InlineSettingRow({
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -161,6 +213,27 @@ class _InlineSettingRow extends StatelessWidget {
                   ],
                 ),
               ),
+              if (badgeCount > 0) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.finance.danger,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badgeCount > 99 ? '99+' : '$badgeCount',
+                    style: theme.monoStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFFFFFFFF),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               Icon(LucideIcons.chevronRight, color: dimInk, size: 17),
             ],
           ),

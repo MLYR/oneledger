@@ -1,5 +1,6 @@
 package com.oneledger.oneledger_mobile
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -10,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import androidx.core.app.NotificationManagerCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -284,43 +287,75 @@ class AutoBookkeepingBridge(
         )
     }
 
-    /** 校验总开关与 `ENABLED_ACCESSIBILITY_SERVICES` 组件名是否精确匹配本服务。 */
+    /** 三重权威校验无障碍权限（实时连接标志 / AccessibilityManager / Settings 容错）。 */
     private fun isAccessibilityServiceEnabled(): Boolean {
-        val enabled = try {
-            Settings.Secure.getInt(
-                appContext.contentResolver,
-                Settings.Secure.ACCESSIBILITY_ENABLED,
-                0,
-            )
+        if (OneLedgerAccessibilityService.isConnected) return true
+
+        val targetFull = OneLedgerAccessibilityService::class.java.name
+        val targetSimple = OneLedgerAccessibilityService::class.java.simpleName
+        val pkg = appContext.packageName
+
+        val am = appContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val enabledList = try {
+            am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .orEmpty()
         } catch (_: Exception) {
-            0
+            emptyList()
         }
-        if (enabled != 1) return false
+        val matchedInManager = enabledList.any { info ->
+            val si = info.resolveInfo?.serviceInfo
+            val id = info.id.orEmpty()
+            (si != null &&
+                si.packageName == pkg &&
+                (si.name == targetFull ||
+                    si.name.endsWith(".$targetSimple") ||
+                    si.name == targetSimple)) ||
+                (id.contains(pkg) && id.contains(targetSimple))
+        }
+        if (matchedInManager) return true
+
+        // 兜底检查 Settings.Secure，不因 ACCESSIBILITY_ENABLED != 1 提前返回 false 兼容定制 ROM。
         val services = Settings.Secure.getString(
             appContext.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
         ) ?: return false
-        val targetClass = OneLedgerAccessibilityService::class.java.name
         return services.split(":").any { entry ->
             val component = ComponentName.unflattenFromString(entry)
-            component != null &&
-                component.packageName == appContext.packageName &&
-                component.className == targetClass
+            (component != null &&
+                component.packageName == pkg &&
+                (component.className == targetFull ||
+                    component.shortClassName.endsWith(".$targetSimple") ||
+                    component.className.endsWith(".$targetSimple"))) ||
+                (entry.contains(pkg) && entry.contains(targetSimple))
         }
     }
 
-    /** 校验 `enabled_notification_listeners` 是否包含本应用的通知监听组件。 */
+    /** 三重校验通知监听权限（实时连接标志 / NotificationManagerCompat / Settings 容错）。 */
     private fun isNotificationListenerEnabled(): Boolean {
+        if (OneLedgerNotificationService.isConnected) return true
+
+        val pkg = appContext.packageName
+        val enabledByCompat = try {
+            NotificationManagerCompat.getEnabledListenerPackages(appContext).contains(pkg)
+        } catch (_: Exception) {
+            false
+        }
+        if (enabledByCompat) return true
+
         val listeners = Settings.Secure.getString(
             appContext.contentResolver,
             "enabled_notification_listeners",
         ) ?: return false
-        val targetClass = OneLedgerNotificationService::class.java.name
+        val targetFull = OneLedgerNotificationService::class.java.name
+        val targetSimple = OneLedgerNotificationService::class.java.simpleName
         return listeners.split(":").any { entry ->
             val component = ComponentName.unflattenFromString(entry)
-            component != null &&
-                component.packageName == appContext.packageName &&
-                component.className == targetClass
+            (component != null &&
+                component.packageName == pkg &&
+                (component.className == targetFull ||
+                    component.shortClassName.endsWith(".$targetSimple") ||
+                    component.className.endsWith(".$targetSimple"))) ||
+                (entry.contains(pkg) && entry.contains(targetSimple))
         }
     }
 

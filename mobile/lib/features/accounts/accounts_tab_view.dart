@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
+import '../overview/overview_providers.dart';
 import '../shared/optical_state_widgets.dart';
 import '../shell/shell_state.dart';
 import 'account_models.dart';
@@ -50,6 +54,36 @@ class AccountsTabView extends ConsumerWidget {
     await ref.read(accountsSummaryProvider.future).catchError(
           (_) => throw const ApiException(message: '刷新失败'),
         );
+  }
+
+  Future<void> _deleteArchived(
+    BuildContext context,
+    WidgetRef ref,
+    AccountSummaryItem item,
+  ) async {
+    final confirmed = await OpticalConfirmDialog.show(
+      context,
+      title: '永久删除已归档账户',
+      message: '确认永久删除「${item.name}」及其关联历史流水与校准记录？此操作不可撤销。',
+      confirmLabel: '永久删除',
+      destructive: true,
+    );
+    if (confirmed != 'confirmed' || !context.mounted) return;
+    try {
+      await ref.read(accountRepositoryProvider).deleteAccountPermanently(item.id);
+      ref.invalidate(accountsSummaryProvider);
+      unawaited(refreshOverviewAll(ref));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已删除归档账户「${item.name}」')),
+        );
+      }
+    } on ApiException catch (err) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err.message)));
+      }
+    }
   }
 
   @override
@@ -202,6 +236,7 @@ class AccountsTabView extends ConsumerWidget {
                     editing: a,
                     focusCalibration: true,
                   ),
+                  onDeleteArchived: (a) => _deleteArchived(context, ref, a),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -224,6 +259,7 @@ class AccountsTabView extends ConsumerWidget {
                     editing: a,
                     focusCalibration: true,
                   ),
+                  onDeleteArchived: (a) => _deleteArchived(context, ref, a),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -247,6 +283,7 @@ class AccountsTabView extends ConsumerWidget {
                     editing: a,
                     focusCalibration: true,
                   ),
+                  onDeleteArchived: (a) => _deleteArchived(context, ref, a),
                 ),
             ],
           ),

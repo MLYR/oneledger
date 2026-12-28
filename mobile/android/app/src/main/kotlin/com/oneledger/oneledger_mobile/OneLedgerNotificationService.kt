@@ -13,6 +13,39 @@ import java.util.UUID
  */
 class OneLedgerNotificationService : NotificationListenerService() {
 
+    /** 通知监听服务连接后置位在线状态并通知 Flutter 立即刷新权限。 */
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        isConnected = true
+        AutoEventHub.emit(
+            mapOf(
+                "kind" to "permission_changed",
+                "channel" to "notification",
+                "enabled" to true,
+                "timestampMs" to System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    /** 通知监听服务断开时清除在线标志并通知 Flutter 刷新。 */
+    override fun onListenerDisconnected() {
+        isConnected = false
+        AutoEventHub.emit(
+            mapOf(
+                "kind" to "permission_changed",
+                "channel" to "notification",
+                "enabled" to false,
+                "timestampMs" to System.currentTimeMillis(),
+            ),
+        )
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        isConnected = false
+        super.onDestroy()
+    }
+
     /** 接收通知到达回调，完成来源识别、动账关键词与金额校验后投递脱敏事件。 */
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
@@ -102,6 +135,9 @@ class OneLedgerNotificationService : NotificationListenerService() {
     }
 
     companion object {
+        @Volatile
+        var isConnected: Boolean = false
+
         private val SMS_PACKAGES = setOf(
             "com.android.mms",
             "com.google.android.apps.messaging",

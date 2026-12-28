@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 日期范围快捷预设（仅保留 本月 / 上月 / 自定义）。
+/// 日期范围快捷预设（统计页含全部/当日/昨日，账本与账户详情沿用默认三项）。
 enum DateRangePreset {
+  all('全部'),
+  today('当日'),
+  yesterday('昨日'),
   thisMonth('本月'),
   lastMonth('上月'),
   custom('自定义');
@@ -9,6 +12,23 @@ enum DateRangePreset {
   const DateRangePreset(this.label);
 
   final String label;
+
+  /// 账本与账户详情默认预设。
+  static const List<DateRangePreset> defaultPresets = <DateRangePreset>[
+    thisMonth,
+    lastMonth,
+    custom,
+  ];
+
+  /// 总览 / 投资 / 收支统计页完整预设。
+  static const List<DateRangePreset> statsPresets = <DateRangePreset>[
+    all,
+    today,
+    yesterday,
+    thisMonth,
+    lastMonth,
+    custom,
+  ];
 }
 
 /// 统计与账本通用的日期范围及日历当前月份状态。
@@ -73,9 +93,18 @@ class DateRangeFilter {
     );
   }
 
+  bool get isAll => preset == DateRangePreset.all;
   String get startYmd => formatYmd(start);
   String get endYmd => formatYmd(end);
-  String get rangeLabel => '${formatMd(start)}~${formatMd(end)}';
+
+  /// 缓存与请求监听键：全部模式固定为 `all`，避免切月引发重复网络请求。
+  String get queryKey => isAll ? 'all' : '$startYmd:$endYmd';
+
+  String get rangeLabel {
+    if (isAll) return '全部历史';
+    if (start == end) return formatMd(start);
+    return '${formatMd(start)}~${formatMd(end)}';
+  }
 
   DateRangeFilter copyWith({
     DateRangePreset? preset,
@@ -97,6 +126,31 @@ class DateRangeFilter {
   DateRangeFilter withPreset(DateRangePreset nextPreset, {DateTime? now}) {
     final today = dateOnly(now ?? DateTime.now());
     switch (nextPreset) {
+      case DateRangePreset.all:
+        return DateRangeFilter(
+          preset: DateRangePreset.all,
+          start: DateTime(2020, 1, 1),
+          end: today,
+          calendarYear: today.year,
+          calendarMonth: today.month,
+        );
+      case DateRangePreset.today:
+        return DateRangeFilter(
+          preset: DateRangePreset.today,
+          start: today,
+          end: today,
+          calendarYear: today.year,
+          calendarMonth: today.month,
+        );
+      case DateRangePreset.yesterday:
+        final y = DateTime(today.year, today.month, today.day - 1);
+        return DateRangeFilter(
+          preset: DateRangePreset.yesterday,
+          start: y,
+          end: y,
+          calendarYear: y.year,
+          calendarMonth: y.month,
+        );
       case DateRangePreset.thisMonth:
         return DateRangeFilter.forCurrentMonth(today);
       case DateRangePreset.lastMonth:
@@ -107,9 +161,15 @@ class DateRangeFilter {
     }
   }
 
-  /// 相对当前日历月份平移 [delta] 个月，并同步更新区间。
+  /// 相对当前日历月份平移 [delta] 个月；全部模式下仅切换日历视图月份不改变数据范围。
   DateRangeFilter shiftMonth(int delta, {DateTime? today}) {
     final target = DateTime(calendarYear, calendarMonth + delta, 1);
+    if (isAll) {
+      return copyWith(
+        calendarYear: target.year,
+        calendarMonth: target.month,
+      );
+    }
     return DateRangeFilter.forMonth(target.year, target.month, today: today);
   }
 

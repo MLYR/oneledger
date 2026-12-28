@@ -29,12 +29,15 @@ class OverviewAssetView extends ConsumerWidget {
     final selectedDate = ref.watch(selectedAssetDateProvider);
     final privacy = ref.watch(themeControllerProvider).privacyMode;
     final asyncData = ref.watch(assetTrendsProvider);
+    final data = asyncData.valueOrNull;
+    final isRefreshing = asyncData.isLoading || asyncData.isRefreshing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DateRangeBar(
           filter: range,
+          presets: DateRangePreset.statsPresets,
           onChanged: (next) {
             ref.read(assetRangeProvider.notifier).state = next;
             if (selectedDate == null ||
@@ -44,30 +47,25 @@ class OverviewAssetView extends ConsumerWidget {
             }
           },
         ),
-        const SizedBox(height: 8),
-        TravelingGlassTabs(
-          compact: true,
-          labels: const ['日历统计', '曲线统计'],
-          selectedIndex: viewMode,
-          onSelected: (i) =>
-              ref.read(assetViewModeProvider.notifier).state = i,
-        ),
         const SizedBox(height: 12),
-        asyncData.when(
-          loading: () => const OverviewStateBox.loading(message: '正在加载资产走势...'),
-          error: (err, _) => OverviewStateBox.error(
-            message: formatFriendlyError(err),
+        if (data == null && asyncData.isLoading)
+          const OverviewStateBox.loading(message: '正在加载资产走势...')
+        else if (data == null && asyncData.hasError)
+          OverviewStateBox.error(
+            message: formatFriendlyError(asyncData.error!),
             onRetry: () => ref.read(assetTrendsProvider.notifier).refresh(),
-          ),
-          data: (data) => _AssetBody(
+          )
+        else if (data != null)
+          // 保持内容与日历组件始终挂载，切月期间不退回骨架屏杜绝闪烁。
+          _AssetBody(
             data: data,
             range: range,
             viewMode: viewMode,
             metricFilter: metricFilter,
             selectedDate: selectedDate,
             privacyMode: privacy,
+            isRefreshing: isRefreshing,
           ),
-        ),
       ],
     );
   }
@@ -81,6 +79,7 @@ class _AssetBody extends ConsumerWidget {
     required this.metricFilter,
     required this.selectedDate,
     required this.privacyMode,
+    required this.isRefreshing,
   });
 
   final DashboardTrendsData data;
@@ -89,6 +88,7 @@ class _AssetBody extends ConsumerWidget {
   final int metricFilter;
   final DateTime? selectedDate;
   final bool privacyMode;
+  final bool isRefreshing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -170,17 +170,26 @@ class _AssetBody extends ConsumerWidget {
               year: range.calendarYear,
               month: range.calendarMonth,
               selectedDate: activeDate,
+              maxMonth: DateTime.now(),
               privacyMode: privacyMode,
+              isLoading: isRefreshing,
               cells: _buildCalendarCells(points),
               onShiftMonth: (delta) {
-                ref.read(assetRangeProvider.notifier).state =
-                    range.shiftMonth(delta);
+                final next = range.shiftMonth(delta);
+                ref.read(assetRangeProvider.notifier).state = next;
+                if (!next.isAll) {
+                  ref.read(selectedAssetDateProvider.notifier).state = next.end;
+                }
               },
               onSelectDate: (date, isOtherMonth) {
                 ref.read(selectedAssetDateProvider.notifier).state = date;
                 if (isOtherMonth) {
-                  ref.read(assetRangeProvider.notifier).state =
-                      DateRangeFilter.forMonth(date.year, date.month);
+                  ref.read(assetRangeProvider.notifier).state = range.isAll
+                      ? range.copyWith(
+                          calendarYear: date.year,
+                          calendarMonth: date.month,
+                        )
+                      : DateRangeFilter.forMonth(date.year, date.month);
                 }
               },
             ),

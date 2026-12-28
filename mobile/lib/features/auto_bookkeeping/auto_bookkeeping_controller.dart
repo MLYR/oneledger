@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/providers/core_providers.dart';
@@ -142,8 +143,13 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
           AutoRule.fromRuleJsonString(row.ruleJson)
               .copyWith(enabled: row.enabled, name: row.name),
         );
-      } catch (_) {
-        // 跳过损坏的单条本地规则，防止阻塞整个模块启动。
+      } catch (e) {
+        // 跳过损坏的单条本地规则，记录诊断警告并防止阻塞整个模块启动。
+        AppLogger.instance.warning(
+          '跳过损坏的自动记账规则 ${row.ruleId}：$e',
+          category: 'client',
+          loggerName: 'mobile.auto_bookkeeping',
+        );
       }
     }
     return parsed.isEmpty ? AutoRuleEngine.defaultRules() : parsed;
@@ -199,6 +205,10 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
 
   Future<void> _handleRawNativePayload(Map<Object?, Object?> raw) async {
     final kind = raw['kind']?.toString() ?? 'capture';
+    if (kind == 'permission_changed') {
+      unawaited(refreshPermissions());
+      return;
+    }
     if (kind == 'overlay_action') {
       final eventId = raw['eventId']?.toString() ?? '';
       if (raw['action']?.toString() == 'confirm') {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,7 +11,6 @@ import '../../ui/brand/oneledger_brand_mark.dart';
 import '../../ui/core/floating_dock.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
-import '../../ui/theme/theme_controller.dart';
 import '../accounts/account_providers.dart';
 import '../ledger/ledger_providers.dart';
 import '../overview/overview_providers.dart';
@@ -99,12 +99,26 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final settings = ref.watch(themeControllerProvider);
-    final controller = ref.read(themeControllerProvider.notifier);
     final pendingOutbox = ref.watch(pendingOutboxCountProvider).valueOrNull ?? 0;
     final currentIndex = widget.navigationShell.currentIndex;
+    final overviewSubTab = ref.watch(overviewSubTabProvider);
     final navHistory = ref.watch(shellNavHistoryProvider);
     final header = resolveShellHeader(currentIndex, ref);
+
+    Widget? headerTrailing;
+    if (currentIndex == 0 &&
+        (overviewSubTab == 1 || overviewSubTab == 2 || overviewSubTab == 3)) {
+      final modeProvider = switch (overviewSubTab) {
+        2 => investViewModeProvider,
+        3 => expenseViewModeProvider,
+        _ => assetViewModeProvider,
+      };
+      final viewMode = ref.watch(modeProvider);
+      headerTrailing = _HeaderViewModeToggle(
+        selectedIndex: viewMode,
+        onChanged: (next) => ref.read(modeProvider.notifier).state = next,
+      );
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -135,14 +149,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   leading: const OneLedgerBrandMark(size: 34),
                   title: header.title,
                   subtitle: header.subtitle,
-                  trailing: OpticalCircleButton(
-                    icon: settings.privacyMode
-                        ? LucideIcons.eyeOff
-                        : LucideIcons.eye,
-                    tooltip: settings.privacyMode ? '关闭隐私隐藏' : '开启隐私隐藏',
-                    active: settings.privacyMode,
-                    onPressed: controller.togglePrivacyMode,
-                  ),
+                  trailing: headerTrailing,
                 ),
                 if (pendingOutbox > 0)
                   Padding(
@@ -209,6 +216,91 @@ class _AppShellState extends ConsumerState<AppShell> {
         onQuickEntryTap: () => _openQuickEntry(null),
         onQuickEntryLongPress: () => context.push('/settings/auto-bookkeeping'),
       ),
+      ),
+    );
+  }
+}
+
+/// 统计页顶栏右上角紧凑「日历 / 曲线」光学玻璃切换胶囊。
+class _HeaderViewModeToggle extends StatelessWidget {
+  const _HeaderViewModeToggle({
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    final motionOff = OpticalTheme.motionOff(context);
+    final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+
+    Widget buildOption(int index, IconData icon, String label) {
+      final selected = selectedIndex == index;
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: '$label统计',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () {
+              if (selectedIndex == index) return;
+              HapticFeedback.selectionClick();
+              onChanged(index);
+            },
+            child: AnimatedContainer(
+              duration:
+                  motionOff ? Duration.zero : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: selected ? theme.activeFill : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: selected ? theme.activeInk : dimInk,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? theme.activeInk : dimInk,
+                      height: 1.0,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: theme.surfaceRaised.withValues(alpha: theme.isDark ? 0.72 : 0.86),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: theme.rimBorder, width: 0.9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          buildOption(0, LucideIcons.calendarDays, '日历'),
+          buildOption(1, LucideIcons.chartSpline, '曲线'),
+        ],
       ),
     );
   }

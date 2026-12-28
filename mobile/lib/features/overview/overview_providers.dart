@@ -100,8 +100,9 @@ final overviewTodayProvider =
   OverviewTodayNotifier.new,
 );
 
-/// 通用区间统计缓存优先 Notifier，避免三段重复逻辑。
+/// 通用区间统计缓存优先 Notifier，仅按 queryKey 重建以避免「全部」模式切月触发请求。
 abstract class _RangeStatsNotifier<T> extends AsyncNotifier<T> {
+  DateRangeFilter watchRangeByQueryKey();
   DateRangeFilter readRange();
   Future<T?> readCache(OverviewRepository repo, DateRangeFilter range);
   Future<T> fetchRemote(OverviewRepository repo, DateRangeFilter range);
@@ -109,7 +110,7 @@ abstract class _RangeStatsNotifier<T> extends AsyncNotifier<T> {
   @override
   Future<T> build() async {
     final repo = ref.watch(overviewRepositoryProvider);
-    final range = readRange();
+    final range = watchRangeByQueryKey();
     var alive = true;
     ref.onDispose(() => alive = false);
 
@@ -148,7 +149,13 @@ abstract class _RangeStatsNotifier<T> extends AsyncNotifier<T> {
 
 class AssetTrendsNotifier extends _RangeStatsNotifier<DashboardTrendsData> {
   @override
-  DateRangeFilter readRange() => ref.watch(assetRangeProvider);
+  DateRangeFilter watchRangeByQueryKey() {
+    ref.watch(assetRangeProvider.select((r) => r.queryKey));
+    return ref.read(assetRangeProvider);
+  }
+
+  @override
+  DateRangeFilter readRange() => ref.read(assetRangeProvider);
 
   @override
   Future<DashboardTrendsData?> readCache(
@@ -167,7 +174,13 @@ class AssetTrendsNotifier extends _RangeStatsNotifier<DashboardTrendsData> {
 
 class InvestStatsNotifier extends _RangeStatsNotifier<DashboardTrendsData> {
   @override
-  DateRangeFilter readRange() => ref.watch(investRangeProvider);
+  DateRangeFilter watchRangeByQueryKey() {
+    ref.watch(investRangeProvider.select((r) => r.queryKey));
+    return ref.read(investRangeProvider);
+  }
+
+  @override
+  DateRangeFilter readRange() => ref.read(investRangeProvider);
 
   @override
   Future<DashboardTrendsData?> readCache(
@@ -186,7 +199,13 @@ class InvestStatsNotifier extends _RangeStatsNotifier<DashboardTrendsData> {
 
 class ExpenseStatsNotifier extends _RangeStatsNotifier<DashboardExpensesData> {
   @override
-  DateRangeFilter readRange() => ref.watch(expenseRangeProvider);
+  DateRangeFilter watchRangeByQueryKey() {
+    ref.watch(expenseRangeProvider.select((r) => r.queryKey));
+    return ref.read(expenseRangeProvider);
+  }
+
+  @override
+  DateRangeFilter readRange() => ref.read(expenseRangeProvider);
 
   @override
   Future<DashboardExpensesData?> readCache(

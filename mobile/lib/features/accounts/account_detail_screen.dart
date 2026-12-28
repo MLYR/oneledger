@@ -16,6 +16,7 @@ import '../shared/optical_state_widgets.dart';
 import '../shell/shell_state.dart';
 import 'account_models.dart';
 import 'account_providers.dart';
+import 'widgets/account_calibration_card.dart';
 import 'widgets/account_detail_hero.dart';
 import 'widgets/account_detail_parts.dart';
 import 'widgets/account_form_sheet.dart';
@@ -38,6 +39,8 @@ class AccountDetailScreen extends ConsumerStatefulWidget {
 class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   DateTime? _selectedDate;
   bool _onlySelectedDay = false;
+  AccountDailyHistoryData? _cachedHist;
+  AccountTxPage? _cachedTxPage;
 
   Future<void> _reconcile(AccountSummaryItem acc) async {
     try {
@@ -61,9 +64,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       if (fix != 'confirmed' || !mounted) return;
       await repo.reconcileAccount(acc.id, autoFix: true);
       ref.invalidate(accountsSummaryProvider);
+      ref.invalidate(accountCalibrationsProvider(acc.id));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已完成自动对账修正。')),
+          const SnackBar(content: Text('已完成自动对账修正并写入校准记录。')),
         );
       }
     } on ApiException catch (err) {
@@ -98,26 +102,19 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     final gridFirst = gridDates.first;
     final gridLast = gridDates.last.isAfter(today) ? today : gridDates.last;
     // 日历视图把历史查询区间扩至完整 6×7 跨月网格，并截断至 today 防拉未来日期。
-    final histStart = viewMode == 0 && gridFirst.isBefore(range.start)
-        ? gridFirst
-        : range.start;
+    final histStart = viewMode == 0 && gridFirst.isBefore(range.start) ? gridFirst : range.start;
     final histEnd = viewMode == 0 && gridLast.isAfter(range.end)
         ? gridLast
         : (range.end.isAfter(today) ? today : range.end);
     final safeHistStart = histStart.isAfter(histEnd) ? histEnd : histStart;
-    final historyAsync = ref.watch(
-      accountDailyHistoryProvider(
-        (accountId: widget.accountId, start: safeHistStart, end: histEnd),
-      ),
-    );
-    final txAsync = ref.watch(
-      accountDetailTxProvider(
-        (accountId: widget.accountId, start: range.start, end: range.end),
-      ),
-    );
+    final historyAsync = ref.watch(accountDailyHistoryProvider((accountId: widget.accountId, start: safeHistStart, end: histEnd)));
+    final txAsync = ref.watch(accountDetailTxProvider((accountId: widget.accountId, start: range.start, end: range.end)));
+    final calibrationsAsync = ref.watch(accountCalibrationsProvider(widget.accountId));
+    // 缓存上一份成功数据，切月重载时不卸载日历杜绝闪烁。
+    if (historyAsync.valueOrNull != null) _cachedHist = historyAsync.valueOrNull;
+    if (txAsync.valueOrNull != null) _cachedTxPage = txAsync.valueOrNull;
     final summary = summaryAsync.valueOrNull;
-    final account =
-        summary?.items.where((a) => a.id == widget.accountId).firstOrNull;
+    final account = summary?.items.where((a) => a.id == widget.accountId).firstOrNull;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -139,8 +136,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                       : OpticalCircleButton(
                           icon: LucideIcons.slidersHorizontal,
                           tooltip: '编辑账户',
-                          onPressed: () =>
-                              showAccountFormSheet(context, editing: account),
+                          onPressed: () async {
+                            final res = await showAccountFormSheet(
+                              context,
+                              editing: account,
+                            );
+                            if (res == 'deleted' && context.mounted) {
+                              context.pop();
+                            }
+                          },
                         ),
                 ),
                 Expanded(
@@ -174,6 +178,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                           viewMode: viewMode,
                           historyAsync: historyAsync,
                           txAsync: txAsync,
+                          calibrationsAsync: calibrationsAsync,
                         ),
                 ),
               ],
@@ -195,8 +200,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     required int viewMode,
     required AsyncValue<AccountDailyHistoryData> historyAsync,
     required AsyncValue<AccountTxPage> txAsync,
+    required AsyncValue<List<AccountCalibrationItem>> calibrationsAsync,
   }) {
-    final allTxs = txAsync.valueOrNull?.items ?? const <AccountTxSummary>[];
+    final allTxs = (txAsync.valueOrNull ?? _cachedTxPage)?.items ??
+        const <AccountTxSummary>[];
     final rangeTxs = allTxs.where((tx) {
       final d = tx.localDate;
       return !d.isBefore(range.start) && !d.isAfter(range.end);
@@ -205,7 +212,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ? rangeTxs.where((tx) => tx.localDate == _selectedDate).toList()
         : rangeTxs;
 
-    final histData = historyAsync.valueOrNull;
+    final histData = historyAsync.valueOrNull ?? _cachedHist;
     final series = histData?.points ?? const <AccountDailyPoint>[];
     // 区间入/出账汇总仍严格按用户选中的自然范围过滤，不受日历补齐的邻月网格影响。
     final rangePoints = series.where((p) {
@@ -234,6 +241,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ref.invalidate(accountsSummaryProvider);
         ref.invalidate(accountDailyHistoryProvider);
         ref.invalidate(accountDetailTxProvider);
+        ref.invalidate(accountCalibrationsProvider(account.id));
       },
       child: ListView(
         padding: EdgeInsets.fromLTRB(
@@ -291,7 +299,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             currency: account.currency,
             baseCurrency: baseCurrency,
             privacyMode: privacy,
-            isLoading: historyAsync.isLoading && histData == null,
+            isLoading: historyAsync.isLoading || historyAsync.isRefreshing,
             onSelectDate: (date, isOtherMonth) {
               if (isOtherMonth) {
                 ref.read(accountDetailRangeProvider.notifier).state =
@@ -310,6 +318,17 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                 _onlySelectedDay = false;
               });
             },
+          ),
+          const SizedBox(height: 12),
+          AccountCalibrationCard(
+            calibrationsAsync: calibrationsAsync,
+            currency: account.currency,
+            privacyMode: privacy,
+            onCalibrate: () => showAccountFormSheet(
+              context,
+              editing: account,
+              focusCalibration: true,
+            ),
           ),
           const SizedBox(height: 12),
           OpticalSurfaceCard(
@@ -346,7 +365,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                if (txAsync.isLoading)
+                if (txAsync.isLoading && _cachedTxPage == null)
                   const OpticalSkeletonView(
                     preset: OpticalSkeletonPreset.listPage,
                     caption: '正在加载账户流水...',

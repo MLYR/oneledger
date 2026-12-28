@@ -23,13 +23,13 @@ class OverviewRepository {
   static const _defaultTtl = Duration(minutes: 10);
 
   String _trendsKey(DateRangeFilter range) =>
-      'overview:trends:${range.startYmd}:${range.endYmd}';
+      'overview:trends:${range.queryKey}';
 
   String _investKey(DateRangeFilter range) =>
-      'overview:invest:${range.startYmd}:${range.endYmd}';
+      'overview:invest:${range.queryKey}';
 
   String _expensesKey(DateRangeFilter range) =>
-      'overview:expenses:${range.startYmd}:${range.endYmd}';
+      'overview:expenses:${range.queryKey}';
 
   // --- 本地缓存读取（用于首帧秒开） ---
 
@@ -58,41 +58,50 @@ class OverviewRepository {
   }
 
   Future<DashboardTrendsData> fetchTrends(DateRangeFilter range) {
+    final query = range.isAll
+        ? <String, dynamic>{'range': 'all'}
+        : <String, dynamic>{
+            'range': 'all',
+            'start_date': range.startYmd,
+            'end_date': range.endYmd,
+          };
     return _fetchAndCache(
       cacheKey: _trendsKey(range),
       path: '/dashboard/trends',
-      query: <String, dynamic>{
-        'range': 'all',
-        'start_date': range.startYmd,
-        'end_date': range.endYmd,
-      },
+      query: query,
       parser: DashboardTrendsData.fromJson,
       fallbackMessage: '加载资产走势失败',
     );
   }
 
   Future<DashboardTrendsData> fetchInvestmentStats(DateRangeFilter range) {
+    final query = range.isAll
+        ? <String, dynamic>{'range': 'all'}
+        : <String, dynamic>{
+            'range': 'all',
+            'start_date': range.startYmd,
+            'end_date': range.endYmd,
+          };
     return _fetchAndCache(
       cacheKey: _investKey(range),
       path: '/dashboard/investment-stats',
-      query: <String, dynamic>{
-        'range': 'all',
-        'start_date': range.startYmd,
-        'end_date': range.endYmd,
-      },
+      query: query,
       parser: DashboardTrendsData.fromJson,
       fallbackMessage: '加载投资统计失败',
     );
   }
 
   Future<DashboardExpensesData> fetchExpenses(DateRangeFilter range) {
+    final query = range.isAll
+        ? <String, dynamic>{'range': 'all'}
+        : <String, dynamic>{
+            'start_date': range.startYmd,
+            'end_date': range.endYmd,
+          };
     return _fetchAndCache(
       cacheKey: _expensesKey(range),
       path: '/dashboard/expenses',
-      query: <String, dynamic>{
-        'start_date': range.startYmd,
-        'end_date': range.endYmd,
-      },
+      query: query,
       parser: DashboardExpensesData.fromJson,
       fallbackMessage: '加载收支统计失败',
     );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,23 +9,23 @@ import '../../../core/money/money_utils.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
+import '../../overview/overview_providers.dart';
 import '../account_models.dart';
 import '../account_providers.dart';
 
-/// 呼出新建 / 编辑 / 校准账户半屏弹窗。
-Future<bool> showAccountFormSheet(
+/// 呼出新建 / 编辑 / 校准账户半屏弹窗；返回 `'saved'` / `'deleted'` / `null`。
+Future<String?> showAccountFormSheet(
   BuildContext context, {
   AccountSummaryItem? editing,
   bool focusCalibration = false,
-}) async {
-  final saved = await showOpticalBottomSheet<bool>(
+}) {
+  return showOpticalBottomSheet<String>(
     context: context,
     builder: (_) => _AccountFormSheet(
       editing: editing,
       focusCalibration: focusCalibration,
     ),
   );
-  return saved == true;
 }
 
 class _AccountFormSheet extends ConsumerStatefulWidget {
@@ -53,12 +55,20 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _balanceCtrl;
   late final TextEditingController _creditLimitCtrl;
+  late final TextEditingController _calNoteCtrl;
   late String _accountType;
   late String _currency;
   bool _saving = false;
   String? _error;
 
   bool get _isEdit => widget.editing != null;
+
+  Decimal? get _parsedDiff {
+    final e = widget.editing;
+    if (e == null) return null;
+    final parsed = MoneyUtils.tryParse(_balanceCtrl.text);
+    return parsed == null ? null : parsed - e.currentBalance;
+  }
 
   @override
   void initState() {
@@ -69,12 +79,15 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
       text: e != null
           ? MoneyUtils.toApiString(e.currentBalance, maxFractionDigits: 2)
           : '0.00',
-    );
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
     _creditLimitCtrl = TextEditingController(
       text: e?.creditLimit != null
           ? MoneyUtils.toApiString(e!.creditLimit!, maxFractionDigits: 2)
           : '',
     );
+    _calNoteCtrl = TextEditingController();
     _accountType = e?.accountType ?? 'bank';
     _currency = e?.currency ?? 'CNY';
   }
@@ -84,6 +97,7 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
     _nameCtrl.dispose();
     _balanceCtrl.dispose();
     _creditLimitCtrl.dispose();
+    _calNoteCtrl.dispose();
     super.dispose();
   }
 
@@ -117,12 +131,15 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
       if (_isEdit) {
         final e = widget.editing!;
         final changedBalance = parsedBalance != e.currentBalance;
-        await repo.updateAccount(
-          e.id,
-          name: name,
-          creditLimit: parsedLimit,
-          calibratedBalance: changedBalance ? parsedBalance : null,
-        );
+        await repo.updateAccount(e.id, name: name, creditLimit: parsedLimit);
+        if (changedBalance) {
+          await repo.calibrateAccount(
+            e.id,
+            targetBalance: parsedBalance,
+            note: _calNoteCtrl.text.trim(),
+          );
+          ref.invalidate(accountCalibrationsProvider(e.id));
+        }
       } else {
         await repo.createAccount(
           name: name,
@@ -133,7 +150,8 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
         );
       }
       ref.invalidate(accountsSummaryProvider);
-      if (mounted) Navigator.of(context).pop(true);
+      unawaited(refreshOverviewAll(ref));
+      if (mounted) Navigator.of(context).pop('saved');
     } on ApiException catch (err) {
       if (mounted) setState(() => _error = err.message);
     } finally {
@@ -161,7 +179,34 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
           .read(accountRepositoryProvider)
           .updateAccount(e.id, isArchived: !e.isArchived);
       ref.invalidate(accountsSummaryProvider);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop('saved');
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _deleteArchived() async {
+    final e = widget.editing;
+    if (e == null || !e.isArchived) return;
+    final confirmed = await OpticalConfirmDialog.show(
+      context,
+      title: '永久删除已归档账户',
+      message: '确认永久删除「${e.name}」及其关联历史流水与校准记录？此操作不可撤销。',
+      confirmLabel: '永久删除',
+      destructive: true,
+    );
+    if (confirmed != 'confirmed' || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(accountRepositoryProvider).deleteAccountPermanently(e.id);
+      ref.invalidate(accountsSummaryProvider);
+      unawaited(refreshOverviewAll(ref));
+      if (mounted) Navigator.of(context).pop('deleted');
     } on ApiException catch (err) {
       if (mounted) setState(() => _error = err.message);
     } finally {
@@ -211,7 +256,7 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
                     ),
                   IconButton(
                     tooltip: '关闭',
-                    onPressed: () => Navigator.of(context).pop(false),
+                    onPressed: () => Navigator.of(context).pop(null),
                     icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                   ),
                 ],
@@ -275,6 +320,29 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
                 ),
                 style: theme.monoStyle(fontSize: 15),
               ),
+              if (_isEdit && (widget.focusCalibration || (_parsedDiff ?? Decimal.zero) != Decimal.zero)) ...[
+                const SizedBox(height: 10),
+                if (_parsedDiff != null && _parsedDiff != Decimal.zero)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: theme.primaryContainer.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '校准差额：${MoneyUtils.formatCurrency(_parsedDiff!, currency: _currency, showPlus: true)}（将写入校准记录）',
+                      style: theme.monoStyle(fontSize: 11.5, color: theme.primaryOnContainer),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _calNoteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '校准原因 / 备注（留痕审计）',
+                    hintText: '例如：对账发现遗漏手续费',
+                  ),
+                ),
+              ],
               if (_accountType == 'credit_card') ...[
                 const SizedBox(height: 12),
                 TextField(
@@ -300,6 +368,14 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
                       )
                     : Text(_isEdit ? '保存更改' : '创建账户'),
               ),
+              if (_isEdit && widget.editing!.isArchived) ...[
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  onPressed: _saving ? null : _deleteArchived,
+                  icon: Icon(LucideIcons.trash2, size: 15, color: theme.finance.danger),
+                  label: Text('永久删除该已归档账户', style: TextStyle(color: theme.finance.danger)),
+                ),
+              ],
             ],
           ),
         ),

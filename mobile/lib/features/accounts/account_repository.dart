@@ -87,6 +87,7 @@ class AccountRepository {
     Decimal? creditLimit,
     bool? isArchived,
     Decimal? calibratedBalance,
+    String? calibrationNote,
   }) async {
     await _guard(() async {
       final body = <String, dynamic>{};
@@ -100,6 +101,9 @@ class AccountRepository {
         body['calibrated_balance'] =
             MoneyUtils.toApiString(calibratedBalance, maxFractionDigits: 2);
       }
+      if (calibrationNote != null && calibrationNote.trim().isNotEmpty) {
+        body['calibration_note'] = calibrationNote.trim();
+      }
       await _dio.patch<Map<String, dynamic>>(
         '/accounts/$accountId',
         data: body,
@@ -108,11 +112,66 @@ class AccountRepository {
     }, fallback: '更新账户失败');
   }
 
+  /// 执行余额校准并强制持久化审计记录。
+  Future<AccountCalibrationItem> calibrateAccount(
+    String accountId, {
+    required Decimal targetBalance,
+    String? note,
+  }) async {
+    return _guard(() async {
+      final body = <String, dynamic>{
+        'target_balance':
+            MoneyUtils.toApiString(targetBalance, maxFractionDigits: 2),
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      };
+      final resp = await _dio.post<Map<String, dynamic>>(
+        '/accounts/$accountId/calibrate',
+        data: body,
+      );
+      await invalidateCaches();
+      final data = resp.data ?? const <String, dynamic>{};
+      final raw = data['calibration'];
+      return AccountCalibrationItem.fromJson(
+        raw is Map<String, dynamic> ? raw : const <String, dynamic>{},
+      );
+    }, fallback: '校准账户余额失败');
+  }
+
+  /// 拉取指定账户的余额校准历史记录（倒序）。
+  Future<List<AccountCalibrationItem>> fetchCalibrations(
+    String accountId, {
+    int limit = 50,
+  }) async {
+    return _guard(() async {
+      final resp = await _dio.get<Map<String, dynamic>>(
+        '/accounts/$accountId/calibrations',
+        queryParameters: <String, dynamic>{'limit': limit},
+      );
+      final raw = resp.data?['items'];
+      if (raw is! List) return const <AccountCalibrationItem>[];
+      return raw
+          .whereType<Map<String, dynamic>>()
+          .map(AccountCalibrationItem.fromJson)
+          .toList(growable: false);
+    }, fallback: '加载校准记录失败');
+  }
+
   Future<void> archiveAccount(String accountId) async {
     await _guard(() async {
       await _dio.delete<void>('/accounts/$accountId');
       await invalidateCaches();
     }, fallback: '归档账户失败');
+  }
+
+  /// 永久删除已归档账户（后端强校验 `is_archived=true` 及外部依赖）。
+  Future<void> deleteAccountPermanently(String accountId) async {
+    await _guard(() async {
+      await _dio.delete<void>(
+        '/accounts/$accountId',
+        queryParameters: const <String, dynamic>{'permanent': true},
+      );
+      await invalidateCaches();
+    }, fallback: '删除已归档账户失败');
   }
 
   Future<AccountReconcileResult> reconcileAccount(

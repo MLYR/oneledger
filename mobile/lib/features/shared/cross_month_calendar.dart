@@ -45,6 +45,7 @@ class CrossMonthCalendar extends StatefulWidget {
     this.minMonth,
     this.maxMonth,
     this.privacyMode = false,
+    this.isLoading = false,
     this.onSelectDate,
     this.onShiftMonth,
   });
@@ -57,6 +58,7 @@ class CrossMonthCalendar extends StatefulWidget {
   final DateTime? minMonth;
   final DateTime? maxMonth;
   final bool privacyMode;
+  final bool isLoading;
   final void Function(DateTime date, bool isOtherMonth)? onSelectDate;
   final ValueChanged<int>? onShiftMonth;
 
@@ -133,9 +135,29 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
               enabled: canPrev,
               onTap: () => _triggerShift(-1),
             ),
-            Text(
-              '${widget.year}年${widget.month}月',
-              style: theme.monoStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            AnimatedSwitcher(
+              duration:
+                  motionOff ? Duration.zero : const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: Offset(0.12 * _slideDir, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
+              child: Text(
+                '${widget.year}年${widget.month}月',
+                key: monthKey,
+                style: theme.monoStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
             _NavButton(
               icon: LucideIcons.chevronRight,
@@ -162,7 +184,26 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
               ),
           ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 3),
+        // 顶部 2px 静默进度条：非加载态卸载 LinearProgressIndicator 杜绝闲置帧耗电。
+        SizedBox(
+          height: 2,
+          child: AnimatedSwitcher(
+            duration:
+                motionOff ? Duration.zero : const Duration(milliseconds: 180),
+            child: widget.isLoading
+                ? ClipRRect(
+                    key: const ValueKey('cal_loading'),
+                    borderRadius: BorderRadius.circular(1),
+                    child: LinearProgressIndicator(
+                      backgroundColor: Colors.transparent,
+                      color: theme.primary,
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('cal_idle')),
+          ),
+        ),
+        const SizedBox(height: 4),
         GestureDetector(
           behavior: HitTestBehavior.translucent,
           onHorizontalDragEnd: (details) {
@@ -174,30 +215,45 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
             }
           },
           child: ClipRect(
-            child: AnimatedSwitcher(
-              duration: motionOff ? Duration.zero : const Duration(milliseconds: 240),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, anim) {
-                final incoming = child.key == monthKey;
-                final begin = incoming
-                    ? Offset(0.18 * _slideDir, 0)
-                    : Offset(-0.18 * _slideDir, 0);
-                return FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(begin: begin, end: Offset.zero)
-                        .animate(anim),
-                    child: child,
-                  ),
-                );
-              },
-              child: _buildMonthGrid(
-                key: monthKey,
-                theme: theme,
-                dimInk: dimInk,
-                refToday: refToday,
-                selected: selected,
+            child: AnimatedSize(
+              duration:
+                  motionOff ? Duration.zero : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: motionOff
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    ...previousChildren,
+                    ?currentChild,
+                  ],
+                ),
+                transitionBuilder: (child, anim) {
+                  final incoming = child.key == monthKey;
+                  final begin = incoming
+                      ? Offset(0.26 * _slideDir, 0)
+                      : Offset(-0.26 * _slideDir, 0);
+                  return FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(begin: begin, end: Offset.zero)
+                          .animate(anim),
+                      child: child,
+                    ),
+                  );
+                },
+                child: _buildMonthGrid(
+                  key: monthKey,
+                  theme: theme,
+                  dimInk: dimInk,
+                  refToday: refToday,
+                  selected: selected,
+                ),
               ),
             ),
           ),

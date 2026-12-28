@@ -28,13 +28,41 @@ void main() {
   group('DateRangeFilter', () {
     final today = DateTime(2026, 12, 26);
 
-    test('computes current month, last month, and custom swap', () {
-      expect(DateRangePreset.values.map((e) => e.label).toList(), ['本月', '上月', '自定义']);
+    test('computes all, today, yesterday, current month, last month, and custom swap', () {
+      expect(
+        DateRangePreset.defaultPresets.map((e) => e.label).toList(),
+        ['本月', '上月', '自定义'],
+      );
+      expect(
+        DateRangePreset.statsPresets.map((e) => e.label).toList(),
+        ['全部', '当日', '昨日', '本月', '上月', '自定义'],
+      );
       final thisMonth = DateRangeFilter.forCurrentMonth(today);
       expect(thisMonth.startYmd, '2026-12-01');
       expect(thisMonth.endYmd, '2026-12-26');
       expect(thisMonth.rangeLabel, '12-01~12-26');
       expect(thisMonth.daysInRange().length, 26);
+
+      final allRange = thisMonth.withPreset(DateRangePreset.all, now: today);
+      expect(allRange.isAll, isTrue);
+      expect(allRange.queryKey, 'all');
+      expect(allRange.rangeLabel, '全部历史');
+      // 全部模式下切月仅平移日历视图，不改变 queryKey 避免重复请求。
+      final allPrevMonth = allRange.shiftMonth(-1, today: today);
+      expect(allPrevMonth.isAll, isTrue);
+      expect(allPrevMonth.queryKey, 'all');
+      expect(allPrevMonth.calendarYear, 2026);
+      expect(allPrevMonth.calendarMonth, 11);
+
+      final todayRange = thisMonth.withPreset(DateRangePreset.today, now: today);
+      expect(todayRange.startYmd, '2026-12-26');
+      expect(todayRange.endYmd, '2026-12-26');
+      expect(todayRange.rangeLabel, '12-26');
+
+      final yesterdayRange = thisMonth.withPreset(DateRangePreset.yesterday, now: today);
+      expect(yesterdayRange.startYmd, '2026-12-25');
+      expect(yesterdayRange.endYmd, '2026-12-25');
+      expect(yesterdayRange.rangeLabel, '12-25');
 
       final lastMonth = thisMonth.withPreset(DateRangePreset.lastMonth, now: today);
       expect(lastMonth.startYmd, '2026-11-01');

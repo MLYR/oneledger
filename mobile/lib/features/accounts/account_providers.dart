@@ -59,3 +59,10 @@ final accountDetailTxProvider =
         end: query.end,
       );
 });
+
+/// 账户余额校准记录 Provider（倒序）。
+final accountCalibrationsProvider =
+    FutureProvider.family<List<AccountCalibrationItem>, String>(
+        (ref, accountId) {
+  return ref.watch(accountRepositoryProvider).fetchCalibrations(accountId);
+});

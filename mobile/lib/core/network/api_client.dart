@@ -5,7 +5,9 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/app_config.dart';
+import '../logging/app_logger.dart';
 import '../security/token_storage.dart';
+import 'api_exception.dart';
 
 /// 移动端请求头常量（与后端 `backend/app/api/v1/auth.py` 契约一致）。
 class ApiHeaders {
@@ -198,7 +200,87 @@ class AuthRefreshInterceptor extends Interceptor {
   }
 }
 
-/// 创建配置好鉴权单飞刷新与幂等键注入的 [Dio] 实例。
+/// 轻量网络诊断拦截器：记录慢请求与失败请求（绝不记录请求体明文、Token 或密钥）。
+class DiagnosticLogInterceptor extends Interceptor {
+  static const String _kStartTsKey = '_diagStartMs';
+  static const int _slowThresholdMs = 1500;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.extra[_kStartTsKey] = DateTime.now().millisecondsSinceEpoch;
+    handler.next(options);
+  }
+
+  @override
+  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+    final opts = response.requestOptions;
+    if (opts.extra['skipDiagnosticLog'] != true) {
+      final startMs = opts.extra[_kStartTsKey] as int?;
+      final elapsed = startMs != null
+          ? DateTime.now().millisecondsSinceEpoch - startMs
+          : 0;
+      if (elapsed >= _slowThresholdMs) {
+        final rid = response.headers.value('x-request-id');
+        AppLogger.instance.warning(
+          '慢请求 ${opts.method} ${opts.path} -> ${response.statusCode} (${elapsed}ms)',
+          category: 'http',
+          loggerName: 'mobile.dio',
+          requestId: rid,
+          context: <String, dynamic>{
+            'method': opts.method,
+            'path': opts.path,
+            'status_code': response.statusCode,
+            'duration_ms': elapsed,
+          },
+        );
+      }
+    }
+    handler.next(response);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    final opts = err.requestOptions;
+    if (opts.extra['skipDiagnosticLog'] != true &&
+        !opts.path.contains('/admin/logs/client')) {
+      final startMs = opts.extra[_kStartTsKey] as int?;
+      final elapsed = startMs != null
+          ? DateTime.now().millisecondsSinceEpoch - startMs
+          : 0;
+      final apiErr = ApiException.fromDio(err);
+      final status = apiErr.statusCode;
+      final ctx = <String, dynamic>{
+        'method': opts.method,
+        'path': opts.path,
+        'status_code': status,
+        'code': apiErr.code,
+        'duration_ms': elapsed,
+        'dio_type': err.type.name,
+      };
+      if (status != null && status >= 500) {
+        AppLogger.instance.error(
+          '接口异常 ${opts.method} ${opts.path} (HTTP $status): ${apiErr.message}',
+          category: 'http',
+          loggerName: 'mobile.dio',
+          requestId: apiErr.requestId,
+          context: ctx,
+          autoEnqueueUpload: true,
+        );
+      } else if (err.type != DioExceptionType.cancel) {
+        AppLogger.instance.warning(
+          '请求失败 ${opts.method} ${opts.path} (${status ?? err.type.name}): ${apiErr.message}',
+          category: 'http',
+          loggerName: 'mobile.dio',
+          requestId: apiErr.requestId,
+          context: ctx,
+        );
+      }
+    }
+    handler.next(err);
+  }
+}
+
+/// 创建配置好鉴权单飞刷新、幂等键与诊断日志拦截的 [Dio] 实例。
 Dio createApiDio({
   required TokenStorage tokenStorage,
   String? baseUrl,
@@ -226,6 +308,7 @@ Dio createApiDio({
 
   mainDio.interceptors.addAll([
     IdempotencyInterceptor(),
+    DiagnosticLogInterceptor(),
     AuthRefreshInterceptor(
       mainDio: mainDio,
       refreshDio: refreshDio,

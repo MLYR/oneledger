@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart';
 import '../database/outbox_sync_service.dart';
+import '../logging/app_logger.dart';
+import '../logging/client_log_reporter.dart';
 import '../network/api_client.dart';
 import '../security/biometric_service.dart';
 import '../security/token_storage.dart';
@@ -51,4 +53,20 @@ final outboxSyncServiceProvider = Provider<OutboxSyncService>((ref) {
 final pendingOutboxCountProvider = StreamProvider<int>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.watchPendingOutboxCount();
+});
+
+/// 移动端诊断日志自动补传与手动诊断包上传服务 Provider。
+final clientLogReporterProvider = Provider<ClientLogReporter>((ref) {
+  final reporter = ClientLogReporter(
+    dio: ref.watch(apiDioProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+    logger: AppLogger.instance,
+  );
+  AppLogger.instance.setOnPendingEnqueued(() {
+    reporter.flushPendingUploads();
+  });
+  ref.onDispose(() {
+    AppLogger.instance.setOnPendingEnqueued(null);
+  });
+  return reporter;
 });

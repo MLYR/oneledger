@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../logging/app_logger.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
 import 'app_database.dart';
@@ -62,13 +63,31 @@ class OutboxSyncService {
         } on DioException catch (e) {
           final apiError = ApiException.fromDio(e);
           await _database.markOutboxFailed(item.id, apiError.message);
+          AppLogger.instance.warning(
+            '离线账单补发失败（${item.endpoint}）：${apiError.message}',
+            category: 'client',
+            loggerName: 'mobile.outbox',
+            requestId: apiError.requestId,
+            context: <String, dynamic>{
+              'outbox_id': item.id,
+              'status_code': apiError.statusCode,
+              'is_network_error': apiError.isNetworkError,
+            },
+          );
           failed += 1;
           // 遇到断网/超时立即中断本轮循环，保留后续记录顺序待联网后重发。
           if (apiError.isNetworkError) {
             break;
           }
-        } catch (e) {
+        } catch (e, st) {
           await _database.markOutboxFailed(item.id, e.toString());
+          AppLogger.instance.error(
+            '离线账单补发异常（${item.endpoint}）：$e',
+            category: 'client',
+            loggerName: 'mobile.outbox',
+            error: e,
+            stackTrace: st,
+          );
           failed += 1;
         }
       }

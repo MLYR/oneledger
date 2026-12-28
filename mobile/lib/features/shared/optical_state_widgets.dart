@@ -8,13 +8,15 @@ import '../../ui/theme/optical_theme.dart';
 
 part 'optical_skeleton_view.dart';
 
-/// 将异步异常转换为面向用户的简短中文文案，避免暴露底层异常栈。
+/// 将异步异常转换为面向用户的简短中文文案；若带服务端 `requestId` 则附带短编号。
 String formatFriendlyError(
   Object err, {
   String fallback = '数据加载失败，请检查网络后重试',
 }) {
   if (err is ApiException && err.message.trim().isNotEmpty) {
-    return err.message.trim();
+    final msg = err.message.trim();
+    final rid = err.requestId?.trim();
+    return (rid != null && rid.isNotEmpty) ? '$msg（#$rid）' : msg;
   }
   return fallback;
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +26,8 @@ class AutoBookkeepingScreen extends ConsumerStatefulWidget {
 
 class _AutoBookkeepingScreenState extends ConsumerState<AutoBookkeepingScreen>
     with WidgetsBindingObserver {
+  final List<Timer> _resumeTimers = [];
+
   @override
   void initState() {
     super.initState();
@@ -32,6 +36,10 @@ class _AutoBookkeepingScreenState extends ConsumerState<AutoBookkeepingScreen>
 
   @override
   void dispose() {
+    for (final timer in _resumeTimers) {
+      timer.cancel();
+    }
+    _resumeTimers.clear();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -39,7 +47,24 @@ class _AutoBookkeepingScreenState extends ConsumerState<AutoBookkeepingScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(autoBookkeepingControllerProvider.notifier).refreshPermissions();
+      // 立即刷新一次并在 350ms / 900ms 延迟复检，兼容国产 ROM 返回设置页后的异步服务绑定。
+      final notifier = ref.read(autoBookkeepingControllerProvider.notifier);
+      unawaited(notifier.refreshPermissions());
+      for (final timer in _resumeTimers) {
+        timer.cancel();
+      }
+      _resumeTimers
+        ..clear()
+        ..add(
+          Timer(const Duration(milliseconds: 350), () {
+            if (mounted) unawaited(notifier.refreshPermissions());
+          }),
+        )
+        ..add(
+          Timer(const Duration(milliseconds: 900), () {
+            if (mounted) unawaited(notifier.refreshPermissions());
+          }),
+        );
     }
   }
 

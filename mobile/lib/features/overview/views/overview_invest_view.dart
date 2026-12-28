@@ -29,12 +29,15 @@ class OverviewInvestView extends ConsumerWidget {
     final selectedDate = ref.watch(selectedInvestDateProvider);
     final privacy = ref.watch(themeControllerProvider).privacyMode;
     final asyncData = ref.watch(investStatsProvider);
+    final data = asyncData.valueOrNull;
+    final isRefreshing = asyncData.isLoading || asyncData.isRefreshing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DateRangeBar(
           filter: range,
+          presets: DateRangePreset.statsPresets,
           onChanged: (next) {
             ref.read(investRangeProvider.notifier).state = next;
             if (selectedDate == null ||
@@ -43,14 +46,6 @@ class OverviewInvestView extends ConsumerWidget {
               ref.read(selectedInvestDateProvider.notifier).state = next.end;
             }
           },
-        ),
-        const SizedBox(height: 8),
-        TravelingGlassTabs(
-          compact: true,
-          labels: const ['日历统计', '曲线统计'],
-          selectedIndex: viewMode,
-          onSelected: (i) =>
-              ref.read(investViewModeProvider.notifier).state = i,
         ),
         const SizedBox(height: 8),
         SingleChildScrollView(
@@ -70,21 +65,23 @@ class OverviewInvestView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        asyncData.when(
-          loading: () => const OverviewStateBox.loading(message: '正在加载投资统计...'),
-          error: (err, _) => OverviewStateBox.error(
-            message: formatFriendlyError(err),
+        if (data == null && asyncData.isLoading)
+          const OverviewStateBox.loading(message: '正在加载投资统计...')
+        else if (data == null && asyncData.hasError)
+          OverviewStateBox.error(
+            message: formatFriendlyError(asyncData.error!),
             onRetry: () => ref.read(investStatsProvider.notifier).refresh(),
-          ),
-          data: (data) => _InvestBody(
+          )
+        else if (data != null)
+          _InvestBody(
             data: data,
             range: range,
             viewMode: viewMode,
             marketFilter: marketFilter,
             selectedDate: selectedDate,
             privacyMode: privacy,
+            isRefreshing: isRefreshing,
           ),
-        ),
       ],
     );
   }
@@ -98,6 +95,7 @@ class _InvestBody extends ConsumerWidget {
     required this.marketFilter,
     required this.selectedDate,
     required this.privacyMode,
+    required this.isRefreshing,
   });
 
   final DashboardTrendsData data;
@@ -106,6 +104,7 @@ class _InvestBody extends ConsumerWidget {
   final int marketFilter;
   final DateTime? selectedDate;
   final bool privacyMode;
+  final bool isRefreshing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -126,7 +125,13 @@ class _InvestBody extends ConsumerWidget {
           h.symbol.toUpperCase(): h.positionId!,
     };
     final ranked = data.holdingAttribution
-        .where((h) => matchesInvestMarket(h.assetClass, marketFilter))
+        .where(
+          (h) =>
+              matchesInvestMarket(h.assetClass, marketFilter) &&
+              (h.cumulativePnl != Decimal.zero ||
+                  h.winDays > 0 ||
+                  h.lossDays > 0),
+        )
         .toList(growable: false);
 
     return Column(
@@ -182,17 +187,27 @@ class _InvestBody extends ConsumerWidget {
               year: range.calendarYear,
               month: range.calendarMonth,
               selectedDate: activeDate,
+              maxMonth: DateTime.now(),
               privacyMode: privacyMode,
+              isLoading: isRefreshing,
               cells: _buildCalendarCells(points),
               onShiftMonth: (delta) {
-                ref.read(investRangeProvider.notifier).state =
-                    range.shiftMonth(delta);
+                final next = range.shiftMonth(delta);
+                ref.read(investRangeProvider.notifier).state = next;
+                if (!next.isAll) {
+                  ref.read(selectedInvestDateProvider.notifier).state =
+                      next.end;
+                }
               },
               onSelectDate: (date, isOtherMonth) {
                 ref.read(selectedInvestDateProvider.notifier).state = date;
                 if (isOtherMonth) {
-                  ref.read(investRangeProvider.notifier).state =
-                      DateRangeFilter.forMonth(date.year, date.month);
+                  ref.read(investRangeProvider.notifier).state = range.isAll
+                      ? range.copyWith(
+                          calendarYear: date.year,
+                          calendarMonth: date.month,
+                        )
+                      : DateRangeFilter.forMonth(date.year, date.month);
                 }
               },
             ),
@@ -237,6 +252,7 @@ class _InvestBody extends ConsumerWidget {
           items: ranked,
           baseCurrency: data.baseCurrency,
           privacyMode: privacyMode,
+          rangeLabel: range.rangeLabel,
         ),
       ],
     );

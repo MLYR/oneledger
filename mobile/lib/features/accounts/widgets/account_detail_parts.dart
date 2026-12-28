@@ -192,7 +192,7 @@ class AccountStatsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    if (isLoading) {
+    if (isLoading && series.isEmpty) {
       return const OpticalSkeletonView(
         preset: OpticalSkeletonPreset.inlineCard,
         caption: '正在加载每日统计...',
@@ -206,7 +206,9 @@ class AccountStatsCard extends StatelessWidget {
           month: range.calendarMonth,
           cells: _buildCells(),
           selectedDate: selectedDate,
+          maxMonth: DateTime.now(),
           privacyMode: privacyMode,
+          isLoading: isLoading,
           onSelectDate: onSelectDate,
           onShiftMonth: onShiftMonth,
         ),

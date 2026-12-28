@@ -1,4 +1,6 @@
 // 光学玻璃卡片与折叠信息条：焦点卡共享单层折射底材，普通列表零额外滤镜与纹理开销。
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../glass/optical_feature_lens.dart';
@@ -58,7 +60,8 @@ class OpticalSurfaceCard extends StatelessWidget {
     bool hero = false,
   }) {
     final theme = OpticalTheme.of(context);
-    final plain = OpticalTheme.plainSurfacesOf(context);
+    final plain = OpticalTheme.plainSurfacesOf(context) ||
+        OpticalTheme.isOverlayOf(context);
     if (plain) {
       return theme.cardInk(
         preferred,
@@ -86,19 +89,24 @@ class OpticalSurfaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final radius = borderRadius ?? theme.cardCornerRadius;
+    final isOverlay = OpticalTheme.isOverlayOf(context);
     final plain = OpticalTheme.plainSurfacesOf(context);
     final art = OpticalTheme.artworkOf(context, fallback: hasBackdropArtwork);
     final effectiveHero = heroHighlight || highlighted;
     final effectiveEmphasized = emphasized || highlighted;
     final feature =
         effectiveHero &&
+        !isOverlay &&
         !flat &&
         !plain &&
         OpticalTheme.platesOf(context) &&
         !theme.pureBlack;
+    // 弹窗与底部抽屉强制使用高不透明磨砂底面，防止低透明度滑条导致背页文字透出。
     final fill =
         backgroundColor ??
-        (feature && !art
+        (isOverlay
+            ? theme.surfaceFloating.withValues(alpha: theme.isDark ? 0.94 : 0.96)
+            : feature && !art
             ? theme.featureFill
             : theme.effectiveCardSurface(hasBackdropArtwork: art));
     final corners = BorderRadius.circular(radius);
@@ -122,15 +130,22 @@ class OpticalSurfaceCard extends StatelessWidget {
               ? theme.focusRing
               : plain
               ? theme.controlBorder
+              : isOverlay
+              ? theme.text.withValues(alpha: theme.isDark ? 0.16 : 0.12)
               : effectiveEmphasized
               ? theme.signal.withValues(alpha: .36)
               : theme.text.withValues(alpha: flat ? .07 : .115),
-          width: focused ? 2 : .8,
+          width: focused ? 2 : (isOverlay ? 1.0 : .8),
         ),
       ),
       child: ClipRRect(
         borderRadius: corners,
-        child: feature
+        child: isOverlay
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: ColoredBox(color: fill, child: content),
+              )
+            : feature
             ? OpticalFeatureLens(radius: radius, fill: fill, child: content)
             : ColoredBox(
                 color: plain ? Color.alphaBlend(fill, theme.surface) : fill,
@@ -138,6 +153,21 @@ class OpticalSurfaceCard extends StatelessWidget {
               ),
       ),
     );
+    if (isOverlay) {
+      card = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: corners,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: theme.isDark ? 0.42 : 0.16),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: card,
+      );
+    }
     if (breathing && theme.breathingRim && !OpticalTheme.motionOff(context)) {
       card = OpticalBreathingRim(
         isRunning: true,

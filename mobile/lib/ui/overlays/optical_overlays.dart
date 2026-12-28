@@ -37,6 +37,7 @@ Future<T?> showOpticalBottomSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: optical.isDark ? 0.62 : 0.44),
     builder: (sheetCtx) => OpticalTheme(
       data: optical,
       preferPlainSurfaces: plain,
@@ -46,6 +47,7 @@ Future<T?> showOpticalBottomSheet<T>({
       artworkVisible: artwork,
       backdropMode: backdropMode,
       wallpaperBlurSigma: wallpaperBlur,
+      isOverlay: true,
       child: builder(sheetCtx),
     ),
   );
@@ -61,15 +63,23 @@ Future<T?> showOpticalDialog<T>({
   final plates = OpticalTheme.platesOf(context);
   final frosted = OpticalTheme.frostedOf(context);
   final motionOff = OpticalTheme.motionOff(context);
+  final artwork = OpticalTheme.artworkOf(context);
+  final backdropMode = OpticalTheme.backdropModeOf(context);
+  final wallpaperBlur = OpticalTheme.wallpaperBlurOf(context);
   final triggerFocus = FocusManager.instance.primaryFocus;
   final result = await showDialog<T>(
     context: context,
+    barrierColor: Colors.black.withValues(alpha: optical.isDark ? 0.64 : 0.46),
     builder: (dialogCtx) => OpticalTheme(
       data: optical,
       preferPlainSurfaces: plain,
       plateTransmission: plates,
       frosted: frosted,
       reduceMotion: motionOff,
+      artworkVisible: artwork,
+      backdropMode: backdropMode,
+      wallpaperBlurSigma: wallpaperBlur,
+      isOverlay: true,
       child: OpticalDialogShell(child: builder(dialogCtx)),
     ),
   );

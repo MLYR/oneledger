@@ -48,6 +48,7 @@ class OpticalTheme extends InheritedWidget {
     this.reduceMotion = false,
     this.backdropMode = OpticalBackdropMode.tonal,
     this.wallpaperBlurSigma = 0.0,
+    this.isOverlay = false,
   });
 
   final OpticalThemeData data;
@@ -58,6 +59,14 @@ class OpticalTheme extends InheritedWidget {
   final bool reduceMotion;
   final OpticalBackdropMode backdropMode;
   final double wallpaperBlurSigma;
+  final bool isOverlay;
+
+  /// 当前子树是否位于模态弹窗或底部抽屉中（用于启用高不透明磨砂底面防止透字）。
+  static bool isOverlayOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<OpticalTheme>()
+          ?.isOverlay ??
+      false;
 
   static OpticalBackdropMode backdropModeOf(BuildContext context) =>
       context
@@ -129,5 +138,6 @@ class OpticalTheme extends InheritedWidget {
       oldWidget.frosted != frosted ||
       oldWidget.reduceMotion != reduceMotion ||
       oldWidget.backdropMode != backdropMode ||
-      oldWidget.wallpaperBlurSigma != wallpaperBlurSigma;
+      oldWidget.wallpaperBlurSigma != wallpaperBlurSigma ||
+      oldWidget.isOverlay != isOverlay;
 }

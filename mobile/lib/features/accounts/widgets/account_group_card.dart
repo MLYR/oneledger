@@ -22,6 +22,7 @@ class AccountGroupCard extends StatelessWidget {
     required this.onTransferOrRepay,
     required this.onViewPositions,
     required this.onCalibrate,
+    this.onDeleteArchived,
   });
 
   final String title;
@@ -33,6 +34,7 @@ class AccountGroupCard extends StatelessWidget {
   final ValueChanged<AccountSummaryItem> onTransferOrRepay;
   final ValueChanged<AccountSummaryItem> onViewPositions;
   final ValueChanged<AccountSummaryItem> onCalibrate;
+  final ValueChanged<AccountSummaryItem>? onDeleteArchived;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +75,9 @@ class AccountGroupCard extends StatelessWidget {
               onTransferOrRepay: () => onTransferOrRepay(items[i]),
               onViewPositions: () => onViewPositions(items[i]),
               onCalibrate: () => onCalibrate(items[i]),
+              onDeleteArchived: onDeleteArchived != null
+                  ? () => onDeleteArchived!(items[i])
+                  : null,
             ),
           ],
         ],
@@ -91,6 +96,7 @@ class _AccountRow extends StatelessWidget {
     required this.onTransferOrRepay,
     required this.onViewPositions,
     required this.onCalibrate,
+    this.onDeleteArchived,
   });
 
   final AccountSummaryItem item;
@@ -101,6 +107,7 @@ class _AccountRow extends StatelessWidget {
   final VoidCallback onTransferOrRepay;
   final VoidCallback onViewPositions;
   final VoidCallback onCalibrate;
+  final VoidCallback? onDeleteArchived;
 
   @override
   Widget build(BuildContext context) {
@@ -222,6 +229,13 @@ class _AccountRow extends StatelessWidget {
                     color: theme.textDim,
                     onTap: onCalibrate,
                   ),
+                  if (item.isArchived && onDeleteArchived != null)
+                    _InlineAction(
+                      icon: LucideIcons.trash2,
+                      label: '删除',
+                      color: theme.finance.danger,
+                      onTap: onDeleteArchived!,
+                    ),
                 ],
               ),
             ),

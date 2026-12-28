@@ -213,18 +213,20 @@ class _CatPill extends StatelessWidget {
   }
 }
 
-/// 投资统计「持仓盈亏排行」卡片。
+/// 投资统计「持仓盈亏排行」卡片（仅显示当前选定区间产生盈亏的持仓）。
 class InvestHoldingRankingCard extends ConsumerWidget {
   const InvestHoldingRankingCard({
     super.key,
     required this.items,
     required this.baseCurrency,
     required this.privacyMode,
+    this.rangeLabel,
   });
 
   final List<HoldingAttributionItem> items;
   final String baseCurrency;
   final bool privacyMode;
+  final String? rangeLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -236,7 +238,16 @@ class InvestHoldingRankingCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const OverviewSectionHeader(title: '持仓盈亏排行'),
+          Row(
+            children: [
+              const Expanded(child: OverviewSectionHeader(title: '持仓盈亏排行')),
+              if (rangeLabel != null && rangeLabel!.isNotEmpty)
+                Text(
+                  rangeLabel!,
+                  style: theme.monoStyle(fontSize: 10.5, color: dimInk),
+                ),
+            ],
+          ),
           const SizedBox(height: 8),
           if (items.isEmpty)
             Padding(

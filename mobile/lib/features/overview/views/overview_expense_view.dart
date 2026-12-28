@@ -31,12 +31,15 @@ class OverviewExpenseView extends ConsumerWidget {
     final selectedDate = ref.watch(selectedExpenseDateProvider);
     final privacy = ref.watch(themeControllerProvider).privacyMode;
     final asyncData = ref.watch(expenseStatsProvider);
+    final data = asyncData.valueOrNull;
+    final isRefreshing = asyncData.isLoading || asyncData.isRefreshing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DateRangeBar(
           filter: range,
+          presets: DateRangePreset.statsPresets,
           onChanged: (next) {
             ref.read(expenseRangeProvider.notifier).state = next;
             ref.read(expenseDrillCategoryProvider.notifier).state = null;
@@ -47,22 +50,16 @@ class OverviewExpenseView extends ConsumerWidget {
             }
           },
         ),
-        const SizedBox(height: 8),
-        TravelingGlassTabs(
-          compact: true,
-          labels: const ['日历统计', '曲线统计'],
-          selectedIndex: viewMode,
-          onSelected: (i) =>
-              ref.read(expenseViewModeProvider.notifier).state = i,
-        ),
         const SizedBox(height: 12),
-        asyncData.when(
-          loading: () => const OverviewStateBox.loading(message: '正在加载收支统计...'),
-          error: (err, _) => OverviewStateBox.error(
-            message: formatFriendlyError(err),
+        if (data == null && asyncData.isLoading)
+          const OverviewStateBox.loading(message: '正在加载收支统计...')
+        else if (data == null && asyncData.hasError)
+          OverviewStateBox.error(
+            message: formatFriendlyError(asyncData.error!),
             onRetry: () => ref.read(expenseStatsProvider.notifier).refresh(),
-          ),
-          data: (data) => _ExpenseBody(
+          )
+        else if (data != null)
+          _ExpenseBody(
             data: data,
             range: range,
             viewMode: viewMode,
@@ -70,8 +67,8 @@ class OverviewExpenseView extends ConsumerWidget {
             drillCategory: drillCategory,
             selectedDate: selectedDate,
             privacyMode: privacy,
+            isRefreshing: isRefreshing,
           ),
-        ),
       ],
     );
   }
@@ -86,6 +83,7 @@ class _ExpenseBody extends ConsumerWidget {
     required this.drillCategory,
     required this.selectedDate,
     required this.privacyMode,
+    required this.isRefreshing,
   });
 
   final DashboardExpensesData data;
@@ -95,6 +93,7 @@ class _ExpenseBody extends ConsumerWidget {
   final String? drillCategory;
   final DateTime? selectedDate;
   final bool privacyMode;
+  final bool isRefreshing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -166,19 +165,32 @@ class _ExpenseBody extends ConsumerWidget {
               year: range.calendarYear,
               month: range.calendarMonth,
               selectedDate: activeDate,
+              maxMonth: DateTime.now(),
               privacyMode: privacyMode,
+              isLoading: isRefreshing,
               cells: _buildCalendarCells(daily),
               onShiftMonth: (delta) {
-                ref.read(expenseRangeProvider.notifier).state =
-                    range.shiftMonth(delta);
-                ref.read(expenseDrillCategoryProvider.notifier).state = null;
+                final next = range.shiftMonth(delta);
+                ref.read(expenseRangeProvider.notifier).state = next;
+                if (!next.isAll) {
+                  ref.read(expenseDrillCategoryProvider.notifier).state = null;
+                  ref.read(selectedExpenseDateProvider.notifier).state =
+                      next.end;
+                }
               },
               onSelectDate: (date, isOtherMonth) {
                 ref.read(selectedExpenseDateProvider.notifier).state = date;
                 if (isOtherMonth) {
-                  ref.read(expenseRangeProvider.notifier).state =
-                      DateRangeFilter.forMonth(date.year, date.month);
-                  ref.read(expenseDrillCategoryProvider.notifier).state = null;
+                  ref.read(expenseRangeProvider.notifier).state = range.isAll
+                      ? range.copyWith(
+                          calendarYear: date.year,
+                          calendarMonth: date.month,
+                        )
+                      : DateRangeFilter.forMonth(date.year, date.month);
+                  if (!range.isAll) {
+                    ref.read(expenseDrillCategoryProvider.notifier).state =
+                        null;
+                  }
                 }
               },
             ),

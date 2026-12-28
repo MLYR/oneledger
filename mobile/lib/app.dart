@@ -22,6 +22,7 @@ import 'features/investments/position_detail_screen.dart';
 import 'features/settings/exchange_connections_screen.dart';
 import 'features/settings/ops_tools_screen.dart';
 import 'features/settings/preferences_screen.dart';
+import 'features/settings/system_logs_screen.dart';
 import 'features/settings/totp_manage_screen.dart';
 import 'features/update/app_update_screen.dart';
 import 'features/shell/app_shell.dart';
@@ -159,6 +160,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const OpsToolsScreen(),
       ),
       GoRoute(
+        path: '/settings/logs',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const SystemLogsScreen(),
+      ),
+      GoRoute(
         path: '/settings/update',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, _) => const AppUpdateScreen(),
@@ -226,6 +232,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
         ref.read(authControllerProvider.notifier).lockIfEnabled();
       } else if (auth.status == AuthStatus.authenticated) {
         unawaited(ref.read(outboxSyncServiceProvider).flushPending());
+        unawaited(ref.read(clientLogReporterProvider).flushPendingUploads());
       }
     }
   }
