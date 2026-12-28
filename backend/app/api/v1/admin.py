@@ -10,6 +10,7 @@ from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.db.models.user import User
 from app.services.backup import BACKUP_PREFIX, run_database_backup
+from app.services.system_logs import record_audit_event
 
 router = APIRouter(tags=["admin"])
 
@@ -39,11 +40,18 @@ class BackupFileItem(BaseModel):
     operation_id="runBackupNow",
 )
 async def trigger_backup_now(
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> BackupNowResponse:
     try:
         res = await run_database_backup()
     except FileNotFoundError as exc:
+        record_audit_event(
+            category="backup",
+            level="ERROR",
+            user_id=current_user.id,
+            logger_name="app.api.v1.admin",
+            message="手动数据库备份失败：缺少 pg_dump 工具",
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -53,6 +61,13 @@ async def trigger_backup_now(
             },
         ) from exc
     except Exception as exc:
+        record_audit_event(
+            category="backup",
+            level="ERROR",
+            user_id=current_user.id,
+            logger_name="app.api.v1.admin",
+            message=f"手动数据库备份失败：{exc}",
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={
@@ -62,6 +77,20 @@ async def trigger_backup_now(
             },
         ) from exc
 
+    record_audit_event(
+        category="backup",
+        level="INFO",
+        user_id=current_user.id,
+        logger_name="app.api.v1.admin",
+        message=f"手动数据库备份成功：{res.filename}",
+        context={
+            "filename": res.filename,
+            "size_bytes": res.size_bytes,
+            "encrypted": res.encrypted,
+            "pruned_count": res.pruned_count,
+            "remote_synced": res.remote_synced,
+        },
+    )
     return BackupNowResponse(
         filename=res.filename,
         size_bytes=res.size_bytes,

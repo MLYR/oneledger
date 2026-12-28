@@ -184,3 +184,21 @@ OneLedger/
 - **统一账户 (PM) 与合约净权益**：统一账户模式走 `papi.binance.com`，按官方 `actualEquity`（自动扣借币、不折减抵押率）整体计入「加密合约 / 统一账户 (`CRYPTO_FUTURES`)」；经典模式汇总 `fapi`/`dapi` 保证金余额（COIN-M 按币种现价折算 USD）。`/positions`、`/accounts/summary`、`/dashboard/today` 与 `net_worth_snapshots` 统一经 `services/exchange/aggregation.py` 融合，零重复计算。
 - **划转免疫每日盈亏与历史持久化**：每日合约盈亏从 `/papi/v1/um|cm/income`（或经典 `/fapi`/`/dapi`）仅统计 `REALIZED_PNL`、`FUNDING_FEE`、`COMMISSION`（明确排除 `TRANSFER` / `INTERNAL_TRANSFER`），叠加 `(当日未实现盈亏 - 昨日未实现盈亏)`，并入 `exchange_daily_pnl` 与 `net_worth_snapshots`。历史买卖成交（`exchange_futures_trades`）与资金流水（`exchange_futures_incomes`）采用 7 天切片回溯（首次成交 28 天、流水 30 天）+ 后续基于 `MAX(timestamp) - 5m` 增量 `ON CONFLICT DO NOTHING` 永久落库；CM 币本位 `userTrades` 仅按活跃合约 `symbol` 逐对拉取以避开 `-1102`，任一历史接口失败仅记 warning 不影响主持仓同步。
 - **调度与降级**：APScheduler 每 5 分钟自动同步（受全局 `market_refresh_mode="manual_only"` 及单连接 `auto_sync_enabled` 约束），复用 `MARKET_PROXY_URL`（支持单连接覆盖）；子钱包局部失败记 `partial` 保留成功项，全局失败记 `error` 保留历史持仓不清空。
+
+---
+
+## 7. 全栈日志与诊断闭环架构
+
+### 7.1 混合分层存储（零外部重型中间件）
+1. **Docker 容器层**：`postgres` / `api` / `web` 统一配置 `json-file` 日志轮转（`max-size: 10m`, `max-file: 3`），防止长期运行撑爆磁盘；`api` 容器挂载宿主机 `./logs:/logs`（`.gitignore` 排除 `logs/`）。
+2. **后端文件层**：`backend/app/core/logging.py` 统一接管 `app.*` / `uvicorn` / `apscheduler` / `httpx` 日志器，同时输出至 `stdout` 与 `/logs/api.jsonl`（单文件 `10MB` / 保留 14 天轮转，可经 `LOG_DIR` / `LOG_LEVEL` / `LOG_RETENTION_DAYS` 覆盖），解决默认 uvicorn 吞掉业务 `INFO` 的问题。
+3. **后端数据库层**：PostgreSQL 新增轻量表 `system_logs`（默认保留 `LOG_DB_RETENTION_DAYS=30` 天，随每日定时任务清理）。仅入库 `WARNING`/`ERROR`/`CRITICAL`、定时任务执行台账、慢请求（`>1500ms`）、安全与运维审计、外部行情/交易所/AI 失败降级及客户端上报；普通 `GET 200` 与 `/api/v1/health` 不入库。写库通过独立会话且异常降级至文件，绝不阻塞或污染业务事务。
+
+### 7.2 全链路追踪、在线临时 DEBUG 与脱敏红线
+- **Request ID 透传**：HTTP 请求中间件为每次请求生成或透传 12 位 `X-Request-Id` 并注入 `contextvars`，附加至响应头、全部后端日志及统一错误响应体 `error.request_id`；Web 与移动端报错界面展示可复制短 `#request_id`。
+- **在线临时 DEBUG**：`POST /api/v1/admin/logs/debug-mode` 支持免重启容器临时开启 `app` 级别 `DEBUG`（默认 30 分钟、上限 120 分钟），到期后自动惰性/定时回落至默认级别并记录审计日志。
+- **强制脱敏过滤器**：`RedactingFilter` 在写入 stdout、JSONL 文件与数据库三路出口前强制打码 `password`、`api_key`、`api_secret`、`totp_secret`、`shortcut_token`、`APP_ENCRYPTION_KEY`、`jwt_secret_key`、`refresh_token`、`access_token`、`Authorization`、`Cookie`、`passphrase` 等键名及 Bearer/JWT 凭据片段。
+
+### 7.3 客户端采集与未读错误提醒
+- **Flutter 移动端**：`main.dart` 接入 `FlutterError.onError` / `PlatformDispatcher.instance.onError` / `runZonedGuarded`，`Dio` 增加轻量 `DiagnosticLogInterceptor`，并覆盖 Outbox 离线补发、自动记账与自托管应用更新关键节点。本机落盘双文件轮转日志（共上限 `2MB`）；未捕获崩溃与严重错误进入离线队列、联网后自动静默上报至 `POST /api/v1/admin/logs/client`；设置页「系统诊断与日志」提供服务端日志 + 本机日志双 Tab（支持复制、一键上传近 200 条）。
+- **Web 端**：`error.tsx` 与全局 `window.error`/`unhandledrejection` 去重节流后静默上报至 `/api/v1/admin/logs/client`；顶栏设置图标与移动端设置页基于用户级已读游标 `users.logs_acknowledged_at` 展示近 24h 未读错误红点，打开日志页可一键标为已读（零批量行锁）。

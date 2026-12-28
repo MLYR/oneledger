@@ -126,23 +126,46 @@ def build_daily_series_and_habits(
     ExpenseHabitInsights,
     list[RecentTxItem],
 ]:
-    # 仅截断至 today_local 生成逐日序列，并按已过去天数计算日均消费与工作日/周末对比。
+    # 仅截断至 today_local 生成逐日序列；超过 5 年的 all 区间仅保留有流水日与近 365 天防响应膨胀。
     daily_series: list[DailyExpensePoint] = []
     series_end = min(range_end, today_local)
-    cur_d = range_start
-    while cur_d <= series_end:
-        d_exp = daily_exp.get(cur_d, ZERO).quantize(MONEY_QUANT)
-        d_inc = daily_inc.get(cur_d, ZERO).quantize(MONEY_QUANT)
-        daily_series.append(
-            DailyExpensePoint(
-                date=cur_d,
-                amount=d_exp,
-                income_amount=d_inc,
-                net_amount=(d_inc - d_exp).quantize(MONEY_QUANT),
-                tx_count=daily_cnt.get(cur_d, 0),
-            )
+    if (series_end - range_start).days > 1825:
+        recent_start = series_end - timedelta(days=364)
+        all_days = sorted(
+            {
+                d
+                for d in (set(daily_exp.keys()) | set(daily_inc.keys()) | set(daily_cnt.keys()))
+                if range_start <= d <= series_end
+            }
+            | {recent_start + timedelta(days=i) for i in range(365)}
         )
-        cur_d += timedelta(days=1)
+        for cur_d in all_days:
+            d_exp = daily_exp.get(cur_d, ZERO).quantize(MONEY_QUANT)
+            d_inc = daily_inc.get(cur_d, ZERO).quantize(MONEY_QUANT)
+            daily_series.append(
+                DailyExpensePoint(
+                    date=cur_d,
+                    amount=d_exp,
+                    income_amount=d_inc,
+                    net_amount=(d_inc - d_exp).quantize(MONEY_QUANT),
+                    tx_count=daily_cnt.get(cur_d, 0),
+                )
+            )
+    else:
+        cur_d = range_start
+        while cur_d <= series_end:
+            d_exp = daily_exp.get(cur_d, ZERO).quantize(MONEY_QUANT)
+            d_inc = daily_inc.get(cur_d, ZERO).quantize(MONEY_QUANT)
+            daily_series.append(
+                DailyExpensePoint(
+                    date=cur_d,
+                    amount=d_exp,
+                    income_amount=d_inc,
+                    net_amount=(d_inc - d_exp).quantize(MONEY_QUANT),
+                    tx_count=daily_cnt.get(cur_d, 0),
+                )
+            )
+            cur_d += timedelta(days=1)
 
     max_expense_date: date | None = None
     max_expense_amount = ZERO

@@ -12,10 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.api.v1.budgets import _month_bounds
 from app.api.v1.investments import list_positions
-from app.db.models.ledger import Account, Transaction
+from app.db.models.ledger import Account, AccountCalibration, Transaction
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.ledger import (
+    AccountCalibrateResponse,
+    AccountCalibrationCreate,
+    AccountCalibrationListResponse,
+    AccountCalibrationOut,
     AccountCreate,
     AccountDailyHistoryResponse,
     AccountGroup,
@@ -26,6 +30,11 @@ from app.schemas.ledger import (
     AccountUpdate,
 )
 from app.services.account_history import build_account_daily_history
+from app.services.account_maintenance import (
+    apply_account_calibration,
+    permanently_delete_archived_account,
+    record_reconcile_calibration,
+)
 from app.services.exchange.aggregation import get_user_futures_aggregate
 from app.services.ledger import reconcile_account
 from app.services.snapshot import (
@@ -288,24 +297,111 @@ async def update_account(
     if payload.sort_order is not None:
         acc.sort_order = payload.sort_order
     if payload.calibrated_balance is not None:
-        target = payload.calibrated_balance.quantize(Decimal("0.01"))
-        delta = target - Decimal(acc.current_balance)
-        acc.initial_balance = (Decimal(acc.initial_balance) + delta).quantize(Decimal("0.01"))
-        acc.current_balance = target
+        # 兼容旧 PATCH 校准入口，同步写入审计记录杜绝静默修改余额。
+        await apply_account_calibration(
+            db,
+            acc=acc,
+            target_balance=payload.calibrated_balance,
+            source="manual",
+            note=payload.calibration_note or "账户编辑余额校准",
+            require_change=False,
+        )
     await db.commit()
     await db.refresh(acc)
     return AccountOut.model_validate(acc)
 
 
-# 账户删除采用软归档（is_archived=True），保留历史流水与快照完整性。
+# 独立余额校准接口：强校验存在差额并持久化审计日志。
+@router.post(
+    "/{account_id}/calibrate",
+    response_model=AccountCalibrateResponse,
+    operation_id="calibrateAccount",
+)
+async def calibrate_account(
+    account_id: uuid.UUID,
+    payload: AccountCalibrationCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AccountCalibrateResponse:
+    acc = await db.scalar(
+        select(Account)
+        .where(Account.id == account_id, Account.user_id == current_user.id)
+        .with_for_update()
+    )
+    if not acc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "ACCOUNT_NOT_FOUND", "message": "账户不存在", "details": {}},
+        )
+    record = await apply_account_calibration(
+        db,
+        acc=acc,
+        target_balance=payload.target_balance,
+        source="manual",
+        note=payload.note,
+        require_change=True,
+    )
+    await db.commit()
+    await db.refresh(acc)
+    assert record is not None
+    await db.refresh(record)
+    return AccountCalibrateResponse(
+        account=AccountOut.model_validate(acc),
+        calibration=AccountCalibrationOut.model_validate(record),
+    )
+
+
+# 查询指定账户的余额校准历史记录（按校准时间倒序）。
+@router.get(
+    "/{account_id}/calibrations",
+    response_model=AccountCalibrationListResponse,
+    operation_id="listAccountCalibrations",
+)
+async def list_account_calibrations(
+    account_id: uuid.UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AccountCalibrationListResponse:
+    acc = await db.scalar(
+        select(Account.id).where(Account.id == account_id, Account.user_id == current_user.id)
+    )
+    if acc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "ACCOUNT_NOT_FOUND", "message": "账户不存在", "details": {}},
+        )
+    rows = (
+        await db.execute(
+            select(AccountCalibration)
+            .where(
+                AccountCalibration.account_id == account_id,
+                AccountCalibration.user_id == current_user.id,
+            )
+            .order_by(AccountCalibration.calibrated_at.desc())
+            .limit(limit)
+        )
+    ).scalars().all()
+    return AccountCalibrationListResponse(
+        items=[AccountCalibrationOut.model_validate(r) for r in rows]
+    )
+
+
+# 账户删除：默认软归档；permanent=true 仅允许删除已归档账户并校验外部依赖。
 @router.delete(
     "/{account_id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="archiveAccount"
 )
 async def archive_account(
     account_id: uuid.UUID,
+    permanent: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
+    if permanent:
+        await permanently_delete_archived_account(
+            db, user_id=current_user.id, account_id=account_id
+        )
+        return
     acc = await db.scalar(
         select(Account).where(Account.id == account_id, Account.user_id == current_user.id)
     )
@@ -318,7 +414,7 @@ async def archive_account(
     await db.commit()
 
 
-# 重算期初余额与全部流水合计，对比 current_balance；auto_fix=True 时自动修正差异。
+# 重算期初余额与全部流水合计，对比 current_balance；auto_fix=True 时自动修正差异并留痕。
 @router.post(
     "/{account_id}/reconcile",
     response_model=AccountReconcileResponse,
@@ -334,6 +430,16 @@ async def reconcile_account_endpoint(
         db, current_user.id, account_id, auto_fix=auto_fix
     )
     diff = (computed - recorded).quantize(Decimal("0.01"))
+    if auto_fix and fixed and diff != Decimal("0.00"):
+        await record_reconcile_calibration(
+            db,
+            user_id=current_user.id,
+            account_id=account_id,
+            recorded_balance=recorded,
+            computed_balance=computed,
+            diff=diff,
+        )
+        await db.commit()
     return AccountReconcileResponse(
         account_id=account_id,
         recorded_balance=recorded,

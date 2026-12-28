@@ -2,7 +2,7 @@
 
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -677,6 +677,7 @@ async def get_dashboard_expenses(
     month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    range_key: Literal["all"] | None = Query(default=None, alias="range"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardExpensesResponse:
@@ -686,6 +687,7 @@ async def get_dashboard_expenses(
         month=month,
         start_date=start_date,
         end_date=end_date,
+        range_key=range_key,
     )
 
 

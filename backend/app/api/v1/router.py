@@ -15,6 +15,7 @@ from app.api.v1 import (
     health,
     imports,
     investments,
+    logs,
     market,
     qdii,
     settings,
@@ -38,3 +39,4 @@ api_router.include_router(exchanges.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(app_releases.router)
 api_router.include_router(admin.router)
+api_router.include_router(logs.router)

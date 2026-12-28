@@ -41,6 +41,7 @@ class AccountUpdate(BaseModel):
     is_archived: bool | None = None
     sort_order: int | None = None
     calibrated_balance: Decimal | None = None
+    calibration_note: str | None = Field(default=None, max_length=500)
 
 
 class AccountOut(BaseModel):
@@ -56,6 +57,34 @@ class AccountOut(BaseModel):
     is_archived: bool
     sort_order: int
     created_at: datetime
+
+
+class AccountCalibrationCreate(BaseModel):
+    target_balance: Decimal
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AccountCalibrationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    account_id: uuid.UUID
+    previous_balance: DecimalStr
+    new_balance: DecimalStr
+    delta: DecimalStr
+    currency: str
+    source: str
+    note: str | None
+    calibrated_at: datetime
+
+
+class AccountCalibrateResponse(BaseModel):
+    account: AccountOut
+    calibration: AccountCalibrationOut
+
+
+class AccountCalibrationListResponse(BaseModel):
+    items: list[AccountCalibrationOut] = Field(default_factory=list)
 
 
 class AccountReconcileResponse(BaseModel):

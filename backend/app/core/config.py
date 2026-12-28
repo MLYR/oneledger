@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     backup_dir: str = "/backups"
     mobile_releases_dir: str = "/releases"
     backup_retention_days: int = 30
+
+    # 系统日志与诊断配置（JSONL 轮转文件 + PostgreSQL 关键日志表）。
+    log_dir: str = "/logs"
+    log_level: str = "INFO"
+    log_file_max_bytes: int = 10 * 1024 * 1024
+    log_file_retention_days: int = 14
+    log_db_retention_days: int = 30
+    log_slow_request_ms: int = 1500
     backup_encryption_passphrase: str | None = None
     backup_remote_enabled: bool = False
     backup_remote_provider: str = "s3"  # 可选值：s3 | webdav

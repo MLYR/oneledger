@@ -368,8 +368,13 @@ def compute_period_analytics(
             out.append({**row, "win_rate_pct": wr})
         return out
 
+    # 仅保留当前选定区间内实际产生盈亏变动的持仓，避免休市零盈亏持仓混入排行。
     holding_ranking = sorted(
-        holding_map.values(),
+        (
+            h
+            for h in holding_map.values()
+            if h["cumulative_pnl"] != ZERO or h["win_days"] > 0 or h["loss_days"] > 0
+        ),
         key=lambda h: h["cumulative_pnl"],
         reverse=True,
     )

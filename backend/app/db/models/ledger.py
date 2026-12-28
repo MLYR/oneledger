@@ -308,3 +308,56 @@ class RecurringRule(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(),
         comment="创建时间（UTC TIMESTAMPTZ）",
     )
+
+
+class AccountCalibration(Base):
+    """账户余额校准审计记录表：留存每次手动校准与自动对账修正的前后余额及备注。"""
+
+    __tablename__ = "account_calibrations"
+    __table_args__ = (
+        Index("idx_account_calibrations_acc_time", "account_id", text("calibrated_at DESC")),
+        Index("idx_account_calibrations_user", "user_id", text("calibrated_at DESC")),
+        {
+            "comment": (
+                "账户余额校准审计记录表：持久化每次手动余额校准与自动对账修正前后的余额、"
+                "差额、来源与备注，防止静默篡改账本余额"
+            )
+        },
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"),
+        comment="校准记录主键UUID",
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False,
+        comment="所属用户ID，外键关联users.id（级联删除）",
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False,
+        comment="关联资金账户ID，外键关联accounts.id（级联删除）",
+    )
+    previous_balance: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, comment="校准前账户余额NUMERIC(18,2)",
+    )
+    new_balance: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, comment="校准后目标余额NUMERIC(18,2)",
+    )
+    delta: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False,
+        comment="本次校准差额NUMERIC(18,2)，等于new_balance减previous_balance",
+    )
+    currency: Mapped[str] = mapped_column(
+        String(10), nullable=False, comment="账户币种代码（如CNY/USD/HKD/USDT）",
+    )
+    source: Mapped[str] = mapped_column(
+        String(24), nullable=False, server_default=text("'manual'"),
+        comment="校准来源：manual手动校准/reconcile_fix自动对账修正",
+    )
+    note: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="校准原因或说明备注",
+    )
+    calibrated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+        comment="校准发生时间（UTC TIMESTAMPTZ）",
+    )

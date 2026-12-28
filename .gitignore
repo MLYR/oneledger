@@ -52,5 +52,6 @@ frontend/.eslintcache
 *.tsbuildinfo
 
 # Logs
+logs/
 *.log
 npm-debug.log*

@@ -7,19 +7,20 @@
 > - 所有时间戳统一使用 `TIMESTAMPTZ`（UTC 存储，按用户 `timezone` 展示与日切）
 >
 > 备注落库约定：
-> - 迁移脚本 `0005_chinese_table_and_column_comments.py`（Revision ID：`0005_chinese_comments`，限长 `<= 32` 字符以适配 `alembic_version.version_num`）通过 PostgreSQL `COMMENT ON TABLE` / `COMMENT ON COLUMN` 将全部 **20 张核心表**与 **262 个物理列**的中文备注写入数据库系统目录，不调用 `alter_column`，不改动任何列类型、默认值、约束或索引。
-> - 回滚（`downgrade()`）将全部表与字段备注置为 `NULL`，支持 100% 无损可逆回滚。
-> - `backend/tests/test_health_and_schema.py` 中的 `test_orm_and_migration_0005_chinese_comments_complete` 强制校验 SQLAlchemy ORM `comment` 与 `0005` 迁移脚本 100% 一致。
+> - 迁移脚本 `0005_chinese_table_and_column_comments.py`（Revision ID：`0005_chinese_comments`，限长 `<= 32` 字符以适配 `alembic_version.version_num`）为前 **20 张核心表**与 **262 个物理列**写入 PostgreSQL 中文 `COMMENT`；后续新增迁移（`0006_system_logs` 新增 `system_logs` 与 `users.logs_acknowledged_at`，`0007_account_calibrations` 新增 `account_calibrations`）同步在迁移中落库表/列中文备注，使全部 **22 张核心表**具备完整中文备注。
+> - 回滚（`downgrade()`）可 100% 无损可逆回滚。
+> - `backend/tests/test_health_and_schema.py` 强制校验 SQLAlchemy ORM `comment` 与迁移脚本中文备注 100% 一致。
 
 ---
 
-## 0. 20 张核心表中文表名总览
+## 0. 22 张核心表中文表名总览
 
 | 物理表名 | 中文表名 | 所属域 | 核心用途 |
 | :--- | :--- | :--- | :--- |
 | `users` | 用户表 | 用户与安全配置 | 存储管理员账号、认证密钥、主币种、主时区及界面与AI配置偏好 |
 | `refresh_tokens` | 刷新令牌表 | 用户与安全配置 | 存储Web与移动端长效登录会话令牌哈希、过期与吊销时间 |
 | `accounts` | 资金账户表 | 统一账户与消费记账 | 统一管理现金、银行卡、支付宝、微信、信用卡、券商及交易所资金账户 |
+| `account_calibrations` | 账户余额校准审计记录表 | 统一账户与消费记账 | 持久化每次手动余额校准与自动对账修正前后的余额、差额、来源与备注 |
 | `categories` | 收支分类表 | 统一账户与消费记账 | 维护支持两级父子层级的日常支出与收入分类树 |
 | `transactions` | 日常收支与转账流水表 | 统一账户与消费记账 | 记录消费、收入、跨币种转账及导入去重与幂等凭据 |
 | `budgets` | 月度预算表 | 统一账户与消费记账 | 按自然月配置全局总预算或指定分类预算上限 |
@@ -37,6 +38,7 @@
 | `exchange_daily_pnl` | 交易所每日权益与合约盈亏快照表 | 交易所同步与合约 | 按日汇总实际权益、已实现/未实现盈亏、资金费与手续费 |
 | `exchange_futures_trades` | 交易所合约历史成交明细表 | 交易所同步与合约 | 持久化逐笔开平仓成交价、数量、已实现盈亏与手续费 |
 | `exchange_futures_incomes` | 交易所合约资金流水与费用明细表 | 交易所同步与合约 | 持久化已实现盈亏、资金费率、手续费及划转等损益流水 |
+| `system_logs` | 系统日志与诊断事件表 | 系统日志与诊断 | 持久化服务端异常堆栈、定时任务台账、安全运维审计、外部依赖降级与客户端上报诊断事件 |
 
 ---
 
@@ -57,6 +59,7 @@ CREATE TABLE users (
     ai_config_enc       JSONB,                                      -- AI记账配置JSON（含base_url、AES-GCM加密api_key_enc与文本/视觉模型名）
     ui_preferences      JSONB NOT NULL DEFAULT '{"theme":"linear","color_mode":"dark","pnl_color_scheme":"cn","market_refresh_mode":"auto"}'::jsonb, -- 界面偏好JSON（theme、color_mode、pnl_color_scheme及market_refresh_mode）
     shortcut_token_hash TEXT,                                       -- 快捷记账Webhook专用令牌SHA-256哈希
+    logs_acknowledged_at TIMESTAMPTZ,                               -- 用户最近一次确认系统错误日志已读的时间（UTC TIMESTAMPTZ）
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),         -- 创建时间（UTC TIMESTAMPTZ）
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()          -- 最后更新时间（UTC TIMESTAMPTZ）
 );
@@ -163,6 +166,22 @@ CREATE TABLE recurring_rules (
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,                  -- 规则是否启用
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()              -- 创建时间（UTC TIMESTAMPTZ）
 );
+
+-- 账户余额校准审计记录表：持久化每次手动余额校准与自动对账修正前后的余额、差额、来源与备注
+CREATE TABLE account_calibrations (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),    -- 校准记录主键UUID
+    user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, -- 所属用户ID，外键关联users.id（级联删除）
+    account_id       UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, -- 关联资金账户ID，外键关联accounts.id（级联删除）
+    previous_balance NUMERIC(18, 2) NOT NULL,                       -- 校准前账户余额NUMERIC(18,2)
+    new_balance      NUMERIC(18, 2) NOT NULL,                       -- 校准后目标余额NUMERIC(18,2)
+    delta            NUMERIC(18, 2) NOT NULL,                       -- 本次校准差额NUMERIC(18,2)，等于new_balance减previous_balance
+    currency         VARCHAR(10) NOT NULL,                          -- 账户币种代码（如CNY/USD/HKD/USDT）
+    source           VARCHAR(24) NOT NULL DEFAULT 'manual',         -- 校准来源：manual手动校准/reconcile_fix自动对账修正
+    note             TEXT,                                          -- 校准原因或说明备注
+    calibrated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()             -- 校准发生时间（UTC TIMESTAMPTZ）
+);
+CREATE INDEX idx_account_calibrations_acc_time ON account_calibrations(account_id, calibrated_at DESC);
+CREATE INDEX idx_account_calibrations_user ON account_calibrations(user_id, calibrated_at DESC);
 ```
 
 ---
@@ -447,7 +466,32 @@ CREATE INDEX idx_ex_daily_pnl_user_date ON exchange_daily_pnl(user_id, trade_dat
 
 ---
 
-## 6. 数据一致性约束
+## 6. 系统日志与诊断域
+
+```sql
+-- 系统日志与诊断事件表：持久化服务端异常堆栈、定时任务台账、安全运维审计、外部依赖降级与客户端上报诊断事件
+CREATE TABLE system_logs (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),         -- 系统日志主键UUID
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),                 -- 日志产生时间（UTC TIMESTAMPTZ）
+    level       VARCHAR(16) NOT NULL,                               -- 日志级别：DEBUG/INFO/WARNING/ERROR/CRITICAL
+    source      VARCHAR(16) NOT NULL,                               -- 日志来源端：backend后端/scheduler定时任务/web网页端/mobile移动端
+    category    VARCHAR(32) NOT NULL,                               -- 日志业务分类：http/exception/job/security/market/exchange/ai/backup/client
+    logger_name VARCHAR(128) NOT NULL DEFAULT '',                   -- 产生日志的模块或记录器名称
+    request_id  VARCHAR(64),                                        -- 关联HTTP全链路追踪ID，用于串联前后端现场
+    user_id     UUID REFERENCES users(id) ON DELETE SET NULL,       -- 关联触发用户ID，外键关联users.id（删除时置空）
+    message     TEXT NOT NULL,                                      -- 脱敏后的日志摘要正文
+    context     JSONB NOT NULL DEFAULT '{}'::jsonb,                 -- 脱敏后的结构化上下文JSON（路径、状态码、耗时毫秒、任务条数、客户端版本等）
+    traceback   TEXT                                                -- 脱敏后的异常堆栈或错误详情，仅异常时写入
+);
+CREATE INDEX idx_system_logs_created_at ON system_logs(created_at DESC);
+CREATE INDEX idx_system_logs_level_created ON system_logs(level, created_at DESC);
+CREATE INDEX idx_system_logs_source_cat_created ON system_logs(source, category, created_at DESC);
+CREATE INDEX idx_system_logs_request_id ON system_logs(request_id);
+```
+
+---
+
+## 7. 数据一致性约束
 
 1. **余额原子维护**：每次新增、编辑或删除 `transactions` 记录，必须在同一个数据库事务内同步增减 `accounts.current_balance`（并加 `SELECT ... FOR UPDATE` 行锁）。
 2. **持仓重放可校验**：`positions` 表为当前持仓加速视图；任意修改历史 `investment_transactions` 时，后端按 `occurred_at ASC` 顺序重放该 `(user_id, account_id, asset_id)` 的全部事件，重新计算精确的 `quantity`、`avg_cost`、`avg_cost_fx`、`realized_pnl` 与 `dividend_total`，杜绝账实不符。

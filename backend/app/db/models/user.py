@@ -77,6 +77,11 @@ class User(Base):
         nullable=True,
         comment="快捷记账Webhook专用令牌SHA-256哈希",
     )
+    logs_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="用户最近一次确认系统错误日志已读的时间（UTC TIMESTAMPTZ）",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

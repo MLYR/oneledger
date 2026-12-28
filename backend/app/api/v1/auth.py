@@ -39,6 +39,7 @@ from app.schemas.auth import (
     UserBrief,
 )
 from app.services.ledger import seed_default_categories
+from app.services.system_logs import record_audit_event
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -210,6 +211,16 @@ async def login(
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user or not verify_password(payload.password, user.password_hash):
+        record_audit_event(
+            category="security",
+            level="WARNING",
+            logger_name="app.api.v1.auth",
+            message=f"账号登录失败（邮箱或密码错误）：{email}",
+            context={
+                "email": email,
+                "client_type": "mobile" if _is_mobile_client(x_client_type) else "web",
+            },
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_CREDENTIALS", "message": "邮箱或密码错误", "details": {}},
@@ -219,12 +230,28 @@ async def login(
     if user.totp_enabled and user.totp_secret_enc:
         if not is_mobile and _has_valid_totp_trust(totp_trust_cookie, user):
             _set_totp_trust_cookie(response, user)
+            record_audit_event(
+                category="security",
+                level="INFO",
+                user_id=user.id,
+                logger_name="app.api.v1.auth",
+                message=f"账号登录成功（Web 信任设备免 2FA）：{email}",
+                context={"client_type": "web"},
+            )
             return await _issue_session(user, response, db, include_refresh_token=False)
         return AuthTokenResponse(
             totp_required=True,
             pending_token=create_totp_pending_token(str(user.id)),
         )
 
+    record_audit_event(
+        category="security",
+        level="INFO",
+        user_id=user.id,
+        logger_name="app.api.v1.auth",
+        message=f"账号登录成功：{email}",
+        context={"client_type": "mobile" if is_mobile else "web"},
+    )
     return await _issue_session(user, response, db, include_refresh_token=is_mobile)
 
 
@@ -253,6 +280,14 @@ async def verify_totp_login(
         )
     secret = decrypt_secret(user.totp_secret_enc)
     if not verify_totp_code(secret, payload.code):
+        record_audit_event(
+            category="security",
+            level="WARNING",
+            user_id=user.id,
+            logger_name="app.api.v1.auth",
+            message=f"TOTP 二次验证失败：{user.email}",
+            context={"client_type": "mobile" if _is_mobile_client(x_client_type) else "web"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOTP_CODE", "message": "动态验证码错误", "details": {}},
@@ -260,6 +295,14 @@ async def verify_totp_login(
     is_mobile = _is_mobile_client(x_client_type)
     if not is_mobile:
         _set_totp_trust_cookie(response, user)
+    record_audit_event(
+        category="security",
+        level="INFO",
+        user_id=user.id,
+        logger_name="app.api.v1.auth",
+        message=f"TOTP 二次验证登录成功：{user.email}",
+        context={"client_type": "mobile" if is_mobile else "web"},
+    )
     return await _issue_session(user, response, db, include_refresh_token=is_mobile)
 
 

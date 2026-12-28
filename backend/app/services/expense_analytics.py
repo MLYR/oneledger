@@ -81,44 +81,88 @@ async def build_dashboard_expenses_report(
     month: str | None = None,
     start_date: date | None = None,
     end_date: date | None = None,
+    range_key: str | None = None,
 ) -> DashboardExpensesResponse:
     tz = _safe_tz(current_user.timezone)
     base_ccy = current_user.base_currency.upper()
-    today_local, range_start, range_end, span_days, target_month = _resolve_date_window(
-        tz=tz, month=month, start_date=start_date, end_date=end_date
-    )
+    is_all_range = range_key == "all" and start_date is None and end_date is None
 
-    end_utc = datetime.combine(
-        range_end + timedelta(days=1), time(0, 0, 0), tzinfo=tz
-    ).astimezone(UTC)
-    prev_end = range_start - timedelta(days=1)
-    prev_start = prev_end - timedelta(days=span_days - 1)
-    prev_start_utc = datetime.combine(prev_start, time(0, 0, 0), tzinfo=tz).astimezone(UTC)
-
-    ty, tm = map(int, target_month.split("-"))
-    hist_months: list[str] = []
-    hy, hm = ty, tm
-    for _ in range(6):
-        hist_months.append(f"{hy:04d}-{hm:02d}")
-        hm -= 1
-        if hm == 0:
-            hm = 12
-            hy -= 1
-    hist_months.reverse()
-    hist_start_utc, _ = _month_bounds(hist_months[0], current_user.timezone)
-    _, month_end_utc = _month_bounds(target_month, current_user.timezone)
-
-    # 单次查询同时覆盖环比上一周期与近 6 个月自然月窗口，减少数据库往返。
-    tx_rows = (
-        await db.execute(
-            select(Transaction).where(
-                Transaction.user_id == current_user.id,
-                Transaction.tx_type.in_(("expense", "income")),
-                Transaction.occurred_at >= min(prev_start_utc, hist_start_utc),
-                Transaction.occurred_at < max(end_utc, month_end_utc),
+    if is_all_range:
+        today_local = datetime.now(UTC).astimezone(tz).date()
+        target_month = month or today_local.strftime("%Y-%m")
+        range_end = today_local
+        end_utc = datetime.combine(
+            range_end + timedelta(days=1), time(0, 0, 0), tzinfo=tz
+        ).astimezone(UTC)
+        ty, tm = map(int, target_month.split("-"))
+        hist_months = []
+        hy, hm = ty, tm
+        for _ in range(6):
+            hist_months.append(f"{hy:04d}-{hm:02d}")
+            hm -= 1
+            if hm == 0:
+                hm = 12
+                hy -= 1
+        hist_months.reverse()
+        _, month_end_utc = _month_bounds(target_month, current_user.timezone)
+        # 全历史模式跳过 366 天上限，仅按用户最早非投资联动流水定界且不计算环比。
+        tx_rows = (
+            await db.execute(
+                select(Transaction).where(
+                    Transaction.user_id == current_user.id,
+                    Transaction.tx_type.in_(("expense", "income")),
+                    Transaction.occurred_at < max(end_utc, month_end_utc),
+                )
             )
+        ).scalars().all()
+        earliest_d = min(
+            (
+                tx.occurred_at.astimezone(tz).date()
+                for tx in tx_rows
+                if tx.source != "investment_link"
+            ),
+            default=today_local,
         )
-    ).scalars().all()
+        range_start = min(earliest_d, today_local)
+        span_days = max(1, (range_end - range_start).days + 1)
+        prev_end = range_start - timedelta(days=2)
+        prev_start = prev_end
+    else:
+        today_local, range_start, range_end, span_days, target_month = _resolve_date_window(
+            tz=tz, month=month, start_date=start_date, end_date=end_date
+        )
+
+        end_utc = datetime.combine(
+            range_end + timedelta(days=1), time(0, 0, 0), tzinfo=tz
+        ).astimezone(UTC)
+        prev_end = range_start - timedelta(days=1)
+        prev_start = prev_end - timedelta(days=span_days - 1)
+        prev_start_utc = datetime.combine(prev_start, time(0, 0, 0), tzinfo=tz).astimezone(UTC)
+
+        ty, tm = map(int, target_month.split("-"))
+        hist_months = []
+        hy, hm = ty, tm
+        for _ in range(6):
+            hist_months.append(f"{hy:04d}-{hm:02d}")
+            hm -= 1
+            if hm == 0:
+                hm = 12
+                hy -= 1
+        hist_months.reverse()
+        hist_start_utc, _ = _month_bounds(hist_months[0], current_user.timezone)
+        _, month_end_utc = _month_bounds(target_month, current_user.timezone)
+
+        # 单次查询同时覆盖环比上一周期与近 6 个月自然月窗口，减少数据库往返。
+        tx_rows = (
+            await db.execute(
+                select(Transaction).where(
+                    Transaction.user_id == current_user.id,
+                    Transaction.tx_type.in_(("expense", "income")),
+                    Transaction.occurred_at >= min(prev_start_utc, hist_start_utc),
+                    Transaction.occurred_at < max(end_utc, month_end_utc),
+                )
+            )
+        ).scalars().all()
     cat_rows = (
         await db.execute(select(Category).where(Category.user_id == current_user.id))
     ).scalars().all()
@@ -174,7 +218,7 @@ async def build_dashboard_expenses_report(
         if ym == target_month and tx.tx_type == "expense":
             month_total_exp += amt
             month_spent_by_cat[tx.category_id] = month_spent_by_cat.get(tx.category_id, ZERO) + amt
-        if prev_start <= d_local <= prev_end:
+        if not is_all_range and prev_start <= d_local <= prev_end:
             if tx.tx_type == "expense":
                 prev_expense += amt
             else:

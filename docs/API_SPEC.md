@@ -12,13 +12,14 @@
   - 快捷记账 Webhook 专用入口：`Authorization: Bearer <shortcut_token>`（仅允许访问 `/transactions/shortcut`，适配安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 等）。
 - **金额与数值格式**：JSON 响应中所有高精度金额、数量、价格、汇率统一以**十进制字符串**（如 `"12345.67"`、`"0.00452100"`）序列化，避免 JS `Number` 精度丢失。
 - **幂等写入**：`POST /transactions`、`POST /transactions/shortcut`、`POST /investments/transactions` 均支持 `Idempotency-Key: <uuid>` 请求头；同一 key 重复提交直接返回首次成功创建的资源（HTTP `200` / `201`），绝不重复入账。
-- **统一错误格式**：
+- **统一错误格式**（响应头同时附带 `X-Request-Id`）：
   ```json
   {
     "error": {
       "code": "INSUFFICIENT_PARAMETERS",
       "message": "人类可读的错误说明",
-      "details": {}
+      "details": {},
+      "request_id": "a1b2c3d4e5f6"
     }
   }
   ```
@@ -44,9 +45,11 @@
 | :--- | :--- | :--- |
 | `GET` / `POST` | `/accounts` | 获取账户列表 / 创建账户（现金、银行卡、支付宝、微信、信用卡、证券/交易所资金户） |
 | `GET` | `/accounts/summary` | 获取多账户资产聚合视图（含各账户可用资金、关联投资持仓市值、账户总资产、今日盈亏及本月收支流出/流入/笔数 `month_expense_base` / `month_income_base` / `month_tx_count`） |
-| `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息（含 `sort_order` 与恢复启用 `is_archived: false`）、归档或余额校准 |
+| `PATCH` / `DELETE` | `/accounts/{id}` | 修改账户信息（含 `sort_order` 与恢复启用 `is_archived: false`）、余额校准（带 `calibrated_balance` 时强制留痕 `account_calibrations` 与 `calibration_note`）；`DELETE` 默认软归档，传 `?permanent=true` 仅允许永久删除已归档账户（拦截活跃持仓与交易所绑定，并反向平移对端转账账户期初余额保证账实守恒） |
+| `POST` | `/accounts/{id}/calibrate` | 独立余额校准接口（传入 `target_balance` 与可选 `note`，无变动返回 `400 CALIBRATION_NO_CHANGE`，同事务平移 `initial_balance`、写入 `account_calibrations` 审计记录并同步日快照现金） |
+| `GET` | `/accounts/{id}/calibrations` | 查询指定账户的余额校准历史记录（倒序，支持 `?limit=50`，上限 `200`） |
 | `GET` | `/accounts/{id}/daily-history` | 获取单账户每日资金历史与日终余额（支持 `start_date` / `end_date`，默认本月并截断至用户主时区当日；返回 `inflow`、`outflow`、`net_change`、`closing_balance`、投资账户离线重放持仓与合约市值 `invest_market_value_base`、`total_asset_base` 及 `total_asset_delta_base`） |
-| `POST` | `/accounts/{id}/reconcile` | 校验并可选自动修复账户流水对账余额 |
+| `POST` | `/accounts/{id}/reconcile` | 校验并可选自动修复账户流水对账余额（`auto_fix=true` 修正差额时同步写入 `source="reconcile_fix"` 校准审计记录） |
 | `GET` / `POST` | `/categories` | 获取两级收支分类树（无分类用户自动初始化默认 46 个两级分类，含各分类 `tx_count` 笔数统计） / 新增分类 |
 | `POST` | `/categories/seed-defaults` | 幂等补全内置两级默认分类（已存在的用户自定义分类保持不动） |
 | `PATCH` / `DELETE` | `/categories/{id}` | 修改或安全删除分类（级联删除子分类并将引用该分类的历史流水及周期规则自动置为未分类） |
@@ -100,10 +103,17 @@
 | `GET` | `/quotes/live` | 获取用户所有持仓标的的分钟级缓存最新价（含 QDII 估算标识 `is_estimated` 与 `stale` 状态） |
 | `GET` | `/dashboard/today` | **今日总览**：默认零外网阻塞直读本地缓存与数据库，返回全资产汇总、昨日已结算与今日实时/待公布盈亏（`today_pnl_pct` 分母纳入活跃币安合约净权益防周末误报 `-100%`）、`top_movers`（含 `position_id` 与 `live_pnl_base`）、近 30 日走势 `recent_points`、本月财务脉搏 `month_pulse`、核心账户快照、近期收支（含 `account_id`/`to_account_id`/`category_id` 供端侧直开详情）、周期账单与预算预警、资产大类占比及行情缓存状态元信息 |
 | `GET` | `/dashboard/trends?range=30d` | **每日统计（总资产 / 投资向）**：支持 `range` 或自定义 `start_date`/`end_date`（`end_date` 按主时区截断至 `today_local`）；`TrendPointOut` 含 `daily_income`（当日非投资联动收入）、`net_worth_delta`（较前完整净资产日变动）与 `crypto_pnl`（当日加密现货 + 合约合计盈亏），`PeriodSummaryItem` 含 `crypto_pnl`，`DailyHoldingPnlItem.category` 支持 `stock` / `fund` / `crypto`，支撑交易日交割、股票/基金/加密三类归因分项、逐品种盈亏明细、总资产日历与三维度资产走势曲线（总资产 / 投资总资产 / 资金账户总资产） |
-| `GET` | `/dashboard/investment-stats?range=all` | **每日统计 · 投资统计专口**：支持 `range`（`7d` / `30d` / `90d` / `ytd` / `all`）或自定义 `start_date`/`end_date`（按主时区截断至 `today_local`，`end_date < start_date` 返回 `400`），完整返回交易日交割点（含 `daily_income`/`net_worth_delta`）、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行 |
-| `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
+| `GET` | `/dashboard/investment-stats?range=all` | **每日统计 · 投资统计专口**：支持 `range`（`7d` / `30d` / `90d` / `ytd` / `all`）或自定义 `start_date`/`end_date`（按主时区截断至 `today_local`，`end_date < start_date` 返回 `400`），完整返回交易日交割点（含 `daily_income`/`net_worth_delta`）、逐日品种归因 `items`、累计收益率、净值指数（基准 1000）、胜率/最大回撤/盈亏比、按日/周/月/年周期聚合及品种累计归因排行（`holding_attribution` 仅保留当前选定区间实际产生盈亏变动的持仓，剔除休市零盈亏持仓） |
+| `GET` | `/dashboard/expenses` | **每日统计 · 收支统计专口**：支持 `range=all`（全历史汇总，跳过 366 天上限，超 5 年窗口仅保留有流水日及近 365 天逐日序列且环比返回 `null`）、`month=YYYY-MM` 或自定义 `start_date`/`end_date`（含单日查询），返回纯记账支出/收入/净结余/储蓄率、上一同等周期环比变化、一级+二级分类占比、支付账户分布、每日收支双向序列、大额消费 Top 10、消费习惯画像及月度预算日均可用额度 |
 | `POST` | `/admin/snapshots/backfill` | 手动触发指定日期范围的多市场日线行情（A/港/美/基金/QDII/币）拉取与历史快照重算 |
 | `POST` | `/admin/backup/now` | 立即执行一次数据库加密备份并返回备份状态 |
+| `GET` | `/admin/backups` | 按修改时间倒序查询本地加密备份文件列表 |
+| `GET` | `/admin/logs` | 分页筛选查询 `system_logs`（支持 `level`/`source`/`category`/`request_id`/`q`/`start_at`/`end_at`/`page`/`page_size`） |
+| `GET` | `/admin/logs/summary` | 获取近 24h 未读错误数（用于顶栏与移动端红点）、最近定时任务执行摘要、当前日志级别与临时 `DEBUG` 剩余倒计时、可下载日志文件列表 |
+| `POST` | `/admin/logs/acknowledge` | 将当前用户错误日志已读游标推进至当前时刻（零行锁清空红点） |
+| `POST` | `/admin/logs/client` | 接收 Web 端与 Flutter 移动端单条/批量诊断日志上报（单批最多 200 条，服务端二次脱敏后写入 `system_logs`） |
+| `POST` | `/admin/logs/debug-mode` | 免重启临时开启或关闭后端 `DEBUG` 日志级别（`duration_minutes` 默认 30、上限 120，到期自动回落） |
+| `GET` | `/admin/logs/download` | 安全下载宿主机 `/logs` 下已脱敏的原始 `api.jsonl` 日志文件（可选 `?filename=`，严格校验文件名防路径穿越） |
 | `GET` | `/app/releases/latest?platform=android` | 查询最新已发布的自托管移动端安装包元信息（`version_name`/`version_code`/`file_size`/`sha256`/`changelog`/`published_at`；无发布返回 `404 RELEASE_NOT_FOUND`） |
 | `GET` | `/app/releases/download?platform=android` | 流式下载最新已发布的 Android APK（`application/vnd.android.package-archive`，附 `X-Release-Sha256` 响应头，复用 JWT 鉴权） |
 | `GET` | `/health` | 容器健康检查（数据库连接与调度器存活状态） |

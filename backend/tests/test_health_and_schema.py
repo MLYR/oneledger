@@ -1,4 +1,4 @@
-"""健康检查接口、ORM 核心表清单与 `0005` 中文备注迁移一致性测试。"""
+"""健康检查接口、ORM 核心表清单与 `0005`/`0006`/`0007` 中文备注迁移一致性测试。"""
 
 import importlib.util
 import re
@@ -13,29 +13,28 @@ from app.db.models import *  # noqa: F401, F403
 from app.main import app
 
 _CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
-_MIGRATION_0005_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "alembic"
-    / "versions"
-    / "0005_chinese_table_and_column_comments.py"
-)
+_VERSIONS_DIR = Path(__file__).resolve().parent.parent / "alembic" / "versions"
+_MIGRATION_0005_PATH = _VERSIONS_DIR / "0005_chinese_table_and_column_comments.py"
+_MIGRATION_0006_PATH = _VERSIONS_DIR / "0006_system_logs.py"
+_MIGRATION_0007_PATH = _VERSIONS_DIR / "0007_account_calibrations.py"
 
 
-def _load_migration_0005():
-    """通过文件路径动态加载 `0005` 迁移模块，校验备注字典与执行辅助函数。"""
-    spec = importlib.util.spec_from_file_location("migration_0005", _MIGRATION_0005_PATH)
+def _load_migration(name: str, path: Path):
+    """通过文件路径动态加载指定 Alembic 迁移模块，校验备注字典与 revision 限长。"""
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def test_orm_metadata_contains_all_20_core_tables() -> None:
-    """确认 ORM 元数据完整注册全部 20 张核心业务表。"""
+def test_orm_metadata_contains_all_22_core_tables() -> None:
+    """确认 ORM 元数据完整注册全部 22 张核心业务表。"""
     expected = {
         "users",
         "refresh_tokens",
         "accounts",
+        "account_calibrations",
         "categories",
         "transactions",
         "budgets",
@@ -53,23 +52,44 @@ def test_orm_metadata_contains_all_20_core_tables() -> None:
         "exchange_futures_trades",
         "exchange_futures_incomes",
         "exchange_daily_pnl",
+        "system_logs",
     }
     assert expected == set(Base.metadata.tables.keys())
 
 
-def test_orm_and_migration_0005_chinese_comments_complete() -> None:
-    """确认全部 20 张表与 262 个字段的 ORM 中文备注同 `0005` 迁移脚本 100% 一致。"""
+def test_orm_and_migration_chinese_comments_complete() -> None:
+    """确认全部 22 张表及全部字段均具 ORM 中文备注，且同 `0005`/`0006`/`0007` 迁移一致。"""
     tables = Base.metadata.tables
-    assert len(tables) == 20
+    assert len(tables) == 22
 
-    migration = _load_migration_0005()
-    assert migration.revision == "0005_chinese_comments"
-    assert len(migration.revision) <= 32
-    assert migration.down_revision == "0004_exchange_futures_history"
-    assert migration._quote_sql_literal("it's") == "it''s"
+    m0005 = _load_migration("migration_0005", _MIGRATION_0005_PATH)
+    m0006 = _load_migration("migration_0006", _MIGRATION_0006_PATH)
+    m0007 = _load_migration("migration_0007", _MIGRATION_0007_PATH)
+    assert m0005.revision == "0005_chinese_comments"
+    assert len(m0005.revision) <= 32
+    assert m0005.down_revision == "0004_exchange_futures_history"
+    assert m0005._quote_sql_literal("it's") == "it''s"
 
-    table_comments: dict[str, str] = migration.TABLE_COMMENTS
-    column_comments: dict[str, dict[str, str]] = migration.COLUMN_COMMENTS
+    assert m0006.revision == "0006_system_logs"
+    assert len(m0006.revision) <= 32
+    assert m0006.down_revision == "0005_chinese_comments"
+
+    assert m0007.revision == "0007_account_calibrations"
+    assert len(m0007.revision) <= 32
+    assert m0007.down_revision == "0006_system_logs"
+
+    # 合并 0005（前 20 表）、0006（system_logs）与 0007（account_calibrations）备注映射。
+    table_comments: dict[str, str] = {
+        **m0005.TABLE_COMMENTS,
+        "system_logs": m0006.SYSTEM_LOGS_TABLE_COMMENT,
+        "account_calibrations": m0007.TABLE_COMMENT,
+    }
+    column_comments: dict[str, dict[str, str]] = {
+        k: dict(v) for k, v in m0005.COLUMN_COMMENTS.items()
+    }
+    column_comments["users"]["logs_acknowledged_at"] = m0006.USERS_ACK_COLUMN_COMMENT
+    column_comments["system_logs"] = dict(m0006.SYSTEM_LOGS_COLUMN_COMMENTS)
+    column_comments["account_calibrations"] = dict(m0007.COLUMN_COMMENTS)
 
     assert set(table_comments.keys()) == set(tables.keys())
     assert set(column_comments.keys()) == set(tables.keys())

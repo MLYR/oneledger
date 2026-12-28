@@ -1,7 +1,9 @@
-"""后台定时调度器：编排周期记账、行情刷新、汇率冻结、净值回补、快照封存与每日备份。"""
+"""后台定时调度器：编排周期记账、行情刷新、汇率冻结、净值回补、快照封存、每日备份与日志清理。"""
 
 import logging
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
+from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -31,6 +33,8 @@ from app.services.snapshot import (
     run_daily_snapshots_for_due_users,
     run_hourly_snapshots_for_all_users,
 )
+from app.services.system_logs import prune_old_system_logs
+from app.services.system_logs import run_tracked_scheduler_job as _run_tracked_job
 
 logger = logging.getLogger(__name__)
 # 调度器以 UTC 为基准，各 Cron 任务显式指定 Asia/Shanghai 或 UTC 触发窗口。
@@ -38,41 +42,46 @@ scheduler = AsyncIOScheduler(timezone="UTC")
 
 
 async def _run_recurring_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             executed = await run_due_recurring_rules(db)
             if executed > 0:
-                logger.info("Executed %d due recurring billing rules", executed)
-    except Exception:
-        logger.exception("Error while executing recurring billing rules")
+                return "success", f"周期记账已自动入账 {executed} 笔", {"executed": executed}
+            return "skipped", "无到期周期记账规则", {"executed": 0}
+
+    await _run_tracked_job("recurring_rules_runner", _body, persist_on_skipped=False)
 
 
 async def _run_background_quote_sync_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         await run_background_market_sync(startup=False)
-    except Exception:
-        logger.exception("Error while running background market quote sync")
+        return "success", "后台行情轮询完成", {}
+
+    # 每 2 分钟高频轮询：正常执行仅写文件，异常自动入库。
+    await _run_tracked_job(
+        "background_market_quote_sync",
+        _body,
+        persist_on_skipped=False,
+        persist_on_success=False,
+    )
 
 
-# 每天 00:00（Asia/Shanghai）冻结当日参考汇率；全局 manual_only 时静默跳过。
 async def _run_daily_fx_freeze_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             if await is_global_manual_only(db):
-                return
+                return "skipped", "离线手动模式下跳过每日汇率冻结", {}
             saved = await freeze_daily_fx_rates(db, get_fx_service())
-            logger.info("Frozen %d daily FX rates into fx_rates_daily", saved)
-    except Exception:
-        logger.exception("Error while freezing daily FX rates")
+            return "success", f"已冻结 {saved} 组当日参考汇率", {"saved": saved}
+
+    await _run_tracked_job("daily_fx_freeze", _body, persist_on_skipped=True)
 
 
-# 多市场官方日 K/净值回补（近 7 天），受影响日期重算快照并失效 QDII 估值缓存；
-# 若存在持仓基金，随后按 15s 预算以非强刷模式刷新估值（跳过重仓股自举）。
 async def _run_official_nav_backfill_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             if await is_global_manual_only(db):
-                return
+                return "skipped", "离线手动模式下跳过多市场官方日K/净值回补", {}
             summary = await backfill_all_active_asset_bars(db, days=7)
             snapshots = await trigger_snapshot_recalc_for_bars(
                 db, affected_dates=summary.affected_dates
@@ -108,81 +117,101 @@ async def _run_official_nav_backfill_job() -> None:
                         force_refresh=False,
                         skip_bootstrap=True,
                     )
-            logger.info(
-                "Multi-market bar backfill done: assets=%d bars=%d est_ov=%d corr=%d snaps=%d",
-                summary.assets_scanned,
-                summary.bars_upserted,
-                summary.estimated_overwritten,
-                summary.prices_corrected,
-                snapshots,
+            return (
+                "success",
+                (
+                    f"多市场日K/净值回补完成：标的 {summary.assets_scanned}，"
+                    f"更新 {summary.bars_upserted} 条，重算快照 {snapshots} 天"
+                ),
+                {
+                    "assets": summary.assets_scanned,
+                    "bars": summary.bars_upserted,
+                    "est_overwritten": summary.estimated_overwritten,
+                    "corrected": summary.prices_corrected,
+                    "snapshots": snapshots,
+                },
             )
-    except Exception:
-        logger.exception("Error while backfilling multi-market daily bars")
+
+    await _run_tracked_job("official_nav_backfill", _body, persist_on_skipped=False)
 
 
 async def _run_crypto_daily_bar_backfill_job() -> None:
     """在 UTC 00:00 后（北京时间 08:10）独立回补 7×24 CRYPTO 现货日 K，周末不触碰传统市场。"""
-    try:
+
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             if await is_global_manual_only(db):
-                return
+                return "skipped", "离线手动模式下跳过加密现货日K回补", {}
             summary = await backfill_all_active_asset_bars(
                 db, days=7, asset_classes=("CRYPTO",)
             )
             if summary.assets_scanned == 0:
-                return
+                return "skipped", "无活跃加密现货持仓，跳过日K回补", {}
             snapshots = await trigger_snapshot_recalc_for_bars(
                 db, affected_dates=summary.affected_dates
             )
             await db.commit()
-            logger.info(
-                "Crypto daily kline backfill done: assets=%d bars=%d snaps=%d",
-                summary.assets_scanned,
-                summary.bars_upserted,
-                snapshots,
+            return (
+                "success",
+                (
+                    f"加密现货日K回补完成：标的 {summary.assets_scanned}，"
+                    f"K线 {summary.bars_upserted} 条，快照 {snapshots} 天"
+                ),
+                {
+                    "assets": summary.assets_scanned,
+                    "bars": summary.bars_upserted,
+                    "snapshots": snapshots,
+                },
             )
-    except Exception:
-        logger.exception("Error while backfilling CRYPTO daily klines")
+
+    await _run_tracked_job("crypto_daily_bar_backfill", _body, persist_on_skipped=False)
 
 
-# 每周日 04:00（Asia/Shanghai）刷新 QDII 基金前十大重仓股及权重。
 async def _run_weekly_qdii_top10_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             if await is_global_manual_only(db):
-                return
+                return "skipped", "离线手动模式下跳过每周 QDII 前十大重仓刷新", {}
             updated = await refresh_all_qdii_top10_holdings(db)
-            logger.info("Weekly QDII top-10 holdings refresh updated %d assets", updated)
-    except Exception:
-        logger.exception("Error while refreshing weekly QDII top-10 holdings")
+            return (
+                "success",
+                f"每周 QDII 前十大重仓刷新完成，更新 {updated} 只基金",
+                {"updated": updated},
+            )
+
+    await _run_tracked_job("weekly_qdii_top10_refresh", _body, persist_on_skipped=True)
 
 
-# 每小时 00 分采集小时级净值快照，01 分检查各用户本地时区是否已过 00:00 日切。
 async def _run_hourly_snapshot_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             count = await run_hourly_snapshots_for_all_users(db)
-            logger.info("Captured hourly net worth snapshot for %d users", count)
-    except Exception:
-        logger.exception("Error while capturing hourly net worth snapshots")
+            return "success", f"已采集 {count} 位用户的小时级净值快照", {"users": count}
+
+    # 每小时高频执行：正常仅落文件，出错自动入库。
+    await _run_tracked_job("hourly_net_worth_snapshot", _body, persist_on_success=False)
 
 
 async def _run_daily_snapshot_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             count = await run_daily_snapshots_for_due_users(db)
             if count > 0:
-                logger.info("Captured daily 00:00 net worth snapshot for %d users", count)
-    except Exception:
-        logger.exception("Error while capturing daily net worth snapshots")
+                return (
+                    "success",
+                    f"已完成 {count} 位用户的 00:00 日切净值快照封存",
+                    {"users": count},
+                )
+            return "skipped", "当前时区无到期日切用户", {"users": 0}
+
+    await _run_tracked_job("daily_net_worth_snapshot", _body, persist_on_skipped=False)
 
 
-# 仅同步开启 auto_sync_enabled 且用户非 manual_only 的交易所连接，单连接失败不阻断其余。
 async def _run_exchange_auto_sync_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         async with AsyncSessionLocal() as db:
             if await is_global_manual_only(db):
-                return
+                return "skipped", "离线手动模式下跳过交易所自动同步", {}
             rows = (
                 await db.execute(
                     select(ExchangeConnection, User)
@@ -190,71 +219,121 @@ async def _run_exchange_auto_sync_job() -> None:
                     .where(ExchangeConnection.auto_sync_enabled.is_(True))
                 )
             ).all()
+            synced_ok = 0
+            partial_or_err = 0
             for conn, user in rows:
                 if get_user_refresh_mode(user) == "manual_only":
                     continue
                 try:
                     res = await sync_exchange_connection(db, conn, user)
-                    logger.info(
-                        "Exchange auto-sync done: conn=%s status=%s spot=%d zeroed=%d fut=%d",
-                        conn.id,
-                        res.status,
-                        res.spot_synced_count,
-                        res.spot_zeroed_count,
-                        res.futures_positions_count,
-                    )
+                    if res.status == "ok":
+                        synced_ok += 1
+                    else:
+                        partial_or_err += 1
                 except Exception:
+                    partial_or_err += 1
                     logger.exception("Exchange auto-sync failed for conn=%s", conn.id)
-    except Exception:
-        logger.exception("Error while running exchange auto-sync job")
+            if partial_or_err > 0:
+                return (
+                    "partial",
+                    f"交易所自动同步部分异常：成功 {synced_ok} 个，异常 {partial_or_err} 个",
+                    {"synced_ok": synced_ok, "failed": partial_or_err},
+                )
+            return (
+                "success",
+                f"交易所自动同步完成：成功 {synced_ok} 个连接",
+                {"synced_ok": synced_ok},
+            )
+
+    # 每 5 分钟高频执行：全部正常仅落文件，有局部失败或异常自动入库。
+    await _run_tracked_job(
+        "exchange_auto_sync",
+        _body,
+        persist_on_skipped=False,
+        persist_on_success=False,
+    )
 
 
 async def _run_daily_backup_job() -> None:
-    try:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
         res = await run_database_backup()
-        logger.info(
-            "Daily backup succeeded: file=%s size=%d encrypted=%s pruned=%d remote=%s",
-            res.filename,
-            res.size_bytes,
-            res.encrypted,
-            res.pruned_count,
-            res.remote_synced,
+        return (
+            "success",
+            f"每日加密备份完成：{res.filename}（{res.size_bytes} 字节）",
+            {
+                "filename": res.filename,
+                "size_bytes": res.size_bytes,
+                "encrypted": res.encrypted,
+                "pruned_count": res.pruned_count,
+                "remote_synced": res.remote_synced,
+            },
         )
-    except Exception:
-        logger.exception("Error while running daily database backup")
+
+    await _run_tracked_job("daily_encrypted_backup", _body, persist_on_skipped=True)
+
+
+async def _run_daily_log_cleanup_job() -> None:
+    async def _body() -> tuple[str, str, dict[str, Any]]:
+        async with AsyncSessionLocal() as db:
+            db_deleted, files_deleted = await prune_old_system_logs(db)
+            return (
+                "success",
+                f"过期日志清理完成：数据库清理 {db_deleted} 条，轮转文件清理 {files_deleted} 个",
+                {"db_deleted": db_deleted, "files_deleted": files_deleted},
+            )
+
+    await _run_tracked_job("daily_log_retention_cleanup", _body, persist_on_skipped=True)
 
 
 # 注册全部任务（均设置 max_instances=1 与 coalesce=True，防止慢任务重入或堆积）。
 def start_scheduler() -> None:
-    if not scheduler.get_job("recurring_rules_runner"):
-        scheduler.add_job(
-            _run_recurring_job,
-            trigger="interval",
-            minutes=5,
-            id="recurring_rules_runner",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    if not scheduler.get_job("background_market_quote_sync"):
-        scheduler.add_job(
-            _run_background_quote_sync_job,
-            trigger="interval",
-            minutes=2,
-            id="background_market_quote_sync",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    if not scheduler.get_job("daily_fx_freeze"):
-        scheduler.add_job(
+    interval_jobs = (
+        ("recurring_rules_runner", _run_recurring_job, 5),
+        ("background_market_quote_sync", _run_background_quote_sync_job, 2),
+        ("exchange_auto_sync", _run_exchange_auto_sync_job, 5),
+    )
+    for job_id, fn, minutes in interval_jobs:
+        if not scheduler.get_job(job_id):
+            scheduler.add_job(
+                fn,
+                trigger="interval",
+                minutes=minutes,
+                id=job_id,
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+
+    sh_tz = "Asia/Shanghai"
+    cron_jobs: list[tuple[str, Callable[[], Awaitable[None]], CronTrigger]] = [
+        (
+            "daily_fx_freeze",
             _run_daily_fx_freeze_job,
-            trigger=CronTrigger(hour=0, minute=0, timezone="Asia/Shanghai"),
-            id="daily_fx_freeze",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
+            CronTrigger(hour=0, minute=0, timezone=sh_tz),
+        ),
+        (
+            "crypto_daily_bar_backfill",
+            _run_crypto_daily_bar_backfill_job,
+            CronTrigger(day_of_week="mon-sun", hour=8, minute=10, timezone=sh_tz),
+        ),
+        (
+            "weekly_qdii_top10_refresh",
+            _run_weekly_qdii_top10_job,
+            CronTrigger(day_of_week="sun", hour=4, minute=0, timezone=sh_tz),
+        ),
+        ("hourly_net_worth_snapshot", _run_hourly_snapshot_job, CronTrigger(minute=0)),
+        ("daily_net_worth_snapshot", _run_daily_snapshot_job, CronTrigger(minute=1)),
+        (
+            "daily_encrypted_backup",
+            _run_daily_backup_job,
+            CronTrigger(hour=3, minute=30, timezone=sh_tz),
+        ),
+        (
+            "daily_log_retention_cleanup",
+            _run_daily_log_cleanup_job,
+            CronTrigger(hour=3, minute=45, timezone=sh_tz),
+        ),
+    ]
     # 多市场净值/收盘回补窗口（Asia/Shanghai）：
     # 周一至周六 09:30 覆盖美股/QDII 隔夜公布；周一至周五 15:30–23:30 分段捕捉 A/港股及基金净值。
     for hour, minute, job_suffix, days_expr in (
@@ -267,75 +346,25 @@ def start_scheduler() -> None:
         (22, 0, "2200", "mon-fri"),
         (23, 30, "2330", "mon-fri"),
     ):
-        job_id = f"official_nav_backfill_{job_suffix}"
+        cron_jobs.append(
+            (
+                f"official_nav_backfill_{job_suffix}",
+                _run_official_nav_backfill_job,
+                CronTrigger(day_of_week=days_expr, hour=hour, minute=minute, timezone=sh_tz),
+            )
+        )
+
+    for job_id, fn, trigger in cron_jobs:
         if not scheduler.get_job(job_id):
             scheduler.add_job(
-                _run_official_nav_backfill_job,
-                trigger=CronTrigger(
-                    day_of_week=days_expr, hour=hour, minute=minute, timezone="Asia/Shanghai"
-                ),
+                fn,
+                trigger=trigger,
                 id=job_id,
                 replace_existing=True,
                 max_instances=1,
                 coalesce=True,
             )
-    # 加密现货按 UTC 00:00 收线，北京时间 08:10 每日回补，避开周末误跑传统市场。
-    if not scheduler.get_job("crypto_daily_bar_backfill"):
-        scheduler.add_job(
-            _run_crypto_daily_bar_backfill_job,
-            trigger=CronTrigger(day_of_week="mon-sun", hour=8, minute=10, timezone="Asia/Shanghai"),
-            id="crypto_daily_bar_backfill",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    if not scheduler.get_job("weekly_qdii_top10_refresh"):
-        scheduler.add_job(
-            _run_weekly_qdii_top10_job,
-            trigger=CronTrigger(day_of_week="sun", hour=4, minute=0, timezone="Asia/Shanghai"),
-            id="weekly_qdii_top10_refresh",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    if not scheduler.get_job("hourly_net_worth_snapshot"):
-        scheduler.add_job(
-            _run_hourly_snapshot_job,
-            trigger=CronTrigger(minute=0, timezone="UTC"),
-            id="hourly_net_worth_snapshot",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    if not scheduler.get_job("daily_net_worth_snapshot"):
-        scheduler.add_job(
-            _run_daily_snapshot_job,
-            trigger=CronTrigger(minute=1, timezone="UTC"),
-            id="daily_net_worth_snapshot",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    if not scheduler.get_job("exchange_auto_sync"):
-        scheduler.add_job(
-            _run_exchange_auto_sync_job,
-            trigger="interval",
-            minutes=5,
-            id="exchange_auto_sync",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
-    # 每日 03:30（Asia/Shanghai）低峰期执行 pg_dump 压缩加密备份与保留策略清理。
-    if not scheduler.get_job("daily_encrypted_backup"):
-        scheduler.add_job(
-            _run_daily_backup_job,
-            trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),
-            id="daily_encrypted_backup",
-            replace_existing=True,
-            max_instances=1,
-            coalesce=True,
-        )
+
     if not scheduler.running:
         scheduler.start()
 

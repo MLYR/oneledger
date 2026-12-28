@@ -279,6 +279,40 @@ export interface paths {
         patch: operations["updateAccount"];
         trace?: never;
     };
+    "/api/v1/accounts/{account_id}/calibrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Calibrate Account */
+        post: operations["calibrateAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Calibrations */
+        get: operations["listAccountCalibrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account_id}/reconcile": {
         parameters: {
             query?: never;
@@ -1085,10 +1119,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List System Logs
+         * @description 分页筛选查询持久化系统日志与诊断事件。
+         */
+        get: operations["listSystemLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logs Summary
+         * @description 返回近 24h 未读错误数、最近定时任务状态、当前 DEBUG 状态与可下载日志文件。
+         */
+        get: operations["getSystemLogsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge Logs
+         * @description 标记当前用户已查阅系统错误日志（清空未读红点）。
+         */
+        post: operations["acknowledgeSystemLogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Client Logs
+         * @description 接收来自 Web 端或移动端的单条/批量诊断日志并脱敏落库。
+         */
+        post: operations["ingestClientLogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/debug-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Toggle Debug Mode
+         * @description 免重启容器临时切换后端 DEBUG 日志级别（到期自动回落）。
+         */
+        post: operations["setSystemLogDebugMode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Log File
+         * @description 安全下载宿主机 `/logs` 目录下的脱敏 JSONL 原始日志文件（防路径穿越）。
+         */
+        get: operations["downloadSystemLogFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountCalibrateResponse */
+        AccountCalibrateResponse: {
+            account: components["schemas"]["AccountOut"];
+            calibration: components["schemas"]["AccountCalibrationOut"];
+        };
+        /** AccountCalibrationCreate */
+        AccountCalibrationCreate: {
+            /** Target Balance */
+            target_balance: number | string;
+            /** Note */
+            note?: string | null;
+        };
+        /** AccountCalibrationListResponse */
+        AccountCalibrationListResponse: {
+            /** Items */
+            items?: components["schemas"]["AccountCalibrationOut"][];
+        };
+        /** AccountCalibrationOut */
+        AccountCalibrationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Previous Balance */
+            previous_balance: string;
+            /** New Balance */
+            new_balance: string;
+            /** Delta */
+            delta: string;
+            /** Currency */
+            currency: string;
+            /** Source */
+            source: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Calibrated At
+             * Format: date-time
+             */
+            calibrated_at: string;
+        };
         /** AccountCreate */
         AccountCreate: {
             /** Name */
@@ -1363,6 +1564,8 @@ export interface components {
             sort_order?: number | null;
             /** Calibrated Balance */
             calibrated_balance?: number | string | null;
+            /** Calibration Note */
+            calibration_note?: string | null;
         };
         /** AccountsSummaryResponse */
         AccountsSummaryResponse: {
@@ -1404,6 +1607,17 @@ export interface components {
              * @default false
              */
             refresh_timed_out: boolean;
+        };
+        /**
+         * AcknowledgeLogsResponse
+         * @description 错误日志已读游标更新响应。
+         */
+        AcknowledgeLogsResponse: {
+            /**
+             * Acknowledged At
+             * Format: date-time
+             */
+            acknowledged_at: string;
         };
         /** AiConfigPublic */
         AiConfigPublic: {
@@ -1759,6 +1973,63 @@ export interface components {
             icon?: string | null;
             /** Sort Order */
             sort_order?: number | null;
+        };
+        /**
+         * ClientLogBatchRequest
+         * @description 客户端批量日志上报请求体（单批上限 200 条）。
+         */
+        ClientLogBatchRequest: {
+            /** Items */
+            items: components["schemas"]["ClientLogEntryIn"][];
+        };
+        /**
+         * ClientLogBatchResponse
+         * @description 客户端批量日志上报响应。
+         */
+        ClientLogBatchResponse: {
+            /** Accepted */
+            accepted: number;
+        };
+        /**
+         * ClientLogEntryIn
+         * @description 客户端（Web/移动端）单条诊断日志上报体。
+         */
+        ClientLogEntryIn: {
+            /**
+             * Level
+             * @default ERROR
+             * @enum {string}
+             */
+            level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+            /**
+             * Source
+             * @default mobile
+             * @enum {string}
+             */
+            source: "web" | "mobile";
+            /**
+             * Category
+             * @default client
+             * @enum {string}
+             */
+            category: "http" | "exception" | "job" | "security" | "market" | "exchange" | "ai" | "backup" | "client";
+            /**
+             * Logger Name
+             * @default
+             */
+            logger_name: string;
+            /** Request Id */
+            request_id?: string | null;
+            /** Message */
+            message: string;
+            /** Context */
+            context?: {
+                [key: string]: unknown;
+            };
+            /** Traceback */
+            traceback?: string | null;
+            /** Occurred At */
+            occurred_at?: string | null;
         };
         /** CsvImportConfirmItem */
         CsvImportConfirmItem: {
@@ -2148,6 +2419,50 @@ export interface components {
             yearly_summaries?: components["schemas"]["PeriodSummaryItem"][];
             /** Holding Attribution */
             holding_attribution?: components["schemas"]["HoldingCumulativeAttributionItem"][];
+        };
+        /**
+         * DebugModeRequest
+         * @description 在线临时开启/关闭后端 DEBUG 模式请求体。
+         */
+        DebugModeRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Duration Minutes
+             * @default 30
+             */
+            duration_minutes: number;
+        };
+        /**
+         * DebugModeResponse
+         * @description 在线临时 DEBUG 模式状态响应。
+         */
+        DebugModeResponse: {
+            /** Base Level */
+            base_level: string;
+            /** Effective Level */
+            effective_level: string;
+            /** Debug Enabled */
+            debug_enabled: boolean;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Remaining Seconds */
+            remaining_seconds: number;
+        };
+        /**
+         * DownloadableLogFileItem
+         * @description 可下载的原始脱敏 JSONL 日志文件项。
+         */
+        DownloadableLogFileItem: {
+            /** Filename */
+            filename: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Modified At
+             * Format: date-time
+             */
+            modified_at: string;
         };
         /** ExchangeConnectionCreate */
         ExchangeConnectionCreate: {
@@ -3972,6 +4287,27 @@ export interface components {
             /** Nav Date */
             nav_date?: string | null;
         };
+        /**
+         * RecentJobStatusItem
+         * @description 最近定时任务执行状态摘要项。
+         */
+        RecentJobStatusItem: {
+            /** Job Id */
+            job_id: string;
+            /** Status */
+            status: string;
+            /** Level */
+            level: string;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Message */
+            message: string;
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+        };
         /** RecentTxItem */
         RecentTxItem: {
             /**
@@ -4260,6 +4596,79 @@ export interface components {
             ratio: string;
             /** Tx Count */
             tx_count: number;
+        };
+        /**
+         * SystemLogItem
+         * @description 单条持久化系统日志响应项。
+         */
+        SystemLogItem: {
+            /** Id */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Level */
+            level: string;
+            /** Source */
+            source: string;
+            /** Category */
+            category: string;
+            /** Logger Name */
+            logger_name: string;
+            /** Request Id */
+            request_id?: string | null;
+            /** Message */
+            message: string;
+            /** Context */
+            context?: {
+                [key: string]: unknown;
+            };
+            /** Traceback */
+            traceback?: string | null;
+        };
+        /**
+         * SystemLogListResponse
+         * @description 系统日志分页列表响应。
+         */
+        SystemLogListResponse: {
+            /** Items */
+            items: components["schemas"]["SystemLogItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /**
+         * SystemLogsSummaryResponse
+         * @description 系统日志健康摘要（供顶栏红点、设置页与运维诊断看板消费）。
+         */
+        SystemLogsSummaryResponse: {
+            /** Unread Errors 24H */
+            unread_errors_24h: number;
+            /** Errors 24H */
+            errors_24h: number;
+            /** Warnings 24H */
+            warnings_24h: number;
+            /** Acknowledged At */
+            acknowledged_at?: string | null;
+            /** Base Level */
+            base_level: string;
+            /** Effective Level */
+            effective_level: string;
+            /** Debug Enabled */
+            debug_enabled: boolean;
+            /** Debug Expires At */
+            debug_expires_at?: string | null;
+            /** Debug Remaining Seconds */
+            debug_remaining_seconds: number;
+            /** Recent Jobs */
+            recent_jobs: components["schemas"]["RecentJobStatusItem"][];
+            /** Log Files */
+            log_files: components["schemas"]["DownloadableLogFileItem"][];
         };
         /** TodayExpenseItem */
         TodayExpenseItem: {
@@ -5161,7 +5570,9 @@ export interface operations {
     };
     archiveAccount: {
         parameters: {
-            query?: never;
+            query?: {
+                permanent?: boolean;
+            };
             header?: never;
             path: {
                 account_id: string;
@@ -5210,6 +5621,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calibrateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCalibrationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountCalibrateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAccountCalibrations: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountCalibrationListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6876,6 +7355,7 @@ export interface operations {
                 month?: string | null;
                 start_date?: string | null;
                 end_date?: string | null;
+                range?: "all" | null;
             };
             header?: never;
             path?: never;
@@ -7035,6 +7515,190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupFileItem"][];
+                };
+            };
+        };
+    };
+    listSystemLogs: {
+        parameters: {
+            query?: {
+                /** @description 按级别过滤，支持逗号分隔如 ERROR,CRITICAL */
+                level?: string | null;
+                /** @description 来源端：backend|scheduler|web|mobile */
+                source?: string | null;
+                /** @description 分类：http|exception|job|security|... */
+                category?: string | null;
+                /** @description 按全链路追踪 ID 过滤 */
+                request_id?: string | null;
+                /** @description 按正文/模块/堆栈关键词搜索 */
+                q?: string | null;
+                /** @description 起始 UTC 时间 */
+                start_at?: string | null;
+                /** @description 截止 UTC 时间 */
+                end_at?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemLogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getSystemLogsSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemLogsSummaryResponse"];
+                };
+            };
+        };
+    };
+    acknowledgeSystemLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcknowledgeLogsResponse"];
+                };
+            };
+        };
+    };
+    ingestClientLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientLogBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientLogBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setSystemLogDebugMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebugModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugModeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    downloadSystemLogFile: {
+        parameters: {
+            query?: {
+                /** @description 可选日志文件名，默认 api.jsonl */
+                filename?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
