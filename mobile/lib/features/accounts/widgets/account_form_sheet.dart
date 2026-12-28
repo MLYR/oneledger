@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/money/money_utils.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/account_channel_badge.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../overview/overview_providers.dart';
 import '../account_models.dart';
@@ -287,6 +288,10 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
                   children: _accountTypes.map((pair) {
                     final selected = _accountType == pair.$1;
                     return ChoiceChip(
+                      avatar: AccountChannelIcon(
+                        accountType: pair.$1,
+                        size: 15,
+                      ),
                       label: Text(pair.$2),
                       selected: selected,
                       onSelected: (_) =>

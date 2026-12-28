@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- OneLedger 标志外框（精确落于 108dp 自适应安全圆内：31.5..76.5, r=11.5） -->
+    <path
+        android:pathData="M43,31.5 L65,31.5 A11.5,11.5 0 0,1 76.5,43 L76.5,65 A11.5,11.5 0 0,1 65,76.5 L43,76.5 A11.5,11.5 0 0,1 31.5,65 L31.5,43 A11.5,11.5 0 0,1 43,31.5 Z"
+        android:strokeColor="#F5F8F4F4"
+        android:strokeWidth="4.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- 左侧账本主脊线 -->
+    <path
+        android:pathData="M42,41.5 L42,65.5"
+        android:strokeColor="#F5F8F4F4"
+        android:strokeWidth="4.625"
+        android:strokeLineCap="round" />
+
+    <!-- 左侧账本次脊线 -->
+    <path
+        android:pathData="M49,41.5 L49,65.5"
+        android:strokeColor="#A3F8F4F4"
+        android:strokeWidth="3.625"
+        android:strokeLineCap="round" />
+
+    <!-- 右侧矮净值柱（薄荷青渐变） -->
+    <path android:pathData="M57,57.75 L58.625,57.75 A2.125,2.125 0 0,1 60.75,59.875 L60.75,65.625 A2.125,2.125 0 0,1 58.625,67.75 L57,67.75 A2.125,2.125 0 0,1 54.875,65.625 L54.875,59.875 A2.125,2.125 0 0,1 57,57.75 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="57.8"
+                android:startY="57.75"
+                android:endX="57.8"
+                android:endY="67.75"
+                android:type="linear">
+                <item android:color="#FF6EE4EE" android:offset="0.0" />
+                <item android:color="#FF3BB4C0" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右侧高净值柱（薄荷青渐变） -->
+    <path android:pathData="M65.25,49.25 L66.875,49.25 A2.125,2.125 0 0,1 69,51.375 L69,65.625 A2.125,2.125 0 0,1 66.875,67.75 L65.25,67.75 A2.125,2.125 0 0,1 63.125,65.625 L63.125,51.375 A2.125,2.125 0 0,1 65.25,49.25 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="66.06"
+                android:startY="49.25"
+                android:endX="66.06"
+                android:endY="67.75"
+                android:type="linear">
+                <item android:color="#FF6EE4EE" android:offset="0.0" />
+                <item android:color="#FF3BB4C0" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 顶部焦点圆点 Keystone Dot（暖阳黄） -->
+    <path
+        android:fillColor="#FFFBDD74"
+        android:pathData="M66.0625,38.325 a3.55,3.55 0 1,0 0,7.1 a3.55,3.55 0 1,0 0,-7.1 Z" />
+</vector>

@@ -131,6 +131,18 @@ class CategoryNode {
     }
     return null;
   }
+
+  /// 在分类树中查找指定 ID 的图标键（子类缺失时自动继承一级父节点图标）。
+  static String? findIcon(List<CategoryNode> roots, String? categoryId) {
+    if (categoryId == null || categoryId.isEmpty) return null;
+    for (final root in roots) {
+      if (root.id == categoryId) return root.icon;
+      for (final child in root.children) {
+        if (child.id == categoryId) return child.icon ?? root.icon;
+      }
+    }
+    return null;
+  }
 }
 
 /// 单笔消费/收入/转账流水模型（对齐后端 `TransactionOut`）。

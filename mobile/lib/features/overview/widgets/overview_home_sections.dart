@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../overview_models.dart';
@@ -232,23 +233,9 @@ class _RecentTxRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
           child: Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: (isIncome ? theme.finance.income : theme.primary)
-                      .withValues(alpha: theme.isDark ? 0.16 : 0.11),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  isIncome
-                      ? LucideIcons.arrowDownLeft
-                      : (isTransfer
-                          ? LucideIcons.arrowLeftRight
-                          : LucideIcons.receiptText),
-                  size: 16,
-                  color: isIncome ? theme.finance.income : theme.primaryOnSurface,
-                ),
+              CategoryIconBadge(
+                iconKey: item.categoryIcon,
+                txType: item.txType,
               ),
               const SizedBox(width: 10),
               Expanded(

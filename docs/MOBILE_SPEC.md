@@ -36,13 +36,14 @@
    - 保留 **`prism_ui`**（GPL-3.0，仅个人自用合规，许可文件随 `mobile/assets/licenses/prism_ui-LICENSE.txt` 与 `prism_ui-NOTICE.txt` 分发）提供 GPU 液态玻璃折射着色器、弹性按压与帧率自适应降级（`OpticalGlassHost`）。
    - **去同质化红线**：严禁拷贝任何外部参考项目的类名、注释、文案、本机绝对路径或终端/工控色盘；所有组件、品牌图标与主题预设均为 OneLedger 原创命名。
 2. **专属品牌与核心组件**：
-   - **`OneLedgerBrandMark`**：严格对齐 `docs/brand-guidelines.md` 几何规范（圆角外框 + 左双账本脊线 + 右阶梯净值柱 + 顶部焦点圆点），统一用于顶栏、启动页、登录页、生物识别锁屏与多任务隐私遮罩。
+   - **`OneLedgerBrandMark` 与原生应用图标/启动页**：严格对齐 `docs/brand-guidelines.md` 24×24 几何规范（圆角外框 + 左双账本脊线 + 右实心阶梯净值柱 + 顶部焦点圆点），统一用于顶栏、启动页、登录页、生物识别锁屏与多任务隐私遮罩；Android 落地 API 26+ Adaptive Icon（`ic_launcher_background/foreground/monochrome` 支持 Android 13+ Material You 单色主题图标）、5 档传统/圆形 Mipmap 与亮暗双模式启动页（`ic_splash_logo` + API 31+ `SplashScreen`）；iOS 落地 19 档不透明 sRGB `AppIcon` 与 `LaunchImage`。
+   - **统一业务图标体系**：全站清零 Material `Icons.*` 混用，常规图标 100% 使用 **`lucide_icons_flutter`**；新增 `CategoryIconBadge`（`lib/ui/icons/oneledger_category_icon.dart`，18 项分类键与 Web 100% 对齐，接入首页近期流水、账单时间轴、极速记账分类胶囊、月度预算、周期账单与大额 Top 5）与 `AccountChannelBadge`（`lib/ui/icons/account_channel_badge.dart`，支付宝/微信/交易所专属 `CustomPainter` 矢量微标 + 证券 K 线/银行/现金/信用卡，接入账户分组卡、账户详情头与新建类型选择）。
    - **`OneLedgerBackdrop`**：支持 `tonal`（柔和色调渐变）/ `solid`（纯色）/ `wallpaper`（自选壁纸 + 可调模糊度 + 自适应可读性遮罩），独立 `RepaintBoundary`。
    - **`OpticalSurfaceCard`**：三档光学玻璃（`full` 完整折射 / `light` 轻量磨砂 / `solid` 高对比实体），支持滚动帧预算自动降级与防嵌套保护。
    - **`OpticalPageBar`**：统一页头与圆形玻璃操作按钮。
    - **`TravelingGlassTabs` & `IntensitySlider`**：弹性滑动折射分段标签与主色柔和渐变滑块（移除彩虹频谱轨道）。
    - **统一交互与状态原语**：全局 `toMaterialTheme()` 补齐 `inputDecorationTheme` / `snackBarTheme` / `chipTheme` / `switchTheme` / `dividerTheme`；全站筛选标签统一复用 `OpticalFilterPill`（32dp+ 热区与震动反馈）；加载/错误/空状态统一复用 `OpticalSkeletonView`（遵循 `motionOff` 零动画帧降级）、`OpticalErrorStateCard` 与 `OpticalEmptyStateCard`；卡片次级文字经 `OpticalSurfaceCard.inkOnCard` 保对比度；持仓详情 9 项指标与账户区间统计采用无嵌套细线分隔矩阵（避免套娃边框与大字号溢出）；跨月日历支持今日高亮与自适应最小行高（`minHeight: 54dp`）。
-   - 数字字体统一使用 **`JetBrains Mono`**（`tabularFigures` 等宽对齐），常规图标统一使用 **`lucide_icons_flutter`**。
+   - 数字字体统一使用 **`JetBrains Mono`**（`tabularFigures` 等宽对齐），常规图标统一使用 **`lucide_icons_flutter`**（全端禁用零散 Material `Icons.*` 混用）。
 3. **8 组 16 套原创金融双生主题**：
    - 默认旗舰主题「**瓷白薄荷**」（100% 对齐 Web `docs/brand-guidelines.md`：浅色暖瓷白 `#f6efef` / 深黑曜石 `#090a0d` / 薄荷青 `#4fc4cf`），其余 7 组：曜石琥珀、北欧石板、青玉账册、暖砂手账、靛蓝金库、微醺玫瑰、石墨极简（每组含浅/深双生配色，无终端 ANSI 字段）。
    - 核心卡片呼吸光环默认关闭，用户可按需在材质页开启。

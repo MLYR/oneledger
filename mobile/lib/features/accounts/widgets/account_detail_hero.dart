@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/account_channel_badge.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../account_models.dart';
 import 'account_detail_parts.dart';
@@ -54,6 +55,12 @@ class AccountDetailHeroCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              AccountChannelBadge(
+                accountType: account.accountType,
+                size: 30,
+                borderRadius: 9,
+              ),
+              const SizedBox(width: 8),
               Text(
                 account.isLiability ? '当前待还余额' : '当前账户余额',
                 style: TextStyle(fontSize: 11.5, color: dimInk),

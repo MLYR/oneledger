@@ -1,5 +1,6 @@
 // 底栏槽位配置、原创矢量 Glyph、中央记账圆章按钮及静态降级底栏。
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -27,27 +28,34 @@ const List<OneLedgerDockItem> kOneLedgerDockItems = <OneLedgerDockItem>[
   OneLedgerDockItem(
     keyId: 'overview',
     label: '总览',
-    fallbackIcon: Icons.bar_chart_rounded,
+    fallbackIcon: LucideIcons.chartColumn,
+    // 圆角仪表外框 + 负空间三阶净值柱，选中态反转切出锐利净值柱影。
     glyph: Glyph([
-      GlyphBox(3, 3, 21, 21, 4.5),
-      GlyphBox(6.8, 12.6, 9.2, 17.4, 1, role: GlyphRole.detail),
-      GlyphBox(10.8, 9.6, 13.2, 17.4, 1, role: GlyphRole.detail),
-      GlyphBox(14.8, 6.8, 17.2, 17.4, 1, role: GlyphRole.detail),
+      GlyphBox(3, 3, 21, 21, 5.0),
+      GlyphPath(
+        'M7.5 16.8V12.6M12 16.8V9.4M16.5 16.8V6.8',
+        role: GlyphRole.detail,
+      ),
     ]),
   ),
   OneLedgerDockItem(
     keyId: 'ledger_invest',
     label: '账本',
-    fallbackIcon: Icons.menu_book_rounded,
+    fallbackIcon: LucideIcons.bookOpen,
+    // 精装账本轮廓 + 左侧装订书脊 + 三行记账条目。
     glyph: Glyph([
-      GlyphBox(4, 2.8, 20, 21.2, 3.6),
-      GlyphPath('M8 8.5H16M8 12.5H16M8 16.5H13', role: GlyphRole.detail),
+      GlyphBox(3.8, 2.8, 20.2, 21.2, 4.0),
+      GlyphPath('M8.2 3.2V20.8', role: GlyphRole.detail),
+      GlyphPath(
+        'M11.6 9H16.8M11.6 13H16.8M11.6 17H14.8',
+        role: GlyphRole.detail,
+      ),
     ]),
   ),
   OneLedgerDockItem(
     keyId: 'quick_entry',
     label: '记一笔',
-    fallbackIcon: Icons.add_rounded,
+    fallbackIcon: LucideIcons.plus,
     isAction: true,
     // 槽位 2 在 prism.NavigationDock 中留空，由 CenterQuickEntryButton 居中渲染突出主操作。
     glyph: Glyph([]),
@@ -55,24 +63,26 @@ const List<OneLedgerDockItem> kOneLedgerDockItems = <OneLedgerDockItem>[
   OneLedgerDockItem(
     keyId: 'accounts',
     label: '账户',
-    fallbackIcon: Icons.account_balance_wallet_rounded,
+    fallbackIcon: LucideIcons.wallet,
     glyph: Glyph([
-      GlyphBox(2.8, 5.2, 21.2, 19.2, 3.8),
-      GlyphPath('M2.8 9.8H21.2', role: GlyphRole.detail),
-      GlyphCircle(16.8, 14.5, 1.5, role: GlyphRole.detail, solid: true),
+      GlyphBox(2.8, 5.2, 21.2, 19.2, 4.2),
+      GlyphPath('M3.2 9.8H20.8', role: GlyphRole.detail),
+      GlyphCircle(16.6, 14.6, 1.55, role: GlyphRole.detail, solid: true),
     ]),
   ),
   OneLedgerDockItem(
     keyId: 'settings',
     label: '设置',
-    fallbackIcon: Icons.tune_rounded,
+    fallbackIcon: LucideIcons.slidersHorizontal,
+    // 精密三轨滑块控制几何（选中时三枚圆钮同步实心填充）。
     glyph: Glyph([
-      GlyphCircle(12, 12, 8.2),
-      GlyphCircle(12, 12, 3.2, role: GlyphRole.detail),
       GlyphPath(
-        'M12 2.2V5M12 19V21.8M2.2 12H5M19 12H21.8',
+        'M3.2 6.5H6M12 6.5H20.8M3.2 12H12.5M18.5 12H20.8M3.2 17.5H7.5M13.5 17.5H20.8',
         role: GlyphRole.line,
       ),
+      GlyphCircle(9.0, 6.5, 2.2),
+      GlyphCircle(15.5, 12.0, 2.2),
+      GlyphCircle(10.5, 17.5, 2.2),
     ]),
   ),
 ];
@@ -151,8 +161,8 @@ class CenterQuickEntryButton extends StatelessWidget {
                 ),
                 child: Center(
                   child: Icon(
-                    Icons.add_rounded,
-                    size: compact ? 24 : 26,
+                    LucideIcons.plus,
+                    size: compact ? 23 : 25,
                     color: theme.signalInk,
                   ),
                 ),

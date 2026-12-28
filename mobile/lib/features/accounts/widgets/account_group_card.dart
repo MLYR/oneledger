@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/account_channel_badge.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../account_models.dart';
 
@@ -132,6 +133,12 @@ class _AccountRow extends StatelessWidget {
           children: [
             Row(
               children: [
+                AccountChannelBadge(
+                  accountType: item.accountType,
+                  size: 36,
+                  borderRadius: 11,
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Wrap(
                     spacing: 6,

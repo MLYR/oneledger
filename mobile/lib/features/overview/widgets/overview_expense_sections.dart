@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/category_donut_chart.dart';
@@ -329,6 +330,13 @@ class ExpenseTopExpensesCard extends StatelessWidget {
               if (i > 0) Divider(height: 10, color: theme.divider),
               Row(
                 children: [
+                  CategoryIconBadge(
+                    iconKey: shown[i].categoryIcon,
+                    txType: shown[i].txType,
+                    size: 32,
+                    borderRadius: 9,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

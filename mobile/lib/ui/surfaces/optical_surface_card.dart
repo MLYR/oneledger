@@ -1,6 +1,7 @@
 // 光学玻璃卡片与折叠信息条：焦点卡共享单层折射底材，普通列表零额外滤镜与纹理开销。
 import 'dart:ui' show ImageFilter;
 
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../glass/optical_feature_lens.dart';
@@ -285,9 +286,9 @@ class _OpticalDisclosureState extends State<OpticalDisclosure> {
                     duration: duration,
                     curve: Curves.easeOutCubic,
                     child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
+                      LucideIcons.chevronDown,
                       color: ink,
-                      size: 21,
+                      size: 19,
                     ),
                   ),
                 ],

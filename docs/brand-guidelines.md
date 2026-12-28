@@ -26,16 +26,17 @@
 
 ## 3. 品牌标识系统 (BrandMark & Wordmark)
 
-- **专属几何标识 (`BrandMark`)**：
-  - 组件位置：`frontend/src/components/brand/brand-mark.tsx`（浏览器图标同步至 `frontend/src/app/icon.svg`）。
-  - 造型语义：外框代表统一账本边界，内部左侧双账本脊线与右侧阶梯净值柱及顶部焦点圆点（Keystone Dot）象征「消费账本 + 投资增长」合一，区别于通用 `LayoutDashboard` 四方格图标。
+- **专属几何标识 (`BrandMark` / `OneLedgerBrandMark`)**：
+  - 组件位置：Web `frontend/src/components/brand/brand-mark.tsx`、移动端 `mobile/lib/ui/brand/oneledger_brand_mark.dart`，全平台应用图标严格采用同一 24×24 光学栅格母版（Web `icon.svg` / `favicon.ico` / `apple-icon.png` / PWA `manifest.ts`；Android Adaptive Icon `ic_launcher_background/foreground/monochrome` + 5 档传统/圆形 Mipmap + 亮暗启动页 `ic_splash_logo`；iOS 19 档 `AppIcon` + `LaunchImage`）。
+  - 造型语义：圆角外框（`rx=4.6`）代表统一账本边界，左侧双账本脊线（主/次双线）与右侧实心阶梯净值柱及顶部焦点圆点（Keystone Dot）象征「消费账本 + 投资增长」合一，区别于通用 `LayoutDashboard` 四方格图标。
+  - 全彩应用母版：深黑曜石液态渐变底板（`#1a222e → #090a0d` + 左上薄荷青微光 + 右下电光紫光学深度）+ 暖瓷白外框/双脊线（`#f8f4f4`）+ 薄荷青阶梯净值柱（`#6ee4ee → #3bb4c0`）+ 暖阳黄焦点圆点（`#fbdd74`）。
 - **尺寸阶梯**：
-  - `sm`（`30×30px` 容器 / `16×16px` 图标）：用于顶栏 `.ol-hub-bar` 品牌位。
-  - `md`（`38×38px` 容器 / `20×20px` 图标）：用于面板与抽屉头部标识。
-  - `lg`（`44×44px` 容器 / `22×22px` 图标）：用于 `/login` 与 `/setup` 品牌门户首卡。
+  - `sm`（`30×30px` 容器 / `17×17px` 图标）：用于顶栏 `.ol-hub-bar` 品牌位。
+  - `md`（`38×38px` 容器 / `21×21px` 图标）：用于面板与抽屉头部标识。
+  - `lg`（`44×44px` 容器 / `24×24px` 图标）：用于 `/login` 与 `/setup` 品牌门户首卡。
 - **使用红线**：
   - 必须保留外框与安全留白，不得拉伸变形或替换为外部图片 Logo。
-  - 始终继承当前主题 `--accent-soft`、`--accent-border` 与 `--accent-ink`（或反白对比色），随亮暗双模式自适应。
+  - 页面内 `BrandMark` 始终继承当前主题 `--accent-soft`、`--accent-border` 与 `--accent-ink`（或反白对比色），随亮暗双模式自适应。
 
 ---
 

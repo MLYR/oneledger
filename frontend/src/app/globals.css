@@ -136,6 +136,9 @@
   --teal-ink: #0f6f78;
   --teal-bg: rgba(79, 196, 207, 0.16);
   --teal-border: rgba(79, 196, 207, 0.45);
+  --purple-ink: #6d28d9;
+  --purple-bg: rgba(153, 79, 243, 0.12);
+  --purple-border: rgba(153, 79, 243, 0.36);
   /* Light mode overlay scrim: soft luminous veil (never dark muddy gray) */
   --overlay-scrim: rgba(24, 24, 24, 0.22);
   --overlay-scrim-strong: rgba(24, 24, 24, 0.38);
@@ -161,6 +164,9 @@
   --teal-ink: #72dce6;
   --teal-bg: rgba(79, 196, 207, 0.16);
   --teal-border: rgba(79, 196, 207, 0.40);
+  --purple-ink: #c49bff;
+  --purple-bg: rgba(153, 79, 243, 0.18);
+  --purple-border: rgba(153, 79, 243, 0.42);
   --overlay-scrim: rgba(10, 10, 12, 0.56);
   --overlay-scrim-strong: rgba(8, 8, 10, 0.74);
 }
@@ -1053,6 +1059,12 @@
     border-color: var(--teal-border);
     background-color: var(--teal-bg);
     color: var(--teal-ink);
+  }
+
+  .ol-icon-badge-purple {
+    border-color: var(--purple-border);
+    background-color: var(--purple-bg);
+    color: var(--purple-ink);
   }
 
   /* ── Pure CSS Loaders ── */

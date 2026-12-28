@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 深黑曜石液态玻璃背景渐变 -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108"
+                android:type="linear">
+                <item android:color="#FF1A222E" android:offset="0.0" />
+                <item android:color="#FF0F131B" android:offset="0.52" />
+                <item android:color="#FF090A0D" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 左上薄荷青微光折射层 -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="28"
+                android:centerY="24"
+                android:gradientRadius="72"
+                android:type="radial">
+                <item android:color="#3B4FC4CF" android:offset="0.0" />
+                <item android:color="#004FC4CF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 右下极微弱电光紫光学深度 -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="88"
+                android:centerY="90"
+                android:gradientRadius="62"
+                android:type="radial">
+                <item android:color="#1F994FF3" android:offset="0.0" />
+                <item android:color="#00994FF3" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

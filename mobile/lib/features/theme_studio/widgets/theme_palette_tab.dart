@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -271,7 +272,7 @@ class _PresetCard extends StatelessWidget {
                 )
               else if (selected)
                 Icon(
-                  Icons.check_circle_rounded,
+                  LucideIcons.circleCheck,
                   size: 16,
                   color: theme.primaryOnContainer,
                 ),
@@ -315,8 +316,8 @@ class _AccentSwatch extends StatelessWidget {
         ),
         child: selected
             ? Icon(
-                Icons.check_rounded,
-                size: 16,
+                LucideIcons.check,
+                size: 15,
                 color: Color(OpticalColorMath.onColorArgb(argb)),
               )
             : null,

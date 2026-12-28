@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -305,7 +306,7 @@ class _StudioSliderState extends State<StudioSlider> {
               onPressed: _current <= widget.min
                   ? null
                   : () => _commit(_current - widget.buttonStep),
-              icon: const Icon(Icons.remove_rounded),
+              icon: const Icon(LucideIcons.minus, size: 18),
             ),
             Expanded(
               child: Semantics(
@@ -327,7 +328,7 @@ class _StudioSliderState extends State<StudioSlider> {
               onPressed: _current >= widget.max
                   ? null
                   : () => _commit(_current + widget.buttonStep),
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(LucideIcons.plus, size: 18),
             ),
           ],
         ),

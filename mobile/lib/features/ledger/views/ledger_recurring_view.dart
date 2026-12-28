@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/money/money_utils.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
 import '../../shared/optical_state_widgets.dart';
@@ -109,6 +110,10 @@ class LedgerRecurringView extends ConsumerWidget {
                       categories,
                       rules[i].categoryId,
                     ),
+                    categoryIcon: CategoryNode.findIcon(
+                      categories,
+                      rules[i].categoryId,
+                    ),
                     privacyMode: privacy,
                     onToggleActive: (active) async {
                       try {
@@ -198,6 +203,7 @@ class _RecurringCard extends StatelessWidget {
     required this.rule,
     required this.accountName,
     this.categoryName,
+    this.categoryIcon,
     required this.privacyMode,
     required this.onToggleActive,
     required this.onQuickEntry,
@@ -208,6 +214,7 @@ class _RecurringCard extends StatelessWidget {
   final RecurringRuleItem rule;
   final String accountName;
   final String? categoryName;
+  final String? categoryIcon;
   final bool privacyMode;
   final ValueChanged<bool> onToggleActive;
   final VoidCallback onQuickEntry;
@@ -241,6 +248,13 @@ class _RecurringCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              CategoryIconBadge(
+                iconKey: categoryIcon,
+                txType: rule.txType,
+                size: 32,
+                borderRadius: 9,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

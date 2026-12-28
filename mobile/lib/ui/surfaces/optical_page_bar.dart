@@ -1,4 +1,5 @@
 // 通用光学玻璃页头与圆形玻璃图标按钮。
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -38,7 +39,7 @@ class OpticalPageBar extends StatelessWidget {
             const SizedBox(width: 10),
           ] else if (onBack != null) ...[
             OpticalCircleButton(
-              icon: Icons.arrow_back_rounded,
+              icon: LucideIcons.arrowLeft,
               tooltip: '返回',
               onPressed: onBack!,
             ),

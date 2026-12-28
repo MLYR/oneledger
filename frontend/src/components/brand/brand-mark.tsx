@@ -1,12 +1,12 @@
-// OneLedger 品牌标识与字标组件：原创账本脊柱 + 阶梯柱状几何图标，随语义主题变量配色。
+// OneLedger 品牌标识与字标组件：与移动端及应用图标 100% 同源的 24×24 账本双脊线 + 阶梯净值柱几何。
 import type { CSSProperties } from "react";
 
 type BrandSize = "sm" | "md" | "lg";
 
 const SIZE_MAP: Record<BrandSize, { box: string; icon: number; title: string }> = {
-  sm: { box: "h-[30px] w-[30px]", icon: 16, title: "text-[15px]" },
-  md: { box: "h-[38px] w-[38px]", icon: 19, title: "text-[17px]" },
-  lg: { box: "h-[44px] w-[44px]", icon: 22, title: "text-xl" },
+  sm: { box: "h-[30px] w-[30px]", icon: 17, title: "text-[15px]" },
+  md: { box: "h-[38px] w-[38px]", icon: 21, title: "text-[17px]" },
+  lg: { box: "h-[44px] w-[44px]", icon: 24, title: "text-xl" },
 };
 
 interface BrandMarkProps {
@@ -16,8 +16,9 @@ interface BrandMarkProps {
 }
 
 /**
- * OneLedger 建筑感账本标识：
- * 左侧书脊象征统一记账本，右侧阶梯柱与顶点圆点象征资产增长追踪。
+ * OneLedger 专属几何品牌标识（对齐 `docs/brand-guidelines.md` 第 3 节）：
+ * 外框象征统一账本边界，左侧双账本脊线与右侧实心阶梯净值柱及顶部焦点圆点（Keystone Dot）
+ * 代表「日常记账本 + 跨市场资产增长」合一。
  */
 export function BrandMark({
   size = "sm",
@@ -41,28 +42,32 @@ export function BrandMark({
     >
       <svg width={cfg.icon} height={cfg.icon} viewBox="0 0 24 24" fill="none">
         <rect
-          x="3.5"
-          y="3.5"
-          width="17"
-          height="17"
-          rx="4"
+          x="3"
+          y="3"
+          width="18"
+          height="18"
+          rx="4.6"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <path d="M8.5 4V20" stroke="currentColor" strokeWidth="1.6" />
         <path
-          d="M12.25 15.5V12.25"
+          d="M7.2 7V16.6"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="1.85"
           strokeLinecap="round"
         />
         <path
-          d="M16 15.5V8.5"
+          d="M10 7V16.6"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeOpacity="0.62"
+          strokeWidth="1.45"
           strokeLinecap="round"
         />
-        <circle cx="12.25" cy="9" r="1.2" fill="currentColor" />
+        <rect x="12.35" y="13.5" width="2.35" height="4" rx="0.85" fill="currentColor" />
+        <rect x="15.65" y="10.1" width="2.35" height="7.4" rx="0.85" fill="currentColor" />
+        <circle cx="16.825" cy="7.15" r="1.42" fill="currentColor" />
       </svg>
     </span>
   );

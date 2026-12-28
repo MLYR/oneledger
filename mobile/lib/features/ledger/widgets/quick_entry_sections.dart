@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/optical_state_widgets.dart';
@@ -279,6 +280,7 @@ class QuickEntryCategoryPicker extends StatelessWidget {
                 if (i > 0) const SizedBox(width: 6),
                 OpticalFilterPill(
                   label: roots[i].name,
+                  leadingIcon: categoryIconData(roots[i].icon),
                   selected: activeParent?.id == roots[i].id,
                   onTap: () => onSelectParent(roots[i]),
                 ),

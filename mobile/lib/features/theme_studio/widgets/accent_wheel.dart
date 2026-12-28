@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show EagerGestureRecognizer;
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -51,13 +52,13 @@ class _AccentWheelState extends State<AccentWheel> {
         key: ValueKey('${widget.keyPrefix}_hue_down'),
         tooltip: '色相减少 5 度',
         onPressed: () => _adjust(-_step),
-        icon: const Icon(Icons.remove_rounded),
+        icon: const Icon(LucideIcons.minus, size: 18),
       ),
       GlassStepButton(
         key: ValueKey('${widget.keyPrefix}_hue_up'),
         tooltip: '色相增加 5 度',
         onPressed: () => _adjust(_step),
-        icon: const Icon(Icons.add_rounded),
+        icon: const Icon(LucideIcons.plus, size: 18),
       ),
     ],
   );

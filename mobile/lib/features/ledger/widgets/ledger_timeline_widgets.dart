@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../ledger_models.dart';
 
@@ -232,16 +233,9 @@ class _TransactionRow extends StatelessWidget {
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
     final isIncome = tx.txType == 'income';
     final isTransfer = tx.txType == 'transfer';
-    final icon = isTransfer
-        ? LucideIcons.arrowLeftRight
-        : isIncome
-            ? LucideIcons.arrowDownLeft
-            : LucideIcons.receiptText;
-    final iconColor = isTransfer
-        ? theme.primary
-        : isIncome
-            ? theme.finance.income
-            : theme.textDim;
+    final categoryIcon = isTransfer
+        ? null
+        : CategoryNode.findIcon(categories, tx.categoryId);
 
     final catName = isTransfer
         ? '账户转账'
@@ -276,14 +270,9 @@ class _TransactionRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 17, color: iconColor),
+            CategoryIconBadge(
+              iconKey: categoryIcon,
+              txType: tx.txType,
             ),
             const SizedBox(width: 10),
             Expanded(

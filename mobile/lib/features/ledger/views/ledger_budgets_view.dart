@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/money/money_utils.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
 import '../../shared/optical_state_widgets.dart';
@@ -145,6 +146,10 @@ class LedgerBudgetsView extends ConsumerWidget {
                   if (i > 0) const SizedBox(height: 8),
                   _BudgetCard(
                     item: categoryBudgets[i],
+                    iconKey: CategoryNode.findIcon(
+                      expenseRoots,
+                      categoryBudgets[i].categoryId,
+                    ),
                     highlighted: false,
                     privacyMode: privacy,
                     onTap: () {
@@ -211,6 +216,7 @@ class LedgerBudgetsView extends ConsumerWidget {
 class _BudgetCard extends StatelessWidget {
   const _BudgetCard({
     required this.item,
+    this.iconKey,
     required this.highlighted,
     required this.privacyMode,
     required this.onTap,
@@ -219,6 +225,7 @@ class _BudgetCard extends StatelessWidget {
   });
 
   final BudgetItem item;
+  final String? iconKey;
   final bool highlighted;
   final bool privacyMode;
   final VoidCallback? onTap;
@@ -267,6 +274,12 @@ class _BudgetCard extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
+                    CategoryIconBadge(
+                      iconKey: item.isTotal ? 'wallet' : iconKey,
+                      size: highlighted ? 30 : 28,
+                      borderRadius: 9,
+                    ),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         item.displayName,

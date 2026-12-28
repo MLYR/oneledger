@@ -22,7 +22,7 @@
 | **唯一主 JS 动效引擎** | `PaceUI` (GSAP) | `gsap-rolling-number`（净资产与分钟级刷新滚动数字）、`gsap-ai-suggestions`（AI 一句话记账提示词）、顶栏弹性镜头指示器（`back.out(1.25)`） | 全项目仅保留 **GSAP** 为唯一 JS 动效引擎，尊重 `prefers-reduced-motion` |
 | **光学玻璃微交互** | `Liquid Glass UI` + `AppShell` | 全站卡片悬停玻璃折射光斑（`.ol-surface-card` / `.ol-hero-banner` 统一由 `AppShell` 委托监听 `pointermove` 驱动 `--spot-x`/`--spot-y`） | 亮/暗双模式下所有卡片均具备柔和折射追光与凸面高光边缘，尊重 `prefers-reduced-motion` |
 | **纯 CSS 加载器** | `CSS Loaders` | `pulse-beacon`（盘中实时行情脉冲点）、`shimmer-line`（骨架屏）、`ring-arc`（表单提交态） | 单元素纯 CSS，零 JS，全部绑定 `currentColor` 与减弱动效媒体查询 |
-| **图标体系** | `Yesicon` + `IconPark` | 导航与金融操作用 `lucide`；消费账本生活分类（餐饮/出行/医疗/宠物等）按需用 `icon-park-outline` 落地独立轻量 SVG | 统一 `1.75px` 视觉线宽与 `16px/20px` 尺寸阶梯 |
+| **图标体系** | `Lucide` + 自研矢量微标 | 导航与金融操作用 `lucide-react`；`CategoryIcon` 提供 18 项 24×24 光学精修线性 SVG（兼容 12 项默认分类 + 6 项扩展生活分类）；`AccountChannelBadge` 提供 7 类账户专属徽标（支付宝「支」字、微信双气泡、交易所双菱形自研矢量 + 证券 K 线/银行/现金/信用卡，新增 `.ol-icon-badge-purple`）；站点补齐 `icon.svg`、`favicon.ico`、`apple-icon.png` 与 `manifest.ts` PWA 图标 | 统一 `1.75px` 视觉线宽、`currentColor` 亮暗自适应与移动端键位 100% 对齐 |
 | **数据可视化图表** | `Recharts` / `ECharts` | 净资产历史折线/面积图、每日盈亏红绿日历热力图、资产大类环形图、分类支出柱状图 | 图表调色板全部从 `--chart-1` ~ `--chart-5` 及涨跌语义变量动态读取 |
 
 ---
