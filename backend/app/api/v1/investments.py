@@ -70,6 +70,7 @@ from app.services.portfolio import (
     update_investment_tx_atomic,
 )
 from app.services.position_detail import build_position_detail
+from app.services.position_rounds import summarize_position_rounds_bulk
 from app.services.snapshot import get_fx_rate_as_of, user_day_bounds_utc
 
 logger = logging.getLogger(__name__)
@@ -358,9 +359,11 @@ async def list_positions(
         .join(Account, Account.id == Position.account_id)
         .where(Position.user_id == current_user.id)
     )
-    if not include_closed:
-        stmt = stmt.where(Position.quantity > ZERO)
-    rows = (await db.execute(stmt.order_by(Asset.asset_class.asc(), Asset.symbol.asc()))).all()
+    all_rows = (await db.execute(stmt.order_by(Asset.asset_class.asc(), Asset.symbol.asc()))).all()
+    # 拆分活跃持仓与已清仓持仓：仅对活跃持仓拉取实时行情与日线，零外网浪费；
+    # 已清仓标的始终计入组合总已实现盈亏与分红，修复清仓后收益丢失问题。
+    active_rows = [(p, a, acc) for p, a, acc in all_rows if p.quantity > ZERO]
+    closed_rows = [(p, a, acc) for p, a, acc in all_rows if p.quantity <= ZERO]
 
     base_ccy = current_user.base_currency.upper()
     tz = _safe_tz(current_user.timezone)
@@ -374,7 +377,7 @@ async def list_positions(
 
     quotes_by_asset_id: dict[uuid.UUID, QuoteData] = {}
     seen_assets: dict[uuid.UUID, Asset] = {}
-    for _pos, asset, _acc in rows:
+    for _pos, asset, _acc in active_rows:
         if asset.id not in seen_assets:
             seen_assets[asset.id] = asset
 
@@ -489,14 +492,11 @@ async def list_positions(
             )
 
     day_start_utc, day_end_utc = user_day_bounds_utc(today_local, current_user.timezone)
-    today_inv_rows = (
+    # 单次查询用户全部投资流水：既用于构建各持仓轮次元数据（零 N+1），也筛选今日流水修正当日盈亏。
+    all_inv_rows = (
         await db.execute(
             select(InvestmentTransaction)
-            .where(
-                InvestmentTransaction.user_id == current_user.id,
-                InvestmentTransaction.occurred_at >= day_start_utc,
-                InvestmentTransaction.occurred_at < day_end_utc,
-            )
+            .where(InvestmentTransaction.user_id == current_user.id)
             .order_by(
                 InvestmentTransaction.occurred_at.asc(),
                 InvestmentTransaction.created_at.asc(),
@@ -504,18 +504,20 @@ async def list_positions(
             )
         )
     ).scalars().all()
+    round_meta_map = summarize_position_rounds_bulk(all_inv_rows, tz=tz)
     today_events_by_pos: dict[tuple[uuid.UUID, uuid.UUID], list[ReplayEvent]] = {}
-    for inv_r in today_inv_rows:
-        today_events_by_pos.setdefault((inv_r.account_id, inv_r.asset_id), []).append(
-            ReplayEvent(
-                event_type=inv_r.event_type,
-                quantity_delta=inv_r.quantity_delta,
-                unit_price=inv_r.unit_price,
-                fee=inv_r.fee,
-                fx_rate_used=inv_r.fx_rate_used,
-                occurred_at=inv_r.occurred_at,
+    for inv_r in all_inv_rows:
+        if day_start_utc <= inv_r.occurred_at < day_end_utc:
+            today_events_by_pos.setdefault((inv_r.account_id, inv_r.asset_id), []).append(
+                ReplayEvent(
+                    event_type=inv_r.event_type,
+                    quantity_delta=inv_r.quantity_delta,
+                    unit_price=inv_r.unit_price,
+                    fee=inv_r.fee,
+                    fx_rate_used=inv_r.fx_rate_used,
+                    occurred_at=inv_r.occurred_at,
+                )
             )
-        )
 
     recent_snaps = (
         await db.execute(
@@ -592,7 +594,7 @@ async def list_positions(
     mv_by_class: dict[str, Decimal] = {}
     settled_mv_by_class: dict[str, Decimal] = {}
 
-    for pos, asset, account in rows:
+    for pos, asset, account in active_rows:
         quote = quotes_by_asset_id.get(asset.id)
         latest_bar = latest_bar_map.get(asset.id)
         latest_price = quote.price if quote is not None else (
@@ -754,6 +756,7 @@ async def list_positions(
 
         # today_pnl_base 严格对齐 live_pnl_base（待公布或休市时为 0.00，不混入昨日盈亏）。
         safe_today_pnl = live_pnl_base if live_pnl_base is not None else ZERO
+        round_meta = round_meta_map.get((pos.account_id, pos.asset_id))
 
         items.append(
             PositionItemOut(
@@ -805,8 +808,86 @@ async def list_positions(
                 breakeven_gain_pct=breakeven_pct,
                 profit_cushion_pct=cushion_pct,
                 sparkline=spark,
+                is_closed=False,
+                round_count=round_meta.round_count if round_meta else 1,
+                closed_at=None,
+                current_round_start_date=(
+                    round_meta.current_round_start_date if round_meta else None
+                ),
             )
         )
+
+    # 已清仓标的：始终将已实现盈亏与分红计入组合汇总；仅在 include_closed=True 时返回明细项。
+    if closed_rows:
+        missing_closed_ccys = {
+            asset.currency.upper()
+            for _pos, asset, _acc in closed_rows
+            if asset.currency.upper() != base_ccy and asset.currency.upper() not in fx_cache
+        }
+        if missing_closed_ccys and hasattr(fx_service, "get_cached_rate"):
+            for ccy in missing_closed_ccys:
+                cached_fx = fx_service.get_cached_rate(ccy, base_ccy)
+                if cached_fx is not None and cached_fx.rate > ZERO:
+                    fx_cache[ccy] = cached_fx.rate
+        for pos, asset, account in closed_rows:
+            ccy = asset.currency.upper()
+            current_fx = fx_cache.get(
+                ccy, pos.avg_cost_fx if pos.avg_cost_fx > ZERO else Decimal("1")
+            )
+            realized_base = (pos.realized_pnl * current_fx).quantize(Decimal("0.01"))
+            dividend_base = (pos.dividend_total * current_fx).quantize(Decimal("0.01"))
+            total_realized += realized_base
+            total_dividend += dividend_base
+            if not include_closed:
+                continue
+            round_meta = round_meta_map.get((pos.account_id, pos.asset_id))
+            # 跳过已删除全部流水且损益为 0 的空壳仓位。
+            if (
+                round_meta is None
+                and pos.realized_pnl == ZERO
+                and pos.dividend_total == ZERO
+            ):
+                continue
+            items.append(
+                PositionItemOut(
+                    position_id=pos.id,
+                    account_id=pos.account_id,
+                    account_name=account.name,
+                    asset_id=asset.id,
+                    asset_class=asset.asset_class,  # type: ignore[arg-type]
+                    symbol=asset.symbol,
+                    name=asset.name,
+                    currency=ccy,
+                    quantity=ZERO,
+                    avg_cost=ZERO,
+                    avg_cost_fx=pos.avg_cost_fx,
+                    realized_pnl=pos.realized_pnl,
+                    dividend_total=pos.dividend_total,
+                    latest_price=ZERO,
+                    stale=True,
+                    quote_source="closed",
+                    base_currency=base_ccy,
+                    current_fx_rate=current_fx,
+                    cost_basis_base=ZERO,
+                    market_value_native=ZERO,
+                    market_value_base=ZERO,
+                    settled_market_value_base=ZERO,
+                    unrealized_pnl_base=ZERO,
+                    unrealized_pnl_pct=None,
+                    asset_pnl_base=ZERO,
+                    fx_pnl_base=ZERO,
+                    today_pnl_base=ZERO,
+                    realized_pnl_base=realized_base,
+                    dividend_total_base=dividend_base,
+                    live_status="closed",
+                    weight_pct=Decimal("0.00"),
+                    sparkline=[],
+                    is_closed=True,
+                    round_count=round_meta.round_count if round_meta else 1,
+                    closed_at=round_meta.closed_at if round_meta else None,
+                    current_round_start_date=None,
+                )
+            )
 
     async def _fut_rate(ccy: str) -> Decimal:
         c = ccy.upper()

@@ -322,16 +322,17 @@ class _InMemoryPortfolioDB:
             matched = [
                 tx
                 for tx in self.inv_txs.values()
-                if tx.user_id == uid and tx.account_id == acc_id and tx.asset_id == aid
+                if tx.user_id == uid
+                and (acc_id is None or tx.account_id == acc_id)
+                and (aid is None or tx.asset_id == aid)
             ]
             matched.sort(key=lambda t: (t.occurred_at, t.created_at, t.id))
             return _FakeResult(matched)
         if "FROM positions" in compiled:
-            rows = []
-            for pos in self.positions.values():
-                if "quantity >" in compiled and pos.quantity <= Decimal("0"):
-                    continue
-                rows.append((pos, self.assets[pos.asset_id], self.accounts[pos.account_id]))
+            rows = [
+                (pos, self.assets[pos.asset_id], self.accounts[pos.account_id])
+                for pos in self.positions.values()
+            ]
             return _FakeResult(rows)
         if "FROM qdii_valuation_config" in compiled:
             return _FakeResult([])

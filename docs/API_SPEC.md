@@ -87,8 +87,8 @@
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `GET` | `/assets/search?q=&asset_class=` | 跨市场搜索 A 股、港股、美股、公募基金、QDII、加密货币 |
-| `GET` | `/positions` | 获取当前所有活跃持仓（默认 `force_refresh=false` 毫秒级直读内存+PostgreSQL `market_quote_cache` 零外网阻塞并异步触发后台刷新；`force_refresh=true` 设 5s 总超时预算、超时部分自动回退缓存；附 `quote_cache_status`、`stale_quote_count`、`quotes_updated_at`、`market_refresh_mode`、`refresh_timed_out` 状态元信息及跨日过期缓存不误算今日盘中盈亏保护；股票收盘后返回 `live_status="closed"` 且保留非空 `live_pnl_base` 代表当日已收盘盈亏，`live_pnl_base=null` 代表盘前/周末待开盘） |
-| `GET` | `/positions/{id}/detail` | 单一持仓全景穿透详情（基础信息、回本涨幅/安全垫、持有天数、含成本基准线价格/净值走势、单品种逐日盈亏走势与月历、交易流水；单标的结算状态独立判定，非 QDII 不继承组合级 `pending_qdii`，自动叠加当日实时/收盘盈亏并在胜率统计中排除 `non_trading`/`pending_qdii`） |
+| `GET` | `/positions` | 获取持仓列表（默认 `force_refresh=false` 毫秒级直读内存+PostgreSQL `market_quote_cache` 零外网阻塞并异步触发后台刷新；`force_refresh=true` 设 5s 总超时预算、超时部分自动回退缓存；仅活跃持仓请求外网行情，**已清仓标的的 `realized_pnl`/`dividend_total` 始终计入 `summary.total_realized_pnl`/`total_dividend`**；`include_closed=true` 时在 `items` 追加 `is_closed=true` 记录（不计入 `total_mv`），全部项附 `is_closed`、`round_count`、`closed_at`、`current_round_start_date` 轮次元数据，以及 `quote_cache_status`、`stale_quote_count`、`quotes_updated_at`、`market_refresh_mode`、`refresh_timed_out`；股票收盘后返回 `live_status="closed"` 且保留非空 `live_pnl_base` 代表当日已收盘盈亏，`live_pnl_base=null` 代表盘前/周末待开盘） |
+| `GET` | `/positions/{id}/detail` | 单一持仓全景穿透详情（基础信息、回本涨幅/安全垫、本轮持有天数 `current_round_holding_days`/`current_round_start_date`/`round_count`、已清仓时以各轮累计投入为总收益率分母、含成本基准线价格/净值走势、单品种逐日盈亏走势与月历、**分轮战绩列表 `rounds: PositionRoundOut[]`（清仓归零闭合当前轮，迟到现金分红并入上一闭合轮，复买开启新轮）** 与交易流水；单标的结算状态独立判定，非 QDII 不继承组合级 `pending_qdii`，自动叠加当日实时/收盘盈亏并在胜率统计中排除 `non_trading`/`pending_qdii`） |
 | `POST` | `/positions/{id}/move-account` | 将指定持仓迁移至其他账户（自动合并同标的持仓重算加权均价，可选同步搬迁关联扣款/回款流水） |
 | `DELETE` | `/positions/{id}` | 撤销误录持仓（同事务删除全部关联投资流水、回滚资金户余额并移除持仓记录） |
 | `GET` / `POST` | `/investments/transactions` | 查询投资变动流水 / 录入 `INITIAL`、`BUY`、`SELL`、`DIVIDEND_CASH`、`DIVIDEND_REINVEST`、`SPLIT`、`AIRDROP`、`ADJUST` |

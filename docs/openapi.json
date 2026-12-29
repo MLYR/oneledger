@@ -11240,6 +11240,38 @@
             "type": "string",
             "title": "Cumulative Daily Pnl",
             "default": "0.00"
+          },
+          "round_count": {
+            "type": "integer",
+            "title": "Round Count",
+            "default": 1
+          },
+          "current_round_holding_days": {
+            "type": "integer",
+            "title": "Current Round Holding Days",
+            "default": 0
+          },
+          "current_round_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Round Start Date"
+          },
+          "current_round_realized_pnl_base": {
+            "type": "string",
+            "title": "Current Round Realized Pnl Base",
+            "default": "0.00"
+          },
+          "current_round_dividend_base": {
+            "type": "string",
+            "title": "Current Round Dividend Base",
+            "default": "0.00"
           }
         },
         "type": "object",
@@ -11276,6 +11308,13 @@
             },
             "type": "array",
             "title": "Transactions"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/PositionRoundOut"
+            },
+            "type": "array",
+            "title": "Rounds"
           }
         },
         "type": "object",
@@ -11615,6 +11654,40 @@
             },
             "type": "array",
             "title": "Sparkline"
+          },
+          "is_closed": {
+            "type": "boolean",
+            "title": "Is Closed",
+            "default": false
+          },
+          "round_count": {
+            "type": "integer",
+            "title": "Round Count",
+            "default": 1
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "current_round_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Round Start Date"
           }
         },
         "type": "object",
@@ -11719,6 +11792,100 @@
           "close_price"
         ],
         "title": "PositionPricePoint"
+      },
+      "PositionRoundOut": {
+        "properties": {
+          "round_no": {
+            "type": "integer",
+            "title": "Round No"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "Status"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "holding_days": {
+            "type": "integer",
+            "title": "Holding Days"
+          },
+          "buy_cost_base": {
+            "type": "string",
+            "title": "Buy Cost Base"
+          },
+          "realized_pnl_base": {
+            "type": "string",
+            "title": "Realized Pnl Base"
+          },
+          "dividend_base": {
+            "type": "string",
+            "title": "Dividend Base"
+          },
+          "unrealized_pnl_base": {
+            "type": "string",
+            "title": "Unrealized Pnl Base"
+          },
+          "total_pnl_base": {
+            "type": "string",
+            "title": "Total Pnl Base"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count"
+          },
+          "tx_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tx Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "round_no",
+          "status",
+          "started_at",
+          "holding_days",
+          "buy_cost_base",
+          "realized_pnl_base",
+          "dividend_base",
+          "unrealized_pnl_base",
+          "total_pnl_base",
+          "tx_count"
+        ],
+        "title": "PositionRoundOut"
       },
       "PositionsResponse": {
         "properties": {

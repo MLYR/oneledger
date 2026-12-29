@@ -222,6 +222,10 @@ async def _compute_investment_mv_by_day(
         for conn_id, trade_date, equity_usd in pnl_rows:
             pnl_by_conn[conn_id].append((trade_date, Decimal(equity_usd)))
 
+    # 无任何投资流水且无交易所连接时直接返回，避免纯现金账户空跑日期循环。
+    if not asset_map and not conns:
+        return {}, set()
+
     # 若持仓或合约账户引入了未预加载的新币种，补充一次离线汇率查询。
     missing_fx = {
         normalize_fx_currency(c)
@@ -393,7 +397,8 @@ async def build_account_daily_history(
 
     fx_history = await _load_fx_rates_offline(db, {acc_ccy}, base_ccy, eff_end)
     mv_by_day: dict[date, Decimal] = {}
-    if group == "investment":
+    # 支付宝、银行卡等日常资金账户也可能挂有基金/股票持仓，非负债账户统一离线重放持仓市值。
+    if group != "liability":
         mv_by_day, _ = await _compute_investment_mv_by_day(
             db,
             user_id=current_user.id,

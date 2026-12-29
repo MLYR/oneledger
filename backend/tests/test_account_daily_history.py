@@ -273,3 +273,66 @@ async def test_daily_history_truncates_future_and_validates_range() -> None:
             end_date=today,
         )
     assert exc_big.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_cash_account_with_funds_daily_history_includes_holdings() -> None:
+    """验证支付宝等日常资金账户挂有基金持仓时，日历史仍完整离线重放持仓市值。"""
+    user = _make_user()
+    tz = ZoneInfo("Asia/Shanghai")
+    today = datetime.now(UTC).astimezone(tz).date()
+    d1 = today - timedelta(days=2)
+    d2 = today - timedelta(days=1)
+
+    acc = Account(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        name="支付宝",
+        account_type="alipay",
+        currency="CNY",
+        initial_balance=Decimal("4.83"),
+        current_balance=Decimal("4.83"),
+        is_archived=False,
+        sort_order=0,
+    )
+    fund = Asset(
+        id=uuid.uuid4(),
+        asset_class="CN_QDII",
+        symbol="012922",
+        name="纳斯达克100QDII",
+        currency="CNY",
+        metadata_={},
+    )
+    inv_tx = InvestmentTransaction(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        account_id=acc.id,
+        asset_id=fund.id,
+        event_type="BUY",
+        quantity_delta=Decimal("1000"),
+        unit_price=Decimal("1.5000"),
+        fee=Decimal("0"),
+        currency="CNY",
+        fx_rate_used=Decimal("1.00000000"),
+        occurred_at=datetime(d1.year, d1.month, d1.day, 14, 0, tzinfo=tz).astimezone(UTC),
+    )
+    price_rows = [
+        (fund.id, d1, Decimal("1.5200")),
+        (fund.id, d2, Decimal("1.5500")),
+    ]
+
+    res = await build_account_daily_history(
+        _FakeHistoryDB(inv_rows=[(inv_tx, fund)], price_rows=price_rows),  # type: ignore[arg-type]
+        current_user=user,
+        account=acc,
+        start_date=d1,
+        end_date=d2,
+    )
+    assert res.group == "cash"
+    # d1: 余额 4.83 + 基金 1000*1.52 = 1524.83
+    assert res.points[0].invest_market_value_base == Decimal("1520.00")
+    assert res.points[0].total_asset_base == Decimal("1524.83")
+    # d2: 余额 4.83 + 基金 1000*1.55 = 1554.83，当日净增 +30.00
+    assert res.points[1].invest_market_value_base == Decimal("1550.00")
+    assert res.points[1].total_asset_base == Decimal("1554.83")
+    assert res.points[1].total_asset_delta_base == Decimal("30.00")

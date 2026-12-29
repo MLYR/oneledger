@@ -20,6 +20,7 @@ from app.schemas.investments import (
     PositionDetailResponse,
     PositionItemOut,
     PositionPricePoint,
+    PositionRoundOut,
 )
 from app.services.analytics import (
     MONEY_QUANT,
@@ -30,6 +31,7 @@ from app.services.analytics import (
     next_cn_weekday,
     prev_cn_weekday,
 )
+from app.services.position_rounds import RoundTxInput, compute_position_rounds
 
 
 def _safe_tz(tz_name: str) -> ZoneInfo:
@@ -132,7 +134,37 @@ async def build_position_detail(
     first_tx_date: date | None = (
         tx_rows[-1].occurred_at.astimezone(tz).date() if tx_rows else None
     )
-    holding_days = (today_local - first_tx_date).days + 1 if first_tx_date else 0
+    # 按时间升序计算独立持仓轮次，复买后本轮持有天数从新起算，不再误沿用首轮日期。
+    round_inputs = [
+        RoundTxInput(
+            id=tx.id,
+            event_type=tx.event_type,
+            quantity_delta=Decimal(tx.quantity_delta),
+            unit_price=Decimal(tx.unit_price),
+            fee=Decimal(tx.fee),
+            fx_rate_used=Decimal(tx.fx_rate_used),
+            occurred_at=tx.occurred_at,
+        )
+        for tx in reversed(tx_rows)
+    ]
+    computed_rounds = compute_position_rounds(
+        round_inputs,
+        current_fx=Decimal(live_position_item.current_fx_rate),
+        latest_price=Decimal(live_position_item.latest_price),
+        today_local=today_local,
+        tz=tz,
+    )
+    last_round = computed_rounds[-1] if computed_rounds else None
+    round_count = len(computed_rounds) if computed_rounds else 1
+    current_round_holding_days = last_round.holding_days if last_round else 0
+    current_round_start_date = (
+        last_round.started_at if (last_round and last_round.status == "open") else None
+    )
+    holding_days = (
+        current_round_holding_days
+        if last_round is not None
+        else ((today_local - first_tx_date).days + 1 if first_tx_date else 0)
+    )
 
     # 3. 历史价格序列：仅取官方落库日线最近 90 条（过滤盘中估算）
     price_rows = (
@@ -323,18 +355,24 @@ async def build_position_detail(
         else None
     )
 
-    breakeven_gain_pct, profit_cushion_pct = compute_breakeven_metrics(
-        avg_cost=pos.avg_cost, latest_price=live_price
-    )
+    if pos.quantity > ZERO:
+        breakeven_gain_pct, profit_cushion_pct = compute_breakeven_metrics(
+            avg_cost=pos.avg_cost, latest_price=live_price
+        )
+    else:
+        breakeven_gain_pct, profit_cushion_pct = None, None
     cost_base = Decimal(live_position_item.cost_basis_base)
     total_return_base = (
         Decimal(live_position_item.unrealized_pnl_base)
         + Decimal(live_position_item.realized_pnl_base)
         + Decimal(live_position_item.dividend_total_base)
     ).quantize(MONEY_QUANT)
+    # 已清仓标的当前成本为 0，改用历次轮次累计投入本金作为总收益率分母。
+    total_round_cost = sum((r.buy_cost_base for r in computed_rounds), ZERO)
+    return_denom = cost_base if cost_base > ZERO else total_round_cost
     total_return_pct = (
-        ((total_return_base / cost_base) * ONE_HUNDRED).quantize(PCT_QUANT)
-        if cost_base > ZERO
+        ((total_return_base / return_denom) * ONE_HUNDRED).quantize(PCT_QUANT)
+        if return_denom > ZERO
         else None
     )
 
@@ -358,7 +396,35 @@ async def build_position_detail(
         worst_day_date=worst_day[0] if worst_day else None,
         worst_day_pnl=worst_day[1] if worst_day else None,
         cumulative_daily_pnl=running_cum,
+        round_count=round_count,
+        current_round_holding_days=current_round_holding_days,
+        current_round_start_date=current_round_start_date,
+        current_round_realized_pnl_base=(
+            last_round.realized_pnl_base if last_round else Decimal("0.00")
+        ),
+        current_round_dividend_base=(
+            last_round.dividend_base if last_round else Decimal("0.00")
+        ),
     )
+
+    rounds_out = [
+        PositionRoundOut(
+            round_no=r.round_no,
+            status=r.status,  # type: ignore[arg-type]
+            started_at=r.started_at,
+            ended_at=r.ended_at,
+            holding_days=r.holding_days,
+            buy_cost_base=r.buy_cost_base,
+            realized_pnl_base=r.realized_pnl_base,
+            dividend_base=r.dividend_base,
+            unrealized_pnl_base=r.unrealized_pnl_base,
+            total_pnl_base=r.total_pnl_base,
+            return_pct=r.return_pct,
+            tx_count=r.tx_count,
+            tx_ids=r.tx_ids,
+        )
+        for r in reversed(computed_rounds)
+    ]
 
     return PositionDetailResponse(
         position=live_position_item,
@@ -366,4 +432,5 @@ async def build_position_detail(
         price_series=price_series,
         daily_pnl_series=daily_pnl_series,
         transactions=transactions,
+        rounds=rounds_out,
     )

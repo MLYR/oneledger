@@ -170,6 +170,11 @@ class PositionItemOut(BaseModel):
     breakeven_gain_pct: DecimalStr | None = None
     profit_cushion_pct: DecimalStr | None = None
     sparkline: list[DecimalStr] = Field(default_factory=list)
+    # 持仓生命周期与轮次元数据（向后兼容默认值，不破坏旧客户端）
+    is_closed: bool = False
+    round_count: int = 1
+    closed_at: date | None = None
+    current_round_start_date: date | None = None
 
 
 class PositionsSummaryOut(BaseModel):
@@ -248,12 +253,35 @@ class PositionDetailMetrics(BaseModel):
     worst_day_date: date | None = None
     worst_day_pnl: DecimalStr | None = None
     cumulative_daily_pnl: DecimalStr = Decimal("0.00")
+    round_count: int = 1
+    current_round_holding_days: int = 0
+    current_round_start_date: date | None = None
+    current_round_realized_pnl_base: DecimalStr = Decimal("0.00")
+    current_round_dividend_base: DecimalStr = Decimal("0.00")
 
 
-# 持仓详情响应：汇总实时指标、价格走势、每日盈亏归因及历史流水。
+# 单个持仓轮次明细：每次清仓归零闭合当前轮，再次买入开启新轮。
+class PositionRoundOut(BaseModel):
+    round_no: int
+    status: Literal["open", "closed"]
+    started_at: date
+    ended_at: date | None = None
+    holding_days: int
+    buy_cost_base: DecimalStr
+    realized_pnl_base: DecimalStr
+    dividend_base: DecimalStr
+    unrealized_pnl_base: DecimalStr
+    total_pnl_base: DecimalStr
+    return_pct: DecimalStr | None = None
+    tx_count: int
+    tx_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+# 持仓详情响应：汇总实时指标、价格走势、每日盈亏归因、持仓轮次及历史流水。
 class PositionDetailResponse(BaseModel):
     position: PositionItemOut
     metrics: PositionDetailMetrics
     price_series: list[PositionPricePoint] = Field(default_factory=list)
     daily_pnl_series: list[PositionDailyPnlPoint] = Field(default_factory=list)
     transactions: list[InvestmentTxOut] = Field(default_factory=list)
+    rounds: list[PositionRoundOut] = Field(default_factory=list)
