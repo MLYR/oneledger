@@ -9,6 +9,11 @@ import '../../../ui/theme/optical_theme.dart';
 import '../../shared/optical_state_widgets.dart';
 import '../investment_models.dart';
 
+// 表头与数据行共用列宽权重与间距：收窄左对齐「总市值」缩小空隙，加宽「持有」并固定 6dp 列间距。
+const List<int> _colFlex = <int>[17, 19, 19, 24, 21];
+const double _colGap = 6.0;
+const List<String> _colHeaders = <String>['总市值', '昨日', '今日', '持有', '累计'];
+
 /// 紧凑统一 5 列持仓列表（单张容器 + 共享表头 + 横线分隔，零独立方块卡片）。
 class HoldingCompactList extends StatelessWidget {
   const HoldingCompactList({
@@ -43,18 +48,13 @@ class HoldingCompactList extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
             child: Row(
               children: [
-                for (final col in const <String>[
-                  '总市值',
-                  '昨日',
-                  '今日',
-                  '持有',
-                  '累计',
-                ])
+                for (var i = 0; i < _colHeaders.length; i++) ...[
+                  if (i > 0) const SizedBox(width: _colGap),
                   Expanded(
+                    flex: _colFlex[i],
                     child: Text(
-                      col,
-                      textAlign:
-                          col == '总市值' ? TextAlign.left : TextAlign.right,
+                      _colHeaders[i],
+                      textAlign: i == 0 ? TextAlign.left : TextAlign.right,
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
@@ -62,6 +62,7 @@ class HoldingCompactList extends StatelessWidget {
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -187,6 +188,30 @@ class _CompactHoldingRow extends StatelessWidget {
             ? theme.textDim
             : _pnlColor(theme, item.livePnlBase);
 
+    final isFund = item.holdingCategory == 'fund';
+    final nameWidget = Text(
+      item.name,
+      maxLines: isFund ? 2 : null,
+      overflow: isFund ? TextOverflow.ellipsis : null,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        color: theme.text,
+        height: 1.25,
+      ),
+    );
+    final metaWidgets = <Widget>[
+      _SmallBadge(label: item.categoryBadge, color: theme.primaryOnRaised),
+      Text(
+        item.symbol,
+        style: theme.monoStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: theme.textDim),
+      ),
+      if (item.roundCount > 1)
+        _SmallBadge(label: '第${item.roundCount}轮', color: theme.accent),
+      if (item.isEstimated)
+        _SmallBadge(label: '估', color: theme.finance.warning),
+    ];
+
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
@@ -199,50 +224,33 @@ class _CompactHoldingRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Wrap(
-                    spacing: 5,
-                    runSpacing: 3,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        item.name,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.text,
-                          height: 1.25,
+                  child: isFund
+                      ? nameWidget
+                      : Wrap(
+                          spacing: 5,
+                          runSpacing: 3,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [nameWidget, ...metaWidgets],
                         ),
-                      ),
-                      _SmallBadge(
-                        label: item.categoryBadge,
-                        color: theme.primaryOnRaised,
-                      ),
-                      Text(
-                        item.symbol,
-                        style: theme.monoStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                          color: theme.textDim,
-                        ),
-                      ),
-                      if (item.roundCount > 1)
-                        _SmallBadge(
-                          label: '第${item.roundCount}轮',
-                          color: theme.accent,
-                        ),
-                      if (item.isEstimated)
-                        _SmallBadge(label: '估', color: theme.finance.warning),
-                    ],
-                  ),
                 ),
                 const SizedBox(width: 4),
                 Icon(LucideIcons.chevronRight, size: 15, color: theme.textDim),
               ],
             ),
+            if (isFund) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 5,
+                runSpacing: 3,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: metaWidgets,
+              ),
+            ],
             const SizedBox(height: 7),
             Row(
               children: [
                 Expanded(
+                  flex: _colFlex[0],
                   child: _MetricCell(
                     main: _compactMv(item.marketValueBase),
                     sub: _priceText(),
@@ -250,7 +258,9 @@ class _CompactHoldingRow extends StatelessWidget {
                     align: CrossAxisAlignment.start,
                   ),
                 ),
+                const SizedBox(width: _colGap),
                 Expanded(
+                  flex: _colFlex[1],
                   child: _MetricCell(
                     main: item.yesterdayPnlBase != null
                         ? _compactSigned(item.yesterdayPnlBase!)
@@ -259,21 +269,27 @@ class _CompactHoldingRow extends StatelessWidget {
                     mainColor: _pnlColor(theme, item.yesterdayPnlBase),
                   ),
                 ),
+                const SizedBox(width: _colGap),
                 Expanded(
+                  flex: _colFlex[2],
                   child: _MetricCell(
                     main: todayMain,
                     sub: todaySub,
                     mainColor: todayColor,
                   ),
                 ),
+                const SizedBox(width: _colGap),
                 Expanded(
+                  flex: _colFlex[3],
                   child: _MetricCell(
                     main: _quantityText(),
                     sub: _avgCostText(),
                     mainColor: theme.text,
                   ),
                 ),
+                const SizedBox(width: _colGap),
                 Expanded(
+                  flex: _colFlex[4],
                   child: _MetricCell(
                     main: _compactSigned(item.cumulativePnlBase),
                     sub: _pctText(item.cumulativePnlPct),

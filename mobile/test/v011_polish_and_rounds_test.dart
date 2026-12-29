@@ -382,4 +382,52 @@ void main() {
     );
     expect(identical(tester.state(find.byType(EditableText)), initialState), isTrue);
   });
+
+  testWidgets('HoldingCompactList renders fund items in 3 rows with clear gap between 今日 and 持有 on 360dp', (tester) async {
+    final theme = OpticalThemeData.darkDefault();
+    final fund = _mkPos(
+      id: '270042',
+      assetClass: 'CN_QDII',
+      name: '广发纳斯达克100ETF联接(QDII)C',
+      mv: '41200',
+      cost: '38000',
+      qty: '5210.45',
+      avgCost: '7.293',
+      unr: '3200',
+    );
+
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OpticalTheme(
+          data: theme,
+          child: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: HoldingCompactList(items: [fund], privacyMode: false),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final nameRect = tester.getRect(find.text('广发纳斯达克100ETF联接(QDII)C'));
+    final badgeRect = tester.getRect(find.text('基金·QDII'));
+    final codeRect = tester.getRect(find.text('270042'));
+    final mvRect = tester.getRect(find.text('41,200'));
+    final todayHdrRect = tester.getRect(find.text('今日'));
+    final holdHdrRect = tester.getRect(find.text('持有'));
+
+    // 三行垂直顺序：名称 -> 徽标与代码 -> 5 列指标
+    expect(nameRect.bottom <= badgeRect.top + 1, isTrue);
+    expect(badgeRect.bottom <= mvRect.top + 1, isTrue);
+    expect((badgeRect.center.dy - codeRect.center.dy).abs() < 4, isTrue);
+    // 表头「今日」与「持有」之间保持清晰安全留白
+    expect(holdHdrRect.left - todayHdrRect.right >= 4, isTrue);
+  });
 }
