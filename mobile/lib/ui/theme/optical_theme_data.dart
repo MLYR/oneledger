@@ -37,6 +37,8 @@ class OpticalThemeData {
     required this.cornerRadius,
     required this.cardCornerRadius,
     required this.surfaceOpacityPercent,
+    this.overlayOpacityPercent =
+        ThemeStudioConstants.defaultOverlayOpacityPercent,
     required this.backdropScrimAlpha,
     required this.backgroundUri,
     required this.backgroundFilePath,
@@ -53,6 +55,8 @@ class OpticalThemeData {
     int? telemetryGlowArgb,
     int surfaceOpacityPercent =
         ThemeStudioConstants.defaultSurfaceOpacityPercent,
+    int overlayOpacityPercent =
+        ThemeStudioConstants.defaultOverlayOpacityPercent,
     int cornerRadiusDp = 18,
     String fontChoice = 'system',
     String? backgroundUri,
@@ -168,6 +172,10 @@ class OpticalThemeData {
         ThemeStudioConstants.minSurfaceOpacityPercent,
         ThemeStudioConstants.maxSurfaceOpacityPercent,
       ),
+      overlayOpacityPercent: overlayOpacityPercent.clamp(
+        ThemeStudioConstants.minOverlayOpacityPercent,
+        ThemeStudioConstants.maxOverlayOpacityPercent,
+      ),
       backdropScrimAlpha: backdropScrimAlpha.clamp(0, 255),
       backgroundUri: backgroundUri,
       backgroundFilePath: backgroundFilePath,
@@ -199,7 +207,7 @@ class OpticalThemeData {
   final Color text, textDim, divider, rimHighlight, rimBorder, focusRing;
   final Color statusRunning, statusBusy, statusIdle, statusError;
   final double cornerRadius, cardCornerRadius;
-  final int surfaceOpacityPercent, backdropScrimAlpha;
+  final int surfaceOpacityPercent, overlayOpacityPercent, backdropScrimAlpha;
   final String? backgroundUri, backgroundFilePath, fontFamily;
   final FinancialSemanticColors finance;
   final bool breathingRim, reduceMotion;
@@ -269,21 +277,6 @@ class OpticalThemeData {
   late final Color activeInk = legibleOn(signal, activeFill, minimum: 5.0);
   late final Color signalInk =
       Color(OpticalColorMath.onColorArgb(signal.toARGB32()));
-  late final Color glassBody = Color.lerp(
-    surface,
-    isDark ? Color.lerp(background, Colors.black, .44)! : Colors.white,
-    isDark ? .72 : .64,
-  )!;
-  // 结合玻璃底色与用户不透明度设置合成焦点卡片半透明覆盖层。
-  late final Color featureFill = _resolveFeatureFill();
-  Color _resolveFeatureFill() {
-    final alpha = (surfaceOpacityPercent / 100.0).clamp(0.0, 1.0);
-    return glassBody.withValues(alpha: alpha);
-  }
-
-  late final Color frostFill = featureFill.withValues(
-    alpha: (featureFill.a + 0.12).clamp(0.0, 1.0),
-  );
   late final Color grip = Color.lerp(bubble, signal, isDark ? .055 : .035)!;
   late final Color gripInk = legibleOn(text, grip, minimum: 6.5);
   late final Color bubble = Color.lerp(
@@ -326,6 +319,11 @@ class OpticalThemeData {
 
   Color effectiveCardSurface({bool hasBackdropArtwork = false}) =>
       hasBackdropArtwork ? _cardSurfaceArtwork : _cardSurfaceSolid;
+
+  /// 弹出层与模态弹窗底色（严格遵循用户在外观与材质中设定的不透明度）。
+  Color get effectiveOverlaySurface => surfaceFloating.withValues(
+        alpha: (overlayOpacityPercent / 100.0).clamp(0.0, 1.0),
+      );
 
   final Map<double, bool> _translucentCache = <double, bool>{};
   bool supportsTranslucentGlass({required double glassAlpha}) =>
@@ -370,9 +368,7 @@ class OpticalThemeData {
           fieldStart: fieldStart,
           fieldEnd: fieldEnd,
           fieldLight: fieldLight,
-          fill: hero && !art && plates
-              ? (frosted ? frostFill : featureFill)
-              : effectiveCardSurface(hasBackdropArtwork: art),
+          fill: effectiveCardSurface(hasBackdropArtwork: art),
           signal: signal,
           backdropScrimAlpha: backdropScrimAlpha,
           isDark: isDark,

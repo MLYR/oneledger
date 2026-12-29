@@ -14,9 +14,11 @@ final investmentRepositoryProvider = Provider<InvestmentRepository>((ref) {
   );
 });
 
-/// 全组合持仓列表 Provider。
+/// 全组合持仓列表 Provider（含已清仓元数据，供列表底部折叠区与组合战绩统计复用）。
 final positionsProvider = FutureProvider<PositionsResponse>((ref) {
-  return ref.watch(investmentRepositoryProvider).fetchPositions();
+  return ref
+      .watch(investmentRepositoryProvider)
+      .fetchPositions(includeClosed: true);
 });
 
 /// 股票子页市场筛选：`'all' | 'CN_STOCK' | 'HK_STOCK' | 'US_STOCK'`。

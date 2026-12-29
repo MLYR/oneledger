@@ -10,11 +10,12 @@ import '../account_models.dart';
 
 export 'account_summary_banner.dart';
 
-/// 分组账户卡片（内嵌单行账户 + 行内快捷操作按钮）。
+/// 分组账户卡片（右上角汇总分组总资金，内嵌单行账户 + 行内快捷操作按钮）。
 class AccountGroupCard extends StatelessWidget {
   const AccountGroupCard({
     super.key,
     required this.title,
+    this.groupKind,
     required this.items,
     required this.baseCurrency,
     required this.privacyMode,
@@ -27,6 +28,9 @@ class AccountGroupCard extends StatelessWidget {
   });
 
   final String title;
+
+  /// 分组类型：`'cash' | 'investment' | 'liability'`（未显式传入时按组内账户推断）。
+  final String? groupKind;
   final List<AccountSummaryItem> items;
   final String baseCurrency;
   final bool privacyMode;
@@ -37,9 +41,22 @@ class AccountGroupCard extends StatelessWidget {
   final ValueChanged<AccountSummaryItem> onCalibrate;
   final ValueChanged<AccountSummaryItem>? onDeleteArchived;
 
+  String get _effectiveKind {
+    if (groupKind != null) return groupKind!;
+    if (items.any((a) => a.isLiability)) return 'liability';
+    if (items.any((a) => a.isInvestment)) return 'investment';
+    return 'cash';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
+    final totals = computeAccountGroupTotals(items);
+    final kind = _effectiveKind;
+    // 非负债分组只要组内含持仓（含支付宝基金）或投资组含可用现金，即展示资金/持仓双拆解。
+    final showBreakdown = kind != 'liability' &&
+        (totals.investBase > Decimal.zero ||
+            (kind == 'investment' && totals.cashBase != Decimal.zero));
     return OpticalSurfaceCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Column(
@@ -48,19 +65,63 @@ class AccountGroupCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: theme.textDim,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: theme.textDim,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${items.length}',
+                      style: theme.monoStyle(fontSize: 11, color: theme.textDim),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  '${items.length}',
-                  style: theme.monoStyle(fontSize: 11, color: theme.textDim),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          MoneyUtils.formatCurrency(
+                            totals.totalAssetBase,
+                            currency: baseCurrency,
+                            privacyMode: privacyMode,
+                          ),
+                          maxLines: 1,
+                          style: theme.monoStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                      ),
+                      if (showBreakdown)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            '资金 ${MoneyUtils.formatCurrency(totals.cashBase, currency: baseCurrency, privacyMode: privacyMode)} · 持仓 ${MoneyUtils.formatCurrency(totals.investBase, currency: baseCurrency, privacyMode: privacyMode)}',
+                            maxLines: 1,
+                            style: theme.monoStyle(
+                              fontSize: 10.5,
+                              color: theme.textDim,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -114,12 +175,18 @@ class _AccountRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final isForeign = item.currency != baseCurrency;
+    final showHoldings = item.showsHoldingsView;
     final hasDebt = item.isLiability && item.debtAmount > Decimal.zero;
+    // 负债负余额交由 formatCurrency 统一渲染（隐私模式下不泄露负号）。
     final displayPrimary = item.isLiability && item.currentBalance < Decimal.zero
-        ? '−${MoneyUtils.formatCurrency(item.debtAmount, currency: item.currency, privacyMode: privacyMode)}'
+        ? MoneyUtils.formatCurrency(
+            item.currentBalance,
+            currency: item.currency,
+            privacyMode: privacyMode,
+          )
         : MoneyUtils.formatCurrency(
-            item.isInvestment ? item.totalAssetBase : item.currentBalance,
-            currency: item.isInvestment ? baseCurrency : item.currency,
+            showHoldings ? item.totalAssetBase : item.currentBalance,
+            currency: showHoldings ? baseCurrency : item.currency,
             privacyMode: privacyMode,
           );
 
@@ -157,6 +224,18 @@ class _AccountRow extends StatelessWidget {
                         label: accountTypeLabel(item.accountType),
                         color: theme.textDim,
                       ),
+                      if (item.positionCount > 0)
+                        _MiniTag(
+                          label: '${item.positionCount}项持仓',
+                          color: theme.primaryOnRaised,
+                        )
+                      else if (item.investMarketValueBase > Decimal.zero)
+                        _MiniTag(
+                          label: '含合约权益',
+                          color: theme.primaryOnRaised,
+                        ),
+                      if (item.hasEstimated)
+                        _MiniTag(label: '估', color: theme.finance.warning),
                       if (hasDebt)
                         _MiniTag(label: '待还', color: theme.finance.warning),
                       if (item.isArchived)
@@ -176,17 +255,9 @@ class _AccountRow extends StatelessWidget {
                         color: theme.text,
                       ),
                     ),
-                    if (isForeign && !item.isInvestment)
+                    if (isForeign && !showHoldings)
                       Text(
                         '≈ ${MoneyUtils.formatCurrency(item.cashBalanceBase, currency: baseCurrency, privacyMode: privacyMode)}',
-                        style: theme.monoStyle(
-                          fontSize: 10.5,
-                          color: theme.textDim,
-                        ),
-                      )
-                    else if (item.isInvestment)
-                      Text(
-                        '资金 ${MoneyUtils.formatCurrency(item.cashBalanceBase, currency: baseCurrency, privacyMode: privacyMode)} · 持仓 ${item.positionCount}',
                         style: theme.monoStyle(
                           fontSize: 10.5,
                           color: theme.textDim,
@@ -198,6 +269,25 @@ class _AccountRow extends StatelessWidget {
                 Icon(LucideIcons.chevronRight, size: 15, color: theme.textDim),
               ],
             ),
+            if (showHoldings)
+              Padding(
+                padding: const EdgeInsets.only(left: 46, top: 3),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '资金 ${MoneyUtils.formatCurrency(item.cashBalanceBase, currency: baseCurrency, privacyMode: privacyMode)} · 持仓 ${MoneyUtils.formatCurrency(item.investMarketValueBase, currency: baseCurrency, privacyMode: privacyMode)}',
+                      maxLines: 1,
+                      style: theme.monoStyle(
+                        fontSize: 11,
+                        color: theme.textDim,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -235,7 +325,7 @@ class _AccountRow extends StatelessWidget {
                       onPressed: onTransferOrRepay,
                     ),
                   ],
-                  if (item.isInvestment) ...[
+                  if (showHoldings) ...[
                     const SizedBox(width: 6),
                     OpticalButton(
                       label: '看持仓',

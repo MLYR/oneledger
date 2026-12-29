@@ -209,9 +209,10 @@ class _PnlSplitLine extends StatelessWidget {
         ? theme.text
         : (val != null ? overviewPnlColor(theme, val) : dimInk);
 
+    // 固定右侧涨跌幅列宽（56dp），保证「今日支出 / 今日投资收益 / 昨日结算」金额列垂直齐平。
     return Row(
       children: [
-        Flexible(
+        Expanded(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -231,60 +232,75 @@ class _PnlSplitLine extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+        if (fallbackText != null)
+          Flexible(
+            child: Align(
               alignment: Alignment.centerRight,
-              child: fallbackText != null
-                  ? Text(
-                      fallbackText!,
-                      maxLines: 1,
-                      style: TextStyle(fontSize: 12, color: dimInk),
-                    )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (val == null)
-                          Text(
-                            '—',
-                            maxLines: 1,
-                            style: theme.monoStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: tone,
-                            ),
-                          )
-                        else
-                          OpticalRollingMoney(
-                            amount: val,
-                            currency: baseCurrency,
-                            showPlus: showPlus,
-                            privacyMode: privacyMode,
-                            style: theme.monoStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: tone,
-                            ),
-                          ),
-                        if (pct != null) ...[
-                          const SizedBox(width: 5),
-                          Text(
-                            MoneyUtils.formatPercent(pct!, privacyMode: privacyMode),
-                            maxLines: 1,
-                            style: theme.monoStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: tone,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  fallbackText!,
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 12, color: dimInk),
+                ),
+              ),
+            ),
+          )
+        else ...[
+          Flexible(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: val == null
+                    ? Text(
+                        '—',
+                        maxLines: 1,
+                        style: theme.monoStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: tone,
+                        ),
+                      )
+                    : OpticalRollingMoney(
+                        amount: val,
+                        currency: baseCurrency,
+                        showPlus: showPlus,
+                        privacyMode: privacyMode,
+                        style: theme.monoStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: tone,
+                        ),
+                      ),
+              ),
             ),
           ),
-        ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 56,
+            child: pct != null
+                ? Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        MoneyUtils.formatPercent(pct!, privacyMode: privacyMode),
+                        maxLines: 1,
+                        style: theme.monoStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: tone,
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
       ],
     );
   }

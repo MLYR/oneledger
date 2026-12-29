@@ -64,22 +64,18 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.dispose();
   }
 
-  void _goBranch(int index) {
+  void _goBranch(int index, {bool resetLocation = false}) {
     if (!mounted) return;
     widget.navigationShell.goBranch(
       index,
-      initialLocation: index == widget.navigationShell.currentIndex,
+      initialLocation: resetLocation || index == widget.navigationShell.currentIndex,
     );
   }
 
   void _selectDockTab(int index) {
     if (!mounted) return;
-    final current = widget.navigationShell.currentIndex;
-    if (index == current) {
-      _goBranch(index);
-      return;
-    }
-    navigateInShell(ref, branchIndex: index);
+    // 任意底栏点击（含重复点击当前 Tab）一律清空返回栈并复位至默认首屏。
+    selectDockBranch(ref, index);
   }
 
   void _onLedgerMutation() {
@@ -137,6 +133,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: Scaffold(
       backgroundColor: Colors.transparent,
       extendBody: true,
+      // 阻断弹窗内呼出软键盘时底层壁纸与悬浮玻璃底栏逐帧缩放重排，根除输入法卡顿重影。
+      resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
         children: [

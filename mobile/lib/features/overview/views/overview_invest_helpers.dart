@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../investments/investment_models.dart';
 import '../overview_trend_models.dart';
 
 /// 投资统计市场筛选标签（0 全部 / 1 A股 / 2 美股 / 3 QDII / 4 虚拟币）。
@@ -54,88 +55,97 @@ int computeHeatIntensity(Decimal amount, Decimal maxAbs) {
   return 1;
 }
 
-/// 筛选后 4 项核心指标快照。
+/// 筛选后 4 项大类盈亏核心指标快照（全链路纯 Decimal）。
 class FilteredInvestMetrics {
   const FilteredInvestMetrics({
     required this.cumulativePnl,
-    required this.winRatePct,
-    required this.profitLossRatio,
-    required this.maxDrawdownPct,
-    required this.tradingDays,
-    required this.winDays,
+    this.cumulativeRatePct,
+    required this.stockPnl,
+    required this.fundPnl,
+    required this.cryptoPnl,
   });
 
   final Decimal cumulativePnl;
-  final Decimal? winRatePct;
-  final Decimal? profitLossRatio;
-  final Decimal? maxDrawdownPct;
-  final int tradingDays;
-  final int winDays;
+  final Decimal? cumulativeRatePct;
+  final Decimal stockPnl;
+  final Decimal fundPnl;
+  final Decimal cryptoPnl;
 }
 
 FilteredInvestMetrics computeFilteredMetrics(
   DashboardTrendsData data,
   int filter,
 ) {
-  if (filter == 0) {
-    final a = data.analytics;
-    return FilteredInvestMetrics(
-      cumulativePnl: a.cumulativePnl,
-      winRatePct: a.winRatePct,
-      profitLossRatio: a.profitLossRatio,
-      maxDrawdownPct: a.maxDrawdownPct,
-      tradingDays: a.tradingDays,
-      winDays: a.winDays,
-    );
-  }
-
+  var stock = Decimal.zero;
+  var fund = Decimal.zero;
+  var crypto = Decimal.zero;
   var cum = Decimal.zero;
-  var winSum = Decimal.zero;
-  var lossSum = Decimal.zero;
-  var winDays = 0;
-  var lossDays = 0;
-  var tradingDays = 0;
-
   for (final p in data.points) {
-    final hasEntry =
-        p.items.any((it) => matchesInvestMarket(it.assetClass, filter));
-    if (!hasEntry) continue;
-    tradingDays++;
-    final pnl = filteredPointPnl(p, filter);
-    cum += pnl;
-    if (pnl > Decimal.zero) {
-      winDays++;
-      winSum += pnl;
-    } else if (pnl < Decimal.zero) {
-      lossDays++;
-      lossSum += pnl.abs();
-    }
+    stock += p.stockPnl;
+    fund += p.fundPnl;
+    crypto += p.cryptoPnl;
+    cum += filteredPointPnl(p, filter);
   }
-
-  final winRate = tradingDays > 0
-      ? MoneyUtils.percentOf(
-          Decimal.fromInt(winDays),
-          Decimal.fromInt(tradingDays),
-          scale: 1,
-        )
-      : null;
-  Decimal? plRatio;
-  if (winDays > 0 && lossDays > 0 && lossSum > Decimal.zero) {
-    final avgWin =
-        MoneyUtils.safeDivide(winSum, Decimal.fromInt(winDays), scale: 4);
-    final avgLoss =
-        MoneyUtils.safeDivide(lossSum, Decimal.fromInt(lossDays), scale: 4);
-    if (avgLoss > Decimal.zero) {
-      plRatio = MoneyUtils.safeDivide(avgWin, avgLoss, scale: 2);
-    }
+  if (filter == 0) {
+    return FilteredInvestMetrics(
+      cumulativePnl: data.analytics.cumulativePnl,
+      cumulativeRatePct: data.analytics.cumulativeRatePct,
+      stockPnl: stock,
+      fundPnl: fund,
+      cryptoPnl: crypto,
+    );
   }
   return FilteredInvestMetrics(
     cumulativePnl: cum,
-    winRatePct: winRate,
-    profitLossRatio: plRatio,
-    maxDrawdownPct: null,
-    tradingDays: tradingDays,
-    winDays: winDays,
+    cumulativeRatePct: null,
+    stockPnl: stock,
+    fundPnl: fund,
+    cryptoPnl: crypto,
+  );
+}
+
+/// 当前各品类实时总市值（与时间范围无关；加密含现货 + 币安合约净权益）。
+class CategoryCurrentMarketValues {
+  const CategoryCurrentMarketValues({
+    required this.stockMv,
+    required this.fundMv,
+    required this.cryptoMv,
+  });
+
+  final Decimal stockMv;
+  final Decimal fundMv;
+  final Decimal cryptoMv;
+}
+
+/// 基于活跃持仓与合约净权益汇总当前股票/基金/加密总市值（纯 Decimal）。
+CategoryCurrentMarketValues computeCurrentCategoryMarketValues(
+  PositionsResponse? resp,
+) {
+  if (resp == null) {
+    return CategoryCurrentMarketValues(
+      stockMv: Decimal.zero,
+      fundMv: Decimal.zero,
+      cryptoMv: Decimal.zero,
+    );
+  }
+  var stock = Decimal.zero;
+  var fund = Decimal.zero;
+  var crypto = resp.summary.futuresEquityBase;
+  for (final p in resp.items) {
+    if (p.isClosed || p.quantity <= Decimal.zero) continue;
+    switch (p.holdingCategory) {
+      case 'fund':
+        fund += p.marketValueBase;
+      case 'crypto':
+        crypto += p.marketValueBase;
+      default:
+        stock += p.marketValueBase;
+    }
+  }
+  return CategoryCurrentMarketValues(
+    stockMv: stock,
+    fundMv: fund,
+    cryptoMv: crypto,
   );
 }
 

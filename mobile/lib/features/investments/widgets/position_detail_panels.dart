@@ -14,6 +14,7 @@ class PositionActionBar extends StatelessWidget {
   const PositionActionBar({
     super.key,
     required this.isQdii,
+    this.isClosed = false,
     required this.onBuy,
     required this.onSell,
     required this.onDividend,
@@ -22,6 +23,7 @@ class PositionActionBar extends StatelessWidget {
   });
 
   final bool isQdii;
+  final bool isClosed;
   final VoidCallback onBuy;
   final VoidCallback onSell;
   final VoidCallback onDividend;
@@ -35,22 +37,24 @@ class PositionActionBar extends StatelessWidget {
       child: Row(
         children: [
           OpticalButton(
-            label: '买入',
+            label: isClosed ? '再次买入' : '买入',
             icon: LucideIcons.plus,
             variant: OpticalButtonVariant.tonal,
             size: OpticalButtonSize.xs,
             pill: true,
             onPressed: onBuy,
           ),
-          const SizedBox(width: 6),
-          OpticalButton(
-            label: '卖出',
-            icon: LucideIcons.minus,
-            variant: OpticalButtonVariant.secondary,
-            size: OpticalButtonSize.xs,
-            pill: true,
-            onPressed: onSell,
-          ),
+          if (!isClosed) ...[
+            const SizedBox(width: 6),
+            OpticalButton(
+              label: '卖出',
+              icon: LucideIcons.minus,
+              variant: OpticalButtonVariant.secondary,
+              size: OpticalButtonSize.xs,
+              pill: true,
+              onPressed: onSell,
+            ),
+          ],
           const SizedBox(width: 6),
           OpticalButton(
             label: '分红',

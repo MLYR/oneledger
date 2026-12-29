@@ -9,6 +9,10 @@ import '../../core/network/api_exception.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
+import '../investments/investment_providers.dart';
+import '../ledger/ledger_models.dart';
+import '../ledger/widgets/transaction_detail_sheet.dart';
+import '../overview/overview_providers.dart';
 import '../shared/cross_month_calendar.dart';
 import '../shared/date_range_state.dart';
 import '../shared/optical_state_widgets.dart';
@@ -20,7 +24,9 @@ import 'widgets/account_calibration_card.dart';
 import 'widgets/account_detail_hero.dart';
 import 'widgets/account_detail_parts.dart';
 import 'widgets/account_form_sheet.dart';
+import 'widgets/account_holdings_card.dart';
 import 'widgets/account_transfer_sheet.dart';
+import 'widgets/account_tx_list_card.dart';
 
 /// 全屏账户详情二级页（左上角显示具体账户名 + 返回键）。
 class AccountDetailScreen extends ConsumerStatefulWidget {
@@ -79,13 +85,32 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   }
 
   void _openPositions(AccountSummaryItem acc) {
+    final allPositions = ref.read(positionsProvider).valueOrNull?.items ?? const [];
+    final targetSubTab = resolveAccountInvestSubTab(acc, allPositions);
     context.pop();
     navigateInShell(
       ref,
       branchIndex: 1,
       ledgerPrimaryTab: 1,
-      ledgerInvestSubTab: acc.isExchange ? 2 : 0,
+      ledgerInvestSubTab: targetSubTab,
     );
+  }
+
+  Future<void> _openTxDetail(AccountTxSummary item) async {
+    final tx = LedgerTransaction(
+      id: item.id, txType: item.txType, accountId: item.accountId,
+      toAccountId: item.toAccountId, categoryId: item.categoryId,
+      amount: item.amount.abs(), currency: item.currency,
+      toAmount: item.toAmount, occurredAt: item.occurredAt.toLocal(),
+      note: item.note, source: item.source, createdAt: item.occurredAt.toLocal(),
+    );
+    final changed = await TransactionDetailSheet.show(context, transaction: tx);
+    if (changed == true && mounted) {
+      ref.invalidate(accountsSummaryProvider);
+      ref.invalidate(accountDailyHistoryProvider);
+      ref.invalidate(accountDetailTxProvider);
+      await refreshOverviewAll(ref);
+    }
   }
 
   @override
@@ -118,6 +143,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     if (txAsync.valueOrNull != null) _cachedTxPage = txAsync.valueOrNull;
     final summary = summaryAsync.valueOrNull;
     final account = summary?.items.where((a) => a.id == widget.accountId).firstOrNull;
+    if (account != null && account.showsHoldingsView) {
+      // 轻度预热持仓缓存以供「去投资页」按实际持仓最大品类智能跳转。
+      ref.watch(positionsProvider);
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -245,8 +274,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ref.invalidate(accountDailyHistoryProvider);
         ref.invalidate(accountDetailTxProvider);
         ref.invalidate(accountCalibrationsProvider(account.id));
+        if (account.showsHoldingsView) {
+          ref.invalidate(positionsProvider);
+        }
       },
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: EdgeInsets.fromLTRB(
           16,
           4,
@@ -286,6 +321,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             onReconcile: () => _reconcile(account),
           ),
           const SizedBox(height: 12),
+          if (account.showsHoldingsView) ...[
+            AccountHoldingsCard(
+              account: account,
+              baseCurrency: baseCurrency,
+              privacyMode: privacy,
+              onViewAllPositions: () => _openPositions(account),
+            ),
+            const SizedBox(height: 12),
+          ],
           TravelingGlassTabs(
             compact: true,
             labels: const ['日历统计', '曲线统计'],
@@ -299,7 +343,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             range: range,
             series: viewMode == 0 ? series : rangePoints,
             selectedDate: _selectedDate,
-            isInvestment: account.isInvestment,
+            isInvestment: account.showsHoldingsView,
             currency: account.currency,
             baseCurrency: baseCurrency,
             privacyMode: privacy,
@@ -336,58 +380,16 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      '账户流水',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: theme.text,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${displayedTxs.length}',
-                      style:
-                          theme.monoStyle(fontSize: 11.5, color: theme.textDim),
-                    ),
-                    const Spacer(),
-                    if (_selectedDate != null)
-                      OpticalFilterPill(
-                        label: _onlySelectedDay
-                            ? '仅看 ${DateRangeFilter.formatMd(_selectedDate!)}'
-                            : '全部',
-                        selected: _onlySelectedDay,
-                        onTap: () =>
-                            setState(() => _onlySelectedDay = !_onlySelectedDay),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                if (txAsync.isLoading && _cachedTxPage == null)
-                  const OpticalSkeletonView(
-                    preset: OpticalSkeletonPreset.listPage,
-                    caption: '正在加载账户流水...',
-                  )
-                else if (displayedTxs.isEmpty)
-                  const OpticalEmptyStateCard(
-                    compact: true,
-                    icon: LucideIcons.receiptText,
-                    title: '当前范围暂无账户流水',
-                  )
-                else
-                  for (var i = 0; i < displayedTxs.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: theme.divider),
-                    AccountTxRow(tx: displayedTxs[i], privacyMode: privacy),
-                  ],
-              ],
-            ),
+          AccountTxListCard(
+            displayedTxs: displayedTxs,
+            txAsync: txAsync,
+            hasCache: _cachedTxPage != null,
+            privacyMode: privacy,
+            selectedDate: _selectedDate,
+            onlySelectedDay: _onlySelectedDay,
+            onToggleOnlySelectedDay: () =>
+                setState(() => _onlySelectedDay = !_onlySelectedDay),
+            onTapTx: _openTxDetail,
           ),
         ],
       ),

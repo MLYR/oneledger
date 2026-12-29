@@ -13,13 +13,22 @@ import 'optical_glass_host.dart';
 /// 原生底栏私有透镜绑定了图标+文案与抬手跳转语义；此处仅共享其 pill/lens Shader，
 /// 避免给设置项手势误加导航语义、惯性抛甩或重复挂载第二套玻璃宿主。
 class DockOptics {
-  DockOptics._(this.colors, this.liquid, this.plain, this.theme);
+  DockOptics._(
+    this.colors,
+    this.liquid,
+    this.plain,
+    this.theme,
+    this.isOverlay,
+    this.artwork,
+  );
 
   static final Map<Record, DockOptics> _cache = <Record, DockOptics>{};
 
   factory DockOptics.of(BuildContext context, {required bool enabled}) {
     final theme = OpticalTheme.of(context);
     final plain = OpticalTheme.plainSurfacesOf(context);
+    final isOverlay = OpticalTheme.isOverlayOf(context);
+    final artwork = OpticalTheme.artworkOf(context, fallback: theme.hasWallpaper);
     final liquid =
         enabled &&
         OpticalTheme.brilliantOf(context) &&
@@ -44,18 +53,28 @@ class DockOptics {
       colors.shadow.toARGB32(),
       theme.bubble.toARGB32(),
       theme.bubbleInk.toARGB32(),
+      theme.surfaceOpacityPercent,
       theme.isDark,
       liquid,
       plain,
+      isOverlay,
+      artwork,
     );
     final cached = _cache[key];
     if (cached != null) return cached;
     if (_cache.length >= 16) _cache.clear();
-    return _cache[key] = DockOptics._(colors, liquid, plain, theme);
+    return _cache[key] = DockOptics._(
+      colors,
+      liquid,
+      plain,
+      theme,
+      isOverlay,
+      artwork,
+    );
   }
 
   final prism.ColorScheme colors;
-  final bool liquid, plain;
+  final bool liquid, plain, isOverlay, artwork;
   final OpticalThemeData theme;
 
   static const padding = 4.0;
@@ -66,7 +85,6 @@ class DockOptics {
   static final lift = _DockSpring(liftTime, 0);
 
   late final _level = prism.SurfaceLevel.floatingOf(colors);
-  late final _pill = prism.LiquidGlassStyle.pill(colors);
   late final _lens = prism.LiquidGlassStyle.lens(colors);
   late final Color _platter = _selectionColor();
 
@@ -79,7 +97,16 @@ class DockOptics {
         .withValues(alpha: .85);
   }
 
-  late final Color _track = _level.colorOf(colors);
+  /// 切换栏轨道填充色：非弹窗态与普通小卡完全一致，不再叠硬编码 48% 雾面玻璃。
+  Color get _railFill {
+    if (isOverlay) {
+      return theme.surfaceRaised.withValues(alpha: theme.isDark ? 0.55 : 0.75);
+    }
+    final cardFill = theme.effectiveCardSurface(hasBackdropArtwork: artwork);
+    return plain ? Color.alphaBlend(cardFill, theme.surface) : cardFill;
+  }
+
+  late final Color _track = Color.alphaBlend(_railFill, theme.background);
   late final Color outsideInk = plain
       ? theme.bubbleInk
       : OpticalThemeData.legibleOn(colors.onSurfaceVariant, _track, minimum: 5);
@@ -105,26 +132,19 @@ class DockOptics {
   }
 
   Widget rail(Offset center, double lift) {
-    if (!liquid) {
-      return DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: prism.AppShape.full,
-          color: plain ? theme.bubble : _level.colorOf(colors),
-          shadows: plain ? null : prism.dockShadows(colors),
+    // 切换栏轨道统一走单层透明底面 + 细描边，与页面普通小卡视觉透明度严格保持一致。
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: plain
+                ? theme.controlBorder
+                : theme.text.withValues(alpha: .115),
+            width: .8,
+          ),
         ),
-      );
-    }
-    return prism.LiquidGlass(
-      key: const ValueKey('dock_control_pill'),
-      style: _pill,
-      glow: lift <= 0
-          ? prism.LiquidGlassGlow.none
-          : prism.LiquidGlassGlow(
-              center: center,
-              reach: 28 * (1 + 3 * (1 - lift)),
-              strength: .06 * lift * lift,
-              wash: .7,
-            ),
+        color: _railFill,
+      ),
     );
   }
 

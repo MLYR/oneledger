@@ -130,6 +130,29 @@ class _CompactHoldingRow extends StatelessWidget {
     );
   }
 
+  String _quantityText() {
+    if (privacyMode) return '****';
+    final qty = item.quantity;
+    final digits = item.holdingCategory == 'stock'
+        ? (qty == qty.truncate() ? 0 : 2)
+        : (item.holdingCategory == 'fund' ? 2 : 4);
+    final formatted = MoneyUtils.formatAmount(qty, fractionDigits: digits);
+    final trimmed = formatted.contains('.')
+        ? formatted.replaceFirst(RegExp(r'\.?0+$'), '')
+        : formatted;
+    return '$trimmed${item.quantityUnitLabel}';
+  }
+
+  String _avgCostText() {
+    if (privacyMode) return '****';
+    final digits = item.avgCost < Decimal.fromInt(10) ? 3 : 2;
+    return MoneyUtils.formatAmount(
+      item.avgCost,
+      fractionDigits: digits,
+      withCommas: false,
+    );
+  }
+
   String _priceText() {
     if (privacyMode) return '****';
     final digits = item.latestPrice < Decimal.fromInt(10) ? 3 : 2;
@@ -202,6 +225,11 @@ class _CompactHoldingRow extends StatelessWidget {
                           color: theme.textDim,
                         ),
                       ),
+                      if (item.roundCount > 1)
+                        _SmallBadge(
+                          label: '第${item.roundCount}轮',
+                          color: theme.accent,
+                        ),
                       if (item.isEstimated)
                         _SmallBadge(label: '估', color: theme.finance.warning),
                     ],
@@ -240,9 +268,9 @@ class _CompactHoldingRow extends StatelessWidget {
                 ),
                 Expanded(
                   child: _MetricCell(
-                    main: _compactSigned(item.unrealizedPnlBase),
-                    sub: _pctText(item.unrealizedPnlPct),
-                    mainColor: _pnlColor(theme, item.unrealizedPnlBase),
+                    main: _quantityText(),
+                    sub: _avgCostText(),
+                    mainColor: theme.text,
                   ),
                 ),
                 Expanded(

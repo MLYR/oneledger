@@ -57,6 +57,7 @@ class OverviewKpiItem {
     required this.value,
     this.valueColor,
     this.subtitle,
+    this.subtitleColor,
     this.badge,
     this.rollingAmount,
     this.rollingCurrency = 'CNY',
@@ -69,6 +70,7 @@ class OverviewKpiItem {
   final String value;
   final Color? valueColor;
   final String? subtitle;
+  final Color? subtitleColor;
   final String? badge;
   final Decimal? rollingAmount;
   final String rollingCurrency;
@@ -77,7 +79,7 @@ class OverviewKpiItem {
   final bool privacyMode;
 }
 
-/// 2×2 紧凑 KPI 卡片网格（同行等高对齐）。
+/// 2×2 紧凑 KPI 合并统计卡（单张容器 + 内部十字细线分隔，零套娃边框）。
 class OverviewKpiGrid extends StatelessWidget {
   const OverviewKpiGrid({
     super.key,
@@ -89,25 +91,28 @@ class OverviewKpiGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    return Column(
-      children: [
-        for (var i = 0; i < items.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 8),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _KpiCell(item: items[i], theme: theme)),
-                const SizedBox(width: 8),
-                if (i + 1 < items.length)
-                  Expanded(child: _KpiCell(item: items[i + 1], theme: theme))
-                else
-                  const Expanded(child: SizedBox.shrink()),
-              ],
+    return OpticalSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i += 2) ...[
+            if (i > 0) Divider(height: 1, thickness: 0.7, color: theme.divider),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _KpiCell(item: items[i], theme: theme)),
+                  VerticalDivider(width: 1, thickness: 0.7, color: theme.divider),
+                  if (i + 1 < items.length)
+                    Expanded(child: _KpiCell(item: items[i + 1], theme: theme))
+                  else
+                    const Expanded(child: SizedBox.shrink()),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -121,9 +126,7 @@ class _KpiCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
-    return OpticalSurfaceCard(
-      flat: true,
-      borderRadius: (theme.cardCornerRadius - 4).clamp(10.0, 16.0),
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,7 +180,12 @@ class _KpiCell extends StatelessWidget {
               item.subtitle!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, color: dimInk),
+              style: theme.monoStyle(
+                fontSize: 10.5,
+                fontWeight:
+                    item.subtitleColor != null ? FontWeight.w600 : FontWeight.w500,
+                color: item.subtitleColor ?? dimInk,
+              ),
             ),
           ],
         ],

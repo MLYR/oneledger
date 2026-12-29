@@ -285,6 +285,30 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
                   ],
                 ),
               ],
+              if (!_isEdit &&
+                  _eventType == 'SELL' &&
+                  widget.position != null &&
+                  widget.position!.quantity > Decimal.zero) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '可卖份额 ${trimDecimalText(widget.position!.quantity, maxDecimals: 6)}${widget.position!.quantityUnitLabel}',
+                        style: theme.monoStyle(fontSize: 11.5, color: theme.textDim),
+                      ),
+                    ),
+                    OpticalButton(
+                      label: '一键清仓',
+                      variant: OpticalButtonVariant.tonal,
+                      size: OpticalButtonSize.xs,
+                      pill: true,
+                      // 直接回填精确十进制份额字符串，避免留下极小僵尸残渣。
+                      onPressed: () => setState(() { _qtyCtrl.text = MoneyUtils.toApiString(widget.position!.quantity); _error = null; }),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 10),
               Row(
                 children: [

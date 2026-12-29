@@ -88,6 +88,12 @@ class OverviewHomeView extends ConsumerWidget {
             items: data.topMovers,
             baseCurrency: data.baseCurrency,
             privacyMode: privacy,
+            onSeeAll: () => navigateInShell(
+              ref,
+              branchIndex: 1,
+              ledgerPrimaryTab: 1,
+              ledgerInvestSubTab: 0,
+            ),
             onTapMover: (mover) => _openMoverDetail(context, ref, mover),
           ),
           if (data.topMovers.isNotEmpty) const SizedBox(height: 12),
@@ -158,8 +164,9 @@ class OverviewHomeView extends ConsumerWidget {
         : cachedPositions
             .where(
               (p) =>
-                  p.assetId == mover.assetId ||
-                  p.symbol.toUpperCase() == mover.symbol.toUpperCase(),
+                  !p.isClosed &&
+                  (p.assetId == mover.assetId ||
+                      p.symbol.toUpperCase() == mover.symbol.toUpperCase()),
             )
             .firstOrNull
             ?.positionId;

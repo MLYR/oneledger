@@ -261,10 +261,12 @@ class AccountTxRow extends StatelessWidget {
     super.key,
     required this.tx,
     required this.privacyMode,
+    this.onTap,
   });
 
   final AccountTxSummary tx;
   final bool privacyMode;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -284,7 +286,7 @@ class AccountTxRow extends StatelessWidget {
       _ => LucideIcons.arrowLeftRight,
     };
 
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
       child: Row(
         children: [
@@ -336,7 +338,20 @@ class AccountTxRow extends StatelessWidget {
               color: amountColor,
             ),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 2),
+            Icon(LucideIcons.chevronRight, size: 14, color: theme.textDim),
+          ],
         ],
+      ),
+    );
+    if (onTap == null) return row;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: row,
       ),
     );
   }

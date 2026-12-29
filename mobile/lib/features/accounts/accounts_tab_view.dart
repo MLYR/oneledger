@@ -9,6 +9,7 @@ import '../../core/network/api_exception.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
+import '../investments/investment_providers.dart';
 import '../overview/overview_providers.dart';
 import '../shared/optical_state_widgets.dart';
 import '../shell/shell_state.dart';
@@ -16,6 +17,7 @@ import 'account_models.dart';
 import 'account_providers.dart';
 import 'widgets/account_form_sheet.dart';
 import 'widgets/account_group_card.dart';
+import 'widgets/account_holdings_card.dart';
 import 'widgets/account_transfer_sheet.dart';
 
 /// 多账户资产总览 Tab 视图（底栏第 3 槽）。
@@ -30,12 +32,13 @@ class AccountsTabView extends ConsumerWidget {
   ];
 
   void _openPositions(WidgetRef ref, AccountSummaryItem item) {
-    // 交易所资金户直达「投资 → 虚拟货币」，其余投资户直达股票持仓。
+    // 依据该账户实际持仓市值最大的品类智能直达（基金→1、币现货→2、合约→3、股票→0）。
+    final allPositions = ref.read(positionsProvider).valueOrNull?.items ?? const [];
     navigateInShell(
       ref,
       branchIndex: 1,
       ledgerPrimaryTab: 1,
-      ledgerInvestSubTab: item.isExchange ? 2 : 0,
+      ledgerInvestSubTab: resolveAccountInvestSubTab(item, allPositions),
     );
   }
 
@@ -93,6 +96,8 @@ class AccountsTabView extends ConsumerWidget {
     final groupFilter = ref.watch(accountGroupFilterProvider);
     final showArchived = ref.watch(showArchivedAccountsProvider);
     final summaryAsync = ref.watch(accountsSummaryProvider);
+    // 轻度预热持仓缓存，用于跨分组账户（如支付宝基金）点击「看持仓」时精准直达品类子页。
+    ref.watch(positionsProvider);
 
     return summaryAsync.when(
       loading: () => ListView(
@@ -130,6 +135,9 @@ class AccountsTabView extends ConsumerWidget {
         return RefreshIndicator(
           onRefresh: () => _onRefresh(ref),
           child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
             children: [
               if (summary.fromCache) ...[
@@ -227,6 +235,7 @@ class AccountsTabView extends ConsumerWidget {
               if (cashItems.isNotEmpty) ...[
                 AccountGroupCard(
                   title: '日常资金',
+                  groupKind: 'cash',
                   items: cashItems,
                   baseCurrency: summary.baseCurrency,
                   privacyMode: privacy,
@@ -250,6 +259,7 @@ class AccountsTabView extends ConsumerWidget {
               if (investItems.isNotEmpty) ...[
                 AccountGroupCard(
                   title: '投资账户',
+                  groupKind: 'investment',
                   items: investItems,
                   baseCurrency: summary.baseCurrency,
                   privacyMode: privacy,
@@ -273,6 +283,7 @@ class AccountsTabView extends ConsumerWidget {
               if (liabilityItems.isNotEmpty)
                 AccountGroupCard(
                   title: '信用卡负债',
+                  groupKind: 'liability',
                   items: liabilityItems,
                   baseCurrency: summary.baseCurrency,
                   privacyMode: privacy,

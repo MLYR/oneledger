@@ -1,10 +1,9 @@
-// 光学玻璃卡片与折叠信息条：焦点卡共享单层折射底材，普通列表零额外滤镜与纹理开销。
+// 光学玻璃卡片与折叠信息条：全站非弹窗卡片统一单层透明度，弹窗保持高不透明磨砂防透字。
 import 'dart:ui' show ImageFilter;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../glass/optical_feature_lens.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/optical_breathing_rim.dart';
 import '../motion/optical_transitions.dart';
@@ -76,15 +75,14 @@ class OpticalSurfaceCard extends StatelessWidget {
       );
     }
     final art = OpticalTheme.artworkOf(context, fallback: theme.hasWallpaper);
-    final plates = hero && !art ? OpticalTheme.platesOf(context) : false;
-    final frosted = plates ? OpticalTheme.frostedOf(context) : false;
+    // 非弹窗卡片已统一走单层 effectiveCardSurface，对比度按真实单层底色测算。
     return theme.cardInk(
       preferred,
       plain: false,
       art: art,
       hero: hero,
-      plates: plates,
-      frosted: frosted,
+      plates: false,
+      frosted: false,
     );
   }
 
@@ -93,24 +91,22 @@ class OpticalSurfaceCard extends StatelessWidget {
     final theme = OpticalTheme.of(context);
     final radius = borderRadius ?? theme.cardCornerRadius;
     final isOverlay = OpticalTheme.isOverlayOf(context);
+    // 软键盘弹起/收起动画期间暂停逐帧全屏 BackdropFilter 采样，改用略加深底色避免重影与掉帧。
+    final imeOpen = isOverlay && MediaQuery.viewInsetsOf(context).bottom > 0;
     final plain = OpticalTheme.plainSurfacesOf(context);
     final art = OpticalTheme.artworkOf(context, fallback: hasBackdropArtwork);
-    final effectiveHero = heroHighlight || highlighted;
     final effectiveEmphasized = emphasized || highlighted;
-    final feature =
-        effectiveHero &&
-        !isOverlay &&
-        !flat &&
-        !plain &&
-        OpticalTheme.platesOf(context) &&
-        !theme.pureBlack;
-    // 弹窗与底部抽屉强制使用高不透明磨砂底面，防止低透明度滑条导致背页文字透出。
+    // 弹窗与底部抽屉强制使用高不透明磨砂底面防止透字；
+    // 全站非弹窗卡片（含焦点 Hero 卡）统一使用单层 effectiveCardSurface，与普通小卡透明度完全一致。
+    final baseOverlay = theme.effectiveOverlaySurface;
     final fill =
         backgroundColor ??
         (isOverlay
-            ? theme.surfaceFloating.withValues(alpha: theme.isDark ? 0.94 : 0.96)
-            : feature && !art
-            ? theme.featureFill
+            ? (imeOpen
+                ? baseOverlay.withValues(
+                    alpha: (baseOverlay.a + 0.08).clamp(0.0, 0.98),
+                  )
+                : baseOverlay)
             : theme.effectiveCardSurface(hasBackdropArtwork: art));
     final corners = BorderRadius.circular(radius);
     final inner = Padding(padding: padding, child: child);
@@ -143,13 +139,11 @@ class OpticalSurfaceCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: corners,
-        child: isOverlay
+        child: isOverlay && !imeOpen
             ? BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                 child: ColoredBox(color: fill, child: content),
               )
-            : feature
-            ? OpticalFeatureLens(radius: radius, fill: fill, child: content)
             : ColoredBox(
                 color: plain ? Color.alphaBlend(fill, theme.surface) : fill,
                 child: content,
@@ -157,18 +151,20 @@ class OpticalSurfaceCard extends StatelessWidget {
       ),
     );
     if (isOverlay) {
-      card = DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: corners,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: theme.isDark ? 0.42 : 0.16),
-              blurRadius: 28,
-              offset: const Offset(0, 12),
-            ),
-          ],
+      card = RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: corners,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: theme.isDark ? 0.42 : 0.16),
+                blurRadius: 28,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: card,
         ),
-        child: card,
       );
     }
     if (breathing && theme.breathingRim && !OpticalTheme.motionOff(context)) {

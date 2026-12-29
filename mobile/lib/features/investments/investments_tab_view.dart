@@ -9,6 +9,8 @@ import '../shared/optical_state_widgets.dart';
 import '../shell/shell_state.dart';
 import 'investment_providers.dart';
 import 'views/futures_view.dart';
+import 'widgets/closed_positions_section.dart';
+import 'widgets/holding_category_footer.dart';
 import 'widgets/holding_compact_list.dart';
 import 'widgets/holding_trade_sheet.dart';
 import 'widgets/investment_summary_header.dart';
@@ -28,7 +30,7 @@ class InvestmentsTabView extends ConsumerWidget {
     try {
       await ref
           .read(investmentRepositoryProvider)
-          .fetchPositions(forceRefresh: true);
+          .fetchPositions(includeClosed: true, forceRefresh: true);
     } catch (_) {
       // 强刷失败时回退到下方 Provider 失效刷新，确保既有缓存视图不被错误页覆盖。
     }
@@ -47,6 +49,9 @@ class InvestmentsTabView extends ConsumerWidget {
 
     return posAsync.when(
       loading: () => ListView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
         children: const [
           OpticalSkeletonView(
@@ -63,24 +68,43 @@ class InvestmentsTabView extends ConsumerWidget {
         ),
       ),
       data: (resp) {
-        // 按持仓品类拆分为股票（支持 A/港/美筛选）、基金、虚拟货币现货，第 4 子页为币安合约。
+        // 按持仓品类拆分为活跃与已清仓两组（股票同步联动 A/港/美筛选），第 4 子页为币安合约。
         final stockItems = resp.items
             .where(
               (p) =>
+                  !p.isClosed &&
+                  p.holdingCategory == 'stock' &&
+                  (stockFilter == 'all' || p.assetClass == stockFilter),
+            )
+            .toList(growable: false);
+        final closedStockItems = resp.items
+            .where(
+              (p) =>
+                  p.isClosed &&
                   p.holdingCategory == 'stock' &&
                   (stockFilter == 'all' || p.assetClass == stockFilter),
             )
             .toList(growable: false);
         final fundItems = resp.items
-            .where((p) => p.holdingCategory == 'fund')
+            .where((p) => !p.isClosed && p.holdingCategory == 'fund')
+            .toList(growable: false);
+        final closedFundItems = resp.items
+            .where((p) => p.isClosed && p.holdingCategory == 'fund')
             .toList(growable: false);
         final cryptoItems = resp.items
-            .where((p) => p.holdingCategory == 'crypto')
+            .where((p) => !p.isClosed && p.holdingCategory == 'crypto')
             .toList(growable: false);
+        final closedCryptoItems = resp.items
+            .where((p) => p.isClosed && p.holdingCategory == 'crypto')
+            .toList(growable: false);
+        final baseCcy = resp.summary.baseCurrency;
 
         return RefreshIndicator(
           onRefresh: () => _forceRefresh(ref),
           child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
             children: [
               if (resp.fromCache) ...[
@@ -168,6 +192,25 @@ class InvestmentsTabView extends ConsumerWidget {
                           privacyMode: privacy,
                           emptyText: '当前市场暂无股票持仓',
                         ),
+                        if (stockItems.isNotEmpty ||
+                            closedStockItems.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          HoldingCategoryFooterCard(
+                            title: stockFilter == 'all' ? '股票合计' : '当前筛选合计',
+                            activeItems: stockItems,
+                            closedItems: closedStockItems,
+                            baseCurrency: baseCcy,
+                            privacyMode: privacy,
+                          ),
+                        ],
+                        if (closedStockItems.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          ClosedPositionsSection(
+                            items: closedStockItems,
+                            baseCurrency: baseCcy,
+                            privacyMode: privacy,
+                          ),
+                        ],
                       ],
                     ),
                   1 => Column(
@@ -193,6 +236,25 @@ class InvestmentsTabView extends ConsumerWidget {
                           privacyMode: privacy,
                           emptyText: '当前暂无公募 / QDII 基金持仓',
                         ),
+                        if (fundItems.isNotEmpty ||
+                            closedFundItems.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          HoldingCategoryFooterCard(
+                            title: '基金合计',
+                            activeItems: fundItems,
+                            closedItems: closedFundItems,
+                            baseCurrency: baseCcy,
+                            privacyMode: privacy,
+                          ),
+                        ],
+                        if (closedFundItems.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          ClosedPositionsSection(
+                            items: closedFundItems,
+                            baseCurrency: baseCcy,
+                            privacyMode: privacy,
+                          ),
+                        ],
                       ],
                     ),
                   2 => Column(
@@ -218,6 +280,25 @@ class InvestmentsTabView extends ConsumerWidget {
                           privacyMode: privacy,
                           emptyText: '当前暂无虚拟货币现货持仓',
                         ),
+                        if (cryptoItems.isNotEmpty ||
+                            closedCryptoItems.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          HoldingCategoryFooterCard(
+                            title: '虚拟货币合计',
+                            activeItems: cryptoItems,
+                            closedItems: closedCryptoItems,
+                            baseCurrency: baseCcy,
+                            privacyMode: privacy,
+                          ),
+                        ],
+                        if (closedCryptoItems.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          ClosedPositionsSection(
+                            items: closedCryptoItems,
+                            baseCurrency: baseCcy,
+                            privacyMode: privacy,
+                          ),
+                        ],
                       ],
                     ),
                   _ => FuturesView(privacyMode: privacy),

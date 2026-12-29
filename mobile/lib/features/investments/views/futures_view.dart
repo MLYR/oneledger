@@ -11,6 +11,7 @@ import '../futures_models.dart';
 import '../investment_providers.dart';
 import '../position_detail_models.dart';
 import '../widgets/futures_detail_sheet.dart';
+import '../widgets/holding_category_footer.dart';
 import 'futures_history_lists.dart';
 
 /// 币安合约总览子视图（4-KPI 含 uniMMR + 当前持仓 / 成交历史 / 资金费率）。
@@ -148,20 +149,30 @@ class _PositionsList extends StatelessWidget {
         subtitle: '同步币安只读 API 后可在此查看持仓与风险率',
       );
     }
-    return OpticalSurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Column(
-        children: [
-          for (var i = 0; i < overview.positions.length; i++) ...[
-            if (i > 0) Divider(height: 1, color: theme.divider),
-            _PositionRow(
-              pos: overview.positions[i],
-              baseCurrency: overview.baseCurrency,
-              privacyMode: privacyMode,
-            ),
-          ],
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OpticalSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Column(
+            children: [
+              for (var i = 0; i < overview.positions.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: theme.divider),
+                _PositionRow(
+                  pos: overview.positions[i],
+                  baseCurrency: overview.baseCurrency,
+                  privacyMode: privacyMode,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        FuturesPositionsFooterCard(
+          positions: overview.positions,
+          privacyMode: privacyMode,
+        ),
+      ],
     );
   }
 }

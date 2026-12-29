@@ -1,4 +1,3 @@
-import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,7 +8,6 @@ import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
 import '../accounts/account_providers.dart';
-import '../shared/line_curve_chart.dart';
 import '../shared/optical_state_widgets.dart';
 import 'investment_models.dart';
 import 'investment_providers.dart';
@@ -17,6 +15,8 @@ import 'position_detail_models.dart';
 import 'widgets/holding_trade_sheet.dart';
 import 'widgets/position_detail_panels.dart';
 import 'widgets/position_detail_sections.dart';
+import 'widgets/position_rounds_tx_card.dart';
+import 'widgets/position_trend_chart_card.dart';
 import 'widgets/qdii_config_sheet.dart';
 
 /// 全屏持仓全景详情二级页（左上角显示具体标的名称 + 返回键）。
@@ -37,7 +37,6 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
   int? _calYear;
   int? _calMonth;
   DateTime? _selectedDate;
-  int? _selectedPriceIdx;
 
   void _ensureCalendarMonth(PositionDetailData detail) {
     if (_calYear != null && _calMonth != null) return;
@@ -170,15 +169,6 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
   ) {
     _ensureCalendarMonth(d);
     final pos = d.position;
-    final priceLabels = d.priceSeries
-        .map(
-          (p) => p.tradeDate.length >= 10
-              ? p.tradeDate.substring(5)
-              : p.tradeDate,
-        )
-        .toList(growable: false);
-    final priceValues =
-        d.priceSeries.map((p) => p.closePrice).toList(growable: false);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -189,6 +179,9 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
         ref.invalidate(positionDetailProvider(widget.positionId));
       },
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: EdgeInsets.fromLTRB(
           16,
           4,
@@ -198,6 +191,7 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
         children: [
           PositionActionBar(
             isQdii: pos.assetClass == 'CN_QDII',
+            isClosed: pos.isClosed,
             onBuy: () => showHoldingTradeSheet(
               context,
               position: pos,
@@ -233,45 +227,7 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
           const SizedBox(height: 10),
           PositionHeroMetricsCard(detail: d, privacyMode: privacy),
           const SizedBox(height: 12),
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '价格走势与持仓均价',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: theme.text,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                OpticalLineCurveChart(
-                  labels: priceLabels,
-                  series: [
-                    CurveSeries(
-                      label: '收盘/现价 (${pos.currency})',
-                      color: theme.primary,
-                      values: priceValues,
-                    ),
-                  ],
-                  refLine: pos.avgCost > Decimal.zero
-                      ? CurveRefLine(
-                          value: pos.avgCost,
-                          label:
-                              '均价 ${trimDecimalText(pos.avgCost, maxDecimals: 3)}',
-                          color: theme.finance.warning,
-                        )
-                      : null,
-                  selectedIndex: _selectedPriceIdx,
-                  privacyMode: privacy,
-                  onSelectIndex: (idx) =>
-                      setState(() => _selectedPriceIdx = idx),
-                ),
-              ],
-            ),
-          ),
+          PositionTrendChartCard(detail: d, privacyMode: privacy),
           const SizedBox(height: 12),
           PositionCalendarCard(
             year: _calYear!,
@@ -297,45 +253,15 @@ class _PositionDetailScreenState extends ConsumerState<PositionDetailScreen> {
             },
           ),
           const SizedBox(height: 12),
-          OpticalSurfaceCard(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '交易流水 (${d.transactions.length})',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: theme.text,
-                  ),
-                ),
-                if (d.transactions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: Text(
-                        '暂无交易流水',
-                        style: TextStyle(color: theme.textDim),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < d.transactions.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: theme.divider),
-                    PositionTxRow(
-                      tx: d.transactions[i],
-                      privacyMode: privacy,
-                      onEdit: () => showHoldingTradeSheet(
-                        context,
-                        position: pos,
-                        editingTx: d.transactions[i],
-                      ),
-                      onDelete: () => _deleteTx(d.transactions[i]),
-                    ),
-                  ],
-              ],
+          PositionRoundsTxCard(
+            detail: d,
+            privacyMode: privacy,
+            onEditTx: (tx) => showHoldingTradeSheet(
+              context,
+              position: pos,
+              editingTx: tx,
             ),
+            onDeleteTx: _deleteTx,
           ),
         ],
       ),

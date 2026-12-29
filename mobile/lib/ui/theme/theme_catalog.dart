@@ -139,6 +139,9 @@ class ThemeStudioConstants {
   static const int minSurfaceOpacityPercent = 0;
   static const int maxSurfaceOpacityPercent = 100;
   static const int defaultSurfaceOpacityPercent = 25;
+  static const int minOverlayOpacityPercent = 0;
+  static const int maxOverlayOpacityPercent = 100;
+  static const int defaultOverlayOpacityPercent = 85;
   static const int defaultScrimPercent = 25;
   static const int defaultScrimAlpha = 64;
 

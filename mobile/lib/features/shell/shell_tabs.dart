@@ -24,8 +24,13 @@ class LedgerInvestTab extends ConsumerWidget {
           child: TravelingGlassTabs(
             labels: const ['记账', '投资'],
             selectedIndex: primaryTab,
-            onSelected: (i) =>
-                navigateInShell(ref, branchIndex: 1, ledgerPrimaryTab: i),
+            onSelected: (i) => navigateInShell(
+              ref,
+              branchIndex: 1,
+              ledgerPrimaryTab: i,
+              ledgerBookSubTab: i == 0 ? 0 : null,
+              ledgerInvestSubTab: i == 1 ? 0 : null,
+            ),
           ),
         ),
         Expanded(

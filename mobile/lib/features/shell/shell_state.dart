@@ -61,7 +61,10 @@ class QuickEntryPrefill {
 }
 
 typedef OpenQuickEntryCallback = void Function(QuickEntryPrefill? prefill);
-typedef ShellGoBranchCallback = void Function(int branchIndex);
+typedef ShellGoBranchCallback = void Function(
+  int branchIndex, {
+  bool resetLocation,
+});
 
 /// 由 AppShell 注入的全局回调：任意子页面均可唤起带预填参数的记一笔抽屉。
 final openQuickEntryCallbackProvider =
@@ -139,6 +142,23 @@ void pushShellHistory(WidgetRef ref, ShellRouteSnapshot prev) {
   final next = [...list, prev];
   ref.read(shellNavHistoryProvider.notifier).state =
       next.length > 30 ? next.sublist(next.length - 30) : next;
+}
+
+/// 底部主导航点击切换：清空壳层历史栈并强制复位目标 Tab 至默认首个子页。
+void selectDockBranch(WidgetRef ref, int branchIndex) {
+  ref.read(shellNavHistoryProvider.notifier).state = const [];
+  if (branchIndex == 0) {
+    ref.read(overviewSubTabProvider.notifier).state = 0;
+  } else if (branchIndex == 1) {
+    ref.read(ledgerPrimaryTabProvider.notifier).state = 0;
+    ref.read(ledgerBookSubTabProvider.notifier).state = 0;
+    ref.read(ledgerInvestSubTabProvider.notifier).state = 0;
+  }
+  ref.read(shellCurrentBranchProvider.notifier).state = branchIndex;
+  ref.read(shellGoBranchCallbackProvider)?.call(
+        branchIndex,
+        resetLocation: true,
+      );
 }
 
 /// 统一壳层内跳转：自动记录来源页快照以支持返回上一页，并同步分支与子 Tab。

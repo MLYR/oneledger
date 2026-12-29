@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/core_providers.dart';
+import '../ledger/ledger_models.dart';
+import '../ledger/ledger_providers.dart';
 import '../shared/date_range_state.dart';
 import 'overview_models.dart';
 import 'overview_repository.dart';
@@ -42,9 +44,47 @@ final selectedAssetDateProvider = StateProvider<DateTime?>(
 final selectedInvestDateProvider = StateProvider<DateTime?>(
   (ref) => DateRangeFilter.dateOnly(DateTime.now()),
 );
-final selectedExpenseDateProvider = StateProvider<DateTime?>(
-  (ref) => DateRangeFilter.dateOnly(DateTime.now()),
-);
+final selectedExpenseDateProvider = StateProvider<DateTime?>((ref) => null);
+
+/// 收支统计区间全部流水 Provider（自动翻页拼齐最多 5 页 × 200 笔 = 1,000 笔）。
+final expenseTransactionsProvider =
+    FutureProvider<LedgerTransactionPage>((ref) async {
+  ref.watch(expenseRangeProvider.select((r) => r.queryKey));
+  final range = ref.read(expenseRangeProvider);
+  final repo = ref.watch(ledgerRepositoryProvider);
+  final first = await repo.fetchTransactions(
+    start: range.isAll ? null : range.start,
+    end: range.isAll ? null : range.end,
+    page: 1,
+    pageSize: 200,
+  );
+  if (first.total <= first.items.length) return first;
+
+  final merged = List<LedgerTransaction>.from(first.items);
+  var pageNum = 2;
+  while (merged.length < first.total && pageNum <= 5) {
+    final next = await repo.fetchTransactions(
+      start: range.isAll ? null : range.start,
+      end: range.isAll ? null : range.end,
+      page: pageNum,
+      pageSize: 200,
+    );
+    if (next.items.isEmpty) break;
+    merged.addAll(next.items);
+    pageNum++;
+  }
+  return LedgerTransactionPage(
+    items: merged,
+    total: first.total,
+    page: 1,
+    pageSize: merged.length,
+    baseCurrency: first.baseCurrency,
+    filteredExpenseBase: first.filteredExpenseBase,
+    filteredIncomeBase: first.filteredIncomeBase,
+    filteredNetBase: first.filteredNetBase,
+    availableTags: first.availableTags,
+  );
+});
 
 /// 是否正在执行手动强刷行情（用于 Hero 右上按钮旋转指示）。
 final overviewRefreshingProvider = StateProvider<bool>((ref) => false);
@@ -252,6 +292,7 @@ Future<void> refreshOverviewAll(
       ref.read(investStatsProvider.notifier).refresh(),
       ref.read(expenseStatsProvider.notifier).refresh(),
     ]);
+    ref.invalidate(expenseTransactionsProvider);
   } finally {
     if (ref.context.mounted) {
       ref.read(overviewRefreshingProvider.notifier).state = false;

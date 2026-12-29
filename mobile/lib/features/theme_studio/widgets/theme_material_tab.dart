@@ -90,9 +90,9 @@ class ThemeMaterialTab extends StatelessWidget {
               children: [
                 StudioSlider(
                   sliderKey: const ValueKey('studio_surface_opacity_slider'),
-                  label: '卡片表面不透明度',
-                  decrease: '降低表面不透明度',
-                  increase: '提高表面不透明度',
+                  label: '页面卡片与切换栏不透明度',
+                  decrease: '降低页面不透明度',
+                  increase: '提高页面不透明度',
                   value: settings.surfaceOpacityPercent.toDouble().clamp(
                     ThemeStudioConstants.minSurfaceOpacityPercent.toDouble(),
                     ThemeStudioConstants.maxSurfaceOpacityPercent.toDouble(),
@@ -103,6 +103,33 @@ class ThemeMaterialTab extends StatelessWidget {
                   buttonStep: 5,
                   format: (v) => '${v.round()}%',
                   onCommit: (v) async => controller.setSurfaceOpacity(v.round()),
+                ),
+                const prism.Divider(height: 18),
+                StudioSlider(
+                  sliderKey: const ValueKey('studio_overlay_opacity_slider'),
+                  label: '弹出层与弹窗不透明度',
+                  decrease: '降低弹窗不透明度',
+                  increase: '提高弹窗不透明度',
+                  value: settings.overlayOpacityPercent.toDouble().clamp(
+                    ThemeStudioConstants.minOverlayOpacityPercent.toDouble(),
+                    ThemeStudioConstants.maxOverlayOpacityPercent.toDouble(),
+                  ),
+                  min: ThemeStudioConstants.minOverlayOpacityPercent.toDouble(),
+                  max: ThemeStudioConstants.maxOverlayOpacityPercent.toDouble(),
+                  divisions: 100,
+                  buttonStep: 5,
+                  format: (v) => '${v.round()}%',
+                  onCommit: (v) async => controller.setOverlayOpacity(v.round()),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '控制查看流水、记账抽屉与日期选择等弹窗底色（保留背景模糊）。',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: theme.textDim),
+                  ),
                 ),
                 const prism.Divider(height: 18),
                 const StudioLabel('卡片圆角 (dp)'),

@@ -8,150 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../backdrop/oneledger_backdrop.dart';
 import '../glass/optical_glass_tier.dart';
 import 'financial_colors.dart';
-import 'optical_theme_data.dart';
 import 'theme_catalog.dart';
+import 'theme_settings.dart';
 
-/// 用户外观与光学材质设置快照（不可变对象）。
-@immutable
-class ThemeSettings {
-  const ThemeSettings({
-    this.familyId = OneLedgerThemeCatalog.flagshipFamilyId,
-    this.themeMode = ThemeMode.system,
-    this.pureBlack = false,
-    this.customAccentArgb,
-    this.backdropMode = OpticalBackdropMode.tonal,
-    this.wallpaperPath,
-    this.wallpaperBlurSigma = 6.0,
-    this.scrimAlpha = ThemeStudioConstants.defaultScrimAlpha,
-    this.glassTier = OpticalGlassTier.full,
-    this.gpuRefractionEnabled = true,
-    this.elasticMotionEnabled = true,
-    this.cornerRadiusDp = 18,
-    this.surfaceOpacityPercent =
-        ThemeStudioConstants.defaultSurfaceOpacityPercent,
-    this.fontChoice = 'system',
-    this.breathingRim = false,
-    this.reduceMotion = false,
-    this.pnlScheme = PnlColorScheme.cn,
-    this.privacyMode = false,
-  });
-
-  final String familyId;
-  final ThemeMode themeMode;
-  final bool pureBlack;
-  final int? customAccentArgb;
-  final OpticalBackdropMode backdropMode;
-  final String? wallpaperPath;
-  final double wallpaperBlurSigma;
-  final int scrimAlpha;
-  final OpticalGlassTier glassTier;
-  final bool gpuRefractionEnabled;
-  final bool elasticMotionEnabled;
-  final int cornerRadiusDp;
-  final int surfaceOpacityPercent;
-  final String fontChoice;
-  final bool breathingRim;
-  final bool reduceMotion;
-  final PnlColorScheme pnlScheme;
-  final bool privacyMode;
-
-  double get cornerRadius => cornerRadiusDp.toDouble();
-  double get wallpaperScrimAlpha => (scrimAlpha / 255.0).clamp(0.0, 1.0);
-
-  ThemeSettings copyWith({
-    String? familyId,
-    ThemeMode? themeMode,
-    bool? pureBlack,
-    int? customAccentArgb,
-    bool clearCustomAccent = false,
-    OpticalBackdropMode? backdropMode,
-    String? wallpaperPath,
-    bool clearWallpaper = false,
-    double? wallpaperBlurSigma,
-    int? scrimAlpha,
-    OpticalGlassTier? glassTier,
-    bool? gpuRefractionEnabled,
-    bool? elasticMotionEnabled,
-    int? cornerRadiusDp,
-    int? surfaceOpacityPercent,
-    String? fontChoice,
-    bool? breathingRim,
-    bool? reduceMotion,
-    PnlColorScheme? pnlScheme,
-    bool? privacyMode,
-  }) {
-    return ThemeSettings(
-      familyId: familyId ?? this.familyId,
-      themeMode: themeMode ?? this.themeMode,
-      pureBlack: pureBlack ?? this.pureBlack,
-      customAccentArgb: clearCustomAccent
-          ? null
-          : (customAccentArgb ?? this.customAccentArgb),
-      backdropMode: backdropMode ?? this.backdropMode,
-      wallpaperPath:
-          clearWallpaper ? null : (wallpaperPath ?? this.wallpaperPath),
-      wallpaperBlurSigma: wallpaperBlurSigma ?? this.wallpaperBlurSigma,
-      scrimAlpha: scrimAlpha ?? this.scrimAlpha,
-      glassTier: glassTier ?? this.glassTier,
-      gpuRefractionEnabled: gpuRefractionEnabled ?? this.gpuRefractionEnabled,
-      elasticMotionEnabled: elasticMotionEnabled ?? this.elasticMotionEnabled,
-      cornerRadiusDp: cornerRadiusDp ?? this.cornerRadiusDp,
-      surfaceOpacityPercent:
-          surfaceOpacityPercent ?? this.surfaceOpacityPercent,
-      fontChoice: fontChoice ?? this.fontChoice,
-      breathingRim: breathingRim ?? this.breathingRim,
-      reduceMotion: reduceMotion ?? this.reduceMotion,
-      pnlScheme: pnlScheme ?? this.pnlScheme,
-      privacyMode: privacyMode ?? this.privacyMode,
-    );
-  }
-
-  OpticalThemeData resolve(Brightness platformBrightness) {
-    final isDark = switch (themeMode) {
-      ThemeMode.dark => true,
-      ThemeMode.light => false,
-      ThemeMode.system => platformBrightness == Brightness.dark,
-    };
-    final preset = OneLedgerThemeCatalog.resolveForMode(
-      familyId,
-      isDark: isDark,
-    );
-    return OpticalThemeData.fromPreset(
-      preset,
-      pureBlack: pureBlack,
-      customAccentArgb: customAccentArgb,
-      surfaceOpacityPercent: surfaceOpacityPercent,
-      cornerRadiusDp: cornerRadiusDp,
-      fontChoice: fontChoice,
-      backgroundUri: wallpaperPath,
-      backgroundFilePath: wallpaperPath,
-      backdropScrimAlpha: scrimAlpha,
-      pnlScheme: pnlScheme,
-      breathingRim: breathingRim,
-      reduceMotion: reduceMotion,
-    );
-  }
-
-  Map<String, dynamic> toExportJson() => <String, dynamic>{
-        'schema': 'oneledger.optical_theme.v2',
-        'familyId': familyId,
-        'themeMode': themeMode.name,
-        'pureBlack': pureBlack,
-        'customAccentArgb': customAccentArgb,
-        'backdropMode': backdropMode.name,
-        'wallpaperBlurSigma': wallpaperBlurSigma,
-        'scrimAlpha': scrimAlpha,
-        'glassTier': glassTier.name,
-        'gpuRefractionEnabled': gpuRefractionEnabled,
-        'elasticMotionEnabled': elasticMotionEnabled,
-        'cornerRadiusDp': cornerRadiusDp,
-        'surfaceOpacityPercent': surfaceOpacityPercent,
-        'fontChoice': fontChoice,
-        'breathingRim': breathingRim,
-        'reduceMotion': reduceMotion,
-        'pnlScheme': pnlScheme.name,
-      };
-}
+export 'theme_settings.dart';
 
 /// 启动时在 `main.dart` 覆盖注入预热的 SharedPreferences 实例。
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
@@ -174,6 +34,7 @@ class ThemeController extends Notifier<ThemeSettings> {
   static const _kElasticMotion = 'ol_theme_elastic_motion';
   static const _kCornerRadiusDp = 'ol_theme_corner_radius_dp';
   static const _kSurfaceOpacity = 'ol_theme_surface_opacity';
+  static const _kOverlayOpacity = 'ol_theme_overlay_opacity';
   static const _kFontChoice = 'ol_theme_font_choice';
   static const _kBreathingRim = 'ol_theme_breathing_rim';
   static const _kReduceMotion = 'ol_theme_reduce_motion';
@@ -213,6 +74,12 @@ class ThemeController extends Notifier<ThemeSettings> {
             ThemeStudioConstants.minSurfaceOpacityPercent,
             ThemeStudioConstants.maxSurfaceOpacityPercent,
           ),
+      overlayOpacityPercent: (prefs.getInt(_kOverlayOpacity) ??
+              ThemeStudioConstants.defaultOverlayOpacityPercent)
+          .clamp(
+            ThemeStudioConstants.minOverlayOpacityPercent,
+            ThemeStudioConstants.maxOverlayOpacityPercent,
+          ),
       fontChoice: prefs.getString(_kFontChoice) ?? 'system',
       breathingRim: prefs.getBool(_kBreathingRim) ?? false,
       reduceMotion: prefs.getBool(_kReduceMotion) ?? false,
@@ -247,6 +114,7 @@ class ThemeController extends Notifier<ThemeSettings> {
     prefs.setBool(_kElasticMotion, next.elasticMotionEnabled);
     prefs.setInt(_kCornerRadiusDp, next.cornerRadiusDp);
     prefs.setInt(_kSurfaceOpacity, next.surfaceOpacityPercent);
+    prefs.setInt(_kOverlayOpacity, next.overlayOpacityPercent);
     prefs.setString(_kFontChoice, next.fontChoice);
     prefs.setBool(_kBreathingRim, next.breathingRim);
     prefs.setBool(_kReduceMotion, next.reduceMotion);
@@ -303,6 +171,15 @@ class ThemeController extends Notifier<ThemeSettings> {
           surfaceOpacityPercent: percent.clamp(
             ThemeStudioConstants.minSurfaceOpacityPercent,
             ThemeStudioConstants.maxSurfaceOpacityPercent,
+          ),
+        ),
+      );
+
+  void setOverlayOpacity(int percent) => _update(
+        state.copyWith(
+          overlayOpacityPercent: percent.clamp(
+            ThemeStudioConstants.minOverlayOpacityPercent,
+            ThemeStudioConstants.maxOverlayOpacityPercent,
           ),
         ),
       );
@@ -378,6 +255,13 @@ class ThemeController extends Notifier<ThemeSettings> {
                     ThemeStudioConstants.maxSurfaceOpacityPercent,
                   ) ??
               state.surfaceOpacityPercent,
+          overlayOpacityPercent: (decoded['overlayOpacityPercent'] as num?)
+                  ?.toInt()
+                  .clamp(
+                    ThemeStudioConstants.minOverlayOpacityPercent,
+                    ThemeStudioConstants.maxOverlayOpacityPercent,
+                  ) ??
+              state.overlayOpacityPercent,
           fontChoice: decoded['fontChoice'] as String? ?? state.fontChoice,
           breathingRim: decoded['breathingRim'] as bool? ?? state.breathingRim,
           reduceMotion: decoded['reduceMotion'] as bool? ?? state.reduceMotion,

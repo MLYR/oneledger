@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/money/money_utils.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
+import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/optical_calendar_dialog.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
+import 'category_cascader_sheet.dart';
 
 /// 交易流水详情抽屉：支持在线编辑金额 / 分类 / 日期 / 备注及二次确认删除。
 class TransactionDetailSheet extends ConsumerStatefulWidget {
@@ -173,22 +175,11 @@ class _TransactionDetailSheetState
     final categories =
         ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
     final accMap = <String, String>{for (final a in accounts) a.id: a.name};
-    final catRoots = categories.where((c) => c.flowType == tx.txType);
-    final catItems = <DropdownMenuItem<String>>[
-      const DropdownMenuItem<String>(value: '', child: Text('未分类')),
-      for (final r in catRoots) ...[
-        DropdownMenuItem<String>(value: r.id, child: Text(r.name)),
-        for (final ch in r.children)
-          DropdownMenuItem<String>(
-            value: ch.id,
-            child: Text('${r.name} / ${ch.name}'),
-          ),
-      ],
-    ];
-    final safeCat =
-        (_categoryId != null && catItems.any((e) => e.value == _categoryId))
-            ? _categoryId!
-            : '';
+    final catRoots =
+        categories.where((c) => c.flowType == tx.txType).toList(growable: false);
+    final selectedCatLabel =
+        CategoryNode.findDisplayName(catRoots, _categoryId) ?? '未分类';
+    final selectedCatIcon = CategoryNode.findIcon(catRoots, _categoryId);
     final typeLabel = switch (tx.txType) {
       'income' => '收入',
       'transfer' => '转账',
@@ -291,17 +282,54 @@ class _TransactionDetailSheetState
               ),
               if (tx.txType != 'transfer') ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: safeCat,
-                  isExpanded: true,
-                  decoration: _deco(theme, '分类'),
-                  items: catItems,
-                  onChanged: _isLinkedInvest || _saving
+                InkWell(
+                  key: const ValueKey('tx_detail_category_picker'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _isLinkedInvest || _saving
                       ? null
-                      : (v) => setState(
-                            () => _categoryId =
-                                (v == null || v.isEmpty) ? null : v,
+                      : () async {
+                          final picked = await showCategoryCascaderSheet(
+                            context: context,
+                            roots: catRoots,
+                            txType: tx.txType,
+                            selectedCategoryId: _categoryId,
+                          );
+                          if (picked == null || !mounted) return;
+                          setState(
+                            () => _categoryId = picked.isEmpty ? null : picked,
+                          );
+                        },
+                  child: InputDecorator(
+                    decoration: _deco(theme, '分类'),
+                    child: Row(
+                      children: [
+                        CategoryIconBadge(
+                          iconKey: selectedCatIcon,
+                          txType: tx.txType,
+                          size: 22,
+                          borderRadius: 6,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            selectedCatLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: theme.text,
+                            ),
                           ),
+                        ),
+                        Icon(
+                          LucideIcons.chevronDown,
+                          size: 16,
+                          color: theme.textDim,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
               const SizedBox(height: 12),

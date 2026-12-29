@@ -139,6 +139,9 @@ class _ExchangeConnectionsScreenState
                         ref.refresh(exchangeConnectionsProvider.future),
                     child: asyncList.when(
                       loading: () => ListView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
                         children: const [
                           OpticalSkeletonView(
@@ -148,6 +151,9 @@ class _ExchangeConnectionsScreenState
                         ],
                       ),
                       error: (err, _) => ListView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.all(16),
                         children: [
                           OpticalErrorStateCard(
@@ -159,6 +165,9 @@ class _ExchangeConnectionsScreenState
                       data: (items) {
                         if (items.isEmpty) {
                           return ListView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
                             padding: const EdgeInsets.all(16),
                             children: [
                               OpticalEmptyStateCard(
@@ -172,6 +181,9 @@ class _ExchangeConnectionsScreenState
                           );
                         }
                         return ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
                           padding: EdgeInsets.fromLTRB(
                             16,
                             4,

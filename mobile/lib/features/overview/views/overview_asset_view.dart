@@ -109,12 +109,23 @@ class _AssetBody extends ConsumerWidget {
     final endNw = basePoints.isNotEmpty ? basePoints.last.netWorth : Decimal.zero;
     final startNw =
         basePoints.isNotEmpty ? basePoints.first.netWorth : Decimal.zero;
-    final periodDelta = endNw - startNw;
-    var maxNw = startNw;
-    var minNw = startNw;
-    for (final p in basePoints) {
-      if (p.netWorth > maxNw) maxNw = p.netWorth;
-      if (p.netWorth < minNw) minNw = p.netWorth;
+    final periodDelta = basePoints.length >= 2
+        ? endNw - startNw
+        : (basePoints.isNotEmpty
+            ? (basePoints.last.netWorthDelta ?? Decimal.zero)
+            : Decimal.zero);
+    final endInvest =
+        basePoints.isNotEmpty ? basePoints.last.investTotal : Decimal.zero;
+    final startInvest =
+        basePoints.isNotEmpty ? basePoints.first.investTotal : Decimal.zero;
+    final investDelta = basePoints.length >= 2
+        ? endInvest - startInvest
+        : (basePoints.isNotEmpty ? basePoints.last.dailyPnl : Decimal.zero);
+    var totalExpense = Decimal.zero;
+    var totalIncome = Decimal.zero;
+    for (final p in points) {
+      totalExpense += p.dailyExpense;
+      totalIncome += p.dailyIncome;
     }
 
     final byYmd = <String, TrendPointData>{
@@ -132,19 +143,7 @@ class _AssetBody extends ConsumerWidget {
         OverviewKpiGrid(
           items: [
             OverviewKpiItem(
-              label: '期末净资产',
-              value: MoneyUtils.formatCurrency(
-                endNw,
-                currency: data.baseCurrency,
-                fractionDigits: 0,
-                privacyMode: privacyMode,
-              ),
-              rollingAmount: endNw,
-              rollingCurrency: data.baseCurrency,
-              privacyMode: privacyMode,
-            ),
-            OverviewKpiItem(
-              label: '区间净增',
+              label: '净资产变化',
               value: MoneyUtils.formatCurrency(
                 periodDelta,
                 currency: data.baseCurrency,
@@ -157,24 +156,50 @@ class _AssetBody extends ConsumerWidget {
               rollingShowPlus: true,
               privacyMode: privacyMode,
               valueColor: overviewPnlColor(theme, periodDelta),
+              subtitle:
+                  '期末 ${MoneyUtils.formatCurrency(endNw, currency: data.baseCurrency, fractionDigits: 0, privacyMode: privacyMode)}',
             ),
             OverviewKpiItem(
-              label: '区间最高',
+              label: '投资资金变化',
               value: MoneyUtils.formatCurrency(
-                maxNw,
+                investDelta,
+                currency: data.baseCurrency,
+                fractionDigits: 0,
+                showPlus: true,
+                privacyMode: privacyMode,
+              ),
+              rollingAmount: investDelta,
+              rollingCurrency: data.baseCurrency,
+              rollingShowPlus: true,
+              privacyMode: privacyMode,
+              valueColor: overviewPnlColor(theme, investDelta),
+              subtitle:
+                  '期末 ${MoneyUtils.formatCurrency(endInvest, currency: data.baseCurrency, fractionDigits: 0, privacyMode: privacyMode)}',
+            ),
+            OverviewKpiItem(
+              label: '总支出',
+              value: MoneyUtils.formatCurrency(
+                totalExpense,
                 currency: data.baseCurrency,
                 fractionDigits: 0,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: totalExpense,
+              rollingCurrency: data.baseCurrency,
+              privacyMode: privacyMode,
             ),
             OverviewKpiItem(
-              label: '区间最低',
+              label: '总收入',
               value: MoneyUtils.formatCurrency(
-                minNw,
+                totalIncome,
                 currency: data.baseCurrency,
                 fractionDigits: 0,
                 privacyMode: privacyMode,
               ),
+              rollingAmount: totalIncome,
+              rollingCurrency: data.baseCurrency,
+              privacyMode: privacyMode,
+              valueColor: theme.finance.income,
             ),
           ],
         ),

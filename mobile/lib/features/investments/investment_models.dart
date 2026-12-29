@@ -54,6 +54,10 @@ class PositionItem {
     this.breakevenGainPct,
     this.profitCushionPct,
     this.sparkline = const <Decimal>[],
+    this.isClosed = false,
+    this.roundCount = 1,
+    this.closedAt,
+    this.currentRoundStartDate,
   });
 
   final String positionId;
@@ -108,6 +112,10 @@ class PositionItem {
   final Decimal? breakevenGainPct;
   final Decimal? profitCushionPct;
   final List<Decimal> sparkline;
+  final bool isClosed;
+  final int roundCount;
+  final String? closedAt;
+  final String? currentRoundStartDate;
 
   /// 品类归类：`'stock' | 'fund' | 'crypto'`。
   String get holdingCategory => switch (assetClass) {
@@ -115,6 +123,13 @@ class PositionItem {
         'CN_FUND' || 'CN_QDII' => 'fund',
         'CRYPTO' => 'crypto',
         _ => 'stock',
+      };
+
+  /// 持有份额单位后缀（股票 `股` / 基金 `份` / 虚拟货币留空）。
+  String get quantityUnitLabel => switch (holdingCategory) {
+        'stock' => '股',
+        'fund' => '份',
+        _ => '',
       };
 
   /// 统一紧凑品类徽标文案。
@@ -195,6 +210,10 @@ class PositionItem {
       sparkline: sparkRaw is List
           ? sparkRaw.map((e) => MoneyUtils.parse(e)).toList(growable: false)
           : const <Decimal>[],
+      isClosed: json['is_closed'] == true,
+      roundCount: (json['round_count'] as num?)?.toInt() ?? 1,
+      closedAt: json['closed_at']?.toString(),
+      currentRoundStartDate: json['current_round_start_date']?.toString(),
     );
   }
 }

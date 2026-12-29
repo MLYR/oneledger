@@ -100,6 +100,9 @@ class _LocalLogsTabState extends ConsumerState<LocalLogsTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: EdgeInsets.fromLTRB(
           16,
           6,

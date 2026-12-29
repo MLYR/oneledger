@@ -145,6 +145,9 @@ class _OpsToolsScreenState extends ConsumerState<OpsToolsScreen> {
                   child: RefreshIndicator(
                     onRefresh: () => ref.refresh(localBackupsProvider.future),
                     child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
+                      ),
                       padding: EdgeInsets.fromLTRB(
                         16,
                         4,

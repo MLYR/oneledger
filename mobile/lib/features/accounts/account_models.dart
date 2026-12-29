@@ -65,6 +65,13 @@ class AccountSummaryItem {
       accountType == 'exchange_cash';
   bool get isExchange => accountType == 'exchange_cash';
 
+  /// 该账户当前是否存在活跃持仓或合约权益（跨分组识别，如支付宝内买的基金）。
+  bool get hasActiveHoldings =>
+      positionCount > 0 || investMarketValueBase > Decimal.zero;
+
+  /// 是否应展示「总资产（资金 + 持仓）」视图与持仓入口。
+  bool get showsHoldingsView => isInvestment || hasActiveHoldings;
+
   /// 信用卡当前待还金额（统一取正值，展示时加 `−` 号与「待还」徽标，禁混用涨跌色）。
   Decimal get debtAmount =>
       currentBalance < Decimal.zero ? currentBalance.abs() : Decimal.zero;
@@ -277,3 +284,44 @@ const List<String> kSupportedCurrencies = <String>[
   'GBP',
   'JPY',
 ];
+
+/// 分组账户总资金汇总（全部使用 [Decimal]，严禁使用 `double`）。
+class AccountGroupTotals {
+  const AccountGroupTotals({
+    required this.totalAssetBase,
+    required this.cashBase,
+    required this.investBase,
+  });
+
+  /// 分组总资产（主币种；负债组为负向余额合计，与账面口径一致）。
+  final Decimal totalAssetBase;
+
+  /// 分组可用资金合计（主币种）。
+  final Decimal cashBase;
+
+  /// 分组持仓及合约权益合计（主币种）。
+  final Decimal investBase;
+}
+
+/// 计算指定账户分组的汇总金额。
+///
+/// 若分组内含活跃账户（`!isArchived`），仅汇总活跃账户以与顶部总览口径严格一致；
+/// 若整组均为已归档账户，则汇总组内全部账户。
+AccountGroupTotals computeAccountGroupTotals(List<AccountSummaryItem> items) {
+  final hasActive = items.any((a) => !a.isArchived);
+  final effective = hasActive ? items.where((a) => !a.isArchived) : items;
+  var total = Decimal.zero;
+  var cash = Decimal.zero;
+  var invest = Decimal.zero;
+  for (final item in effective) {
+    cash += item.cashBalanceBase;
+    invest += item.investMarketValueBase;
+    // 负债组严格取资金余额（待还欠款为负数），非负债组取资金 + 持仓总资产。
+    total += item.isLiability ? item.cashBalanceBase : item.totalAssetBase;
+  }
+  return AccountGroupTotals(
+    totalAssetBase: total,
+    cashBase: cash,
+    investBase: invest,
+  );
+}

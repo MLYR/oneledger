@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/money/money_utils.dart';
 import 'investment_models.dart';
+import 'position_round_models.dart';
+
+export 'position_round_models.dart';
 
 /// 后端 `PositionPricePoint` 模型。
 @immutable
@@ -78,6 +81,11 @@ class PositionDetailMetrics {
     this.worstDayDate,
     this.worstDayPnl,
     required this.cumulativeDailyPnl,
+    this.roundCount = 1,
+    this.currentRoundHoldingDays = 0,
+    this.currentRoundStartDate,
+    this.currentRoundRealizedPnlBase,
+    this.currentRoundDividendBase,
   });
 
   final Decimal portfolioWeightPct;
@@ -99,6 +107,11 @@ class PositionDetailMetrics {
   final String? worstDayDate;
   final Decimal? worstDayPnl;
   final Decimal cumulativeDailyPnl;
+  final int roundCount;
+  final int currentRoundHoldingDays;
+  final String? currentRoundStartDate;
+  final Decimal? currentRoundRealizedPnlBase;
+  final Decimal? currentRoundDividendBase;
 
   factory PositionDetailMetrics.fromJson(Map<String, dynamic> json) {
     Decimal? opt(String k) =>
@@ -123,6 +136,12 @@ class PositionDetailMetrics {
       worstDayDate: json['worst_day_date']?.toString(),
       worstDayPnl: opt('worst_day_pnl'),
       cumulativeDailyPnl: MoneyUtils.parse(json['cumulative_daily_pnl']),
+      roundCount: (json['round_count'] as num?)?.toInt() ?? 1,
+      currentRoundHoldingDays:
+          (json['current_round_holding_days'] as num?)?.toInt() ?? 0,
+      currentRoundStartDate: json['current_round_start_date']?.toString(),
+      currentRoundRealizedPnlBase: opt('current_round_realized_pnl_base'),
+      currentRoundDividendBase: opt('current_round_dividend_base'),
     );
   }
 }
@@ -198,6 +217,7 @@ class PositionDetailData {
     required this.priceSeries,
     required this.dailyPnlSeries,
     required this.transactions,
+    this.rounds = const <PositionRoundItem>[],
     this.fromCache = false,
   });
 
@@ -206,6 +226,7 @@ class PositionDetailData {
   final List<PositionPricePoint> priceSeries;
   final List<PositionDailyPnlPoint> dailyPnlSeries;
   final List<InvestmentTxItem> transactions;
+  final List<PositionRoundItem> rounds;
   final bool fromCache;
 
   factory PositionDetailData.fromJson(
@@ -215,6 +236,7 @@ class PositionDetailData {
     final prices = json['price_series'];
     final pnls = json['daily_pnl_series'];
     final txs = json['transactions'];
+    final rds = json['rounds'];
     return PositionDetailData(
       position: PositionItem.fromJson(
         (json['position'] as Map<String, dynamic>?) ?? const {},
@@ -240,6 +262,12 @@ class PositionDetailData {
               .map(InvestmentTxItem.fromJson)
               .toList(growable: false)
           : const <InvestmentTxItem>[],
+      rounds: rds is List
+          ? rds
+              .whereType<Map<String, dynamic>>()
+              .map(PositionRoundItem.fromJson)
+              .toList(growable: false)
+          : const <PositionRoundItem>[],
       fromCache: fromCache,
     );
   }

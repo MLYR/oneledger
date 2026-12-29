@@ -24,6 +24,7 @@ class ExpenseSelectedDayCard extends StatelessWidget {
     required this.baseCurrency,
     required this.privacyMode,
     required this.onBackfillDay,
+    this.onClearSelectedDay,
   });
 
   final DateTime date;
@@ -31,6 +32,7 @@ class ExpenseSelectedDayCard extends StatelessWidget {
   final String baseCurrency;
   final bool privacyMode;
   final VoidCallback onBackfillDay;
+  final VoidCallback? onClearSelectedDay;
 
   @override
   Widget build(BuildContext context) {
@@ -47,14 +49,29 @@ class ExpenseSelectedDayCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                '${DateRangeFilter.formatYmd(date)} ${DateRangeFilter.weekdayZh(date)}',
-                style: theme.monoStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  '${DateRangeFilter.formatYmd(date)} ${DateRangeFilter.weekdayZh(date)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.monoStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              const Spacer(),
+              if (onClearSelectedDay != null) ...[
+                const SizedBox(width: 6),
+                OpticalButton(
+                  label: '查看整段',
+                  variant: OpticalButtonVariant.ghost,
+                  size: OpticalButtonSize.xs,
+                  pill: true,
+                  accentColor: theme.primaryOnRaised,
+                  onPressed: onClearSelectedDay,
+                ),
+              ],
+              const SizedBox(width: 4),
               OpticalButton(
                 label: '补记该日',
                 icon: LucideIcons.plus,
@@ -274,10 +291,12 @@ class ExpenseTopExpensesCard extends StatelessWidget {
     super.key,
     required this.items,
     required this.privacyMode,
+    this.onTapItem,
   });
 
   final List<RecentTxItem> items;
   final bool privacyMode;
+  final ValueChanged<RecentTxItem>? onTapItem;
 
   @override
   Widget build(BuildContext context) {
@@ -304,49 +323,67 @@ class ExpenseTopExpensesCard extends StatelessWidget {
           else
             for (var i = 0; i < shown.length; i++) ...[
               if (i > 0) Divider(height: 10, color: theme.divider),
-              Row(
-                children: [
-                  CategoryIconBadge(
-                    iconKey: shown[i].categoryIcon,
-                    txType: shown[i].txType,
-                    size: 32,
-                    borderRadius: 9,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onTapItem != null ? () => onTapItem!(shown[i]) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
                       children: [
-                        Text(
-                          shown[i].note?.isNotEmpty == true
-                              ? shown[i].note!
-                              : (shown[i].categoryName ?? '消费支出'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: theme.text,
+                        CategoryIconBadge(
+                          iconKey: shown[i].categoryIcon,
+                          txType: shown[i].txType,
+                          size: 32,
+                          borderRadius: 9,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                shown[i].note?.isNotEmpty == true
+                                    ? shown[i].note!
+                                    : (shown[i].categoryName ?? '消费支出'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.text,
+                                ),
+                              ),
+                              Text(
+                                '${shown[i].accountName} · ${formatLocalMdHm(shown[i].occurredAt)}',
+                                style: TextStyle(fontSize: 11, color: dimInk),
+                              ),
+                            ],
                           ),
                         ),
                         Text(
-                          '${shown[i].accountName} · ${formatLocalMdHm(shown[i].occurredAt)}',
-                          style: TextStyle(fontSize: 11, color: dimInk),
+                          privacyMode
+                              ? '****'
+                              : '−${MoneyUtils.formatCurrency(shown[i].amount.abs(), currency: shown[i].currency)}',
+                          style: theme.monoStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
                         ),
+                        if (onTapItem != null) ...[
+                          const SizedBox(width: 2),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: 14,
+                            color: theme.textDim,
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  Text(
-                    privacyMode
-                        ? '****'
-                        : '−${MoneyUtils.formatCurrency(shown[i].amount.abs(), currency: shown[i].currency)}',
-                    style: theme.monoStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
         ],

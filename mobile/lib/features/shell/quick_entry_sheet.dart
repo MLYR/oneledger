@@ -36,6 +36,8 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   late String _expr;
   late DateTime _occurredAt;
   late final TextEditingController _noteCtrl;
+  late final FocusNode _noteFocus;
+  bool _noteFocused = false;
   String? _accountId;
   String? _toAccountId;
   String? _drilledParentId;
@@ -57,14 +59,22 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
         : '';
     _occurredAt = (pre?.occurredAt ?? DateTime.now()).toLocal();
     _noteCtrl = TextEditingController(text: pre?.note ?? '');
+    _noteFocus = FocusNode()..addListener(_onNoteFocusChanged);
     _accountId = pre?.accountId ??
         ref.read(sharedPreferencesProvider)?.getString(_kLastAccountIdKey);
     _toAccountId = pre?.toAccountId;
     _selectedCategoryId = pre?.categoryId;
   }
 
+  void _onNoteFocusChanged() {
+    if (!mounted || _noteFocus.hasFocus == _noteFocused) return;
+    setState(() => _noteFocused = _noteFocus.hasFocus);
+  }
+
   @override
   void dispose() {
+    _noteFocus.removeListener(_onNoteFocusChanged);
+    _noteFocus.dispose();
     _noteCtrl.dispose();
     super.dispose();
   }
@@ -228,37 +238,33 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final mq = MediaQuery.of(context);
-    final accounts =
-        ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
-    final categories =
-        ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
+    final mqSize = MediaQuery.sizeOf(context);
+    final viewPadBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final viewInset = MediaQuery.viewInsetsOf(context).bottom;
+    final accounts = ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
+    final categories = ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
     final activeId = _resolveAccountId(accounts);
     final toId = _resolveToAccountId(accounts, activeId);
     final activeAccount = accounts.where((a) => a.id == activeId).firstOrNull;
     final toAccount = accounts.where((a) => a.id == toId).firstOrNull;
     final currency = activeAccount?.currency ?? 'CNY';
-    final catRoots =
-        categories.where((c) => c.flowType == _txType).toList(growable: false);
+    final catRoots = categories.where((c) => c.flowType == _txType).toList(growable: false);
     final drilledParent = _drilledParentId != null
         ? catRoots.where((r) => r.id == _drilledParentId).firstOrNull
         : null;
     final catName = _txType == 'transfer'
-        ? (activeAccount != null && toAccount != null
-            ? '${activeAccount.name} → ${toAccount.name}'
-            : null)
+        ? (activeAccount != null && toAccount != null ? '${activeAccount.name} → ${toAccount.name}' : null)
         : CategoryNode.findDisplayName(catRoots, _selectedCategoryId);
     final summary = _txType == 'transfer'
         ? catName
         : [activeAccount?.name, catName].whereType<String>().join(' · ');
 
-    // 软键盘弹起输入备注时隐藏自绘数字键盘，防止双键盘挤压溢出。
-    final viewInset = mq.viewInsets.bottom;
-    final isKeyboardOpen = viewInset > 0;
-    final bottomPad = (isKeyboardOpen ? viewInset : mq.viewPadding.bottom) + 8;
-    final sheetHeight = isKeyboardOpen
-        ? math.min(mq.size.height - viewInset - 24, 340.0)
-        : math.min(mq.size.height * 0.86, 660.0);
+    // 备注聚焦或软键盘抬起超阈值时一次性收起自绘键盘，避免随动画帧逐像素重算高度导致卡顿重影。
+    final hideKeypad = _noteFocused || viewInset > 48;
+    final bottomPad = math.max(viewInset, viewPadBottom) + 8;
+    final sheetHeight = hideKeypad
+        ? math.min(mqSize.height * 0.42, 316.0)
+        : math.min(mqSize.height * 0.86, 660.0);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(8, 0, 8, bottomPad),
@@ -292,46 +298,44 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
               ),
               const SizedBox(height: 6),
               Expanded(
-                child: OpticalAxisSwitcher(
-                  index: _txType == 'transfer' ? 1 : 0,
-                  alignment: Alignment.topCenter,
-                  child: _txType == 'transfer'
-                      ? QuickEntryTransferBoard(
-                          fromAccount: activeAccount,
-                          toAccount: toAccount,
-                          onPickFrom: () => _pickAccount(accounts, isTarget: false),
-                          onPickTo: () => _pickAccount(accounts, isTarget: true),
-                          onSwap: () {
-                            if (activeId == null || toId == null) return;
-                            setState(() {
-                              _accountId = toId;
-                              _toAccountId = activeId;
-                            });
-                          },
-                        )
-                      : QuickEntryCategoryGrid(
-                          txType: _txType,
-                          roots: catRoots,
-                          activeParent: drilledParent,
-                          selectedCategoryId: _selectedCategoryId,
-                          onTapRoot: (root) => setState(() {
-                            _selectedCategoryId = root.id;
-                            if (root.children.isNotEmpty) {
-                              _drilledParentId = root.id;
-                            }
-                          }),
-                          onBackToRoots: () =>
-                              setState(() => _drilledParentId = null),
-                          onSelectCategory: (id) =>
-                              setState(() => _selectedCategoryId = id),
-                        ),
+                child: RepaintBoundary(
+                  child: OpticalAxisSwitcher(
+                    index: _txType == 'transfer' ? 1 : 0,
+                    alignment: Alignment.topCenter,
+                    child: _txType == 'transfer'
+                        ? QuickEntryTransferBoard(
+                            fromAccount: activeAccount,
+                            toAccount: toAccount,
+                            onPickFrom: () => _pickAccount(accounts, isTarget: false),
+                            onPickTo: () => _pickAccount(accounts, isTarget: true),
+                            onSwap: () {
+                              if (activeId == null || toId == null) return;
+                              setState(() { _accountId = toId; _toAccountId = activeId; });
+                            },
+                          )
+                        : QuickEntryCategoryGrid(
+                            txType: _txType,
+                            roots: catRoots,
+                            activeParent: drilledParent,
+                            selectedCategoryId: _selectedCategoryId,
+                            onTapRoot: (root) => setState(() {
+                              _selectedCategoryId = root.id;
+                              if (root.children.isNotEmpty) _drilledParentId = root.id;
+                            }),
+                            onBackToRoots: () => setState(() => _drilledParentId = null),
+                            onSelectCategory: (id) => setState(() => _selectedCategoryId = id),
+                          ),
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
                 decoration: BoxDecoration(
-                  color: theme.surface.withValues(alpha: theme.isDark ? 0.55 : 0.72),
+                  // 底部键盘托盘跟随弹出层不透明度按比例缩放，防止低透明设定下显得过实。
+                  color: theme.surface.withValues(
+                    alpha: (theme.overlayOpacityPercent / 100.0 * 0.65).clamp(0.10, 0.72),
+                  ),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: theme.rimBorder, width: 0.8),
                 ),
@@ -342,10 +346,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
                     if (_error != null) ...[
                       Padding(
                         padding: const EdgeInsets.only(left: 4, bottom: 6),
-                        child: Text(
-                          _error!,
-                          style: TextStyle(fontSize: 12, color: theme.finance.danger),
-                        ),
+                        child: Text(_error!, style: TextStyle(fontSize: 12, color: theme.finance.danger)),
                       ),
                     ],
                     QuickEntryInputBar(
@@ -353,13 +354,14 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
                       activeAccount: activeAccount,
                       summaryLabel: summary,
                       noteController: _noteCtrl,
+                      noteFocusNode: _noteFocus,
                       currency: currency,
                       expression: _expr,
                       evaluated: QuickEntryKeypad.evaluateAmountExpression(_expr),
                       hasOperator: QuickEntryKeypad.hasExpressionOperator(_expr),
                       onPickAccount: () => _pickAccount(accounts, isTarget: false),
                     ),
-                    if (!isKeyboardOpen) ...[
+                    if (!hideKeypad) ...[
                       const SizedBox(height: 8),
                       QuickEntryKeypad(
                         occurredAt: _occurredAt,
@@ -367,10 +369,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
                         onDigit: _onDigit,
                         onOperator: _onOperator,
                         onBackspace: _onBackspace,
-                        onClear: () => setState(() {
-                          _expr = '';
-                          _error = null;
-                        }),
+                        onClear: () => setState(() { _expr = ''; _error = null; }),
                         onSave: () => _submit(accounts),
                         isSaving: _saving,
                       ),

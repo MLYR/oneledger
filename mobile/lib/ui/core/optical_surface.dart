@@ -1,7 +1,6 @@
 // 聚合导出光学玻璃按钮、卡片、页头、弹窗、呼吸边框与玻璃交互控件。
 export '../buttons/optical_button.dart';
 export '../glass/dock_optics.dart';
-export '../glass/optical_feature_lens.dart';
 export '../glass/optical_glass_host.dart';
 export '../glass/optical_glass_tier.dart';
 export '../glass/prism_controls.dart';
@@ -13,3 +12,4 @@ export '../motion/optical_transitions.dart';
 export '../overlays/optical_overlays.dart';
 export '../surfaces/optical_page_bar.dart';
 export '../surfaces/optical_surface_card.dart';
+export 'optical_scroll_behavior.dart';

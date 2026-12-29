@@ -6,6 +6,9 @@ import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
+import '../../ledger/ledger_models.dart';
+import '../../ledger/ledger_providers.dart';
+import '../../ledger/widgets/transaction_detail_sheet.dart';
 import '../../shared/cross_month_calendar.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/line_curve_chart.dart';
@@ -14,9 +17,10 @@ import '../../shared/stats_date_range_bar.dart';
 import '../../shell/shell_state.dart';
 import '../overview_models.dart';
 import '../overview_providers.dart';
+import '../widgets/expense_grouped_tx_section.dart';
 import '../widgets/overview_cards.dart';
 import '../widgets/overview_expense_sections.dart';
-import 'overview_invest_helpers.dart';
+import 'overview_expense_helpers.dart';
 
 /// 总览 · 收支统计子页（纯曲线 + 跨月日历 + 分类环形图二级下钻 + 大额 Top 5）。
 class OverviewExpenseView extends ConsumerWidget {
@@ -42,11 +46,7 @@ class OverviewExpenseView extends ConsumerWidget {
           onChanged: (next) {
             ref.read(expenseRangeProvider.notifier).state = next;
             ref.read(expenseDrillCategoryProvider.notifier).state = null;
-            if (selectedDate == null ||
-                selectedDate.isBefore(next.start) ||
-                selectedDate.isAfter(next.end)) {
-              ref.read(selectedExpenseDateProvider.notifier).state = next.end;
-            }
+            ref.read(selectedExpenseDateProvider.notifier).state = null;
           },
         ),
         const SizedBox(height: 12),
@@ -107,13 +107,63 @@ class _ExpenseBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = OpticalTheme.of(context);
     final daily = data.dailySeries;
+    final txAsync = ref.watch(expenseTransactionsProvider);
+    final accounts =
+        ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
+    final categories =
+        ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
+    final accountNames = <String, String>{
+      for (final a in accounts) a.id: a.name,
+    };
     final byYmd = <String, DailyExpensePoint>{
       for (final p in daily) DateRangeFilter.formatYmd(p.date): p,
     };
-    final activeDate =
-        selectedDate ?? (daily.isNotEmpty ? daily.last.date : range.end);
-    final activeYmd = DateRangeFilter.formatYmd(activeDate);
-    final activePoint = byYmd[activeYmd];
+    final activePoint = selectedDate != null
+        ? byYmd[DateRangeFilter.formatYmd(selectedDate!)]
+        : null;
+    final allTxs = txAsync.valueOrNull?.items ?? const <LedgerTransaction>[];
+    final dayTxs = selectedDate == null
+        ? const <LedgerTransaction>[]
+        : allTxs
+            .where(
+              (tx) =>
+                  DateRangeFilter.dateOnly(tx.occurredAt.toLocal()) ==
+                  DateRangeFilter.dateOnly(selectedDate!),
+            )
+            .toList(growable: false);
+    final shownCategories = selectedDate == null
+        ? data.byCategory
+        : aggregateDayExpenseCategories(dayTxs, categories);
+    final unit = resolveExpenseGroupingUnit(range);
+    final spanDays = data.spanDays > 0 ? data.spanDays : daily.length;
+
+    Future<void> openTxDetail(LedgerTransaction tx) async {
+      final changed = await TransactionDetailSheet.show(context, transaction: tx);
+      if (changed == true) {
+        await refreshOverviewAll(ref);
+      }
+    }
+
+    Future<void> openTopItem(RecentTxItem item) async {
+      final resolvedAccId = item.accountId ??
+          accounts.where((a) => a.name == item.accountName).firstOrNull?.id ??
+          '';
+      await openTxDetail(
+        LedgerTransaction(
+          id: item.id,
+          txType: item.txType,
+          accountId: resolvedAccId,
+          toAccountId: item.toAccountId,
+          categoryId: item.categoryId,
+          amount: item.amount.abs(),
+          currency: item.currency,
+          occurredAt: item.occurredAt.toLocal(),
+          note: item.note,
+          source: item.source,
+          createdAt: item.occurredAt.toLocal(),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,14 +214,17 @@ class _ExpenseBody extends ConsumerWidget {
                   : theme.text,
             ),
             OverviewKpiItem(
-              label: '储蓄率',
-              value: data.savingRatePct != null
-                  ? MoneyUtils.formatPercent(
-                      data.savingRatePct!,
-                      fractionDigits: 1,
-                      showPlus: false,
-                    )
-                  : '—',
+              label: '日均支出',
+              value: MoneyUtils.formatCurrency(
+                data.avgDailyExpense,
+                currency: data.baseCurrency,
+                fractionDigits: 0,
+                privacyMode: privacyMode,
+              ),
+              rollingAmount: data.avgDailyExpense,
+              rollingCurrency: data.baseCurrency,
+              privacyMode: privacyMode,
+              subtitle: spanDays > 0 ? '共 $spanDays 天' : null,
             ),
           ],
         ),
@@ -187,11 +240,11 @@ class _ExpenseBody extends ConsumerWidget {
                   child: CrossMonthCalendar(
                     year: range.calendarYear,
                     month: range.calendarMonth,
-                    selectedDate: activeDate,
+                    selectedDate: selectedDate,
                     maxMonth: DateTime.now(),
                     privacyMode: privacyMode,
                     isLoading: isRefreshing,
-                    cells: _buildCalendarCells(daily),
+                    cells: buildExpenseCalendarCells(daily),
                     onShiftMonth: (delta) {
                       final next = range.shiftMonth(delta);
                       ref.read(expenseRangeProvider.notifier).state = next;
@@ -199,12 +252,18 @@ class _ExpenseBody extends ConsumerWidget {
                         ref.read(expenseDrillCategoryProvider.notifier).state =
                             null;
                         ref.read(selectedExpenseDateProvider.notifier).state =
-                            next.end;
+                            null;
                       }
                     },
                     onSelectDate: (date, isOtherMonth) {
+                      final cur = selectedDate != null
+                          ? DateRangeFilter.dateOnly(selectedDate!)
+                          : null;
+                      final tapped = DateRangeFilter.dateOnly(date);
+                      ref.read(expenseDrillCategoryProvider.notifier).state =
+                          null;
                       ref.read(selectedExpenseDateProvider.notifier).state =
-                          date;
+                          cur == tapped ? null : tapped;
                       if (isOtherMonth) {
                         ref.read(expenseRangeProvider.notifier).state =
                             range.isAll
@@ -216,11 +275,6 @@ class _ExpenseBody extends ConsumerWidget {
                                     date.year,
                                     date.month,
                                   );
-                        if (!range.isAll) {
-                          ref
-                              .read(expenseDrillCategoryProvider.notifier)
-                              .state = null;
-                        }
                       }
                     },
                   ),
@@ -259,13 +313,20 @@ class _ExpenseBody extends ConsumerWidget {
                         labels: daily
                             .map((p) => DateRangeFilter.formatMd(p.date))
                             .toList(growable: false),
-                        series: _buildSeries(theme, daily),
+                        series: buildExpenseCurveSeries(theme, daily, curveMode),
                         refLine: curveMode == 3
                             ? CurveRefLine(value: Decimal.zero, label: '0')
                             : null,
-                        selectedIndex: _selectedIndex(daily, activeYmd),
+                        selectedIndex: selectedDate != null
+                            ? findExpenseDayIndex(
+                                daily,
+                                DateRangeFilter.formatYmd(selectedDate!),
+                              )
+                            : null,
                         onSelectIndex: (idx) {
                           if (idx >= 0 && idx < daily.length) {
+                            ref.read(expenseDrillCategoryProvider.notifier).state =
+                                null;
                             ref
                                 .read(selectedExpenseDateProvider.notifier)
                                 .state = daily[idx].date;
@@ -276,116 +337,61 @@ class _ExpenseBody extends ConsumerWidget {
                   ),
                 ),
         ),
-        const SizedBox(height: 10),
-        ExpenseSelectedDayCard(
-          date: activeDate,
-          point: activePoint,
-          baseCurrency: data.baseCurrency,
-          privacyMode: privacyMode,
-          onBackfillDay: () {
-            ref.read(openQuickEntryCallbackProvider)?.call(
-                  QuickEntryPrefill(
-                    txType: 'expense',
-                    occurredAt: DateTime(
-                      activeDate.year,
-                      activeDate.month,
-                      activeDate.day,
-                      12,
-                      0,
+        if (selectedDate != null) ...[
+          const SizedBox(height: 10),
+          ExpenseSelectedDayCard(
+            date: selectedDate!,
+            point: activePoint,
+            baseCurrency: data.baseCurrency,
+            privacyMode: privacyMode,
+            onClearSelectedDay: () {
+              ref.read(expenseDrillCategoryProvider.notifier).state = null;
+              ref.read(selectedExpenseDateProvider.notifier).state = null;
+            },
+            onBackfillDay: () {
+              ref.read(openQuickEntryCallbackProvider)?.call(
+                    QuickEntryPrefill(
+                      txType: 'expense',
+                      occurredAt: DateTime(
+                        selectedDate!.year,
+                        selectedDate!.month,
+                        selectedDate!.day,
+                        12,
+                        0,
+                      ),
                     ),
-                  ),
-                );
-          },
-        ),
+                  );
+            },
+          ),
+        ],
         const SizedBox(height: 10),
         ExpenseCategoryDrillCard(
-          categories: data.byCategory,
+          categories: shownCategories,
           drillCategoryName: drillCategory,
           privacyMode: privacyMode,
         ),
+        if (selectedDate == null) ...[
+          const SizedBox(height: 10),
+          ExpenseTopExpensesCard(
+            items: data.topExpenses,
+            privacyMode: privacyMode,
+            onTapItem: openTopItem,
+          ),
+        ],
         const SizedBox(height: 10),
-        ExpenseTopExpensesCard(
-          items: data.topExpenses,
+        ExpenseGroupedTxSection(
+          txAsync: txAsync,
+          unit: unit,
+          baseCurrency: data.baseCurrency,
+          accountNames: accountNames,
+          categories: categories,
           privacyMode: privacyMode,
+          filterDate: selectedDate,
+          range: range,
+          onRetry: () => ref.invalidate(expenseTransactionsProvider),
+          onTapTransaction: openTxDetail,
         ),
       ],
     );
-  }
-
-  Map<String, CalendarCellData> _buildCalendarCells(
-    List<DailyExpensePoint> daily,
-  ) {
-    var maxAbsNet = Decimal.zero;
-    for (final p in daily) {
-      final abs = p.netAmount.abs();
-      if (abs > maxAbsNet) maxAbsNet = abs;
-    }
-    final map = <String, CalendarCellData>{};
-    for (final p in daily) {
-      final hasExp = p.amount > Decimal.zero;
-      final hasInc = p.incomeAmount > Decimal.zero;
-      final net = p.netAmount;
-      // 统一按净收支正负映射涨跌语义色（CN 红正绿负 / Global 绿正红负）。
-      final tone = (hasExp || hasInc)
-          ? (net > Decimal.zero
-              ? CalendarValueTone.up
-              : (net < Decimal.zero
-                  ? CalendarValueTone.down
-                  : CalendarValueTone.neutral))
-          : CalendarValueTone.none;
-      final primary = hasExp
-          ? overviewCompactAmount(-p.amount)
-          : (hasInc
-              ? overviewCompactAmount(p.incomeAmount, showPlus: true)
-              : null);
-      final secondary = hasExp && hasInc
-          ? overviewCompactAmount(p.incomeAmount, showPlus: true)
-          : null;
-      map[DateRangeFilter.formatYmd(p.date)] = CalendarCellData(
-        date: p.date,
-        primaryText: primary,
-        secondaryText: secondary,
-        valueTone: tone,
-        backgroundIntensity:
-            tone == CalendarValueTone.up || tone == CalendarValueTone.down
-                ? computeHeatIntensity(net, maxAbsNet)
-                : 0,
-      );
-    }
-    return map;
-  }
-
-  List<CurveSeries> _buildSeries(
-    OpticalThemeData theme,
-    List<DailyExpensePoint> daily,
-  ) {
-    final exp = CurveSeries(
-      label: '支出',
-      color: theme.primary,
-      values: daily.map((p) => p.amount).toList(growable: false),
-    );
-    final inc = CurveSeries(
-      label: '收入',
-      color: theme.finance.income,
-      values: daily.map((p) => p.incomeAmount).toList(growable: false),
-    );
-    final net = CurveSeries(
-      label: '日结余',
-      color: theme.accent,
-      values: daily.map((p) => p.netAmount).toList(growable: false),
-    );
-    return switch (curveMode) {
-      1 => [exp],
-      2 => [inc],
-      3 => [net],
-      _ => [exp, inc],
-    };
-  }
-
-  int? _selectedIndex(List<DailyExpensePoint> daily, String ymd) {
-    for (var i = 0; i < daily.length; i++) {
-      if (DateRangeFilter.formatYmd(daily[i].date) == ymd) return i;
-    }
-    return null;
   }
 }

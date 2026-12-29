@@ -38,14 +38,22 @@ class AccountDetailHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim, hero: true);
+    final showHoldings = account.showsHoldingsView;
     final hasDebt = account.isLiability && account.debtAmount > Decimal.zero;
-    final balStr = account.isLiability && account.currentBalance < Decimal.zero
-        ? '−${MoneyUtils.formatCurrency(account.debtAmount, currency: account.currency, privacyMode: privacyMode)}'
+    final balStr = showHoldings
+        ? MoneyUtils.formatCurrency(
+            account.totalAssetBase,
+            currency: baseCurrency,
+            privacyMode: privacyMode,
+          )
         : MoneyUtils.formatCurrency(
             account.currentBalance,
             currency: account.currency,
             privacyMode: privacyMode,
           );
+    final isForeign = account.currency != baseCurrency;
+    final countSuffix =
+        account.positionCount > 0 ? ' (${account.positionCount}项)' : '';
 
     return OpticalSurfaceCard(
       heroHighlight: true,
@@ -61,10 +69,37 @@ class AccountDetailHeroCard extends StatelessWidget {
                 borderRadius: 9,
               ),
               const SizedBox(width: 8),
-              Text(
-                account.isLiability ? '当前待还余额' : '当前账户余额',
-                style: TextStyle(fontSize: 11.5, color: dimInk),
+              Flexible(
+                child: Text(
+                  showHoldings
+                      ? '账户总资产 ($baseCurrency)'
+                      : (account.isLiability ? '当前待还余额' : '当前账户余额'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: dimInk),
+                ),
               ),
+              if (showHoldings && account.hasEstimated) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.finance.warning.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    '估',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: theme.finance.warning,
+                    ),
+                  ),
+                ),
+              ],
               if (hasDebt) ...[
                 const SizedBox(width: 6),
                 Container(
@@ -101,12 +136,24 @@ class AccountDetailHeroCard extends StatelessWidget {
               ),
             ),
           ),
-          if (account.isInvestment) ...[
+          if (showHoldings) ...[
             const SizedBox(height: 3),
-            Text(
-              '总资产(含持仓) ${MoneyUtils.formatCurrency(account.totalAssetBase, currency: baseCurrency, privacyMode: privacyMode)} · 持仓 ${account.positionCount} 项',
-              style: theme.monoStyle(fontSize: 11.5, color: dimInk),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '可用资金 ${MoneyUtils.formatCurrency(account.cashBalanceBase, currency: baseCurrency, privacyMode: privacyMode)} · 持仓市值 ${MoneyUtils.formatCurrency(account.investMarketValueBase, currency: baseCurrency, privacyMode: privacyMode)}$countSuffix',
+                maxLines: 1,
+                style: theme.monoStyle(fontSize: 11.5, color: dimInk),
+              ),
             ),
+            if (isForeign) ...[
+              const SizedBox(height: 2),
+              Text(
+                '原币可用资金 ${MoneyUtils.formatCurrency(account.currentBalance, currency: account.currency, privacyMode: privacyMode)}',
+                style: theme.monoStyle(fontSize: 11, color: dimInk),
+              ),
+            ],
           ],
           const SizedBox(height: 12),
           AccountIntervalStats(
@@ -139,7 +186,7 @@ class AccountDetailHeroCard extends StatelessWidget {
                 accentColor: account.isLiability ? theme.finance.warning : null,
                 onPressed: onTransferOrRepay,
               ),
-              if (account.isInvestment)
+              if (showHoldings)
                 OpticalButton(
                   label: '看持仓',
                   icon: LucideIcons.chartCandlestick,

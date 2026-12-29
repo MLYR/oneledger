@@ -21,35 +21,43 @@ class OverviewTab extends ConsumerWidget {
     final theme = OpticalTheme.of(context);
     final subTab = ref.watch(overviewSubTabProvider);
 
-    return RefreshIndicator(
-      color: theme.primary,
-      backgroundColor: theme.surface,
-      onRefresh: () => refreshOverviewAll(ref, forceRefresh: true),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 116),
-        children: [
-          TravelingGlassTabs(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: TravelingGlassTabs(
             compact: true,
             labels: _labels,
             selectedIndex: subTab,
             onSelected: (i) =>
                 navigateInShell(ref, branchIndex: 0, overviewSubTab: i),
           ),
-          const SizedBox(height: 12),
-          OpticalAxisSwitcher(
-            index: subTab,
-            child: switch (subTab) {
-              1 => const OverviewAssetView(),
-              2 => const OverviewInvestView(),
-              3 => const OverviewExpenseView(),
-              _ => const OverviewHomeView(),
-            },
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: theme.primary,
+            backgroundColor: theme.surface,
+            onRefresh: () => refreshOverviewAll(ref, forceRefresh: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 116),
+              children: [
+                OpticalAxisSwitcher(
+                  index: subTab,
+                  child: switch (subTab) {
+                    1 => const OverviewAssetView(),
+                    2 => const OverviewInvestView(),
+                    3 => const OverviewExpenseView(),
+                    _ => const OverviewHomeView(),
+                  },
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

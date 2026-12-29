@@ -37,6 +37,7 @@ class QuickEntryTopBar extends StatelessWidget {
           child: TravelingGlassTabs(
             labels: const ['支出', '收入', '转账'],
             compact: true,
+            refractionEnabled: false,
             selectedIndex: txTypeIndex,
             onSelected: onTypeChanged,
           ),
@@ -185,6 +186,7 @@ class QuickEntryInputBar extends StatelessWidget {
     required this.activeAccount,
     required this.summaryLabel,
     required this.noteController,
+    this.noteFocusNode,
     required this.currency,
     required this.expression,
     required this.evaluated,
@@ -196,6 +198,7 @@ class QuickEntryInputBar extends StatelessWidget {
   final AccountOption? activeAccount;
   final String? summaryLabel;
   final TextEditingController noteController;
+  final FocusNode? noteFocusNode;
   final String currency;
   final String expression;
   final Decimal evaluated;
@@ -293,6 +296,7 @@ class QuickEntryInputBar extends StatelessWidget {
                       flex: 5,
                       child: TextField(
                         controller: noteController,
+                        focusNode: noteFocusNode,
                         textInputAction: TextInputAction.done,
                         style: TextStyle(fontSize: 13.5, color: theme.text),
                         decoration: InputDecoration(

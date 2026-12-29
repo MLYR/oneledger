@@ -30,6 +30,7 @@ import 'features/shell/app_shell.dart';
 import 'features/shell/settings_screen.dart';
 import 'features/shell/shell_tabs.dart';
 import 'features/theme_studio/theme_studio_screen.dart';
+import 'ui/core/optical_scroll_behavior.dart';
 import 'ui/glass/optical_glass_host.dart';
 import 'ui/motion/motion_tokens.dart';
 import 'ui/theme/optical_theme.dart';
@@ -314,6 +315,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
         appBuilder: (quality, home) => MaterialApp.router(
           title: AppConfig.appName,
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const OneLedgerScrollBehavior(),
           themeMode: settings.themeMode,
           theme: settings
               .resolve(Brightness.light)

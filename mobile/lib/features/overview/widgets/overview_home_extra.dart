@@ -15,12 +15,14 @@ class HomeTopMoversCard extends StatelessWidget {
     required this.baseCurrency,
     required this.privacyMode,
     required this.onTapMover,
+    this.onSeeAll,
   });
 
   final List<TopMoverItem> items;
   final String baseCurrency;
   final bool privacyMode;
   final ValueChanged<TopMoverItem> onTapMover;
+  final VoidCallback? onSeeAll;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +36,11 @@ class HomeTopMoversCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const OverviewSectionHeader(title: '持仓异动 Top 4'),
+          OverviewSectionHeader(
+            title: '持仓异动 Top 4',
+            trailingLabel: onSeeAll != null ? '全部持仓' : null,
+            onTrailingTap: onSeeAll,
+          ),
           const SizedBox(height: 8),
           for (var i = 0; i < shown.length; i++) ...[
             if (i > 0) Divider(height: 12, color: theme.divider),

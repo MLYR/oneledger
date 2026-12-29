@@ -82,13 +82,14 @@ class LedgerWeekGroupCard extends StatelessWidget {
                           spacing: 10,
                           runSpacing: 2,
                           children: [
-                            Text(
-                              '支 ${MoneyUtils.formatCurrency(week.expenseTotal, currency: baseCurrency, privacyMode: privacyMode)}',
-                              style: theme.monoStyle(
-                                fontSize: 11.5,
-                                color: theme.textDim,
+                            if (week.expenseTotal > Decimal.zero)
+                              Text(
+                                '支 ${MoneyUtils.formatCurrency(week.expenseTotal, currency: baseCurrency, privacyMode: privacyMode)}',
+                                style: theme.monoStyle(
+                                  fontSize: 11.5,
+                                  color: theme.textDim,
+                                ),
                               ),
-                            ),
                             if (week.incomeTotal > Decimal.zero)
                               Text(
                                 '收 ${MoneyUtils.formatCurrency(week.incomeTotal, currency: baseCurrency, showPlus: true, privacyMode: privacyMode)}',

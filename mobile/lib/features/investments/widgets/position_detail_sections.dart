@@ -127,7 +127,7 @@ class PositionHeroMetricsCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '当前市值 ($ccy)',
+                      pos.isClosed ? '已清仓 · 最终累计盈亏 ($ccy)' : '当前市值 ($ccy)',
                       style: TextStyle(fontSize: 11, color: dimInk),
                     ),
                     const SizedBox(height: 2),
@@ -135,14 +135,24 @@ class PositionHeroMetricsCard extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        MoneyUtils.formatCurrency(
-                          pos.marketValueBase,
-                          currency: ccy,
-                          privacyMode: privacyMode,
-                        ),
+                        pos.isClosed
+                            ? MoneyUtils.formatCurrency(
+                                m.totalReturnBase,
+                                currency: ccy,
+                                showPlus: true,
+                                privacyMode: privacyMode,
+                              )
+                            : MoneyUtils.formatCurrency(
+                                pos.marketValueBase,
+                                currency: ccy,
+                                privacyMode: privacyMode,
+                              ),
                         style: theme.monoStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
+                          color: pos.isClosed
+                              ? _pnlColor(theme, m.totalReturnBase)
+                              : theme.text,
                         ),
                       ),
                     ),
@@ -151,13 +161,27 @@ class PositionHeroMetricsCard extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '持有 ${MoneyUtils.formatCurrency(pos.unrealizedPnlBase, currency: ccy, showPlus: true, privacyMode: privacyMode)}${pos.unrealizedPnlPct != null ? ' (${MoneyUtils.formatPercent(pos.unrealizedPnlPct!, privacyMode: privacyMode)})' : ''}',
+                        pos.isClosed
+                            ? '已实现 ${MoneyUtils.formatCurrency(pos.realizedPnlBase, currency: ccy, showPlus: true, privacyMode: privacyMode)} · 分红 ${MoneyUtils.formatCurrency(pos.dividendTotalBase, currency: ccy, privacyMode: privacyMode)}${m.totalReturnPct != null ? ' (${MoneyUtils.formatPercent(m.totalReturnPct!, privacyMode: privacyMode)})' : ''}'
+                            : '${m.roundCount > 1 ? '本轮浮盈' : '持有'} ${MoneyUtils.formatCurrency(pos.unrealizedPnlBase, currency: ccy, showPlus: true, privacyMode: privacyMode)}${pos.unrealizedPnlPct != null ? ' (${MoneyUtils.formatPercent(pos.unrealizedPnlPct!, privacyMode: privacyMode)})' : ''}',
                         style: theme.monoStyle(
                           fontSize: 12,
-                          color: _pnlColor(theme, pos.unrealizedPnlBase),
+                          color: pos.isClosed
+                              ? dimInk
+                              : _pnlColor(theme, pos.unrealizedPnlBase),
                         ),
                       ),
                     ),
+                    if (!pos.isClosed && m.roundCount > 1) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '历史总累计（共${m.roundCount}轮） ${MoneyUtils.formatCurrency(m.totalReturnBase, currency: ccy, showPlus: true, privacyMode: privacyMode)}',
+                        style: theme.monoStyle(
+                          fontSize: 10.5,
+                          color: _pnlColor(theme, m.totalReturnBase),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -167,7 +191,12 @@ class PositionHeroMetricsCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (m.breakevenGainPct != null)
+                    if (pos.isClosed)
+                      _Pill(
+                        text: m.roundCount > 1 ? '已清仓 · ${m.roundCount}轮' : '已清仓',
+                        color: dimInk,
+                      )
+                    else if (m.breakevenGainPct != null)
                       _Pill(
                         text: '距回本需涨 +${m.breakevenGainPct}%',
                         color: theme.finance.warning,
@@ -179,7 +208,9 @@ class PositionHeroMetricsCard extends StatelessWidget {
                       ),
                     const SizedBox(height: 6),
                     Text(
-                      '组合 ${m.portfolioWeightPct}% · 全资产 ${m.totalAssetWeightPct}%',
+                      pos.isClosed
+                          ? (pos.closedAt != null ? '清仓 ${pos.closedAt}' : '已清仓')
+                          : '本轮 ${m.currentRoundHoldingDays > 0 ? m.currentRoundHoldingDays : m.holdingDays}天 · 组合 ${m.portfolioWeightPct}%',
                       textAlign: TextAlign.right,
                       style: theme.monoStyle(fontSize: 10.5, color: dimInk),
                     ),
@@ -317,6 +348,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.16),
@@ -324,6 +356,7 @@ class _Pill extends StatelessWidget {
       ),
       child: Text(
         text,
+        textAlign: TextAlign.center,
         style: TextStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.w700,

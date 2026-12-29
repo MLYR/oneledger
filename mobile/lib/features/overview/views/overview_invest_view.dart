@@ -6,6 +6,8 @@ import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../../ui/theme/theme_controller.dart';
+import '../../investments/investment_models.dart';
+import '../../investments/investment_providers.dart';
 import '../../shared/cross_month_calendar.dart';
 import '../../shared/date_range_state.dart';
 import '../../shared/line_curve_chart.dart';
@@ -29,6 +31,7 @@ class OverviewInvestView extends ConsumerWidget {
     final selectedDate = ref.watch(selectedInvestDateProvider);
     final privacy = ref.watch(themeControllerProvider).privacyMode;
     final asyncData = ref.watch(investStatsProvider);
+    final positions = ref.watch(positionsProvider).valueOrNull;
     final data = asyncData.valueOrNull;
     final isRefreshing = asyncData.isLoading || asyncData.isRefreshing;
 
@@ -81,6 +84,7 @@ class OverviewInvestView extends ConsumerWidget {
                   : data != null
                       ? _InvestBody(
                           data: data,
+                          positions: positions,
                           range: range,
                           viewMode: viewMode,
                           marketFilter: marketFilter,
@@ -98,6 +102,7 @@ class OverviewInvestView extends ConsumerWidget {
 class _InvestBody extends ConsumerWidget {
   const _InvestBody({
     required this.data,
+    required this.positions,
     required this.range,
     required this.viewMode,
     required this.marketFilter,
@@ -107,6 +112,7 @@ class _InvestBody extends ConsumerWidget {
   });
 
   final DashboardTrendsData data;
+  final PositionsResponse? positions;
   final DateRangeFilter range;
   final int viewMode;
   final int marketFilter;
@@ -118,6 +124,10 @@ class _InvestBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = OpticalTheme.of(context);
     final metrics = computeFilteredMetrics(data, marketFilter);
+    final catMv = positions != null
+        ? computeCurrentCategoryMarketValues(positions)
+        : null;
+    final ccy = data.baseCurrency;
     final points = data.points;
     final byYmd = <String, TrendPointData>{
       for (final p in points) DateRangeFilter.formatYmd(p.date): p,
@@ -148,7 +158,7 @@ class _InvestBody extends ConsumerWidget {
         OverviewKpiGrid(
           items: [
             OverviewKpiItem(
-              label: '区间收益',
+              label: '本段盈亏',
               value: MoneyUtils.formatCurrency(
                 metrics.cumulativePnl,
                 currency: data.baseCurrency,
@@ -161,33 +171,60 @@ class _InvestBody extends ConsumerWidget {
               rollingShowPlus: true,
               privacyMode: privacyMode,
               valueColor: overviewPnlColor(theme, metrics.cumulativePnl),
+              subtitle: metrics.cumulativeRatePct != null
+                  ? '收益率 ${MoneyUtils.formatPercent(metrics.cumulativeRatePct!, fractionDigits: 2, privacyMode: privacyMode)}'
+                  : null,
             ),
             OverviewKpiItem(
-              label: '盈利日占比',
-              value: metrics.winRatePct != null
-                  ? MoneyUtils.formatPercent(
-                      metrics.winRatePct!,
-                      fractionDigits: 1,
-                      showPlus: false,
-                    )
-                  : '—',
-              subtitle: '${metrics.winDays}/${metrics.tradingDays} 日',
+              label: '股票',
+              value: catMv == null
+                  ? '--'
+                  : MoneyUtils.formatCurrency(
+                      catMv.stockMv,
+                      currency: ccy,
+                      fractionDigits: 0,
+                      privacyMode: privacyMode,
+                    ),
+              rollingAmount: catMv?.stockMv,
+              rollingCurrency: ccy,
+              privacyMode: privacyMode,
+              subtitle:
+                  '本段 ${MoneyUtils.formatCurrency(metrics.stockPnl, currency: ccy, fractionDigits: 0, showPlus: true, privacyMode: privacyMode)}',
+              subtitleColor: overviewPnlColor(theme, metrics.stockPnl),
             ),
             OverviewKpiItem(
-              label: '赚亏比',
-              value: metrics.profitLossRatio != null
-                  ? '${MoneyUtils.roundHalfUp(metrics.profitLossRatio!, 2)}'
-                  : '—',
+              label: '基金',
+              value: catMv == null
+                  ? '--'
+                  : MoneyUtils.formatCurrency(
+                      catMv.fundMv,
+                      currency: ccy,
+                      fractionDigits: 0,
+                      privacyMode: privacyMode,
+                    ),
+              rollingAmount: catMv?.fundMv,
+              rollingCurrency: ccy,
+              privacyMode: privacyMode,
+              subtitle:
+                  '本段 ${MoneyUtils.formatCurrency(metrics.fundPnl, currency: ccy, fractionDigits: 0, showPlus: true, privacyMode: privacyMode)}',
+              subtitleColor: overviewPnlColor(theme, metrics.fundPnl),
             ),
             OverviewKpiItem(
-              label: '最大回撤',
-              value: metrics.maxDrawdownPct != null
-                  ? MoneyUtils.formatPercent(
-                      metrics.maxDrawdownPct!,
-                      fractionDigits: 2,
-                      showPlus: false,
-                    )
-                  : '—',
+              label: '加密',
+              value: catMv == null
+                  ? '--'
+                  : MoneyUtils.formatCurrency(
+                      catMv.cryptoMv,
+                      currency: ccy,
+                      fractionDigits: 0,
+                      privacyMode: privacyMode,
+                    ),
+              rollingAmount: catMv?.cryptoMv,
+              rollingCurrency: ccy,
+              privacyMode: privacyMode,
+              subtitle:
+                  '本段 ${MoneyUtils.formatCurrency(metrics.cryptoPnl, currency: ccy, fractionDigits: 0, showPlus: true, privacyMode: privacyMode)}',
+              subtitleColor: overviewPnlColor(theme, metrics.cryptoPnl),
             ),
           ],
         ),
