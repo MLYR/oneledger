@@ -139,10 +139,21 @@ class OpticalSurfaceCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: corners,
-        child: isOverlay && !imeOpen
-            ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: ColoredBox(color: fill, child: content),
+        // 弹窗将背景层与内容层拆为 Stack 兄弟节点，避免软键盘开合切换 BackdropFilter 时卸载重建 TextField 导致丢焦。
+        child: isOverlay
+            ? Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  Positioned.fill(
+                    child: imeOpen
+                        ? ColoredBox(color: fill)
+                        : BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: ColoredBox(color: fill),
+                          ),
+                  ),
+                  content,
+                ],
               )
             : ColoredBox(
                 color: plain ? Color.alphaBlend(fill, theme.surface) : fill,

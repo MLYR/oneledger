@@ -331,29 +331,55 @@ void main() {
     expect(find.textContaining('收 +¥88.00'), findsOneWidget);
   });
 
-  testWidgets('Overlay OpticalSurfaceCard skips BackdropFilter while IME keyboard is open', (tester) async {
+  testWidgets('Overlay OpticalSurfaceCard keeps TextField mounted and focused across IME open/close', (tester) async {
     final theme = OpticalThemeData.darkDefault();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(390, 844), viewInsets: EdgeInsets.only(bottom: 300)),
-          child: OpticalTheme(
-            data: theme,
-            isOverlay: true,
-            child: const Scaffold(
-              resizeToAvoidBottomInset: false,
-              body: OpticalSurfaceCard(
-                key: ValueKey('ime_overlay'),
-                child: Text('备注输入'),
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+
+    Widget buildWithInset(double inset) => MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(size: const Size(390, 844), viewInsets: EdgeInsets.only(bottom: inset)),
+            child: OpticalTheme(
+              data: theme,
+              isOverlay: true,
+              child: Scaffold(
+                resizeToAvoidBottomInset: false,
+                body: OpticalSurfaceCard(
+                  key: const ValueKey('ime_overlay'),
+                  child: TextField(focusNode: focusNode),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+
+    await tester.pumpWidget(buildWithInset(0));
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    final initialState = tester.state(find.byType(EditableText));
+    expect(focusNode.hasFocus, isTrue);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('ime_overlay')), matching: find.byType(BackdropFilter)),
+      findsOneWidget,
     );
+
+    // 软键盘抬起：暂停 BackdropFilter，但 EditableText 实例与焦点绝不可卸载重建。
+    await tester.pumpWidget(buildWithInset(300));
+    await tester.pump();
     expect(
       find.descendant(of: find.byKey(const ValueKey('ime_overlay')), matching: find.byType(BackdropFilter)),
       findsNothing,
     );
+    expect(focusNode.hasFocus, isTrue);
+    expect(identical(tester.state(find.byType(EditableText)), initialState), isTrue);
+
+    // 软键盘收起：恢复 BackdropFilter，EditableText 实例依旧同一引用。
+    await tester.pumpWidget(buildWithInset(0));
+    await tester.pump();
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('ime_overlay')), matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+    expect(identical(tester.state(find.byType(EditableText)), initialState), isTrue);
   });
 }

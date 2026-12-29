@@ -38,6 +38,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   late final TextEditingController _noteCtrl;
   late final FocusNode _noteFocus;
   bool _noteFocused = false;
+  bool _imeWasVisible = false;
   String? _accountId;
   String? _toAccountId;
   String? _drilledParentId;
@@ -241,6 +242,15 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
     final mqSize = MediaQuery.sizeOf(context);
     final viewPadBottom = MediaQuery.viewPaddingOf(context).bottom;
     final viewInset = MediaQuery.viewInsetsOf(context).bottom;
+    // 记录软键盘是否曾实际抬起；系统收起键将其压回 0 时同步失焦以恢复自绘数字键盘。
+    if (viewInset > 48) {
+      _imeWasVisible = true;
+    } else if (_imeWasVisible && viewInset == 0 && _noteFocused) {
+      _imeWasVisible = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _noteFocus.hasFocus) _noteFocus.unfocus();
+      });
+    }
     final accounts = ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
     final categories = ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
     final activeId = _resolveAccountId(accounts);
