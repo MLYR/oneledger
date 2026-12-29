@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/investments";
 import { type AccountOut, generateIdempotencyKey } from "@/lib/api/ledger";
 import { type AssetClass, type AssetSearchItem, searchAssets } from "@/lib/api/market";
+import { parseDecimalScaled } from "@/lib/decimal";
 
 export interface InvestmentDrawerPrefill {
   accountId?: string;
@@ -23,6 +24,8 @@ export interface InvestmentDrawerPrefill {
   assetName?: string;
   currency?: string;
   eventType?: InvestmentEventType;
+  /** 可用持仓份额（原字符串），卖出态下供“一键清仓”无损回填。 */
+  availableQuantity?: string;
 }
 
 interface InvestmentTxDrawerProps {
@@ -519,13 +522,27 @@ export function InvestmentTxDrawer({
           {/* 数量与价格 */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="inv-qty" className="block text-xs font-medium text-muted-foreground">
-                {isSplit
-                  ? "拆合比例（如 2 或 0.5）"
-                  : isDividendCash
-                    ? "分红股数（可选）"
-                    : "数量 / 份额"}
-              </label>
+              <div className="flex items-center justify-between gap-1">
+                <label htmlFor="inv-qty" className="block text-xs font-medium text-muted-foreground">
+                  {isSplit
+                    ? "拆合比例（如 2 或 0.5）"
+                    : isDividendCash
+                      ? "分红股数（可选）"
+                      : "数量 / 份额"}
+                </label>
+                {!isEditMode &&
+                eventType === "SELL" &&
+                prefill?.availableQuantity &&
+                (parseDecimalScaled(prefill.availableQuantity) ?? 0n) > 0n ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuantityDelta(prefill.availableQuantity!)}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    一键清仓
+                  </button>
+                ) : null}
+              </div>
               <input
                 id="inv-qty"
                 type="text"

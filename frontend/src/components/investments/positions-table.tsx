@@ -266,6 +266,11 @@ export function PositionsTable({
                             >
                               {row.name}
                             </button>
+                            {(row.round_count ?? 1) > 1 ? (
+                              <span className="ol-badge shrink-0 tabular-nums">
+                                第{row.round_count}轮
+                              </span>
+                            ) : null}
                             {dateLabel ? (
                               <span className="ol-badge shrink-0">{dateLabel}</span>
                             ) : null}

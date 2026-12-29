@@ -100,6 +100,7 @@ export function PositionDetailDrawer({
   const priceSeries = useMemo(() => detail?.price_series ?? [], [detail]);
   const dailyPnlSeries = useMemo(() => detail?.daily_pnl_series ?? [], [detail]);
   const transactions = useMemo(() => detail?.transactions ?? [], [detail]);
+  const rounds = useMemo(() => detail?.rounds ?? [], [detail]);
   const calendarEntries = useMemo(
     () =>
       dailyPnlSeries.map((d) => ({
@@ -137,6 +138,16 @@ export function PositionDetailDrawer({
               {pos ? (
                 <>
                   <span className="ol-badge font-mono tabular-nums">{pos.symbol}</span>
+                  {pos.is_closed ? (
+                    <span className="ol-badge ol-badge-warn">已清仓</span>
+                  ) : null}
+                  {(m?.round_count ?? pos.round_count ?? 1) > 1 ? (
+                    <span className="ol-badge tabular-nums">
+                      {pos.is_closed
+                        ? `共${m?.round_count ?? pos.round_count}轮`
+                        : `第${m?.round_count ?? pos.round_count}轮`}
+                    </span>
+                  ) : null}
                   <QdiiEstimateBadge
                     isEstimated={pos.is_estimated}
                     valuationTier={pos.valuation_tier}
@@ -150,8 +161,16 @@ export function PositionDetailDrawer({
             </div>
             {pos ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                账户 {pos.account_name} · 币种 {pos.currency} · 持仓 {m?.holding_days ?? 0} 天
-                {m?.first_tx_date ? `（建仓 ${m.first_tx_date}）` : ""}
+                账户 {pos.account_name} · 币种 {pos.currency} ·{" "}
+                {pos.is_closed
+                  ? `累计 ${m?.round_count ?? pos.round_count ?? 1} 轮${pos.closed_at ? ` · 末次清仓 ${pos.closed_at}` : ""}`
+                  : `本轮持仓 ${m?.current_round_holding_days || m?.holding_days || 0} 天${
+                      m?.current_round_start_date
+                        ? `（起 ${m.current_round_start_date}）`
+                        : m?.first_tx_date
+                          ? `（建仓 ${m.first_tx_date}）`
+                          : ""
+                    }`}
               </p>
             ) : null}
           </div>
@@ -188,7 +207,7 @@ export function PositionDetailDrawer({
                       className="ol-tool-btn-primary"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>加仓 / 卖出 / 分红</span>
+                      <span>{pos.is_closed ? "再次买入" : "加仓 / 卖出 / 分红"}</span>
                     </button>
                   ) : null}
                   {onMoveAccount ? (
@@ -210,25 +229,49 @@ export function PositionDetailDrawer({
                 </div>
               ) : null}
 
-              {/* 核心市值与回本安全垫卡片 */}
+              {/* 核心市值与回本安全垫卡片（已清仓态切换为最终累计战绩） */}
               <div className="ol-hero-banner p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-[11px] text-muted-foreground">
-                      当前市值 ({pos.base_currency})
+                      {pos.is_closed
+                        ? `已清仓 · 最终累计盈亏 (${pos.base_currency})`
+                        : `当前市值 (${pos.base_currency})`}
                     </div>
-                    <div className="mt-1 text-2xl font-bold tracking-[-0.02em] text-foreground tabular-nums">
-                      {formatMaskedMoney(pos.market_value_base, privacyHidden)}
+                    <div
+                      className={`mt-1 text-2xl font-bold tracking-[-0.02em] tabular-nums ${
+                        pos.is_closed ? pnlClass(m.total_return_base) : "text-foreground"
+                      }`}
+                    >
+                      {pos.is_closed
+                        ? formatSignedMaskedMoney(m.total_return_base, privacyHidden)
+                        : formatMaskedMoney(pos.market_value_base, privacyHidden)}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                      <span className={`font-bold ${pnlClass(pos.unrealized_pnl_base)}`}>
-                        浮盈亏 {formatSignedMaskedMoney(pos.unrealized_pnl_base, privacyHidden)}
-                      </span>
-                      {pos.unrealized_pnl_pct ? (
-                        <span className={`font-semibold ${pnlClass(pos.unrealized_pnl_pct)}`}>
-                          ({formatSigned(pos.unrealized_pnl_pct)}%)
+                      {pos.is_closed ? (
+                        <span className="text-muted-foreground">
+                          已实现 {formatSignedMaskedMoney(pos.realized_pnl_base, privacyHidden)} ·
+                          分红 {formatMaskedMoney(pos.dividend_total_base, privacyHidden)}
+                          {m.total_return_pct ? ` · 收益率 ${formatSigned(m.total_return_pct)}%` : ""}
                         </span>
-                      ) : null}
+                      ) : (
+                        <>
+                          <span className={`font-bold ${pnlClass(pos.unrealized_pnl_base)}`}>
+                            {(m.round_count ?? 1) > 1 ? "本轮浮盈" : "浮盈亏"}{" "}
+                            {formatSignedMaskedMoney(pos.unrealized_pnl_base, privacyHidden)}
+                          </span>
+                          {pos.unrealized_pnl_pct ? (
+                            <span className={`font-semibold ${pnlClass(pos.unrealized_pnl_pct)}`}>
+                              ({formatSigned(pos.unrealized_pnl_pct)}%)
+                            </span>
+                          ) : null}
+                          {(m.round_count ?? 1) > 1 ? (
+                            <span className={`text-[11px] ${pnlClass(m.total_return_base)}`}>
+                              历史总累计 {formatSignedMaskedMoney(m.total_return_base, privacyHidden)}
+                            </span>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -390,9 +433,11 @@ export function PositionDetailDrawer({
                 />
               </div>
 
-              {/* 该持仓交易流水列表 */}
+              {/* 该持仓分轮交易流水列表 */}
               <PositionTxList
                 transactions={transactions}
+                rounds={rounds}
+                baseCurrency={pos.base_currency}
                 privacyHidden={privacyHidden}
                 onEditTx={onEditTx}
                 onDeleteTx={onDeleteTx}

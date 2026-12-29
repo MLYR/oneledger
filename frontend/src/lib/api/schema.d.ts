@@ -3772,6 +3772,28 @@ export interface components {
              * @default 0.00
              */
             cumulative_daily_pnl: string;
+            /**
+             * Round Count
+             * @default 1
+             */
+            round_count: number;
+            /**
+             * Current Round Holding Days
+             * @default 0
+             */
+            current_round_holding_days: number;
+            /** Current Round Start Date */
+            current_round_start_date?: string | null;
+            /**
+             * Current Round Realized Pnl Base
+             * @default 0.00
+             */
+            current_round_realized_pnl_base: string;
+            /**
+             * Current Round Dividend Base
+             * @default 0.00
+             */
+            current_round_dividend_base: string;
         };
         /** PositionDetailResponse */
         PositionDetailResponse: {
@@ -3783,6 +3805,8 @@ export interface components {
             daily_pnl_series?: components["schemas"]["PositionDailyPnlPoint"][];
             /** Transactions */
             transactions?: components["schemas"]["InvestmentTxOut"][];
+            /** Rounds */
+            rounds?: components["schemas"]["PositionRoundOut"][];
         };
         /** PositionItemOut */
         PositionItemOut: {
@@ -3908,6 +3932,20 @@ export interface components {
             profit_cushion_pct?: string | null;
             /** Sparkline */
             sparkline?: string[];
+            /**
+             * Is Closed
+             * @default false
+             */
+            is_closed: boolean;
+            /**
+             * Round Count
+             * @default 1
+             */
+            round_count: number;
+            /** Closed At */
+            closed_at?: string | null;
+            /** Current Round Start Date */
+            current_round_start_date?: string | null;
         };
         /** PositionMoveAccountRequest */
         PositionMoveAccountRequest: {
@@ -3953,6 +3991,41 @@ export interface components {
              * @default false
              */
             is_estimated: boolean;
+        };
+        /** PositionRoundOut */
+        PositionRoundOut: {
+            /** Round No */
+            round_no: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /**
+             * Started At
+             * Format: date
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at?: string | null;
+            /** Holding Days */
+            holding_days: number;
+            /** Buy Cost Base */
+            buy_cost_base: string;
+            /** Realized Pnl Base */
+            realized_pnl_base: string;
+            /** Dividend Base */
+            dividend_base: string;
+            /** Unrealized Pnl Base */
+            unrealized_pnl_base: string;
+            /** Total Pnl Base */
+            total_pnl_base: string;
+            /** Return Pct */
+            return_pct?: string | null;
+            /** Tx Count */
+            tx_count: number;
+            /** Tx Ids */
+            tx_ids?: string[];
         };
         /** PositionsResponse */
         PositionsResponse: {

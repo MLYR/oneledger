@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { animatePanelReveal, animateRefreshSettle, useGsapStagger } from "@/lib/motion";
 import { useThemePrefs } from "@/lib/theme";
+import { ClosedPositionsSection } from "@/components/investments/closed-positions-section";
 import { FuturesPositionsPanel } from "@/components/investments/futures-positions-panel";
 import type { InvestmentConfirmState } from "@/components/investments/investment-delete-dialog";
 import { InvestmentHistoryTable } from "@/components/investments/investment-history-table";
@@ -64,9 +65,8 @@ interface InvestmentsCachePayload {
 export default function InvestmentsPage() {
   const { prefs, privacyHidden } = useThemePrefs();
   const isManualOnly = prefs.market_refresh_mode === "manual_only";
-  const [includeClosed, setIncludeClosed] = useState(false);
-  const cacheKey = `investments:${includeClosed ? "all" : "active"}`;
-  const initialCache = getCached<InvestmentsCachePayload>("investments:active");
+  const cacheKey = "investments:all";
+  const initialCache = getCached<InvestmentsCachePayload>(cacheKey);
 
   const [positionsRes, setPositionsRes] = useState<PositionsResponse | null>(
     () => initialCache?.positionsRes ?? null,
@@ -126,7 +126,7 @@ export default function InvestmentsPage() {
       setError(null);
       try {
         const [posData, txData, accData, futData] = await Promise.all([
-          fetchPositions({ includeClosed, forceRefresh }),
+          fetchPositions({ includeClosed: true, forceRefresh }),
           fetchInvestmentTransactions({ page: 1, pageSize: 50 }),
           listAccounts(),
           fetchExchangeFutures().catch(() => null),
@@ -160,7 +160,7 @@ export default function InvestmentsPage() {
         if (forceRefresh) endGlobalRefreshActivity();
       }
     },
-    [includeClosed, cacheKey],
+    [cacheKey],
   );
 
   useEffect(() => { void loadAll(false); }, [loadAll]);
@@ -185,18 +185,36 @@ export default function InvestmentsPage() {
     return () => window.clearInterval(timer);
   }, [loadAll, isManualOnly]);
 
-  // 前端通过 BigInt 动态切换基金盘中估值口径，避免原地污染缓存数据
+  // 前端通过 BigInt 动态切换基金盘中估值口径，并拆分活跃与已清仓持仓。
   const adjustedView = useMemo(
     () => applyFundEstimateMode(positionsRes, includeFundEstimate),
     [positionsRes, includeFundEstimate],
   );
 
+  const activeRawItems = useMemo(
+    () => adjustedView.items.filter((it) => !it.is_closed),
+    [adjustedView.items],
+  );
+
+  const closedRawItems = useMemo(
+    () => adjustedView.items.filter((it) => Boolean(it.is_closed)),
+    [adjustedView.items],
+  );
+
   const filteredItems = useMemo(
     () =>
-      filterAndSortPositions(adjustedView.items, {
+      filterAndSortPositions(activeRawItems, {
         query, marketFilter, pnlFilter, sortKey, sortDesc,
       }),
-    [adjustedView.items, query, marketFilter, pnlFilter, sortKey, sortDesc],
+    [activeRawItems, query, marketFilter, pnlFilter, sortKey, sortDesc],
+  );
+
+  const filteredClosedItems = useMemo(
+    () =>
+      filterAndSortPositions(closedRawItems, {
+        query, marketFilter, pnlFilter: "all", sortKey: "default", sortDesc: true,
+      }),
+    [closedRawItems, query, marketFilter],
   );
 
   function handleSortChange(nextKey: PositionSortKey) {
@@ -232,6 +250,7 @@ export default function InvestmentsPage() {
       assetName: item.name,
       currency: item.currency,
       eventType: "BUY",
+      availableQuantity: item.is_closed ? undefined : item.quantity,
     });
   }
 
@@ -372,7 +391,7 @@ export default function InvestmentsPage() {
           value={activeTab}
           onChange={setActiveTab}
           options={[
-            { value: "positions", label: "当前持仓", count: positionsRes?.items?.length ?? 0 },
+            { value: "positions", label: "当前持仓", count: activeRawItems.length },
             { value: "futures", label: "合约持仓", count: futuresData?.total_open_positions ?? 0 },
             { value: "history", label: "投资流水", count: txList.length },
           ]}
@@ -389,14 +408,6 @@ export default function InvestmentsPage() {
                 { value: "account", label: "按账户" },
               ]}
             />
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={includeClosed}
-                onChange={(e) => setIncludeClosed(e.target.checked)}
-              />
-              <span>含已清仓</span>
-            </label>
           </div>
         ) : null}
       </div>
@@ -421,20 +432,29 @@ export default function InvestmentsPage() {
           className={`transition-opacity duration-200 ${refreshing && !loading ? "opacity-80" : "opacity-100"}`}
         >
           {activeTab === "positions" ? (
-        <PositionsTable
-          items={filteredItems} groupBy={groupBy} sortKey={sortKey} sortDesc={sortDesc}
-          totalPortfolioMv={summary?.total_market_value}
-          isFiltered={Boolean(query.trim()) || marketFilter !== "all" || pnlFilter !== "all"}
-          includeFundEstimate={includeFundEstimate} hasEstimatedFunds={adjustedView.hasEstimatedFunds}
-          excludedEstimatePnlById={adjustedView.excludedEstimatePnlById} privacyHidden={privacyHidden}
-          onSortChange={handleSortChange} onToggleFundEstimate={() => setIncludeFundEstimate((p) => !p)}
-          onSelectPosition={(item) => setSelectedPositionId(item.position_id)}
-          onQuickTrade={handleQuickTrade}
-          onConfigureQdii={(item) => setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })}
-          onMoveAccount={(item) => setMovingPosition(item)}
-          onInspectHistory={handleInspectHistory}
-          onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
-        />
+            <>
+              <PositionsTable
+                items={filteredItems} groupBy={groupBy} sortKey={sortKey} sortDesc={sortDesc}
+                totalPortfolioMv={summary?.total_market_value}
+                isFiltered={Boolean(query.trim()) || marketFilter !== "all" || pnlFilter !== "all"}
+                includeFundEstimate={includeFundEstimate} hasEstimatedFunds={adjustedView.hasEstimatedFunds}
+                excludedEstimatePnlById={adjustedView.excludedEstimatePnlById} privacyHidden={privacyHidden}
+                onSortChange={handleSortChange} onToggleFundEstimate={() => setIncludeFundEstimate((p) => !p)}
+                onSelectPosition={(item) => setSelectedPositionId(item.position_id)}
+                onQuickTrade={handleQuickTrade}
+                onConfigureQdii={(item) => setQdiiAsset({ id: item.asset_id, label: `${item.name} (${item.symbol})` })}
+                onMoveAccount={(item) => setMovingPosition(item)}
+                onInspectHistory={handleInspectHistory}
+                onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
+              />
+              <ClosedPositionsSection
+                items={filteredClosedItems}
+                privacyHidden={privacyHidden}
+                onSelectPosition={(item) => setSelectedPositionId(item.position_id)}
+                onRebuy={handleQuickTrade}
+                onDeletePosition={(item) => setConfirmState({ kind: "position", item })}
+              />
+            </>
           ) : activeTab === "futures" ? (
             <FuturesPositionsPanel
               data={futuresData}

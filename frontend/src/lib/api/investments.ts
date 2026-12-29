@@ -14,6 +14,7 @@ export type PositionsResponse = components["schemas"]["PositionsResponse"];
 export type PositionPricePoint = components["schemas"]["PositionPricePoint"];
 export type PositionDailyPnlPoint = components["schemas"]["PositionDailyPnlPoint"];
 export type PositionDetailMetrics = components["schemas"]["PositionDetailMetrics"];
+export type PositionRoundOut = components["schemas"]["PositionRoundOut"];
 export type PositionDetailResponse = components["schemas"]["PositionDetailResponse"];
 export type PositionMoveAccountRequest = components["schemas"]["PositionMoveAccountRequest"];
 export type PositionMoveAccountResponse = components["schemas"]["PositionMoveAccountResponse"];
