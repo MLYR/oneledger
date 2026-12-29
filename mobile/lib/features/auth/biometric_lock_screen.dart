@@ -98,34 +98,30 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                           ),
                         ],
                         const SizedBox(height: 22),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            key: const Key('biometric_unlock_button'),
-                            onPressed: authState.isSubmitting
-                                ? null
-                                : () => ref
-                                    .read(authControllerProvider.notifier)
-                                    .unlockWithBiometrics(),
-                            icon: const Icon(LucideIcons.scanFace, size: 18),
-                            label: const Text('指纹 / 面容解锁'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                          ),
+                        OpticalButton(
+                          key: const Key('biometric_unlock_button'),
+                          label: '指纹 / 面容解锁',
+                          icon: LucideIcons.scanFace,
+                          variant: OpticalButtonVariant.primary,
+                          size: OpticalButtonSize.lg,
+                          expand: true,
+                          loading: authState.isSubmitting,
+                          onPressed: () => ref
+                              .read(authControllerProvider.notifier)
+                              .unlockWithBiometrics(),
                         ),
-                        const SizedBox(height: 10),
-                        TextButton(
+                        const SizedBox(height: 8),
+                        OpticalButton(
                           key: const Key('switch_password_login_button'),
+                          label: '切换密码登录',
+                          variant: OpticalButtonVariant.ghost,
+                          size: OpticalButtonSize.md,
+                          muted: true,
                           onPressed: authState.isSubmitting
                               ? null
                               : () => ref
                                   .read(authControllerProvider.notifier)
                                   .switchToPasswordLogin(),
-                          child: const Text('切换密码登录'),
                         ),
                       ],
                     ),

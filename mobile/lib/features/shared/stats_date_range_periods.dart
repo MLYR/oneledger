@@ -167,29 +167,23 @@ class StatsPeriodStepHeader extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        IconButton(
+        OpticalIconAction(
+          icon: LucideIcons.chevronLeft,
           tooltip: '上一区间',
-          visualDensity: VisualDensity.compact,
+          variant: OpticalIconActionVariant.surface,
+          size: OpticalIconActionSize.md,
           onPressed: canPrev ? onPrev : null,
-          icon: Icon(
-            LucideIcons.chevronLeft,
-            size: 20,
-            color: canPrev ? theme.text : theme.textDim.withValues(alpha: 0.35),
-          ),
         ),
         Text(
           label,
           style: theme.monoStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
-        IconButton(
+        OpticalIconAction(
+          icon: LucideIcons.chevronRight,
           tooltip: '下一区间',
-          visualDensity: VisualDensity.compact,
+          variant: OpticalIconActionVariant.surface,
+          size: OpticalIconActionSize.md,
           onPressed: canNext ? onNext : null,
-          icon: Icon(
-            LucideIcons.chevronRight,
-            size: 20,
-            color: canNext ? theme.text : theme.textDim.withValues(alpha: 0.35),
-          ),
         ),
       ],
     );

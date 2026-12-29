@@ -239,11 +239,9 @@ class _CsvImportSheetState extends ConsumerState<CsvImportSheet> {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: '关闭',
+                  OpticalIconAction.close(
                     onPressed:
                         _loading ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(LucideIcons.x, size: 18),
                   ),
                 ],
               ),
@@ -256,21 +254,26 @@ class _CsvImportSheetState extends ConsumerState<CsvImportSheet> {
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
+                      child: OpticalButton(
+                        label: '选择 CSV 文件',
+                        icon: LucideIcons.upload,
+                        variant: OpticalButtonVariant.primary,
+                        size: OpticalButtonSize.md,
+                        expand: true,
                         onPressed: _loading ? null : _pickFile,
-                        icon: const Icon(LucideIcons.upload, size: 16),
-                        label: const Text('选择 CSV 文件'),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    OutlinedButton.icon(
+                    OpticalButton(
+                      label: '粘贴文本',
+                      icon: LucideIcons.clipboardPaste,
+                      variant: OpticalButtonVariant.secondary,
+                      size: OpticalButtonSize.md,
                       onPressed: _loading
                           ? null
                           : () => setState(
                                 () => _showPasteInput = !_showPasteInput,
                               ),
-                      icon: const Icon(LucideIcons.clipboardPaste, size: 15),
-                      label: const Text('粘贴文本'),
                     ),
                   ],
                 ),
@@ -293,9 +296,11 @@ class _CsvImportSheetState extends ConsumerState<CsvImportSheet> {
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: FilledButton(
+                    child: OpticalButton(
+                      label: '解析预览',
+                      variant: OpticalButtonVariant.primary,
+                      size: OpticalButtonSize.md,
                       onPressed: _loading ? null : _parsePastedText,
-                      child: const Text('解析预览'),
                     ),
                   ),
                 ],
@@ -347,16 +352,22 @@ class _CsvImportSheetState extends ConsumerState<CsvImportSheet> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    TextButton(
+                    OpticalButton(
+                      label: '重选文件',
+                      variant: OpticalButtonVariant.ghost,
+                      size: OpticalButtonSize.md,
+                      muted: true,
                       onPressed: _loading
                           ? null
                           : () => setState(() => _preview = null),
-                      child: const Text('重选文件'),
                     ),
                     const Spacer(),
-                    FilledButton(
-                      onPressed: _loading ? null : _confirmImport,
-                      child: Text('确认导入 (${_selectedHashes.length})'),
+                    OpticalButton(
+                      label: '确认导入 (${_selectedHashes.length})',
+                      variant: OpticalButtonVariant.primary,
+                      size: OpticalButtonSize.md,
+                      loading: _loading,
+                      onPressed: _confirmImport,
                     ),
                   ],
                 ),

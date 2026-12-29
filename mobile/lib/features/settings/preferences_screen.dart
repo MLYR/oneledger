@@ -225,20 +225,13 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                                 ),
                               ],
                               const SizedBox(height: 20),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                ),
-                                onPressed: _saving ? null : _save,
-                                child: _saving
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Text('保存设置'),
+                              OpticalButton(
+                                label: '保存设置',
+                                variant: OpticalButtonVariant.primary,
+                                size: OpticalButtonSize.lg,
+                                expand: true,
+                                loading: _saving,
+                                onPressed: _save,
                               ),
                             ],
                           ),

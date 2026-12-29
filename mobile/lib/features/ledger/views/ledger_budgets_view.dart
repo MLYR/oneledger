@@ -46,14 +46,15 @@ class LedgerBudgetsView extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
-              IconButton(
+              OpticalIconAction(
+                icon: LucideIcons.chevronLeft,
                 tooltip: '上个月',
-                visualDensity: VisualDensity.compact,
+                variant: OpticalIconActionVariant.surface,
+                size: OpticalIconActionSize.sm,
                 onPressed: () {
                   ref.read(ledgerRangeProvider.notifier).state =
                       range.shiftMonth(-1);
                 },
-                icon: const Icon(LucideIcons.chevronLeft, size: 18),
               ),
               Expanded(
                 child: Text(
@@ -66,28 +67,28 @@ class LedgerBudgetsView extends ConsumerWidget {
                   ),
                 ),
               ),
-              IconButton(
+              OpticalIconAction(
+                icon: LucideIcons.chevronRight,
                 tooltip: '下个月',
-                visualDensity: VisualDensity.compact,
+                variant: OpticalIconActionVariant.surface,
+                size: OpticalIconActionSize.sm,
                 onPressed: () {
                   ref.read(ledgerRangeProvider.notifier).state =
                       range.shiftMonth(1);
                 },
-                icon: const Icon(LucideIcons.chevronRight, size: 18),
               ),
-              const SizedBox(width: 4),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
+              const SizedBox(width: 8),
+              OpticalButton(
+                label: '新增预算',
+                icon: LucideIcons.plus,
+                variant: OpticalButtonVariant.primary,
+                size: OpticalButtonSize.sm,
+                pill: true,
                 onPressed: () => BudgetEditDialog.show(
                   context,
                   yearMonth: yearMonth,
                   expenseCategories: expenseRoots,
                 ),
-                icon: const Icon(LucideIcons.plus, size: 14),
-                label: const Text('新增预算', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),
@@ -307,17 +308,22 @@ class _BudgetCard extends StatelessWidget {
                   color: barColor,
                 ),
               ),
-              IconButton(
+              const SizedBox(width: 4),
+              OpticalIconAction(
+                icon: LucideIcons.pencil,
                 tooltip: '编辑预算',
-                visualDensity: VisualDensity.compact,
+                variant: OpticalIconActionVariant.ghost,
+                size: OpticalIconActionSize.sm,
+                iconColor: dimInk,
                 onPressed: onEdit,
-                icon: Icon(LucideIcons.pencil, size: 15, color: dimInk),
               ),
-              IconButton(
+              const SizedBox(width: 2),
+              OpticalIconAction(
+                icon: LucideIcons.trash2,
                 tooltip: '删除预算',
-                visualDensity: VisualDensity.compact,
+                variant: OpticalIconActionVariant.danger,
+                size: OpticalIconActionSize.sm,
                 onPressed: onDelete,
-                icon: Icon(LucideIcons.trash2, size: 15, color: dimInk),
               ),
             ],
           ),

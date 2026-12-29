@@ -200,16 +200,14 @@ class _AutoBookkeepingScreenState extends ConsumerState<AutoBookkeepingScreen>
             ],
           ),
           const SizedBox(height: 10),
-          prism.FilledButton(
-            onPressed: state.isSubmitting ? null : controller.simulateWechatCapture,
-            style: prism.ButtonStyle.from(
-              backgroundColor: theme.primary, foregroundColor: theme.onPrimary,
-              minimumSize: const Size.fromHeight(44),
-            ),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min,
-              children: [Icon(LucideIcons.play, size: 16), SizedBox(width: 6), Text('模拟微信支付 ¥38.50 动账捕获')],
-            ),
+          OpticalButton(
+            label: '模拟微信支付 ¥38.50 动账捕获',
+            icon: LucideIcons.play,
+            variant: OpticalButtonVariant.primary,
+            size: OpticalButtonSize.md,
+            expand: true,
+            loading: state.isSubmitting,
+            onPressed: controller.simulateWechatCapture,
           ),
           if (state.feedbackMessage != null && state.feedbackMessage!.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -243,19 +241,20 @@ class _AutoBookkeepingScreenState extends ConsumerState<AutoBookkeepingScreen>
           ]),
           const SizedBox(height: 10),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            prism.TextButton(
+            OpticalButton(
+              label: '忽略',
+              variant: OpticalButtonVariant.ghost,
+              size: OpticalButtonSize.sm,
+              muted: true,
               onPressed: isSubmitting ? null : () => controller.ignorePendingDraft(draft.eventId),
-              style: prism.ButtonStyle.from(foregroundColor: theme.textDim, minimumSize: const Size(64, 38)),
-              child: const Text('忽略'),
             ),
             const SizedBox(width: 8),
-            prism.FilledButton(
-              onPressed: isSubmitting ? null : () => controller.confirmPendingDraft(draft.eventId),
-              style: prism.ButtonStyle.from(
-                backgroundColor: theme.primary, foregroundColor: theme.onPrimary,
-                minimumSize: const Size(88, 38),
-              ),
-              child: Text(isSubmitting ? '入账中...' : '1秒入账'),
+            OpticalButton(
+              label: isSubmitting ? '入账中...' : '1秒入账',
+              variant: OpticalButtonVariant.primary,
+              size: OpticalButtonSize.sm,
+              loading: isSubmitting,
+              onPressed: () => controller.confirmPendingDraft(draft.eventId),
             ),
           ]),
         ],
@@ -282,28 +281,23 @@ class _AutoBookkeepingScreenState extends ConsumerState<AutoBookkeepingScreen>
           ),
           const Spacer(),
           if (secondaryLabel != null && onSecondary != null)
-            prism.TextButton(
+            OpticalButton(
+              label: secondaryLabel,
+              variant: OpticalButtonVariant.ghost,
+              size: OpticalButtonSize.xs,
+              muted: true,
               onPressed: onSecondary,
-              style: prism.ButtonStyle.from(
-                foregroundColor: theme.textDim,
-                minimumSize: const Size(48, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              ),
-              child: Text(secondaryLabel, style: const TextStyle(fontSize: 12)),
             ),
-          if (actionLabel != null && onAction != null)
-            prism.TextButton(
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 4),
+            OpticalButton(
+              label: actionLabel,
+              variant: OpticalButtonVariant.tonal,
+              size: OpticalButtonSize.xs,
+              pill: true,
               onPressed: onAction,
-              style: prism.ButtonStyle.from(
-                foregroundColor: theme.primary,
-                minimumSize: const Size(52, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              ),
-              child: Text(
-                actionLabel,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
             ),
+          ],
         ],
       );
 

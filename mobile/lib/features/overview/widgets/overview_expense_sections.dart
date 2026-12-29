@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/buttons/optical_button.dart';
 import '../../../ui/icons/oneledger_category_icon.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
@@ -54,38 +55,13 @@ class ExpenseSelectedDayCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: onBackfillDay,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.primaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.plus,
-                        size: 13,
-                        color: theme.primaryOnContainer,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '补记该日',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.primaryOnContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              OpticalButton(
+                label: '补记该日',
+                icon: LucideIcons.plus,
+                variant: OpticalButtonVariant.tonal,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                onPressed: onBackfillDay,
               ),
             ],
           ),

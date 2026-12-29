@@ -1,7 +1,7 @@
 name: oneledger_mobile
 description: "OneLedger 移动端（Flutter + Optical Glass UI）"
 publish_to: 'none'
-version: 0.1.7+9
+version: 0.1.8+10
 environment:
   sdk: ^3.11.0
 

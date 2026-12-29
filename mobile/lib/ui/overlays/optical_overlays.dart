@@ -3,8 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../buttons/optical_button.dart';
 import '../motion/motion_tokens.dart';
 import '../surfaces/optical_surface_card.dart';
 import '../theme/optical_tokens.dart';
@@ -283,24 +283,22 @@ class OpticalConfirmDialog extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  prism.TextButton(
+                  OpticalButton(
+                    label: cancelLabel,
+                    variant: OpticalButtonVariant.ghost,
+                    size: OpticalButtonSize.md,
+                    muted: true,
                     onPressed: () => Navigator.of(context).pop(),
-                    style: prism.ButtonStyle.from(
-                      foregroundColor: theme.textDim,
-                      minimumSize: const Size(64, 44),
-                    ),
-                    child: Text(cancelLabel),
                   ),
                   const SizedBox(width: 8),
-                  prism.FilledButton(
+                  OpticalButton(
+                    label: confirmLabel,
+                    variant: destructive
+                        ? OpticalButtonVariant.danger
+                        : OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.md,
+                    solidDanger: destructive,
                     onPressed: () => Navigator.of(context).pop('confirmed'),
-                    style: prism.ButtonStyle.from(
-                      backgroundColor:
-                          destructive ? theme.statusError : theme.primary,
-                      foregroundColor: theme.onPrimary,
-                      minimumSize: const Size(72, 44),
-                    ),
-                    child: Text(confirmLabel),
                   ),
                 ],
               ),

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../../ui/buttons/optical_button.dart';
 import '../../../ui/glass/prism_controls.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_tokens.dart';
@@ -202,18 +203,19 @@ class _ImportThemeJsonDialogState extends State<ImportThemeJsonDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  prism.TextButton(
+                  OpticalButton(
+                    label: '取消',
+                    variant: OpticalButtonVariant.ghost,
+                    size: OpticalButtonSize.md,
+                    muted: true,
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
                   ),
                   const SizedBox(width: 8),
-                  prism.FilledButton(
+                  OpticalButton(
+                    label: '导入',
+                    variant: OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.md,
                     onPressed: () => Navigator.of(context).pop(_ctrl.text),
-                    style: prism.ButtonStyle.from(
-                      backgroundColor: theme.primary,
-                      foregroundColor: theme.onPrimary,
-                    ),
-                    child: const Text('导入'),
                   ),
                 ],
               ),

@@ -235,30 +235,32 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
             children: [
               Row(
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: theme.text,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  if (_isEdit)
-                    TextButton.icon(
+                  if (_isEdit) ...[
+                    OpticalButton(
+                      label: widget.editing!.isArchived ? '取消归档' : '归档',
+                      icon: widget.editing!.isArchived
+                          ? LucideIcons.archiveRestore
+                          : LucideIcons.archive,
+                      variant: OpticalButtonVariant.ghost,
+                      size: OpticalButtonSize.xs,
                       onPressed: _saving ? null : _toggleArchive,
-                      icon: Icon(
-                        widget.editing!.isArchived
-                            ? LucideIcons.archiveRestore
-                            : LucideIcons.archive,
-                        size: 15,
-                      ),
-                      label: Text(widget.editing!.isArchived ? '取消归档' : '归档'),
                     ),
-                  IconButton(
-                    tooltip: '关闭',
+                    const SizedBox(width: 4),
+                  ],
+                  OpticalIconAction.close(
                     onPressed: () => Navigator.of(context).pop(null),
-                    icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                   ),
                 ],
               ),
@@ -363,22 +365,23 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
                 ),
               ],
               const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(_isEdit ? '保存更改' : '创建账户'),
+              OpticalButton(
+                label: _isEdit ? '保存更改' : '创建账户',
+                variant: OpticalButtonVariant.primary,
+                size: OpticalButtonSize.lg,
+                expand: true,
+                loading: _saving,
+                onPressed: _submit,
               ),
               if (_isEdit && widget.editing!.isArchived) ...[
-                const SizedBox(height: 6),
-                TextButton.icon(
+                const SizedBox(height: 8),
+                OpticalButton(
+                  label: '永久删除该已归档账户',
+                  icon: LucideIcons.trash2,
+                  variant: OpticalButtonVariant.danger,
+                  size: OpticalButtonSize.md,
+                  expand: true,
                   onPressed: _saving ? null : _deleteArchived,
-                  icon: Icon(LucideIcons.trash2, size: 15, color: theme.finance.danger),
-                  label: Text('永久删除该已归档账户', style: TextStyle(color: theme.finance.danger)),
                 ),
               ],
             ],

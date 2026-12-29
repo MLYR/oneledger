@@ -203,46 +203,70 @@ class _AccountRow extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  if (item.isLiability)
-                    _InlineAction(
-                      icon: LucideIcons.banknoteArrowUp,
+                  if (item.isLiability) ...[
+                    OpticalButton(
                       label: '一键还款',
-                      color: theme.finance.warning,
-                      onTap: onTransferOrRepay,
+                      icon: LucideIcons.banknoteArrowUp,
+                      variant: OpticalButtonVariant.tonal,
+                      size: OpticalButtonSize.xs,
+                      pill: true,
+                      accentColor: theme.finance.warning,
+                      onPressed: onTransferOrRepay,
                     ),
-                  _InlineAction(
-                    icon: LucideIcons.plus,
+                    const SizedBox(width: 6),
+                  ],
+                  OpticalButton(
                     label: '记一笔',
-                    color: theme.primaryOnRaised,
-                    onTap: onQuickEntry,
+                    icon: LucideIcons.plus,
+                    variant: OpticalButtonVariant.secondary,
+                    size: OpticalButtonSize.xs,
+                    pill: true,
+                    accentColor: theme.primaryOnRaised,
+                    onPressed: onQuickEntry,
                   ),
-                  if (!item.isLiability)
-                    _InlineAction(
-                      icon: LucideIcons.arrowLeftRight,
+                  if (!item.isLiability) ...[
+                    const SizedBox(width: 6),
+                    OpticalButton(
                       label: '划转',
-                      color: theme.textDim,
-                      onTap: onTransferOrRepay,
+                      icon: LucideIcons.arrowLeftRight,
+                      variant: OpticalButtonVariant.secondary,
+                      size: OpticalButtonSize.xs,
+                      pill: true,
+                      onPressed: onTransferOrRepay,
                     ),
-                  if (item.isInvestment)
-                    _InlineAction(
-                      icon: LucideIcons.chartCandlestick,
+                  ],
+                  if (item.isInvestment) ...[
+                    const SizedBox(width: 6),
+                    OpticalButton(
                       label: '看持仓',
-                      color: theme.primaryOnRaised,
-                      onTap: onViewPositions,
+                      icon: LucideIcons.chartCandlestick,
+                      variant: OpticalButtonVariant.secondary,
+                      size: OpticalButtonSize.xs,
+                      pill: true,
+                      accentColor: theme.primaryOnRaised,
+                      onPressed: onViewPositions,
                     ),
-                  _InlineAction(
-                    icon: LucideIcons.scale,
+                  ],
+                  const SizedBox(width: 6),
+                  OpticalButton(
                     label: '校准',
-                    color: theme.textDim,
-                    onTap: onCalibrate,
+                    icon: LucideIcons.scale,
+                    variant: OpticalButtonVariant.secondary,
+                    size: OpticalButtonSize.xs,
+                    pill: true,
+                    onPressed: onCalibrate,
                   ),
-                  if (item.isArchived && onDeleteArchived != null)
-                    _InlineAction(
-                      icon: LucideIcons.trash2,
+                  if (item.isArchived && onDeleteArchived != null) ...[
+                    const SizedBox(width: 6),
+                    OpticalButton(
                       label: '删除',
-                      color: theme.finance.danger,
-                      onTap: onDeleteArchived!,
+                      icon: LucideIcons.trash2,
+                      variant: OpticalButtonVariant.danger,
+                      size: OpticalButtonSize.xs,
+                      pill: true,
+                      onPressed: onDeleteArchived,
                     ),
+                  ],
                 ],
               ),
             ),
@@ -273,60 +297,6 @@ class _MiniTag extends StatelessWidget {
           fontSize: 9.5,
           fontWeight: FontWeight.w600,
           color: color,
-        ),
-      ),
-    );
-  }
-}
-
-class _InlineAction extends StatelessWidget {
-  const _InlineAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 32),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: theme.surfaceRaised
-                  .withValues(alpha: theme.isDark ? 0.65 : 0.85),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: theme.rimBorder, width: 0.8),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 12.5, color: color),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

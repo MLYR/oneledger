@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../ui/buttons/optical_button.dart';
 import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
@@ -201,11 +202,12 @@ class OpticalErrorStateCard extends StatelessWidget {
             style: TextStyle(fontSize: 12.5, height: 1.45, color: dimInk),
           ),
           const SizedBox(height: 14),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(116, 44)),
+          OpticalButton(
+            label: '重试',
+            icon: LucideIcons.refreshCw,
+            variant: OpticalButtonVariant.primary,
+            size: OpticalButtonSize.md,
             onPressed: onRetry,
-            icon: const Icon(LucideIcons.refreshCw, size: 15),
-            label: const Text('重试'),
           ),
         ],
       ),
@@ -267,10 +269,13 @@ class OpticalEmptyStateCard extends StatelessWidget {
           ],
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 12),
-            TextButton.icon(
+            OpticalButton(
+              label: actionLabel!,
+              icon: LucideIcons.plus,
+              variant: OpticalButtonVariant.tonal,
+              size: OpticalButtonSize.sm,
+              pill: true,
               onPressed: onAction,
-              icon: const Icon(LucideIcons.plus, size: 15),
-              label: Text(actionLabel!),
             ),
           ],
         ],

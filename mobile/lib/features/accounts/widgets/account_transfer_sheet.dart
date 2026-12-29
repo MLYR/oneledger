@@ -1,6 +1,5 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
@@ -181,19 +180,21 @@ class _AccountTransferSheetState extends ConsumerState<_AccountTransferSheet> {
             children: [
               Row(
                 children: [
-                  Text(
-                    widget.isRepayment ? '信用卡还款' : '账户资金划转',
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
+                  Expanded(
+                    child: Text(
+                      widget.isRepayment ? '信用卡还款' : '账户资金划转',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: theme.text,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: '关闭',
+                  const SizedBox(width: 8),
+                  OpticalIconAction.close(
                     onPressed: () => Navigator.of(context).pop(false),
-                    icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                   ),
                 ],
               ),
@@ -274,15 +275,13 @@ class _AccountTransferSheetState extends ConsumerState<_AccountTransferSheet> {
                   decoration: const InputDecoration(labelText: '备注（可选）'),
                 ),
                 const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(widget.isRepayment ? '确认还款' : '确认划转'),
+                OpticalButton(
+                  label: widget.isRepayment ? '确认还款' : '确认划转',
+                  variant: OpticalButtonVariant.primary,
+                  size: OpticalButtonSize.lg,
+                  expand: true,
+                  loading: _saving,
+                  onPressed: _submit,
                 ),
               ],
             ],

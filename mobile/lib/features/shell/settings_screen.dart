@@ -172,16 +172,13 @@ class SettingsTab extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Wrap(
                           spacing: 6,
-                          runSpacing: 4,
+                          runSpacing: 6,
                           children: [
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                minimumSize: const Size(48, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                              ),
+                            OpticalButton(
+                              label: '立即补发',
+                              variant: OpticalButtonVariant.tonal,
+                              size: OpticalButtonSize.xs,
+                              pill: true,
                               onPressed: pendingOutbox > 0
                                   ? () async {
                                       final result = await ref
@@ -198,16 +195,12 @@ class SettingsTab extends ConsumerWidget {
                                       );
                                     }
                                   : null,
-                              child: const Text('立即补发'),
                             ),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                minimumSize: const Size(48, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                              ),
+                            OpticalButton(
+                              label: '清缓存',
+                              variant: OpticalButtonVariant.secondary,
+                              size: OpticalButtonSize.xs,
+                              pill: true,
                               onPressed: () async {
                                 await ref
                                     .read(appDatabaseProvider)
@@ -217,7 +210,6 @@ class SettingsTab extends ConsumerWidget {
                                   const SnackBar(content: Text('已清理本地读缓存')),
                                 );
                               },
-                              child: const Text('清缓存'),
                             ),
                           ],
                         ),
@@ -270,22 +262,14 @@ class SettingsTab extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
+                  OpticalButton(
+                    label: '退出登录',
+                    icon: LucideIcons.logOut,
+                    variant: OpticalButtonVariant.danger,
+                    size: OpticalButtonSize.xs,
+                    pill: true,
                     onPressed: () =>
                         _confirmLogout(context, authController, pendingOutbox),
-                    icon: Icon(
-                      LucideIcons.logOut,
-                      size: 16,
-                      color: theme.finance.danger,
-                    ),
-                    label: Text(
-                      '退出登录',
-                      style: TextStyle(color: theme.finance.danger),
-                    ),
                   ),
                 ],
               ),

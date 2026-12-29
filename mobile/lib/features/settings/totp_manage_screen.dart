@@ -225,13 +225,14 @@ class _TotpManageScreenState extends ConsumerState<TotpManageScreen> {
                             ),
                             const SizedBox(height: 16),
                             if (!enabled && _setupDraft == null)
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                ),
-                                onPressed: _busy ? null : _startSetup,
-                                icon: const Icon(LucideIcons.shieldCheck, size: 18),
-                                label: const Text('生成 2FA 绑定密钥'),
+                              OpticalButton(
+                                label: '生成 2FA 绑定密钥',
+                                icon: LucideIcons.shieldCheck,
+                                variant: OpticalButtonVariant.primary,
+                                size: OpticalButtonSize.lg,
+                                expand: true,
+                                loading: _busy,
+                                onPressed: _startSetup,
                               ),
                             if (!enabled && _setupDraft != null) ...[
                               TotpSecretBox(
@@ -255,12 +256,13 @@ class _TotpManageScreenState extends ConsumerState<TotpManageScreen> {
                                 hint: '输入 6 位动态码确认开启',
                               ),
                               const SizedBox(height: 12),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                ),
-                                onPressed: _busy ? null : _confirmEnable,
-                                child: const Text('确认开启 2FA'),
+                              OpticalButton(
+                                label: '确认开启 2FA',
+                                variant: OpticalButtonVariant.primary,
+                                size: OpticalButtonSize.lg,
+                                expand: true,
+                                loading: _busy,
+                                onPressed: _confirmEnable,
                               ),
                             ],
                             if (enabled) ...[
@@ -308,20 +310,14 @@ class _TotpManageScreenState extends ConsumerState<TotpManageScreen> {
                                 hint: '输入当前 6 位动态验证码',
                               ),
                               const SizedBox(height: 12),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                ),
-                                onPressed: _busy ? null : _disableTotp,
-                                icon: Icon(
-                                  LucideIcons.shieldOff,
-                                  size: 16,
-                                  color: theme.finance.danger,
-                                ),
-                                label: Text(
-                                  '关闭 2FA',
-                                  style: TextStyle(color: theme.finance.danger),
-                                ),
+                              OpticalButton(
+                                label: '关闭 2FA',
+                                icon: LucideIcons.shieldOff,
+                                variant: OpticalButtonVariant.danger,
+                                size: OpticalButtonSize.lg,
+                                expand: true,
+                                loading: _busy,
+                                onPressed: _disableTotp,
                               ),
                             ],
                             if (_statusMsg != null) ...[

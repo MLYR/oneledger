@@ -26,14 +26,11 @@ class QuickEntryTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
     return Row(
       children: [
-        IconButton(
-          tooltip: '关闭',
-          visualDensity: VisualDensity.compact,
+        OpticalIconAction.close(
+          size: OpticalIconActionSize.md,
           onPressed: () => Navigator.of(context).pop(),
-          icon: Icon(LucideIcons.x, size: 20, color: theme.textDim),
         ),
         const SizedBox(width: 4),
         Expanded(
@@ -47,47 +44,17 @@ class QuickEntryTopBar extends StatelessWidget {
         const SizedBox(width: 6),
         Tooltip(
           message: '自动记账',
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              key: const Key('quick_entry_auto_bookkeeping_chip'),
-              borderRadius: BorderRadius.circular(999),
-              onTap: () {
-                Navigator.of(context).pop();
-                context.push('/settings/auto-bookkeeping');
-              },
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                decoration: BoxDecoration(
-                  color: theme.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: theme.primary.withValues(alpha: 0.35),
-                    width: 0.8,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.scanLine,
-                      size: 13,
-                      color: theme.primaryOnContainer,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      '自动',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.primaryOnContainer,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          child: OpticalButton(
+            key: const Key('quick_entry_auto_bookkeeping_chip'),
+            label: '自动',
+            icon: LucideIcons.scanLine,
+            variant: OpticalButtonVariant.tonal,
+            size: OpticalButtonSize.xs,
+            pill: true,
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.push('/settings/auto-bookkeeping');
+            },
           ),
         ),
       ],
@@ -126,21 +93,13 @@ class QuickEntryTransferBoard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Center(
-                child: IconButton(
+                child: OpticalIconAction(
+                  icon: LucideIcons.arrowUpDown,
                   tooltip: '对调账户',
-                  style: IconButton.styleFrom(
-                    backgroundColor: theme.primaryContainer,
-                    minimumSize: const Size.square(40),
-                  ),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    onSwap();
-                  },
-                  icon: Icon(
-                    LucideIcons.arrowUpDown,
-                    size: 18,
-                    color: theme.primaryOnContainer,
-                  ),
+                  variant: OpticalIconActionVariant.tonal,
+                  size: OpticalIconActionSize.md,
+                  circular: true,
+                  onPressed: onSwap,
                 ),
               ),
             ),

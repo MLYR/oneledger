@@ -117,84 +117,48 @@ class AccountDetailHeroCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              _QuickBtn(
-                icon: LucideIcons.plus,
+              OpticalButton(
                 label: '记一笔',
-                onTap: onQuickEntry,
+                icon: LucideIcons.plus,
+                variant: OpticalButtonVariant.tonal,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                onPressed: onQuickEntry,
               ),
-              _QuickBtn(
+              OpticalButton(
+                label: account.isLiability ? '一键还款' : '资金划转',
                 icon: account.isLiability
                     ? LucideIcons.banknoteArrowUp
                     : LucideIcons.arrowLeftRight,
-                label: account.isLiability ? '一键还款' : '资金划转',
-                onTap: onTransferOrRepay,
+                variant: OpticalButtonVariant.secondary,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                accentColor: account.isLiability ? theme.finance.warning : null,
+                onPressed: onTransferOrRepay,
               ),
               if (account.isInvestment)
-                _QuickBtn(
-                  icon: LucideIcons.chartCandlestick,
+                OpticalButton(
                   label: '看持仓',
-                  onTap: onViewPositions,
+                  icon: LucideIcons.chartCandlestick,
+                  variant: OpticalButtonVariant.secondary,
+                  size: OpticalButtonSize.xs,
+                  pill: true,
+                  onPressed: onViewPositions,
                 ),
-              _QuickBtn(
-                icon: LucideIcons.scale,
+              OpticalButton(
                 label: '校准对账',
-                onTap: onReconcile,
+                icon: LucideIcons.scale,
+                variant: OpticalButtonVariant.secondary,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                onPressed: onReconcile,
               ),
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _QuickBtn extends StatelessWidget {
-  const _QuickBtn({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: theme.surfaceRaised
-                .withValues(alpha: theme.isDark ? 0.72 : 0.90),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: theme.rimBorder, width: 0.8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 13.5, color: theme.primaryOnRaised),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: theme.text,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

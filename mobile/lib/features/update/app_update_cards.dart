@@ -71,13 +71,14 @@ class _CurrentVersionCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          FilledButton.tonalIcon(
+          OpticalButton(
+            label: isChecking ? '正在检查更新...' : '检查更新',
+            icon: LucideIcons.refreshCw,
+            variant: OpticalButtonVariant.tonal,
+            size: OpticalButtonSize.md,
+            expand: true,
+            loading: isChecking,
             onPressed: disableCheck ? null : onCheck,
-            icon: Icon(
-              isChecking ? LucideIcons.loaderCircle : LucideIcons.refreshCw,
-              size: 16,
-            ),
-            label: Text(isChecking ? '正在检查更新...' : '检查更新'),
           ),
         ],
       ),
@@ -214,57 +215,82 @@ class _RemoteReleaseCard extends StatelessWidget {
           ],
           const SizedBox(height: 14),
           if (isDownloading)
-            OutlinedButton.icon(
+            OpticalButton(
+              label: '暂停下载',
+              icon: LucideIcons.pause,
+              variant: OpticalButtonVariant.secondary,
+              size: OpticalButtonSize.md,
+              expand: true,
               onPressed: onPause,
-              icon: const Icon(LucideIcons.pause, size: 16),
-              label: const Text('暂停下载'),
             )
           else if (showResumeButtons)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Row(
               children: [
-                FilledButton.icon(
-                  onPressed: onDownload,
-                  icon: const Icon(LucideIcons.play, size: 16),
-                  label: const Text('继续下载'),
+                Expanded(
+                  child: OpticalButton(
+                    label: '继续下载',
+                    icon: LucideIcons.play,
+                    variant: OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.md,
+                    expand: true,
+                    onPressed: onDownload,
+                  ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: onRestart,
-                  icon: const Icon(LucideIcons.rotateCcw, size: 16),
-                  label: const Text('重新下载'),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OpticalButton(
+                    label: '重新下载',
+                    icon: LucideIcons.rotateCcw,
+                    variant: OpticalButtonVariant.secondary,
+                    size: OpticalButtonSize.md,
+                    expand: true,
+                    onPressed: onRestart,
+                  ),
                 ),
               ],
             )
           else if (state.status == AppUpdateStatus.permissionRequired)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton.icon(
+                OpticalButton(
+                  label: '前往开启安装权限',
+                  icon: LucideIcons.settings,
+                  variant: OpticalButtonVariant.primary,
+                  size: OpticalButtonSize.md,
+                  expand: true,
                   onPressed: onOpenPermission,
-                  icon: const Icon(LucideIcons.settings, size: 16),
-                  label: const Text('前往开启安装权限'),
                 ),
-                OutlinedButton.icon(
+                const SizedBox(height: 8),
+                OpticalButton(
+                  label: '已授权，立即安装',
+                  icon: LucideIcons.download,
+                  variant: OpticalButtonVariant.secondary,
+                  size: OpticalButtonSize.md,
+                  expand: true,
                   onPressed: onInstall,
-                  icon: const Icon(LucideIcons.download, size: 16),
-                  label: const Text('已授权，立即安装'),
                 ),
               ],
             )
           else if (hasDownloadedFile &&
               state.status == AppUpdateStatus.readyToInstall)
-            FilledButton.icon(
+            OpticalButton(
+              label: '立即安装',
+              icon: LucideIcons.packageCheck,
+              variant: OpticalButtonVariant.primary,
+              size: OpticalButtonSize.lg,
+              expand: true,
               onPressed: onInstall,
-              icon: const Icon(LucideIcons.packageCheck, size: 16),
-              label: const Text('立即安装'),
             )
           else
-            FilledButton.icon(
-              onPressed: isVerifying ? null : onDownload,
-              icon: const Icon(LucideIcons.download, size: 16),
-              label: const Text('下载并安装'),
+            OpticalButton(
+              label: '下载并安装',
+              icon: LucideIcons.download,
+              variant: OpticalButtonVariant.primary,
+              size: OpticalButtonSize.lg,
+              expand: true,
+              loading: isVerifying,
+              onPressed: onDownload,
             ),
         ],
       ),

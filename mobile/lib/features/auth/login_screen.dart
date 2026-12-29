@@ -198,6 +198,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             hintText: isSetup ? '至少 8 位密码' : '输入账户密码',
             prefixIcon: Icon(LucideIcons.lock, size: 18, color: theme.textDim),
             suffixIcon: IconButton(
+              tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
               icon: Icon(
                 _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
                 size: 18,
@@ -241,30 +242,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           AuthErrorBanner(message: errorText),
         ],
         const SizedBox(height: 18),
-        FilledButton(
+        OpticalButton(
           key: const Key('login_submit_button'),
-          onPressed: authState.isSubmitting
-              ? null
-              : () => _submitCredentials(authState),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: authState.isSubmitting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(
-                  isSetup ? '创建账户并登录' : '登录',
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+          label: isSetup ? '创建账户并登录' : '登录',
+          variant: OpticalButtonVariant.primary,
+          size: OpticalButtonSize.lg,
+          expand: true,
+          loading: authState.isSubmitting,
+          onPressed: () => _submitCredentials(authState),
         ),
       ],
     );
@@ -306,28 +291,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           AuthErrorBanner(message: errorText),
         ],
         const SizedBox(height: 16),
-        FilledButton(
+        OpticalButton(
           key: const Key('totp_submit_button'),
-          onPressed: authState.isSubmitting ? null : _submitTotp,
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: authState.isSubmitting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text(
-                  '验证并进入',
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
-                ),
+          label: '验证并进入',
+          variant: OpticalButtonVariant.primary,
+          size: OpticalButtonSize.lg,
+          expand: true,
+          loading: authState.isSubmitting,
+          onPressed: _submitTotp,
         ),
-        const SizedBox(height: 10),
-        TextButton(
+        const SizedBox(height: 8),
+        OpticalButton(
+          label: '返回邮箱密码登录',
+          variant: OpticalButtonVariant.ghost,
+          size: OpticalButtonSize.md,
+          muted: true,
           onPressed: authState.isSubmitting
               ? null
               : () {
@@ -337,7 +315,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       .read(authControllerProvider.notifier)
                       .backToPasswordLogin();
                 },
-          child: const Text('返回邮箱密码登录'),
         ),
       ],
     );

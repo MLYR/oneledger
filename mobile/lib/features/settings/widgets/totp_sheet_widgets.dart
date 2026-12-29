@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/buttons/optical_button.dart';
 import '../../../ui/theme/optical_theme.dart';
 
 /// 2FA 密钥/URI 可复制展示块。
@@ -45,10 +46,12 @@ class TotpSecretBox extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          OpticalIconAction(
+            icon: LucideIcons.copy,
             tooltip: '复制$label',
+            variant: OpticalIconActionVariant.ghost,
+            size: OpticalIconActionSize.sm,
             onPressed: onCopy,
-            icon: const Icon(LucideIcons.copy, size: 16),
           ),
         ],
       ),

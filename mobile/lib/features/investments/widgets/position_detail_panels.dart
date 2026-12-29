@@ -34,20 +34,52 @@ class PositionActionBar extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          _ActBtn(icon: LucideIcons.plus, label: '买入', onTap: onBuy),
-          _ActBtn(icon: LucideIcons.minus, label: '卖出', onTap: onSell),
-          _ActBtn(icon: LucideIcons.coins, label: '分红', onTap: onDividend),
-          _ActBtn(
-            icon: LucideIcons.arrowLeftRight,
-            label: '迁移账户',
-            onTap: onMoveAccount,
+          OpticalButton(
+            label: '买入',
+            icon: LucideIcons.plus,
+            variant: OpticalButtonVariant.tonal,
+            size: OpticalButtonSize.xs,
+            pill: true,
+            onPressed: onBuy,
           ),
-          if (isQdii)
-            _ActBtn(
-              icon: LucideIcons.slidersHorizontal,
+          const SizedBox(width: 6),
+          OpticalButton(
+            label: '卖出',
+            icon: LucideIcons.minus,
+            variant: OpticalButtonVariant.secondary,
+            size: OpticalButtonSize.xs,
+            pill: true,
+            onPressed: onSell,
+          ),
+          const SizedBox(width: 6),
+          OpticalButton(
+            label: '分红',
+            icon: LucideIcons.coins,
+            variant: OpticalButtonVariant.secondary,
+            size: OpticalButtonSize.xs,
+            pill: true,
+            onPressed: onDividend,
+          ),
+          const SizedBox(width: 6),
+          OpticalButton(
+            label: '迁移账户',
+            icon: LucideIcons.arrowLeftRight,
+            variant: OpticalButtonVariant.secondary,
+            size: OpticalButtonSize.xs,
+            pill: true,
+            onPressed: onMoveAccount,
+          ),
+          if (isQdii) ...[
+            const SizedBox(width: 6),
+            OpticalButton(
               label: 'QDII估值设置',
-              onTap: onConfigureQdii,
+              icon: LucideIcons.slidersHorizontal,
+              variant: OpticalButtonVariant.secondary,
+              size: OpticalButtonSize.xs,
+              pill: true,
+              onPressed: onConfigureQdii,
             ),
+          ],
         ],
       ),
     );
@@ -144,58 +176,6 @@ class PositionCalendarCard extends StatelessWidget {
             onShiftMonth: onShiftMonth,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ActBtn extends StatelessWidget {
-  const _ActBtn({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: theme.surfaceRaised
-                  .withValues(alpha: theme.isDark ? 0.72 : 0.90),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: theme.rimBorder, width: 0.8),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 13.5, color: theme.primaryOnRaised),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: theme.text,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

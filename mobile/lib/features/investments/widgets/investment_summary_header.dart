@@ -136,56 +136,24 @@ class _InvestmentSummaryHeaderState
                   ],
                 ),
               ),
-              IconButton(
+              const SizedBox(width: 6),
+              OpticalIconAction(
+                icon: LucideIcons.refreshCw,
                 tooltip: '刷新行情',
+                variant: OpticalIconActionVariant.surface,
+                size: OpticalIconActionSize.sm,
+                circular: true,
                 onPressed: widget.onRefreshQuotes,
-                icon: const Icon(LucideIcons.refreshCw, size: 17),
               ),
-              const SizedBox(width: 2),
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: _syncing ? null : _syncBinance,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: theme.primaryContainer,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: theme.primary.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_syncing)
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(strokeWidth: 1.8),
-                          )
-                        else
-                          Icon(
-                            LucideIcons.repeat2,
-                            size: 13,
-                            color: theme.primaryOnContainer,
-                          ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '同步币安',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: theme.primaryOnContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              const SizedBox(width: 6),
+              OpticalButton(
+                label: '同步币安',
+                icon: LucideIcons.repeat2,
+                variant: OpticalButtonVariant.tonal,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                loading: _syncing,
+                onPressed: _syncBinance,
               ),
             ],
           ),

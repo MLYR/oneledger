@@ -148,13 +148,17 @@ class InvestmentsTabView extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            TextButton.icon(
+                            const SizedBox(width: 4),
+                            OpticalButton(
+                              label: '建仓',
+                              icon: LucideIcons.plus,
+                              variant: OpticalButtonVariant.tonal,
+                              size: OpticalButtonSize.xs,
+                              pill: true,
                               onPressed: () => showHoldingTradeSheet(
                                 context,
                                 initialEventType: 'BUY',
                               ),
-                              icon: const Icon(LucideIcons.plus, size: 15),
-                              label: const Text('建仓'),
                             ),
                           ],
                         ),
@@ -171,15 +175,19 @@ class InvestmentsTabView extends ConsumerWidget {
                       children: [
                         Align(
                           alignment: Alignment.centerRight,
-                          child: TextButton.icon(
+                          child: OpticalButton(
+                            label: '新增基金',
+                            icon: LucideIcons.plus,
+                            variant: OpticalButtonVariant.tonal,
+                            size: OpticalButtonSize.xs,
+                            pill: true,
                             onPressed: () => showHoldingTradeSheet(
                               context,
                               initialEventType: 'BUY',
                             ),
-                            icon: const Icon(LucideIcons.plus, size: 15),
-                            label: const Text('新增基金'),
                           ),
                         ),
+                        const SizedBox(height: 6),
                         HoldingCompactList(
                           items: fundItems,
                           privacyMode: privacy,
@@ -192,15 +200,19 @@ class InvestmentsTabView extends ConsumerWidget {
                       children: [
                         Align(
                           alignment: Alignment.centerRight,
-                          child: TextButton.icon(
+                          child: OpticalButton(
+                            label: '录入现货',
+                            icon: LucideIcons.plus,
+                            variant: OpticalButtonVariant.tonal,
+                            size: OpticalButtonSize.xs,
+                            pill: true,
                             onPressed: () => showHoldingTradeSheet(
                               context,
                               initialEventType: 'BUY',
                             ),
-                            icon: const Icon(LucideIcons.plus, size: 15),
-                            label: const Text('录入现货'),
                           ),
                         ),
+                        const SizedBox(height: 6),
                         HoldingCompactList(
                           items: cryptoItems,
                           privacyMode: privacy,

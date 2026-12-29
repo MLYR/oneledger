@@ -252,11 +252,9 @@ class _TransactionDetailSheetState
                     ),
                   ),
                   const Spacer(),
-                  IconButton(
-                    tooltip: '关闭',
+                  OpticalIconAction.close(
                     onPressed:
                         _saving ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(LucideIcons.x, size: 18),
                   ),
                 ],
               ),
@@ -344,27 +342,20 @@ class _TransactionDetailSheetState
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: theme.finance.danger,
-                        side: BorderSide(
-                          color: theme.finance.danger.withValues(alpha: 0.45),
-                        ),
-                      ),
+                    OpticalButton(
+                      label: '删除',
+                      icon: LucideIcons.trash2,
+                      variant: OpticalButtonVariant.danger,
+                      size: OpticalButtonSize.md,
                       onPressed: _saving ? null : _delete,
-                      icon: const Icon(LucideIcons.trash2, size: 15),
-                      label: const Text('删除'),
                     ),
                     const Spacer(),
-                    FilledButton(
-                      onPressed: _saving ? null : _save,
-                      child: _saving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('保存修改'),
+                    OpticalButton(
+                      label: '保存修改',
+                      variant: OpticalButtonVariant.primary,
+                      size: OpticalButtonSize.md,
+                      loading: _saving,
+                      onPressed: _save,
                     ),
                   ],
                 ),

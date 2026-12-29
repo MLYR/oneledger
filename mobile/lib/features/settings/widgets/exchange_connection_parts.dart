@@ -123,6 +123,7 @@ class ExchangeSecretField extends StatelessWidget {
         label,
         hint: hint,
         suffix: IconButton(
+          tooltip: obscure ? '显示密钥' : '隐藏密钥',
           icon: Icon(
             obscure ? LucideIcons.eye : LucideIcons.eyeOff,
             size: 16,

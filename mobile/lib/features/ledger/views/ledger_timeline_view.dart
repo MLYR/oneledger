@@ -184,13 +184,12 @@ class _OfflineOutboxBanner extends StatelessWidget {
               ),
             ),
           ),
-          TextButton(
+          OpticalButton(
+            label: '立即补发',
+            variant: OpticalButtonVariant.tonal,
+            size: OpticalButtonSize.xs,
+            pill: true,
             onPressed: onSync,
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            child: const Text('立即补发'),
           ),
         ],
       ),

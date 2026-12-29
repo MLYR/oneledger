@@ -111,44 +111,14 @@ class QuickEntryCategoryGrid extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(2, 2, 4, 6),
           child: Row(
             children: [
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  key: const ValueKey('quick_entry_category_back'),
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onBackToRoots();
-                  },
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: theme.surfaceRaised,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: theme.rimBorder, width: 0.8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.arrowLeft,
-                          size: 14,
-                          color: theme.primaryOnSurface,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '返回',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: theme.primaryOnSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              OpticalButton(
+                key: const ValueKey('quick_entry_category_back'),
+                label: '返回',
+                icon: LucideIcons.arrowLeft,
+                variant: OpticalButtonVariant.secondary,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                onPressed: onBackToRoots,
               ),
               const SizedBox(width: 10),
               Expanded(

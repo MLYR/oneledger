@@ -1,7 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:uuid/uuid.dart';
 
 import '../../../core/money/money_utils.dart';
@@ -185,20 +184,18 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                       ),
                     ),
                     const Spacer(),
-                    if (widget.initialRule != null && widget.onDelete != null)
-                      IconButton(
+                    if (widget.initialRule != null && widget.onDelete != null) ...[
+                      OpticalIconAction(
+                        icon: LucideIcons.trash2,
                         tooltip: '删除规则',
+                        variant: OpticalIconActionVariant.danger,
+                        size: OpticalIconActionSize.md,
                         onPressed: _confirmDelete,
-                        icon: Icon(
-                          LucideIcons.trash2,
-                          size: 18,
-                          color: theme.finance.danger,
-                        ),
                       ),
-                    IconButton(
-                      tooltip: '关闭',
+                      const SizedBox(width: 2),
+                    ],
+                    OpticalIconAction.close(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                     ),
                   ],
                 ),
@@ -284,14 +281,12 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                prism.FilledButton(
+                OpticalButton(
+                  label: '保存规则',
+                  variant: OpticalButtonVariant.primary,
+                  size: OpticalButtonSize.lg,
+                  expand: true,
                   onPressed: _submit,
-                  style: prism.ButtonStyle.from(
-                    backgroundColor: theme.primary,
-                    foregroundColor: theme.onPrimary,
-                    minimumSize: const Size.fromHeight(46),
-                  ),
-                  child: const Text('保存规则'),
                 ),
               ],
             ),

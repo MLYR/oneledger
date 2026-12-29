@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
+import '../../../ui/buttons/optical_button.dart';
 import '../../../ui/motion/optical_rolling_money.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_theme.dart';
@@ -63,35 +64,14 @@ class HomeHeroNetWorthCard extends StatelessWidget {
                 OverviewBadge(label: statusBadge.$1, color: statusBadge.$2),
               ],
               const Spacer(),
-              Tooltip(
-                message: '刷新行情',
-                child: Semantics(
-                  button: true,
-                  label: '刷新行情',
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: refreshing ? null : onRefresh,
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: refreshing
-                              ? SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 1.8,
-                                    color: theme.primary,
-                                  ),
-                                )
-                              : Icon(LucideIcons.refreshCw, size: 16, color: dimInk),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              OpticalIconAction(
+                icon: LucideIcons.refreshCw,
+                tooltip: '刷新行情',
+                variant: OpticalIconActionVariant.ghost,
+                size: OpticalIconActionSize.md,
+                circular: true,
+                loading: refreshing,
+                onPressed: onRefresh,
               ),
             ],
           ),

@@ -50,15 +50,12 @@ class AccountCalibrationCard extends StatelessWidget {
                 style: theme.monoStyle(fontSize: 11.5, color: dimInk),
               ),
               const Spacer(),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  minimumSize: const Size(48, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
+              OpticalButton(
+                label: '去校准',
+                icon: LucideIcons.scale,
+                variant: OpticalButtonVariant.ghost,
+                size: OpticalButtonSize.xs,
                 onPressed: onCalibrate,
-                icon: const Icon(LucideIcons.scale, size: 13),
-                label: const Text('去校准', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),

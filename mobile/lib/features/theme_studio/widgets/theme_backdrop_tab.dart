@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../../ui/buttons/optical_button.dart';
 import '../../../ui/glass/traveling_glass_tabs.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_tokens.dart';
@@ -92,24 +93,25 @@ class ThemeBackdropTab extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  prism.FilledButton(
+                  OpticalButton(
                     key: const ValueKey('studio_pick_wallpaper_btn'),
+                    label: '选择壁纸',
+                    variant: OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.md,
                     onPressed: onPickWallpaper,
-                    style: prism.ButtonStyle.from(
-                      backgroundColor: theme.primary,
-                      foregroundColor: theme.onPrimary,
-                    ),
-                    child: const Text('选择壁纸'),
                   ),
-                  prism.TextButton(
+                  OpticalButton(
                     key: const ValueKey('studio_clear_wallpaper_btn'),
+                    label: '清除壁纸',
+                    variant: OpticalButtonVariant.ghost,
+                    size: OpticalButtonSize.md,
+                    muted: true,
                     onPressed: hasWallpaper
                         ? () {
                             controller.setWallpaperPath(null);
                             onToast('已清除自定义壁纸');
                           }
                         : null,
-                    child: const Text('清除壁纸'),
                   ),
                 ],
               ),

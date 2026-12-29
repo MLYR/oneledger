@@ -1,5 +1,4 @@
 import 'package:decimal/decimal.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
@@ -135,10 +134,8 @@ class _FuturesDetailSheet extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  IconButton(
-                    tooltip: '关闭',
+                  OpticalIconAction.close(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                   ),
                 ],
               ),

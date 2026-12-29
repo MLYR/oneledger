@@ -1,4 +1,5 @@
-// 聚合导出光学玻璃卡片、页头、弹窗、呼吸边框与玻璃交互控件。
+// 聚合导出光学玻璃按钮、卡片、页头、弹窗、呼吸边框与玻璃交互控件。
+export '../buttons/optical_button.dart';
 export '../glass/dock_optics.dart';
 export '../glass/optical_feature_lens.dart';
 export '../glass/optical_glass_host.dart';

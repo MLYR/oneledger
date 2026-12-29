@@ -1,6 +1,5 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
@@ -209,11 +208,9 @@ class _RecurringEditDialogState extends ConsumerState<RecurringEditDialog> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: '关闭',
+                    OpticalIconAction.close(
                       onPressed:
                           _saving ? null : () => Navigator.of(context).pop(),
-                      icon: const Icon(LucideIcons.x, size: 18),
                     ),
                   ],
                 ),
@@ -327,21 +324,21 @@ class _RecurringEditDialogState extends ConsumerState<RecurringEditDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TextButton(
+                    OpticalButton(
+                      label: '取消',
+                      variant: OpticalButtonVariant.ghost,
+                      size: OpticalButtonSize.md,
+                      muted: true,
                       onPressed:
                           _saving ? null : () => Navigator.of(context).pop(),
-                      child: const Text('取消'),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: _saving ? null : _submit,
-                      child: _saving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('保存'),
+                    OpticalButton(
+                      label: '保存',
+                      variant: OpticalButtonVariant.primary,
+                      size: OpticalButtonSize.md,
+                      loading: _saving,
+                      onPressed: _submit,
                     ),
                   ],
                 ),

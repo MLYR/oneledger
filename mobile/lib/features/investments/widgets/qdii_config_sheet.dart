@@ -182,10 +182,8 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: '关闭',
+                  OpticalIconAction.close(
                     onPressed: () => Navigator.of(context).pop(false),
-                    icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                   ),
                 ],
               ),
@@ -313,23 +311,26 @@ class _QdiiConfigSheetState extends ConsumerState<_QdiiConfigSheet> {
                         style: TextStyle(fontSize: 11.5, color: theme.textDim),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: _refreshingTop10 ? null : _refreshTop10,
-                      icon: const Icon(LucideIcons.refreshCw, size: 14),
-                      label: const Text('抓取重仓'),
+                    const SizedBox(width: 8),
+                    OpticalButton(
+                      label: '抓取重仓',
+                      icon: LucideIcons.refreshCw,
+                      variant: OpticalButtonVariant.tonal,
+                      size: OpticalButtonSize.xs,
+                      pill: true,
+                      loading: _refreshingTop10,
+                      onPressed: _refreshTop10,
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('保存估值配置'),
+                OpticalButton(
+                  label: '保存估值配置',
+                  variant: OpticalButtonVariant.primary,
+                  size: OpticalButtonSize.lg,
+                  expand: true,
+                  loading: _saving,
+                  onPressed: _save,
                 ),
               ],
             ],

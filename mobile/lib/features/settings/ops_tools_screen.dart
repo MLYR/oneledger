@@ -232,16 +232,14 @@ class _OpsToolsScreenState extends ConsumerState<OpsToolsScreen> {
                                 ),
                               ],
                               const SizedBox(height: 10),
-                              FilledButton.icon(
-                                onPressed: _backfilling ? null : _runBackfill,
-                                icon: _backfilling
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(LucideIcons.refreshCw, size: 16),
-                                label: Text(_backfilling ? '回补执行中...' : '执行快照回补'),
+                              OpticalButton(
+                                label: _backfilling ? '回补执行中...' : '执行快照回补',
+                                icon: LucideIcons.refreshCw,
+                                variant: OpticalButtonVariant.primary,
+                                size: OpticalButtonSize.lg,
+                                expand: true,
+                                loading: _backfilling,
+                                onPressed: _runBackfill,
                               ),
                             ],
                           ),
@@ -265,20 +263,14 @@ class _OpsToolsScreenState extends ConsumerState<OpsToolsScreen> {
                                       ),
                                     ),
                                   ),
-                                  FilledButton.icon(
-                                    onPressed: _backingUp ? null : _runBackupNow,
-                                    style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                                      minimumSize: const Size(0, 38),
-                                    ),
-                                    icon: _backingUp
-                                        ? const SizedBox(
-                                            width: 14,
-                                            height: 14,
-                                            child: CircularProgressIndicator(strokeWidth: 2),
-                                          )
-                                        : const Icon(LucideIcons.hardDriveDownload, size: 15),
-                                    label: Text(_backingUp ? '备份中' : '立即备份'),
+                                  OpticalButton(
+                                    label: _backingUp ? '备份中' : '立即备份',
+                                    icon: LucideIcons.hardDriveDownload,
+                                    variant: OpticalButtonVariant.tonal,
+                                    size: OpticalButtonSize.sm,
+                                    pill: true,
+                                    loading: _backingUp,
+                                    onPressed: _runBackupNow,
                                   ),
                                 ],
                               ),

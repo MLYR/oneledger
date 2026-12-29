@@ -22,43 +22,50 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
     );
   }
 
+  /// 按钮比例圆角（略小于卡片圆角，避免大圆角与紧凑高度失调）。
+  double get buttonRadius => (cornerRadius - 4).clamp(10.0, 14.0);
+
   RoundedRectangleBorder get roundedActionShape => RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(cornerRadius),
+        borderRadius: BorderRadius.circular(buttonRadius),
       );
 
-  TextStyle get actionLabel => _type(text, 14, FontWeight.w600, 20 / 14);
+  TextStyle get actionLabel => _type(text, 13.5, FontWeight.w600, 18 / 13.5);
 
   prism.ButtonStyle get _prismActionStyle => prism.ButtonStyle.from(
         textStyle: actionLabel,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(44, 42),
         shape: roundedActionShape,
       );
 
-  /// 生成统一圆角与玻璃高光层的 `prism_ui` 按钮主题配置。
+  /// 生成统一圆角与克制高光层的 `prism_ui` 按钮主题配置。
   prism.ButtonThemeData get prismButtons => prism.ButtonThemeData(
         icon: prism.ButtonStyle.from(
-          minimumSize: const Size.square(48),
-          shape: roundedActionShape,
-          backgroundColor: tonalAction,
-          foregroundColor: tonalInk,
-          disabledBackgroundColor: surfaceLow,
-          backgroundBuilder: opticalRoundedButtonLayer,
+          minimumSize: const Size.square(36),
+          padding: const EdgeInsets.all(6),
+          shape: const CircleBorder(),
+          backgroundColor: Colors.transparent,
+          foregroundColor: textDim,
+          disabledBackgroundColor: Colors.transparent,
         ),
         filled: prism.ButtonStyle.from(
           disabledBackgroundColor: surfaceRaised,
           backgroundBuilder: opticalRoundedButtonLayer,
         ).merge(_prismActionStyle),
-        text: _prismActionStyle,
-        outlined: const prism.ButtonStyle(
-          side: WidgetStatePropertyAll(BorderSide.none),
+        text: prism.ButtonStyle.from(
+          textStyle: actionLabel,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          minimumSize: const Size(44, 36),
+          shape: roundedActionShape,
+        ),
+        outlined: prism.ButtonStyle(
+          side: WidgetStatePropertyAll(BorderSide(color: rimBorder, width: 0.95)),
         )
             .merge(
               prism.ButtonStyle.from(
-                foregroundColor: tonalInk,
-                backgroundColor: tonalAction,
+                foregroundColor: text,
+                backgroundColor: surfaceRaised.withValues(alpha: isDark ? 0.58 : 0.84),
                 disabledBackgroundColor: surfaceRaised,
-                backgroundBuilder: opticalRoundedButtonLayer,
               ),
             )
             .merge(_prismActionStyle),
@@ -66,29 +73,18 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
 
   /// 映射为 `prism_ui` 控件体系使用的色彩方案与字体配置。
   prism.ThemeData get prismTheme => prism.ThemeData(
-        scaffoldBackgroundColor: background,
-        fontFamily: fontFamily,
+        scaffoldBackgroundColor: background, fontFamily: fontFamily,
         colorScheme: prism.ColorScheme(
           brightness: isDark ? Brightness.dark : Brightness.light,
-          primary: signal,
-          onPrimary: signalInk,
-          primaryContainer: primaryContainer,
-          onPrimaryContainer: primaryOnContainer,
-          secondary: accent,
-          onSecondary: Color(OpticalColorMath.onColorArgb(accent.toARGB32())),
-          surface: surface,
-          onSurface: text,
-          onSurfaceVariant: textDim,
-          surfaceContainerLowest: background,
-          surfaceContainerLow: surfaceLow,
-          surfaceContainer: surface,
-          surfaceContainerHigh: surfaceRaised,
-          surfaceContainerHighest: surfaceFloating,
-          outline: controlBorder,
-          error: statusError,
-          onError: Color(OpticalColorMath.onColorArgb(statusError.toARGB32())),
-          inverseSurface: text,
-          onInverseSurface: surface,
+          primary: signal, onPrimary: signalInk,
+          primaryContainer: primaryContainer, onPrimaryContainer: primaryOnContainer,
+          secondary: accent, onSecondary: Color(OpticalColorMath.onColorArgb(accent.toARGB32())),
+          surface: surface, onSurface: text, onSurfaceVariant: textDim,
+          surfaceContainerLowest: background, surfaceContainerLow: surfaceLow,
+          surfaceContainer: surface, surfaceContainerHigh: surfaceRaised,
+          surfaceContainerHighest: surfaceFloating, outline: controlBorder,
+          error: statusError, onError: Color(OpticalColorMath.onColorArgb(statusError.toARGB32())),
+          inverseSurface: text, onInverseSurface: surface,
         ),
       );
 
@@ -175,12 +171,13 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
         showCheckmark: false,
-        backgroundColor: bubble,
+        backgroundColor: surfaceRaised.withValues(alpha: isDark ? 0.55 : 0.80),
         selectedColor: primaryContainer,
-        side: BorderSide(color: rimBorder, width: 0.8),
+        side: BorderSide(color: rimBorder, width: 0.85),
         labelStyle: _type(textDim, 12, FontWeight.w500, 1.2),
         secondaryLabelStyle: _type(primaryOnContainer, 12, FontWeight.w600, 1.2),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
@@ -193,19 +190,21 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
           (states) => states.contains(WidgetState.selected) ? Colors.transparent : rimBorder,
         ),
       ),
+      // 默认 IconButton 收敛为透明幽灵态，避免密码框眼睛/关闭钮/行内操作变成 48dp 实心大块。
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
-          backgroundColor: tonalAction,
-          foregroundColor: tonalInk,
-          disabledBackgroundColor: surfaceLow,
-          shape: roundedActionShape,
-          minimumSize: const Size.square(48),
+          backgroundColor: Colors.transparent,
+          foregroundColor: textDim,
+          disabledForegroundColor: textDim.withValues(alpha: 0.38),
+          shape: const CircleBorder(),
+          minimumSize: const Size.square(36),
+          padding: const EdgeInsets.all(6),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ).copyWith(
           alignment: Alignment.center,
-          backgroundBuilder: opticalRoundedButtonLayer,
           side: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.focused)
-                ? BorderSide(color: focusRing, width: 2)
+                ? BorderSide(color: focusRing, width: 1.8)
                 : BorderSide.none,
           ),
         ),
@@ -236,12 +235,15 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           textStyle: actionLabel,
+          backgroundColor: signal,
+          foregroundColor: signalInk,
           disabledBackgroundColor: surfaceRaised,
+          disabledForegroundColor: textDim.withValues(alpha: 0.45),
           shape: roundedActionShape,
-          minimumSize: const Size(48, 48),
-          tapTargetSize: MaterialTapTargetSize.padded,
+          minimumSize: const Size(64, 42),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           animationDuration: const Duration(milliseconds: 140),
         ).copyWith(backgroundBuilder: opticalRoundedButtonLayer),
       ),
@@ -249,29 +251,31 @@ extension OpticalThemeMaterialExt on OpticalThemeData {
         style: TextButton.styleFrom(
           textStyle: actionLabel,
           foregroundColor: primaryOnSurface,
-          shape: roundedActionShape,
-          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular((buttonRadius - 2).clamp(8.0, 12.0)),
+          ),
+          minimumSize: const Size(44, 36),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           textStyle: actionLabel,
-          foregroundColor: tonalInk,
-          backgroundColor: tonalAction,
+          foregroundColor: text,
+          backgroundColor: surfaceRaised.withValues(alpha: isDark ? 0.58 : 0.84),
           disabledBackgroundColor: surfaceRaised,
           shape: roundedActionShape,
-          minimumSize: const Size(48, 48),
-          tapTargetSize: MaterialTapTargetSize.padded,
+          minimumSize: const Size(64, 42),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ).copyWith(
-          backgroundBuilder: opticalRoundedButtonLayer,
           side: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.focused)
-                ? BorderSide(color: focusRing, width: 2)
-                : BorderSide.none,
+                ? BorderSide(color: focusRing, width: 1.8)
+                : BorderSide(color: rimBorder, width: 0.95),
           ),
         ),
       ),
@@ -346,7 +350,7 @@ Widget opticalActionLayer(
   );
 }
 
-/// 为圆角按钮叠加顶部镜面高光，并在按压且允许折射时挂载透镜效果。
+/// 为圆角按钮叠加克制顶部玻璃高光与细描边，避免泛白塑料感。
 Widget opticalRoundedButtonLayer(
   BuildContext context,
   Set<WidgetState> states,
@@ -361,32 +365,24 @@ Widget opticalRoundedButtonLayer(
       OpticalTheme.plainSurfacesOf(context)) {
     return content;
   }
-  final face = DecoratedBox(
+  final radius = BorderRadius.circular(theme.buttonRadius);
+  return DecoratedBox(
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(theme.cornerRadius),
+      borderRadius: radius,
+      border: Border.all(
+        color: Colors.white.withValues(alpha: theme.isDark ? 0.14 : 0.24),
+        width: 0.85,
+      ),
       gradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Colors.white.withValues(alpha: theme.isDark ? .10 : .16),
+          Colors.white.withValues(alpha: theme.isDark ? 0.08 : 0.12),
           Colors.transparent,
         ],
-        stops: const [0, .69],
+        stops: const [0, 0.38],
       ),
     ),
     child: content,
   );
-  if (states.contains(WidgetState.pressed) &&
-      prism.LiquidGlassScope.of(context) &&
-      !OpticalTheme.motionOff(context)) {
-    return prism.LiquidGlassGroup(
-      child: prism.LiquidGlass(
-        borderRadius: BorderRadius.circular(theme.cornerRadius),
-        style: prism.LiquidGlassStyle.lens(prism.Theme.of(context).colorScheme),
-        pressed: true,
-        child: face,
-      ),
-    );
-  }
-  return face;
 }

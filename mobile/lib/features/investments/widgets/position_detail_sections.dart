@@ -287,17 +287,20 @@ class PositionTxRow extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          OpticalIconAction(
+            icon: LucideIcons.pencil,
             tooltip: '编辑流水',
-            visualDensity: VisualDensity.compact,
+            variant: OpticalIconActionVariant.ghost,
+            size: OpticalIconActionSize.sm,
             onPressed: onEdit,
-            icon: Icon(LucideIcons.pencil, size: 15, color: theme.textDim),
           ),
-          IconButton(
+          const SizedBox(width: 2),
+          OpticalIconAction(
+            icon: LucideIcons.trash2,
             tooltip: '删除流水',
-            visualDensity: VisualDensity.compact,
+            variant: OpticalIconActionVariant.danger,
+            size: OpticalIconActionSize.sm,
             onPressed: onDelete,
-            icon: Icon(LucideIcons.trash2, size: 15, color: theme.finance.danger),
           ),
         ],
       ),

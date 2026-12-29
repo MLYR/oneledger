@@ -124,14 +124,13 @@ class _ExchangeConnectionsScreenState
                   title: '币安交易所连接',
                   subtitle: '只读 API · 现货/理财/合约权益同步',
                   onBack: () => Navigator.of(context).maybePop(),
-                  trailing: FilledButton.icon(
+                  trailing: OpticalButton(
+                    label: '绑定',
+                    icon: LucideIcons.plus,
+                    variant: OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.sm,
+                    pill: true,
                     onPressed: () => _openEditor(),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      minimumSize: const Size(0, 40),
-                    ),
-                    icon: const Icon(LucideIcons.plus, size: 16),
-                    label: const Text('绑定'),
                   ),
                 ),
                 Expanded(

@@ -132,22 +132,30 @@ class _LocalLogsTabState extends ConsumerState<LocalLogsTab> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    FilledButton.icon(
-                      onPressed: _uploading || _entries.isEmpty
-                          ? null
-                          : _uploadToServer,
-                      icon: const Icon(LucideIcons.upload, size: 15),
-                      label: Text(_uploading ? '上传中...' : '上传供 Web 排查'),
+                    OpticalButton(
+                      label: _uploading ? '上传中...' : '上传供 Web 排查',
+                      icon: LucideIcons.upload,
+                      variant: OpticalButtonVariant.primary,
+                      size: OpticalButtonSize.sm,
+                      pill: true,
+                      loading: _uploading,
+                      onPressed: _entries.isEmpty ? null : _uploadToServer,
                     ),
-                    OutlinedButton.icon(
+                    OpticalButton(
+                      label: '复制全文',
+                      icon: LucideIcons.copy,
+                      variant: OpticalButtonVariant.secondary,
+                      size: OpticalButtonSize.sm,
+                      pill: true,
                       onPressed: _entries.isEmpty ? null : _copyAll,
-                      icon: const Icon(LucideIcons.copy, size: 15),
-                      label: const Text('复制全文'),
                     ),
-                    OutlinedButton.icon(
+                    OpticalButton(
+                      label: '清空',
+                      icon: LucideIcons.trash2,
+                      variant: OpticalButtonVariant.danger,
+                      size: OpticalButtonSize.sm,
+                      pill: true,
                       onPressed: _entries.isEmpty ? null : _clearLocal,
-                      icon: const Icon(LucideIcons.trash2, size: 15),
-                      label: const Text('清空'),
                     ),
                   ],
                 ),

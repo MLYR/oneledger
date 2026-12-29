@@ -52,11 +52,12 @@ class LedgerRecurringView extends ConsumerWidget {
                   ),
                 ),
               ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
+              OpticalButton(
+                label: '新增规则',
+                icon: LucideIcons.plus,
+                variant: OpticalButtonVariant.primary,
+                size: OpticalButtonSize.sm,
+                pill: true,
                 onPressed: accounts.isEmpty
                     ? null
                     : () => RecurringEditDialog.show(
@@ -64,8 +65,6 @@ class LedgerRecurringView extends ConsumerWidget {
                           accounts: accounts,
                           categories: categories,
                         ),
-                icon: const Icon(LucideIcons.plus, size: 14),
-                label: const Text('新增规则', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),
@@ -317,35 +316,46 @@ class _RecurringCard extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(
-                amountStr,
-                style: theme.monoStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: isIncome ? theme.finance.income : theme.text,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    amountStr,
+                    maxLines: 1,
+                    style: theme.monoStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isIncome ? theme.finance.income : theme.text,
+                    ),
+                  ),
                 ),
               ),
-              const Spacer(),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
+              const SizedBox(width: 8),
+              OpticalButton(
+                label: '记一笔',
+                icon: LucideIcons.plusCircle,
+                variant: OpticalButtonVariant.tonal,
+                size: OpticalButtonSize.xs,
+                pill: true,
                 onPressed: onQuickEntry,
-                icon: const Icon(LucideIcons.plusCircle, size: 14),
-                label: const Text('记一笔', style: TextStyle(fontSize: 12)),
               ),
-              IconButton(
+              const SizedBox(width: 4),
+              OpticalIconAction(
+                icon: LucideIcons.pencil,
                 tooltip: '编辑规则',
-                visualDensity: VisualDensity.compact,
+                variant: OpticalIconActionVariant.ghost,
+                size: OpticalIconActionSize.sm,
+                iconColor: dimInk,
                 onPressed: onEdit,
-                icon: Icon(LucideIcons.pencil, size: 15, color: dimInk),
               ),
-              IconButton(
+              const SizedBox(width: 2),
+              OpticalIconAction(
+                icon: LucideIcons.trash2,
                 tooltip: '删除规则',
-                visualDensity: VisualDensity.compact,
+                variant: OpticalIconActionVariant.danger,
+                size: OpticalIconActionSize.sm,
                 onPressed: onDelete,
-                icon: Icon(LucideIcons.trash2, size: 15, color: dimInk),
               ),
             ],
           ),

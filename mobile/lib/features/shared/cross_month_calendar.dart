@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/buttons/optical_button.dart';
 import '../../ui/motion/motion_tokens.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
@@ -130,11 +131,12 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _NavButton(
+            OpticalIconAction(
               icon: LucideIcons.chevronLeft,
               tooltip: '上个月',
-              enabled: canPrev,
-              onTap: () => _triggerShift(-1),
+              variant: OpticalIconActionVariant.surface,
+              size: OpticalIconActionSize.md,
+              onPressed: canPrev ? () => _triggerShift(-1) : null,
             ),
             AnimatedSwitcher(
               duration: OpticalMotion.resolveAxisIn(context),
@@ -162,11 +164,12 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
                 ),
               ),
             ),
-            _NavButton(
+            OpticalIconAction(
               icon: LucideIcons.chevronRight,
               tooltip: '下个月',
-              enabled: canNext,
-              onTap: () => _triggerShift(1),
+              variant: OpticalIconActionVariant.surface,
+              size: OpticalIconActionSize.md,
+              onPressed: canNext ? () => _triggerShift(1) : null,
             ),
           ],
         ),
@@ -330,62 +333,6 @@ class _CrossMonthCalendarState extends State<CrossMonthCalendar> {
       onTap: isFuture || widget.onSelectDate == null
           ? null
           : () => widget.onSelectDate!(date, isOtherMonth),
-    );
-  }
-}
-
-class _NavButton extends StatelessWidget {
-  const _NavButton({
-    required this.icon,
-    required this.tooltip,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: tooltip,
-        child: Opacity(
-          opacity: enabled ? 1.0 : 0.35,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: enabled ? onTap : null,
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Center(
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: theme.surfaceRaised.withValues(
-                        alpha: theme.isDark ? 0.58 : 0.78,
-                      ),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: theme.rimBorder, width: 0.8),
-                    ),
-                    child: Icon(icon, size: 17, color: theme.text),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -1,6 +1,5 @@
 // 光学玻璃底部时间范围选择抽屉：支持「按周 / 按月 / 按年 / 自定义」及一键「全部历史」。
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/core/optical_surface.dart';
@@ -100,9 +99,15 @@ class _StatsDateRangeSheetState extends State<_StatsDateRangeSheet> {
                     ),
                   ),
                   const Spacer(),
-                  _AllHistoryChip(
-                    selected: widget.current.isAll,
-                    onTap: () => _pick(
+                  OpticalButton(
+                    key: const ValueKey('range_all_history_btn'),
+                    label: '全部历史',
+                    variant: widget.current.isAll
+                        ? OpticalButtonVariant.primary
+                        : OpticalButtonVariant.tonal,
+                    size: OpticalButtonSize.xs,
+                    pill: true,
+                    onPressed: () => _pick(
                       widget.current.withPreset(
                         DateRangePreset.all,
                         now: widget.lastDate,
@@ -110,11 +115,8 @@ class _StatsDateRangeSheetState extends State<_StatsDateRangeSheet> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  IconButton(
-                    tooltip: '关闭',
-                    visualDensity: VisualDensity.compact,
+                  OpticalIconAction.close(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(LucideIcons.x, size: 18, color: theme.textDim),
                   ),
                 ],
               ),
@@ -163,45 +165,6 @@ class _StatsDateRangeSheetState extends State<_StatsDateRangeSheet> {
                 },
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AllHistoryChip extends StatelessWidget {
-  const _AllHistoryChip({required this.selected, required this.onTap});
-
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = OpticalTheme.of(context);
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: const ValueKey('range_all_history_btn'),
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: selected ? theme.primary : theme.primaryContainer,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: theme.primary.withValues(alpha: 0.4),
-              width: 0.8,
-            ),
-          ),
-          child: Text(
-            '全部历史',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: selected ? theme.onPrimary : theme.primaryOnContainer,
-            ),
           ),
         ),
       ),

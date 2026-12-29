@@ -1,6 +1,5 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
@@ -200,19 +199,21 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
             children: [
               Row(
                 children: [
-                  Text(
-                    _isEdit ? '编辑投资流水' : (widget.position?.name ?? '新增持仓流水'),
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
+                  Expanded(
+                    child: Text(
+                      _isEdit ? '编辑投资流水' : (widget.position?.name ?? '新增持仓流水'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: theme.text,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: '关闭',
+                  const SizedBox(width: 8),
+                  OpticalIconAction.close(
                     onPressed: () => Navigator.of(context).pop(false),
-                    icon: Icon(LucideIcons.x, size: 19, color: theme.textDim),
                   ),
                 ],
               ),
@@ -356,15 +357,13 @@ class _HoldingTradeSheetState extends ConsumerState<_HoldingTradeSheet> {
                   ),
               ],
               const SizedBox(height: 14),
-              FilledButton(
-                onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(_isEdit ? '保存修改' : '确认录入'),
+              OpticalButton(
+                label: _isEdit ? '保存修改' : '确认录入',
+                variant: OpticalButtonVariant.primary,
+                size: OpticalButtonSize.lg,
+                expand: true,
+                loading: _saving,
+                onPressed: _submit,
               ),
             ],
           ),

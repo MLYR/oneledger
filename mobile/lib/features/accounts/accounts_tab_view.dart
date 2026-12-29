@@ -174,10 +174,14 @@ class AccountsTabView extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  IconButton(
+                  const SizedBox(width: 6),
+                  OpticalIconAction(
+                    icon: LucideIcons.plus,
                     tooltip: '新建账户',
+                    variant: OpticalIconActionVariant.tonal,
+                    size: OpticalIconActionSize.md,
+                    circular: true,
                     onPressed: () => showAccountFormSheet(context),
-                    icon: const Icon(LucideIcons.plus, size: 19),
                   ),
                 ],
               ),
@@ -196,15 +200,18 @@ class AccountsTabView extends ConsumerWidget {
                   ),
                   const Spacer(),
                   // 少于 2 个账户时禁用资金划转入口。
-                  TextButton.icon(
+                  OpticalButton(
+                    label: '资金划转',
+                    icon: LucideIcons.arrowLeftRight,
+                    variant: OpticalButtonVariant.tonal,
+                    size: OpticalButtonSize.xs,
+                    pill: true,
                     onPressed: summary.items.length < 2
                         ? null
                         : () => showAccountTransferSheet(
                               context,
                               accounts: summary.items,
                             ),
-                    icon: const Icon(LucideIcons.arrowLeftRight, size: 14),
-                    label: const Text('资金划转'),
                   ),
                 ],
               ),

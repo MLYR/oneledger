@@ -123,36 +123,39 @@ class ExchangeConnectionCard extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             children: [
-              TextButton.icon(
+              OpticalButton(
+                label: '测试',
+                icon: LucideIcons.shieldCheck,
+                variant: OpticalButtonVariant.secondary,
+                size: OpticalButtonSize.xs,
+                pill: true,
                 onPressed: busy ? null : onTest,
-                icon: const Icon(LucideIcons.shieldCheck, size: 15),
-                label: const Text('测试'),
               ),
-              TextButton.icon(
-                onPressed: busy ? null : onSync,
-                icon: busy
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(LucideIcons.refreshCw, size: 15),
-                label: const Text('立即同步'),
+              const SizedBox(width: 6),
+              OpticalButton(
+                label: '立即同步',
+                icon: LucideIcons.refreshCw,
+                variant: OpticalButtonVariant.tonal,
+                size: OpticalButtonSize.xs,
+                pill: true,
+                loading: busy,
+                onPressed: onSync,
               ),
               const Spacer(),
-              IconButton(
+              OpticalIconAction(
+                icon: LucideIcons.slidersHorizontal,
                 tooltip: '编辑连接',
+                variant: OpticalIconActionVariant.ghost,
+                size: OpticalIconActionSize.sm,
                 onPressed: busy ? null : onEdit,
-                icon: const Icon(LucideIcons.slidersHorizontal, size: 17),
               ),
-              IconButton(
+              const SizedBox(width: 2),
+              OpticalIconAction(
+                icon: LucideIcons.trash2,
                 tooltip: '删除连接',
+                variant: OpticalIconActionVariant.danger,
+                size: OpticalIconActionSize.sm,
                 onPressed: busy ? null : onDelete,
-                icon: Icon(
-                  LucideIcons.trash2,
-                  size: 17,
-                  color: theme.finance.danger,
-                ),
               ),
             ],
           ),

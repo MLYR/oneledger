@@ -1,6 +1,5 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
@@ -192,21 +191,15 @@ class _PermissionRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        prism.TextButton(
+        OpticalButton(
+          label: !supported ? '不支持' : (enabled ? '已开启' : '去开启'),
+          variant: enabled
+              ? OpticalButtonVariant.secondary
+              : OpticalButtonVariant.tonal,
+          size: OpticalButtonSize.xs,
+          pill: true,
+          accentColor: enabled ? theme.finance.success : null,
           onPressed: supported ? onTap : null,
-          style: prism.ButtonStyle.from(
-            foregroundColor: enabled ? theme.finance.success : theme.primary,
-            minimumSize: const Size(56, 38),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          ),
-          child: Text(
-            !supported
-                ? '不支持'
-                : enabled
-                    ? '已开启'
-                    : '去开启',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-          ),
         ),
       ],
     );

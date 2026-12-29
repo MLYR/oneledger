@@ -109,12 +109,12 @@ class OpticalCircleButton extends StatelessWidget {
         onPressed: onPressed,
         style: prism.ButtonStyle.from(
           padding: EdgeInsets.zero,
-          fixedSize: const Size.square(44),
-          minimumSize: const Size.square(44),
+          fixedSize: const Size.square(40),
+          minimumSize: const Size.square(40),
           backgroundColor: Colors.transparent,
           foregroundColor: active ? theme.activeInk : theme.text,
         ),
-        icon: Icon(icon, size: 20),
+        icon: Icon(icon, size: 18),
       ),
     );
   }

@@ -2,6 +2,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/buttons/optical_button.dart';
 import '../../ui/surfaces/optical_surface_card.dart';
 import '../../ui/theme/optical_theme.dart';
 import 'date_range_state.dart';
@@ -212,13 +213,15 @@ class _StatsCustomDateRangeTabState extends State<StatsCustomDateRangeTab> {
           ],
         ),
         const SizedBox(height: 12),
-        FilledButton(
+        OpticalButton(
           key: const ValueKey('custom_range_confirm_btn'),
+          label: '确定区间',
+          variant: OpticalButtonVariant.primary,
+          size: OpticalButtonSize.lg,
+          expand: true,
           onPressed: () {
-            HapticFeedback.lightImpact();
             widget.onConfirm(DateRangeFilter.forCurrentMonth(today).withCustom(_start, _end));
           },
-          child: const Text('确定区间'),
         ),
       ],
     );

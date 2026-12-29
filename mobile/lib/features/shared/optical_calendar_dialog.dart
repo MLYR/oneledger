@@ -193,23 +193,23 @@ class _OpticalCalendarDialogState extends State<_OpticalCalendarDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _navBtn(
-                    theme,
+                  OpticalIconAction(
                     icon: LucideIcons.chevronLeft,
-                    enabled: _canShift(-1),
                     tooltip: '上个月',
-                    onTap: () => _shiftMonth(-1),
+                    variant: OpticalIconActionVariant.surface,
+                    size: OpticalIconActionSize.md,
+                    onPressed: _canShift(-1) ? () => _shiftMonth(-1) : null,
                   ),
                   Text(
                     '$_year年$_month月',
                     style: theme.monoStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
-                  _navBtn(
-                    theme,
+                  OpticalIconAction(
                     icon: LucideIcons.chevronRight,
-                    enabled: _canShift(1),
                     tooltip: '下个月',
-                    onTap: () => _shiftMonth(1),
+                    variant: OpticalIconActionVariant.surface,
+                    size: OpticalIconActionSize.md,
+                    onPressed: _canShift(1) ? () => _shiftMonth(1) : null,
                   ),
                 ],
               ),
@@ -268,14 +268,18 @@ class _OpticalCalendarDialogState extends State<_OpticalCalendarDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(
-                    style: TextButton.styleFrom(minimumSize: const Size(64, 44)),
+                  OpticalButton(
+                    label: '取消',
+                    variant: OpticalButtonVariant.ghost,
+                    size: OpticalButtonSize.md,
+                    muted: true,
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size(84, 44)),
+                  OpticalButton(
+                    label: widget.isRange ? '应用' : '确定',
+                    variant: OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.md,
                     onPressed: _start == null
                         ? null
                         : () {
@@ -283,7 +287,6 @@ class _OpticalCalendarDialogState extends State<_OpticalCalendarDialog> {
                             final e = widget.isRange ? (_end ?? s) : s;
                             Navigator.of(context).pop(DateTimeRange(start: s, end: e));
                           },
-                    child: Text(widget.isRange ? '应用' : '确定'),
                   ),
                 ],
               ),
@@ -377,22 +380,4 @@ class _OpticalCalendarDialogState extends State<_OpticalCalendarDialog> {
       ),
     );
   }
-  Widget _navBtn(
-    OpticalThemeData theme, {
-    required IconData icon,
-    required bool enabled,
-    required String tooltip,
-    required VoidCallback onTap,
-  }) =>
-      Tooltip(
-        message: tooltip,
-        child: Opacity(
-          opacity: enabled ? 1.0 : 0.3,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: enabled ? onTap : null,
-            child: SizedBox(width: 40, height: 40, child: Icon(icon, size: 18, color: theme.text)),
-          ),
-        ),
-      );
 }

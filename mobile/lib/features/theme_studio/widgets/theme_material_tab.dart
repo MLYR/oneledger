@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../../ui/buttons/optical_button.dart';
 import '../../../ui/glass/traveling_glass_tabs.dart';
 import '../../../ui/surfaces/optical_surface_card.dart';
 import '../../../ui/theme/optical_tokens.dart';
@@ -178,28 +179,26 @@ class ThemeMaterialTab extends StatelessWidget {
           child: OpticalSurfaceCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Wrap(
-              spacing: 12,
-              runSpacing: 4,
+              spacing: 10,
+              runSpacing: 8,
               children: [
-                prism.TextButton.icon(
+                OpticalButton(
                   key: const ValueKey('theme_studio_import_btn'),
+                  label: '导入主题',
+                  icon: LucideIcons.download,
+                  variant: OpticalButtonVariant.secondary,
+                  size: OpticalButtonSize.sm,
+                  pill: true,
                   onPressed: onImportJson,
-                  style: prism.ButtonStyle.from(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: theme.primaryOnSurface,
-                  ),
-                  icon: const Icon(LucideIcons.download, size: 16),
-                  label: const Text('导入主题'),
                 ),
-                prism.TextButton.icon(
+                OpticalButton(
                   key: const ValueKey('theme_studio_export_btn'),
+                  label: '导出主题',
+                  icon: LucideIcons.upload,
+                  variant: OpticalButtonVariant.secondary,
+                  size: OpticalButtonSize.sm,
+                  pill: true,
                   onPressed: onExportJson,
-                  style: prism.ButtonStyle.from(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: theme.primaryOnSurface,
-                  ),
-                  icon: const Icon(LucideIcons.upload, size: 16),
-                  label: const Text('导出主题'),
                 ),
               ],
             ),

@@ -1,6 +1,5 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
@@ -224,10 +223,8 @@ class _ExchangeConnectionDialogState
                           ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: '关闭',
+                  OpticalIconAction.close(
                     onPressed: busy ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(LucideIcons.x, size: 18),
                   ),
                 ],
               ),
@@ -357,14 +354,20 @@ class _ExchangeConnectionDialogState
               const SizedBox(height: 8),
               Row(
                 children: [
-                  OutlinedButton(
+                  OpticalButton(
+                    label: _testing ? '测试中...' : '先测试连接',
+                    variant: OpticalButtonVariant.secondary,
+                    size: OpticalButtonSize.md,
+                    loading: _testing,
                     onPressed: busy ? null : _handleTest,
-                    child: Text(_testing ? '测试中...' : '先测试连接'),
                   ),
                   const Spacer(),
-                  FilledButton(
+                  OpticalButton(
+                    label: _saving ? '保存中...' : (_isEditing ? '保存配置' : '绑定并同步'),
+                    variant: OpticalButtonVariant.primary,
+                    size: OpticalButtonSize.md,
+                    loading: _saving,
                     onPressed: busy ? null : _handleSave,
-                    child: Text(_saving ? '保存中...' : (_isEditing ? '保存配置' : '绑定并同步')),
                   ),
                 ],
               ),

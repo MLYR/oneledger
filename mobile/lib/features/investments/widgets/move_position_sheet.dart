@@ -53,13 +53,25 @@ class _MoveAccountSheetState extends ConsumerState<_MoveAccountSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '迁移「${widget.position.name}」',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: theme.text,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '迁移「${widget.position.name}」',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OpticalIconAction.close(
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             if (_error != null)
@@ -87,8 +99,13 @@ class _MoveAccountSheetState extends ConsumerState<_MoveAccountSheet> {
                 onChanged: (v) => setState(() => _moveCash = v),
               ),
               const SizedBox(height: 10),
-              FilledButton(
-                onPressed: _saving || _targetId == null
+              OpticalButton(
+                label: '确认迁移',
+                variant: OpticalButtonVariant.primary,
+                size: OpticalButtonSize.lg,
+                expand: true,
+                loading: _saving,
+                onPressed: _targetId == null
                     ? null
                     : () async {
                         setState(() => _saving = true);
@@ -109,7 +126,6 @@ class _MoveAccountSheetState extends ConsumerState<_MoveAccountSheet> {
                           if (mounted) setState(() => _saving = false);
                         }
                       },
-                child: const Text('确认迁移'),
               ),
             ],
           ],
