@@ -4,7 +4,7 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -17,7 +17,6 @@ from app.db.models.investment import Asset, QdiiValuationConfig
 from app.db.models.market import AssetPriceDaily
 from app.schemas.investments import QuoteCacheStatus
 from app.schemas.settings import MarketRefreshMode
-from app.services.analytics import prev_cn_weekday
 from app.services.market.base import (
     NEW_YORK_TZ,
     SHANGHAI_TZ,
@@ -28,7 +27,10 @@ from app.services.market.base import (
 )
 from app.services.market.cn_fund import EastMoneyFundNavProvider
 from app.services.market.fx import FxRateData, FxService
-from app.services.market.history_backfill import trigger_snapshot_recalc_for_bars
+from app.services.market.history_backfill import (
+    expected_latest_qdii_nav_date,
+    trigger_snapshot_recalc_for_bars,
+)
 from app.services.market.qdii_valuation import QdiiValuationService
 from app.services.market.quote_cache import (
     is_quote_stale_for_display,
@@ -420,16 +422,6 @@ async def refresh_portfolio_quotes_budgeted(
         market_refresh_mode=user_refresh_mode,
         refresh_timed_out=timed_out,
     )
-
-
-def expected_latest_qdii_nav_date(now_utc: datetime) -> date:
-    """计算当前时刻 CN_QDII 理论上已应公布的最新官方净值交易日。"""
-    today_sh = now_utc.astimezone(SHANGHAI_TZ).date()
-    if today_sh.weekday() < 5:
-        return prev_cn_weekday(today_sh)
-    # 周末时周五净值须待下周一公布，因此最新已结算官方净值为周四
-    friday = today_sh - timedelta(days=today_sh.weekday() - 4)
-    return prev_cn_weekday(friday)
 
 
 async def _refresh_lagging_qdii_official_navs(

@@ -597,3 +597,186 @@ async def test_expected_latest_qdii_nav_date_and_lagging_refresh(
     assert db.flushed is True
     assert invalidated == ["012922"]
     assert recalc_calls == [{date(2026, 12, 18)}]
+
+
+def test_expected_latest_fund_nav_date_for_cn_fund_and_qdii() -> None:
+    from app.services.market.history_backfill import expected_latest_fund_nav_date
+
+    # 周三晚 20:30 CST：CN_FUND 预期当日，CN_QDII 预期前一日（T+1 公布）
+    wed_utc = datetime(2026, 12, 30, 12, 30, tzinfo=UTC)
+    assert expected_latest_fund_nav_date("CN_FUND", wed_utc) == date(2026, 12, 30)
+    assert expected_latest_fund_nav_date("CN_QDII", wed_utc) == date(2026, 12, 29)
+    # 周六上午 10:00 CST：CN_FUND 预期周五，CN_QDII 预期周四
+    sat_utc = datetime(2026, 12, 19, 2, 0, tzinfo=UTC)
+    assert expected_latest_fund_nav_date("CN_FUND", sat_utc) == date(2026, 12, 18)
+    assert expected_latest_fund_nav_date("CN_QDII", sat_utc) == date(2026, 12, 17)
+
+
+@pytest.mark.asyncio
+async def test_find_lagging_fund_assets_skips_settled() -> None:
+    from app.services.market.history_backfill import find_lagging_fund_assets
+
+    wed_utc = datetime(2026, 12, 30, 12, 30, tzinfo=UTC)
+    qdii_ok = Asset(
+        id=uuid.uuid4(), asset_class="CN_QDII", symbol="012922", name="QDII已出", currency="CNY"
+    )
+    qdii_lag = Asset(
+        id=uuid.uuid4(), asset_class="CN_QDII", symbol="021842", name="QDII滞后", currency="CNY"
+    )
+    fund_ok = Asset(
+        id=uuid.uuid4(), asset_class="CN_FUND", symbol="110011", name="公募已出", currency="CNY"
+    )
+    fund_lag = Asset(
+        id=uuid.uuid4(), asset_class="CN_FUND", symbol="000001", name="公募滞后", currency="CNY"
+    )
+
+    class _FakeDb:
+        def __init__(self) -> None:
+            self.step = 0
+
+        async def execute(self, _stmt: Any) -> Any:
+            self.step += 1
+            if self.step == 1:
+                return _FakeScalarResult([qdii_ok, qdii_lag, fund_ok, fund_lag])
+
+            class _PairResult:
+                def all(self) -> list[tuple[uuid.UUID, date]]:
+                    return [
+                        (qdii_ok.id, date(2026, 12, 29)),
+                        (qdii_lag.id, date(2026, 12, 28)),
+                        (fund_ok.id, date(2026, 12, 30)),
+                        (fund_lag.id, date(2026, 12, 29)),
+                    ]
+
+            return _PairResult()
+
+    lagging = await find_lagging_fund_assets(_FakeDb(), now_utc=wed_utc)  # type: ignore[arg-type]
+    assert {a.symbol for a in lagging} == {"021842", "000001"}
+
+
+@pytest.mark.asyncio
+async def test_fund_nav_evening_poll_skips_when_all_settled_or_breaker_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import asynccontextmanager
+
+    from app.jobs import scheduler as sched_mod
+    from app.services.market.history_backfill import MultiMarketBackfillSummary
+
+    class _NoopDb:
+        async def commit(self) -> None:
+            pass
+
+    @asynccontextmanager
+    async def _fake_session() -> Any:
+        yield _NoopDb()
+
+    monkeypatch.setattr(sched_mod, "AsyncSessionLocal", _fake_session)
+
+    async def _not_manual(_db: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(sched_mod, "is_global_manual_only", _not_manual)
+
+    tracked: list[tuple[str, str, dict[str, Any]]] = []
+
+    async def _capture_job(job_id: str, runner: Any, **_kwargs: Any) -> None:
+        status, msg, ctx = await runner()
+        tracked.append((job_id, status, ctx))
+
+    # scheduler.py 以别名 _run_tracked_job 导入
+    monkeypatch.setattr(sched_mod, "_run_tracked_job", _capture_job)
+
+    backfill_calls: list[dict[str, Any]] = []
+
+    async def _fake_backfill(_db: Any, **kwargs: Any) -> MultiMarketBackfillSummary:
+        backfill_calls.append(kwargs)
+        return MultiMarketBackfillSummary(
+            assets_scanned=len(kwargs.get("asset_ids") or []),
+            bars_upserted=5,
+            estimated_overwritten=0,
+            prices_corrected=0,
+            affected_dates={date(2026, 12, 29)},
+        )
+
+    monkeypatch.setattr(sched_mod, "backfill_all_active_asset_bars", _fake_backfill)
+
+    class _StubBreaker:
+        def __init__(self, opened: bool) -> None:
+            self._opened = opened
+
+        def is_open(self) -> bool:
+            return self._opened
+
+    class _StubAgg:
+        def __init__(self, opened: bool) -> None:
+            self.network_breaker = _StubBreaker(opened)
+
+    # 1) 熔断开启：跳过且零调用 backfill
+    monkeypatch.setattr(sched_mod, "get_quote_aggregator", lambda: _StubAgg(True))
+    await sched_mod._run_fund_nav_evening_poll_job()
+    assert backfill_calls == []
+    assert tracked[-1][1] == "skipped"
+
+    # 2) 全部基金已结算：跳过且零调用 backfill
+    monkeypatch.setattr(sched_mod, "get_quote_aggregator", lambda: _StubAgg(False))
+
+    async def _no_lagging(_db: Any) -> list[Asset]:
+        return []
+
+    monkeypatch.setattr(sched_mod, "find_lagging_fund_assets", _no_lagging)
+    await sched_mod._run_fund_nav_evening_poll_job()
+    assert backfill_calls == []
+    assert tracked[-1][1] == "skipped"
+
+    # 3) 仅存在 1 只滞后基金：仅扫描该标的并触发缓存刷新
+    lag_asset = Asset(
+        id=uuid.uuid4(), asset_class="CN_QDII", symbol="021842", name="国富", currency="CNY"
+    )
+
+    async def _one_lagging(_db: Any) -> list[Asset]:
+        return [lag_asset]
+
+    async def _fake_recalc(_db: Any, *, affected_dates: set[date]) -> int:
+        assert affected_dates == {date(2026, 12, 29)}
+        return 1
+
+    refreshed: list[list[str]] = []
+
+    async def _fake_refresh(_db: Any, assets: Sequence[Asset]) -> None:
+        refreshed.append([a.symbol for a in assets])
+
+    monkeypatch.setattr(sched_mod, "find_lagging_fund_assets", _one_lagging)
+    monkeypatch.setattr(sched_mod, "trigger_snapshot_recalc_for_bars", _fake_recalc)
+    monkeypatch.setattr(sched_mod, "_refresh_fund_caches_after_backfill", _fake_refresh)
+
+    await sched_mod._run_fund_nav_evening_poll_job()
+    assert len(backfill_calls) == 1
+    assert backfill_calls[0]["asset_ids"] == [lag_asset.id]
+    assert backfill_calls[0]["max_concurrency"] == 2
+    assert backfill_calls[0]["request_gap_sec"] == 0.35
+    assert refreshed == [["021842"]]
+    assert tracked[-1][1] == "success"
+
+
+@pytest.mark.asyncio
+async def test_scheduler_registers_balanced_nav_backfill_and_evening_poll() -> None:
+    from app.jobs import scheduler as sched_mod
+
+    try:
+        sched_mod.start_scheduler()
+        job_ids = {j.id for j in sched_mod.scheduler.get_jobs()}
+        assert "official_nav_backfill_0930" in job_ids
+        assert "official_nav_backfill_1530" in job_ids
+        assert "official_nav_backfill_2330" in job_ids
+        assert "fund_nav_evening_poll" in job_ids
+        for removed in ("1800", "1930", "2030", "2100", "2200"):
+            assert f"official_nav_backfill_{removed}" not in job_ids
+        poll_job = sched_mod.scheduler.get_job("fund_nav_evening_poll")
+        assert poll_job is not None
+        trigger_str = str(poll_job.trigger)
+        assert "18-22" in trigger_str
+        assert "0,30" in trigger_str
+    finally:
+        sched_mod.scheduler.remove_all_jobs()
+        sched_mod.stop_scheduler()
