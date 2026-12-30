@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/core_providers.dart';
+import '../accounts/account_providers.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
 import '../shared/date_range_state.dart';
@@ -293,6 +294,11 @@ Future<void> refreshOverviewAll(
       ref.read(expenseStatsProvider.notifier).refresh(),
     ]);
     ref.invalidate(expenseTransactionsProvider);
+    ref.invalidate(categoriesTreeProvider);
+    ref.invalidate(accountsListProvider);
+    if (forceRefresh) {
+      ref.invalidate(accountsSummaryProvider);
+    }
   } finally {
     if (ref.context.mounted) {
       ref.read(overviewRefreshingProvider.notifier).state = false;

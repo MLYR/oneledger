@@ -90,3 +90,33 @@ void invalidateAfterLedgerMutationRef(Ref ref) {
   ref.invalidate(pendingOutboxCountProvider);
   ref.read(ledgerExternalMutationHookProvider)?.call();
 }
+
+/// 静默保鲜分类树与活跃账户列表（Riverpod 保留旧值渲染，零闪屏）。
+void refreshCatalogProviders(WidgetRef ref) {
+  ref.invalidate(categoriesTreeProvider);
+  ref.invalidate(accountsListProvider);
+}
+
+/// 刷新账本目录（分类/账户）与账单相关缓存；[wait] 为真时用于下拉刷新等待远端完成。
+Future<void> refreshLedgerCatalogAndBook(
+  WidgetRef ref, {
+  bool wait = false,
+}) async {
+  ref.invalidate(categoriesTreeProvider);
+  ref.invalidate(accountsListProvider);
+  ref.invalidate(ledgerTransactionsProvider);
+  ref.invalidate(ledgerBudgetsProvider);
+  ref.invalidate(ledgerRecurringProvider);
+  if (!wait) return;
+  await Future.wait<void>([
+    ref
+        .read(categoriesTreeProvider.future)
+        .then<void>((_) {}, onError: (Object _) {}),
+    ref
+        .read(accountsListProvider.future)
+        .then<void>((_) {}, onError: (Object _) {}),
+    ref
+        .read(ledgerTransactionsProvider.future)
+        .then<void>((_) {}, onError: (Object _) {}),
+  ]);
+}

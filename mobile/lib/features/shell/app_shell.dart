@@ -33,9 +33,15 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
+  // 切回前台与打开记一笔的静默保鲜防抖间隔，避免短时重复触发多余请求。
+  static const _kForegroundSyncThrottle = Duration(seconds: 5);
+  static const _kQuickEntrySyncThrottle = Duration(seconds: 3);
+
   StateController<OpenQuickEntryCallback?>? _quickEntryCtrl;
   StateController<ShellGoBranchCallback?>? _goBranchCtrl;
   StateController<VoidCallback?>? _mutationHookCtrl;
+  DateTime? _lastForegroundSyncAt;
+  DateTime? _lastQuickEntrySyncAt;
 
   @override
   void initState() {
@@ -60,6 +66,15 @@ class _AppShellState extends ConsumerState<AppShell>
       unawaited(
         ref.read(autoBookkeepingControllerProvider.notifier).syncOnAppResumed(),
       );
+      final now = DateTime.now();
+      final last = _lastForegroundSyncAt;
+      if (last == null || now.difference(last) >= _kForegroundSyncThrottle) {
+        _lastForegroundSyncAt = now;
+        // 切回前台静默刷新分类、账户、账单与总览（forceRefresh=false，不阻塞外网行情）。
+        unawaited(refreshLedgerCatalogAndBook(ref));
+        ref.invalidate(accountsSummaryProvider);
+        unawaited(refreshOverviewAll(ref));
+      }
     }
   }
 
@@ -101,6 +116,13 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _openQuickEntry(QuickEntryPrefill? prefill) {
     if (!mounted) return;
+    final now = DateTime.now();
+    final last = _lastQuickEntrySyncAt;
+    if (last == null || now.difference(last) >= _kQuickEntrySyncThrottle) {
+      _lastQuickEntrySyncAt = now;
+      // 保留旧缓存立即弹出抽屉，同时静默保鲜分类与账户目录。
+      refreshCatalogProviders(ref);
+    }
     showOpticalBottomSheet<void>(
       context: context,
       builder: (_) => QuickEntrySheet(prefill: prefill),

@@ -10,6 +10,7 @@ import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
 import '../investments/investment_providers.dart';
+import '../ledger/ledger_providers.dart';
 import '../overview/overview_providers.dart';
 import '../shared/optical_state_widgets.dart';
 import '../shell/shell_state.dart';
@@ -54,6 +55,7 @@ class AccountsTabView extends ConsumerWidget {
 
   Future<void> _onRefresh(WidgetRef ref) async {
     ref.invalidate(accountsSummaryProvider);
+    ref.invalidate(accountsListProvider);
     await ref.read(accountsSummaryProvider.future).catchError(
           (_) => throw const ApiException(message: '刷新失败'),
         );

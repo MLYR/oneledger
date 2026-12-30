@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/core/optical_surface.dart';
+import '../../ui/theme/optical_theme.dart';
 import '../accounts/accounts_tab_view.dart';
+import '../auto_bookkeeping/auto_bookkeeping_controller.dart';
 import '../investments/investments_tab_view.dart';
 import '../ledger/ledger_book_view.dart';
+import '../ledger/ledger_providers.dart';
 import 'shell_state.dart';
 
 export '../overview/overview_tab.dart' show OverviewTab;
@@ -38,12 +43,24 @@ class LedgerInvestTab extends ConsumerWidget {
             index: primaryTab,
             alignment: Alignment.center,
             child: primaryTab == 0
-                ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
+                ? RefreshIndicator(
+                    color: OpticalTheme.of(context).primary,
+                    backgroundColor: OpticalTheme.of(context).surface,
+                    onRefresh: () async {
+                      await refreshLedgerCatalogAndBook(ref, wait: true);
+                      unawaited(
+                        ref
+                            .read(autoBookkeepingControllerProvider.notifier)
+                            .syncOnAppResumed(),
+                      );
+                    },
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 116),
+                      children: const [LedgerBookView()],
                     ),
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 116),
-                    children: const [LedgerBookView()],
                   )
                 : const InvestmentsTabView(),
           ),
