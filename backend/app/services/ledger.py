@@ -25,6 +25,50 @@ DEFAULT_CATEGORIES: list[tuple[str, str, str, list[str]]] = [
     ("income", "其他收入", "coins", ["报销退款", "礼金红包"]),
 ]
 
+# 二级分类专属方向 C 图标映射（覆盖全部默认二级与实库常见自定义细分项）。
+DEFAULT_CHILD_CATEGORY_ICONS: dict[str, str] = {
+    "早餐": "breakfast",
+    "正餐": "dining",
+    "吃饭": "dining",
+    "咖啡饮品": "coffee",
+    "饮品": "coffee",
+    "买菜生鲜": "groceries",
+    "水果": "fruit",
+    "聚餐": "feast",
+    "公交地铁": "bus",
+    "打车": "car",
+    "加油停车": "fuel",
+    "机票火车": "plane",
+    "日用百货": "daily",
+    "服饰鞋包": "shirt",
+    "数码家电": "smartphone",
+    "烟": "smoke",
+    "零食": "snack",
+    "房租房贷": "rent",
+    "水电燃气": "utilities",
+    "宽带话费": "telecom",
+    "理发": "haircut",
+    "影音会员": "media",
+    "旅游度假": "travel",
+    "聚会运动": "sport",
+    "游戏": "esports",
+    "门诊药品": "medicine",
+    "体检保险": "insurance",
+    "书籍课程": "course",
+    "软件订阅": "software",
+    "红包礼金": "red-packet",
+    "请客送礼": "treat",
+    "基本工资": "salary",
+    "绩效奖金": "bonus",
+    "外包咨询": "freelance",
+    "内容创作": "creator",
+    "股票分红": "dividend",
+    "基金派息": "fund-yield",
+    "利息收入": "interest",
+    "报销退款": "refund",
+    "礼金红包": "red-packet",
+}
+
 
 def compute_balance_deltas(
     tx_type: str,
@@ -65,7 +109,7 @@ async def seed_default_categories(db: AsyncSession, user_id: uuid.UUID) -> None:
                     parent_id=parent.id,
                     name=child_name,
                     flow_type=flow_type,
-                    icon=icon,
+                    icon=DEFAULT_CHILD_CATEGORY_ICONS.get(child_name, icon),
                     sort_order=child_idx,
                 )
             )
@@ -108,7 +152,7 @@ async def seed_missing_default_categories(db: AsyncSession, user_id: uuid.UUID) 
                     parent_id=parent.id,
                     name=child_name,
                     flow_type=flow_type,
-                    icon=icon,
+                    icon=DEFAULT_CHILD_CATEGORY_ICONS.get(child_name, icon),
                     sort_order=child_idx,
                 )
             )

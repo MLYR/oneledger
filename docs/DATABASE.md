@@ -8,6 +8,7 @@
 >
 > 备注落库约定：
 > - 迁移脚本 `0005_chinese_table_and_column_comments.py`（Revision ID：`0005_chinese_comments`，限长 `<= 32` 字符以适配 `alembic_version.version_num`）为前 **20 张核心表**与 **262 个物理列**写入 PostgreSQL 中文 `COMMENT`；后续新增迁移（`0006_system_logs` 新增 `system_logs` 与 `users.logs_acknowledged_at`，`0007_account_calibrations` 新增 `account_calibrations`）同步在迁移中落库表/列中文备注，使全部 **22 张核心表**具备完整中文备注。
+> - 数据迁移 `0008_category_sub_icons.py`（零表结构变更，可逆）：仅将仍沿用父级默认 `icon` 的二级分类记录升级为「洞见账」方向 C 专属细分图标键（如 `breakfast`、`coffee`、`car`、`haircut`、`dividend` 等），不覆盖用户自定义图标。
 > - 回滚（`downgrade()`）可 100% 无损可逆回滚。
 > - `backend/tests/test_health_and_schema.py` 强制校验 SQLAlchemy ORM `comment` 与迁移脚本中文备注 100% 一致。
 

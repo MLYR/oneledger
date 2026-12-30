@@ -144,6 +144,16 @@ async def test_categories_autoseed_missing_backfill_and_safe_delete() -> None:
     assert len(tree) == expected_roots
     assert len(db.categories) == expected_roots + expected_children
 
+    # 校验全部默认二级分类均获分配独立于父级的方向 C 专属图标键
+    icon_by_name = {c.name: c.icon for c in db.categories.values()}
+    assert icon_by_name["早餐"] == "breakfast"
+    assert icon_by_name["咖啡饮品"] == "coffee"
+    assert icon_by_name["打车"] == "car"
+    assert icon_by_name["股票分红"] == "dividend"
+    for root in tree:
+        for child in root.children:
+            assert child.icon and child.icon != root.icon
+
     # Idempotent backfill adds 0 when complete, and adds back only removed defaults
     assert await seed_missing_default_categories(db, uid) == 0  # type: ignore[arg-type]
     target_root = tree[0]
