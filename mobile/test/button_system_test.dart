@@ -287,7 +287,7 @@ void main() {
               InvestmentSummaryHeader(
                 response: posResp,
                 privacyMode: false,
-                onRefreshQuotes: () {},
+                onRefresh: () {},
               ),
               const SizedBox(height: 10),
               const LedgerBudgetsView(),

@@ -4,61 +4,25 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money_utils.dart';
-import '../../../core/network/api_exception.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
-import '../../accounts/account_providers.dart';
 import '../investment_models.dart';
 import '../investment_providers.dart';
 
-/// 投资 Tab 顶部总市值摘要卡（点击浮盈展开标的涨跌 vs 汇率损益 + 币安同步）。
-class InvestmentSummaryHeader extends ConsumerStatefulWidget {
+/// 投资 Tab 顶部总市值摘要卡（点击浮盈展开标的涨跌 vs 汇率损益 + 单一统一刷新按钮）。
+class InvestmentSummaryHeader extends ConsumerWidget {
   const InvestmentSummaryHeader({
     super.key,
     required this.response,
     required this.privacyMode,
-    required this.onRefreshQuotes,
+    required this.onRefresh,
+    this.refreshing = false,
   });
 
   final PositionsResponse response;
   final bool privacyMode;
-  final VoidCallback onRefreshQuotes;
-
-  @override
-  ConsumerState<InvestmentSummaryHeader> createState() =>
-      _InvestmentSummaryHeaderState();
-}
-
-class _InvestmentSummaryHeaderState
-    extends ConsumerState<InvestmentSummaryHeader> {
-  bool _syncing = false;
-
-  Future<void> _syncBinance() async {
-    setState(() => _syncing = true);
-    try {
-      final count =
-          await ref.read(investmentRepositoryProvider).syncAllExchanges();
-      ref.invalidate(positionsProvider);
-      ref.invalidate(futuresOverviewProvider);
-      ref.invalidate(futuresTradesProvider);
-      ref.invalidate(futuresIncomesProvider);
-      ref.invalidate(accountsSummaryProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(count > 0 ? '已同步 $count 个交易所连接。' : '未配置交易所连接。'),
-          ),
-        );
-      }
-    } on ApiException catch (err) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.message)));
-      }
-    } finally {
-      if (mounted) setState(() => _syncing = false);
-    }
-  }
+  final VoidCallback onRefresh;
+  final bool refreshing;
 
   Color _pnlColor(OpticalThemeData theme, Decimal? value) {
     if (value == null || value == Decimal.zero) return theme.text;
@@ -66,11 +30,11 @@ class _InvestmentSummaryHeaderState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = OpticalTheme.of(context);
-    final summary = widget.response.summary;
+    final summary = response.summary;
     final ccy = summary.baseCurrency;
-    final privacy = widget.privacyMode;
+    final privacy = privacyMode;
     final showSplit = ref.watch(showPnlSplitProvider);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim, hero: true);
 
@@ -137,23 +101,15 @@ class _InvestmentSummaryHeaderState
                 ),
               ),
               const SizedBox(width: 6),
-              OpticalIconAction(
-                icon: LucideIcons.refreshCw,
-                tooltip: '刷新行情',
-                variant: OpticalIconActionVariant.surface,
-                size: OpticalIconActionSize.sm,
-                circular: true,
-                onPressed: widget.onRefreshQuotes,
-              ),
-              const SizedBox(width: 6),
               OpticalButton(
-                label: '同步币安',
-                icon: LucideIcons.repeat2,
+                key: const ValueKey('investments_refresh_button'),
+                label: '刷新',
+                icon: LucideIcons.refreshCw,
                 variant: OpticalButtonVariant.tonal,
                 size: OpticalButtonSize.xs,
                 pill: true,
-                loading: _syncing,
-                onPressed: _syncBinance,
+                loading: refreshing,
+                onPressed: onRefresh,
               ),
             ],
           ),

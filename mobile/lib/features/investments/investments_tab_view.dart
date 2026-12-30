@@ -26,16 +26,13 @@ class InvestmentsTabView extends ConsumerWidget {
     ('US_STOCK', '美股'),
   ];
 
-  Future<void> _forceRefresh(WidgetRef ref) async {
-    try {
-      await ref
-          .read(investmentRepositoryProvider)
-          .fetchPositions(includeClosed: true, forceRefresh: true);
-    } catch (_) {
-      // 强刷失败时回退到下方 Provider 失效刷新，确保既有缓存视图不被错误页覆盖。
+  Future<void> _refreshAll(BuildContext context, WidgetRef ref) async {
+    final msg = await refreshInvestmentsAll(ref);
+    if (msg != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
     }
-    ref.invalidate(positionsProvider);
-    ref.invalidate(futuresOverviewProvider);
   }
 
   @override
@@ -45,6 +42,7 @@ class InvestmentsTabView extends ConsumerWidget {
         ref.watch(themeControllerProvider.select((s) => s.privacyMode));
     final investTab = ref.watch(ledgerInvestSubTabProvider);
     final stockFilter = ref.watch(stockMarketFilterProvider);
+    final refreshing = ref.watch(investmentRefreshingProvider);
     final posAsync = ref.watch(positionsProvider);
 
     return posAsync.when(
@@ -100,7 +98,7 @@ class InvestmentsTabView extends ConsumerWidget {
         final baseCcy = resp.summary.baseCurrency;
 
         return RefreshIndicator(
-          onRefresh: () => _forceRefresh(ref),
+          onRefresh: () => _refreshAll(context, ref),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
@@ -128,7 +126,8 @@ class InvestmentsTabView extends ConsumerWidget {
               InvestmentSummaryHeader(
                 response: resp,
                 privacyMode: privacy,
-                onRefreshQuotes: () => _forceRefresh(ref),
+                refreshing: refreshing,
+                onRefresh: () => _refreshAll(context, ref),
               ),
               const SizedBox(height: 12),
               TravelingGlassTabs(

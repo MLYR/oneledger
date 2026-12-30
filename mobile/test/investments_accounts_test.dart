@@ -1,10 +1,13 @@
 import 'package:decimal/decimal.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oneledger_mobile/features/accounts/account_models.dart';
 import 'package:oneledger_mobile/features/investments/investment_models.dart';
+import 'package:oneledger_mobile/features/investments/investment_providers.dart';
 import 'package:oneledger_mobile/features/investments/widgets/holding_compact_list.dart';
+import 'package:oneledger_mobile/features/investments/widgets/investment_summary_header.dart';
 import 'package:oneledger_mobile/features/shared/category_donut_chart.dart';
 import 'package:oneledger_mobile/features/shared/line_curve_chart.dart';
 import 'package:oneledger_mobile/ui/theme/optical_theme.dart';
@@ -227,5 +230,83 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('****'), findsWidgets);
+  });
+
+  test('formatInvestmentsRefreshFeedback covers all 5 sync and quote result states', () {
+    expect(
+      formatInvestmentsRefreshFeedback(syncedCount: 1, quotesFromCache: false),
+      '行情与币安资产已刷新（已同步 1 个交易所）',
+    );
+    expect(
+      formatInvestmentsRefreshFeedback(syncedCount: 0, quotesFromCache: false),
+      '行情已刷新',
+    );
+    expect(
+      formatInvestmentsRefreshFeedback(
+        syncedCount: 0,
+        quotesFromCache: false,
+        exchangeError: '授权失效',
+      ),
+      '行情已刷新，币安同步失败：授权失效',
+    );
+    expect(
+      formatInvestmentsRefreshFeedback(syncedCount: 1, quotesFromCache: true),
+      '币安资产已同步，行情刷新受限（当前展示离线缓存）',
+    );
+    expect(
+      formatInvestmentsRefreshFeedback(
+        syncedCount: 0,
+        quotesFromCache: true,
+        exchangeError: '超时',
+        quoteError: '网络错误',
+      ),
+      '网络异常，刷新失败，当前展示离线缓存',
+    );
+  });
+
+  testWidgets('InvestmentSummaryHeader renders a single unified 刷新 button', (tester) async {
+    var tapped = 0;
+    final resp = PositionsResponse(
+      summary: PositionsSummary(
+        baseCurrency: 'CNY',
+        totalMarketValue: Decimal.parse('1000.00'),
+        totalCostBasis: Decimal.parse('900.00'),
+        totalUnrealizedPnl: Decimal.parse('100.00'),
+        totalAssetPnl: Decimal.parse('100.00'),
+        totalFxPnl: Decimal.zero,
+        totalTodayPnl: Decimal.parse('10.00'),
+        totalRealizedPnl: Decimal.zero,
+        totalDividend: Decimal.zero,
+        futuresEquityBase: Decimal.zero,
+        futuresUnrealizedPnlBase: Decimal.zero,
+        futuresTodayPnlBase: Decimal.zero,
+        futuresPositionCount: 0,
+        todayLivePnl: Decimal.parse('10.00'),
+        yesterdaySettledPnl: Decimal.parse('5.00'),
+        hasEstimated: false,
+      ),
+      items: const <PositionItem>[],
+      fetchedAt: DateTime(2026, 12, 30),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: OpticalTheme(
+            data: OpticalThemeData.lightDefault(),
+            child: Scaffold(
+              body: InvestmentSummaryHeader(
+                response: resp,
+                privacyMode: false,
+                onRefresh: () => tapped += 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('刷新'), findsOneWidget);
+    expect(find.text('同步币安'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('investments_refresh_button')));
+    expect(tapped, 1);
   });
 }
