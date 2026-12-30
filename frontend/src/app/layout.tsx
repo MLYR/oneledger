@@ -9,12 +9,12 @@ import { ThemeProvider } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "OneLedger — 个人全资产记账与投资追踪",
+  title: "洞见账 · OneLedger — 个人全资产记账与投资追踪",
   description: "统一消费记账、跨市场股票/基金/QDII/加密货币实时估值与每日净资产统计",
-  applicationName: "OneLedger",
+  applicationName: "洞见账",
   appleWebApp: {
     capable: true,
-    title: "OneLedger",
+    title: "洞见账",
     statusBarStyle: "black-translucent",
   },
 };

@@ -1,12 +1,12 @@
-// OneLedger 品牌标识与字标组件：与移动端及应用图标 100% 同源的 24×24 账本双脊线 + 阶梯净值柱几何。
+// 洞见账（OneLedger）品牌标识「双轨日冕 Corona Gaze」与字标组件：全端 100% 同源几何。
 import type { CSSProperties } from "react";
 
 type BrandSize = "sm" | "md" | "lg";
 
 const SIZE_MAP: Record<BrandSize, { box: string; icon: number; title: string }> = {
-  sm: { box: "h-[30px] w-[30px]", icon: 17, title: "text-[15px]" },
-  md: { box: "h-[38px] w-[38px]", icon: 21, title: "text-[17px]" },
-  lg: { box: "h-[44px] w-[44px]", icon: 24, title: "text-xl" },
+  sm: { box: "h-[30px] w-[30px]", icon: 20, title: "text-[15px]" },
+  md: { box: "h-[38px] w-[38px]", icon: 25, title: "text-[17px]" },
+  lg: { box: "h-[44px] w-[44px]", icon: 29, title: "text-xl" },
 };
 
 interface BrandMarkProps {
@@ -16,9 +16,8 @@ interface BrandMarkProps {
 }
 
 /**
- * OneLedger 专属几何品牌标识（对齐 `docs/brand-guidelines.md` 第 3 节）：
- * 外框象征统一账本边界，左侧双账本脊线与右侧实心阶梯净值柱及顶部焦点圆点（Keystone Dot）
- * 代表「日常记账本 + 跨市场资产增长」合一。
+ * 洞见账专属几何品牌标识「双轨日冕 Corona Gaze」：
+ * 反向开口双轨圆弧象征日常账本与投资市场双轨交融，偏上悬浮瞳核代表全资产洞穿一切的清晰视野。
  */
 export function BrandMark({
   size = "sm",
@@ -40,34 +39,22 @@ export function BrandMark({
       style={boxStyle}
       aria-hidden="true"
     >
-      <svg width={cfg.icon} height={cfg.icon} viewBox="0 0 24 24" fill="none">
-        <rect
-          x="3"
-          y="3"
-          width="18"
-          height="18"
-          rx="4.6"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+      <svg width={cfg.icon} height={cfg.icon} viewBox="0 0 256 256" fill="none">
         <path
-          d="M7.2 7V16.6"
+          d="M80 211.14 A96 96 0 1 1 224 128"
           stroke="currentColor"
-          strokeWidth="1.85"
+          strokeWidth="22"
           strokeLinecap="round"
         />
         <path
-          d="M10 7V16.6"
+          d="M159 74.31 A62 62 0 1 1 66 128"
           stroke="currentColor"
           strokeOpacity="0.62"
-          strokeWidth="1.45"
+          strokeWidth="15"
           strokeLinecap="round"
         />
-        <rect x="12.35" y="13.5" width="2.35" height="4" rx="0.85" fill="currentColor" />
-        <rect x="15.65" y="10.1" width="2.35" height="7.4" rx="0.85" fill="currentColor" />
-        <circle cx="16.825" cy="7.15" r="1.42" fill="currentColor" />
+        <circle cx="128" cy="112" r="26" fill="currentColor" />
+        <circle cx="204" cy="186" r="11" fill="currentColor" fillOpacity="0.88" />
       </svg>
     </span>
   );
@@ -90,9 +77,12 @@ export function BrandWordmark({
       <BrandMark size={size} />
       <div className="min-w-0">
         <div
-          className={`truncate font-bold tracking-[-0.02em] text-foreground ${cfg.title}`}
+          className={`flex items-baseline gap-1.5 truncate font-bold tracking-[-0.02em] text-foreground ${cfg.title}`}
         >
-          OneLedger
+          <span>洞见账</span>
+          <span className="text-[0.72em] font-semibold text-muted-foreground">
+            OneLedger
+          </span>
         </div>
         {subtitle ? (
           <p className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</p>

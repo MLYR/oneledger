@@ -6,22 +6,24 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import gsap from "gsap";
 import {
-  BarChart3,
-  Briefcase,
   Eye,
   EyeOff,
-  LayoutDashboard,
   Moon,
   Plus,
-  ReceiptText,
   Search,
   Settings,
   Sun,
   Terminal,
-  Wallet,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { MarketHealthPill } from "@/components/layout/market-health-pill";
+import {
+  NavAccountsIcon,
+  NavInvestIcon,
+  NavLedgerIcon,
+  NavOverviewIcon,
+  NavTrendsIcon,
+} from "@/components/layout/nav-icons";
 import { RefreshProgressBar } from "@/components/layout/refresh-progress-bar";
 import { useSystemLogsBadge } from "@/components/layout/use-system-logs-badge";
 import { QuickEntryDialog } from "@/components/quick-entry/quick-entry-dialog";
@@ -71,11 +73,11 @@ export function openQuickEntryModal(detail?: OpenQuickEntryDetail): void {
 }
 
 const NAV_ITEMS = [
-  { href: "/", label: "总览", fullLabel: "资产总览", shortcut: "Alt+1", icon: LayoutDashboard },
-  { href: "/trends", label: "统计", fullLabel: "每日统计与趋势", shortcut: "Alt+2", icon: BarChart3 },
-  { href: "/investments", label: "投资", fullLabel: "多市场投资持仓", shortcut: "Alt+3", icon: Briefcase },
-  { href: "/accounts", label: "账户", fullLabel: "多账户资产管理", shortcut: "Alt+4", icon: Wallet },
-  { href: "/ledger", label: "记账", fullLabel: "日常记账与预算", shortcut: "Alt+5", icon: ReceiptText },
+  { href: "/", label: "总览", fullLabel: "资产总览", shortcut: "Alt+1", icon: NavOverviewIcon },
+  { href: "/trends", label: "统计", fullLabel: "每日统计与趋势", shortcut: "Alt+2", icon: NavTrendsIcon },
+  { href: "/investments", label: "投资", fullLabel: "多市场投资持仓", shortcut: "Alt+3", icon: NavInvestIcon },
+  { href: "/accounts", label: "账户", fullLabel: "多账户资产管理", shortcut: "Alt+4", icon: NavAccountsIcon },
+  { href: "/ledger", label: "记账", fullLabel: "日常记账与预算", shortcut: "Alt+5", icon: NavLedgerIcon },
 ];
 
 const SHELL_EXCLUDED_PREFIXES = ["/login", "/setup"];
@@ -324,12 +326,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/"
-            title="回到 OneLedger 总览"
+            title="回到 洞见账 · OneLedger 总览"
             className="inline-flex items-center gap-2.5 rounded-[var(--radius-sm)] px-1 py-0.5 transition-opacity hover:opacity-90"
           >
             <BrandMark size="sm" />
             <span className="truncate text-[15px] font-bold tracking-[-0.015em] text-foreground">
-              OneLedger
+              洞见账
             </span>
           </Link>
 
@@ -340,7 +342,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav
           ref={navRef}
           className="ol-pill-nav"
-          aria-label="OneLedger 主导航"
+          aria-label="洞见账主导航"
         >
           <div ref={indicatorRef} className="ol-nav-indicator" aria-hidden="true" />
           {NAV_ITEMS.map((item) => {

@@ -45,7 +45,7 @@ export default function SetupPage() {
             <BrandMark size="lg" />
             <div>
               <h1 className="text-xl font-bold tracking-[-0.02em] text-foreground">
-                初始化 OneLedger 管理员
+                初始化 洞见账 管理员
               </h1>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 仅首次启动执行一次，完成后即可配置账户、持仓与三主题外观

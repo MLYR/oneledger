@@ -6,7 +6,7 @@
 
 ## 1. 品牌定位与核心价值
 
-- **品牌名称**：`OneLedger`
+- **品牌名称**：**洞见账**（`洞见账 · OneLedger`）
 - **中文定位**：个人全资产记账与跨市场投资工作台
 - **核心价值主张**：将日常多账户现金流记账、跨市场证券/基金/QDII 实时估值与每日净资产快照收敛在同一工作台中，零浮躁装饰、零估算黑盒、全精度十进制透明。
 
@@ -26,10 +26,12 @@
 
 ## 3. 品牌标识系统 (BrandMark & Wordmark)
 
-- **专属几何标识 (`BrandMark` / `OneLedgerBrandMark`)**：
-  - 组件位置：Web `frontend/src/components/brand/brand-mark.tsx`、移动端 `mobile/lib/ui/brand/oneledger_brand_mark.dart`，全平台应用图标严格采用同一 24×24 光学栅格母版（Web `icon.svg` / `favicon.ico` / `apple-icon.png` / PWA `manifest.ts`；Android Adaptive Icon `ic_launcher_background/foreground/monochrome` + 5 档传统/圆形 Mipmap + 亮暗启动页 `ic_splash_logo`；iOS 19 档 `AppIcon` + `LaunchImage`）。
-  - 造型语义：圆角外框（`rx=4.6`）代表统一账本边界，左侧双账本脊线（主/次双线）与右侧实心阶梯净值柱及顶部焦点圆点（Keystone Dot）象征「消费账本 + 投资增长」合一，区别于通用 `LayoutDashboard` 四方格图标。
-  - 全彩应用母版：深黑曜石液态渐变底板（`#1a222e → #090a0d` + 左上薄荷青微光 + 右下电光紫光学深度）+ 暖瓷白外框/双脊线（`#f8f4f4`）+ 薄荷青阶梯净值柱（`#6ee4ee → #3bb4c0`）+ 暖阳黄焦点圆点（`#fbdd74`）。
+- **专属几何标识「双轨日冕 Corona Gaze」 (`BrandMark` / `OneLedgerBrandMark`)**：
+  - 组件位置：Web `frontend/src/components/brand/brand-mark.tsx`、移动端 `mobile/lib/ui/brand/oneledger_brand_mark.dart`，全平台应用图标严格采用同一 `256×256` 光学母版（Web `icon.svg` / `favicon.ico` / `apple-icon.png` / PWA `manifest.ts`；Android Adaptive Icon `ic_launcher_background/foreground/monochrome` + 5 档传统/圆形 Mipmap + 亮暗启动页 `ic_splash_logo`；iOS 19 档 `AppIcon` + 3 档 `LaunchImage`）。
+  - 造型语义：反向开口的双轨圆弧（外轨 `120°→360°`、内轨 `300°→180°`）象征日常账本与跨市场投资双轨交融，偏上悬浮瞳核代表洞穿全部资产与现金流的清晰视野，外轨右下微点呼应全站方向 C 焦点圆点基因。
+  - 全彩应用母版：深黑曜石液态渐变底板（`#1a222e → #090a0d` + 左上薄荷青微光 + 右下电光紫光学深度）+ 薄荷青外轨与微点（`#4fc4cf`）+ 电光紫内轨（`#b784ff`）+ 暖阳黄瞳核（`#fbdd74`）。
+- **全站统一图标语法（方向 C：精密圆线 + 单一焦点圆点）**：
+  - 统一 `24×24` 光学栅格、`1.75–1.85px` 等宽圆头圆角描边 + 每枚唯一一枚实心 Keystone 焦点圆点，覆盖 **6 枚主导航 + 50 枚分类（12 一级 + 38 二级/扩展）+ 7 类账户渠道与兜底 = 63 枚业务图标**，在 Web SVG、Flutter `OpticalVectorGlyph` 与 Android 原生浮卡 `OverlayIconCanvas` 间保持 100% 像素级同源（彻底告别原生 emoji）。
 - **尺寸阶梯**：
   - `sm`（`30×30px` 容器 / `17×17px` 图标）：用于顶栏 `.ol-hub-bar` 品牌位。
   - `md`（`38×38px` 容器 / `21×21px` 图标）：用于面板与抽屉头部标识。

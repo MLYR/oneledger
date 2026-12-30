@@ -68,12 +68,12 @@ export default function LoginPage() {
             <BrandMark size="lg" />
             <div>
               <h1 className="text-xl font-bold tracking-[-0.02em] text-foreground">
-                {pendingToken ? "输入动态验证码 (2FA)" : "登录 OneLedger"}
+                {pendingToken ? "输入动态验证码 (2FA)" : "登录 洞见账"}
               </h1>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {pendingToken
                   ? "请从身份验证器输入 6 位动态码"
-                  : "个人全资产记账与跨市场投资工作台"}
+                  : "OneLedger · 个人全资产记账与跨市场投资工作台"}
               </p>
             </div>
           </div>

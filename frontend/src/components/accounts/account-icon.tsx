@@ -1,116 +1,111 @@
 "use client";
-// 账户渠道图标徽标：为 7 类账户提供高辨识度专属渠道图标与语义底托（与移动端 100% 对齐）。
-
-import type { ComponentType } from "react";
-import {
-  Banknote,
-  CandlestickChart,
-  CreditCard,
-  Landmark,
-  Wallet,
-} from "lucide-react";
+// 洞见账方向 C 账户渠道图标徽标：7 类账户 + 兜底钱包（与移动端 / 原生浮卡 100% 同源）。
 
 interface AccountChannelBadgeProps {
   accountType: string;
   size?: "sm" | "md";
 }
 
-interface GlyphProps {
-  className?: string;
+interface GlyphDef {
+  strokes: readonly string[];
+  dots: readonly (readonly [number, number, number])[];
+  badgeClass: string;
+  label: string;
 }
 
-/** 支付宝极简几何「支」字微标（1.75px 统一描边）。 */
-function AlipayGlyph({ className }: GlyphProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <rect x="3.5" y="3.5" width="17" height="17" rx="4.2" />
-      <path d="M12 7v3.2M7.8 10.2h8.4" />
-      <path d="M15.2 10.2c-.8 3.6-3.1 6-7.2 6.8" />
-      <path d="M9.2 13c1.6 1.6 4.2 3.1 7.3 3.7" />
-    </svg>
-  );
-}
-
-/** 微信支付极简双气泡微标（1.75px 统一描边）。 */
-function WechatGlyph({ className }: GlyphProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M14.8 9.2c0-2.8-2.6-5-5.8-5S3.2 6.4 3.2 9.2c0 1.6.9 3 2.2 3.9l-.6 2 2.1-1c.7.2 1.4.3 2.1.3" />
-      <path d="M15.4 10.2c2.9 0 5.4 1.9 5.4 4.3 0 1.4-.8 2.6-2 3.4l.5 1.8-1.9-.9c-.6.2-1.3.3-2 .3-2.9 0-5.4-1.9-5.4-4.4 0-2.4 2.5-4.5 5.4-4.5Z" />
-      <circle cx="7.4" cy="8.4" r="0.7" fill="currentColor" stroke="none" />
-      <circle cx="11.1" cy="8.4" r="0.7" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/** 加密货币交易所几何双菱形微标（1.75px 统一描边）。 */
-function ExchangeGlyph({ className }: GlyphProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M12 3.5 20.5 12 12 20.5 3.5 12 12 3.5Z" />
-      <path d="M12 8.2 15.8 12 12 15.8 8.2 12 12 8.2Z" />
-    </svg>
-  );
-}
-
-const CHANNEL_MAP: Record<
-  string,
-  { Icon: ComponentType<GlyphProps>; badgeClass: string; label: string }
-> = {
-  alipay: { Icon: AlipayGlyph, badgeClass: "ol-icon-badge-teal", label: "支付宝" },
-  wechat: { Icon: WechatGlyph, badgeClass: "ol-icon-badge-ok", label: "微信零钱" },
-  bank: { Icon: Landmark, badgeClass: "", label: "银行卡" },
-  cash: { Icon: Banknote, badgeClass: "ol-icon-badge-warn", label: "现金" },
+const CHANNEL_MAP: Record<string, GlyphDef> = {
+  alipay: {
+    strokes: [
+      "M7.6 3.4 H16.4 A4.2 4.2 0 0 1 20.6 7.6 V16.4 A4.2 4.2 0 0 1 16.4 20.6 H7.6 A4.2 4.2 0 0 1 3.4 16.4 V7.6 A4.2 4.2 0 0 1 7.6 3.4 Z",
+      "M12 6.8V9.8",
+      "M7.6 9.8H16.4",
+      "M14.8 9.8C14 13.8 11.8 16.2 7.6 17.2",
+      "M9 12.8C10.8 14.6 13.4 16.2 16.8 17.2",
+    ],
+    dots: [[17.2, 6.8, 1.1]],
+    badgeClass: "ol-icon-badge-teal",
+    label: "支付宝",
+  },
+  wechat: {
+    strokes: [
+      "M5.46 13.07 A5.4 5.4 0 1 1 14.67 11.45",
+      "M5.4 13.2L4.2 16.6L7.6 14.8",
+      "M15.4 10C18.2 10 20.4 11.9 20.4 14.2C20.4 15.6 19.6 16.8 18.4 17.5L19.2 19.8L16.6 18.4C13.8 18.9 10.6 17.1 10.6 14.2C10.6 11.9 12.6 10 15.4 10Z",
+    ],
+    dots: [[13.8, 14, 1.15]],
+    badgeClass: "ol-icon-badge-ok",
+    label: "微信零钱",
+  },
+  bank: {
+    strokes: [
+      "M3.4 9.6L12 4L20.6 9.6Z",
+      "M6.4 9.6V17.4",
+      "M12 9.6V17.4",
+      "M17.6 9.6V17.4",
+      "M3.8 20H20.2",
+    ],
+    dots: [[12, 7.3, 1.05]],
+    badgeClass: "",
+    label: "银行卡",
+  },
+  cash: {
+    strokes: [
+      "M5.4 6.4 H18.6 A2.2 2.2 0 0 1 20.8 8.6 V15.4 A2.2 2.2 0 0 1 18.6 17.6 H5.4 A2.2 2.2 0 0 1 3.2 15.4 V8.6 A2.2 2.2 0 0 1 5.4 6.4 Z",
+      "M9.4 12 A2.6 2.6 0 1 0 14.6 12 A2.6 2.6 0 1 0 9.4 12 Z",
+    ],
+    dots: [[12, 12, 1.15]],
+    badgeClass: "ol-icon-badge-warn",
+    label: "现金",
+  },
   brokerage_cash: {
-    Icon: CandlestickChart,
+    strokes: [
+      "M6.4 3.8 H17.6 A3.2 3.2 0 0 1 20.8 7 V17 A3.2 3.2 0 0 1 17.6 20.2 H6.4 A3.2 3.2 0 0 1 3.2 17 V7 A3.2 3.2 0 0 1 6.4 3.8 Z",
+      "M8.6 6.8V17.2",
+      "M15.4 6.8V17.2",
+      "M7 9.8H10.2V13.8H7Z",
+      "M13.8 8.4H17V12.8H13.8Z",
+    ],
+    dots: [[15.4, 16.8, 1.15]],
     badgeClass: "ol-icon-badge-teal",
     label: "证券账户",
   },
   exchange_cash: {
-    Icon: ExchangeGlyph,
+    strokes: [
+      "M12 3.2L20.6 12L12 20.8L3.4 12Z",
+      "M12 8.2L15.8 12L12 15.8L8.2 12Z",
+    ],
+    dots: [[12, 12, 1.45]],
     badgeClass: "ol-icon-badge-purple",
     label: "交易所资金户",
   },
-  credit_card: { Icon: CreditCard, badgeClass: "ol-icon-badge-warn", label: "信用卡" },
+  credit_card: {
+    strokes: [
+      "M5.6 5.8 H18.4 A2.6 2.6 0 0 1 21 8.4 V15.6 A2.6 2.6 0 0 1 18.4 18.2 H5.6 A2.6 2.6 0 0 1 3 15.6 V8.4 A2.6 2.6 0 0 1 5.6 5.8 Z",
+      "M3.2 10.2H20.8",
+      "M6.6 14.4H10.8",
+    ],
+    dots: [[16.6, 14.4, 1.35]],
+    badgeClass: "ol-icon-badge-warn",
+    label: "信用卡",
+  },
+};
+
+const FALLBACK_CHANNEL: GlyphDef = {
+  strokes: [
+    "M4.6 7.2V5.6A1.6 1.6 0 0 1 6.2 4H17A1.6 1.6 0 0 1 18.6 5.6V7.2",
+    "M6.2 7.2 H17.8 A2.8 2.8 0 0 1 20.6 10 V17 A2.8 2.8 0 0 1 17.8 19.8 H6.2 A2.8 2.8 0 0 1 3.4 17 V10 A2.8 2.8 0 0 1 6.2 7.2 Z",
+    "M15 11.8H20.6V15.2H15A1.7 1.7 0 0 1 15 11.8Z",
+  ],
+  dots: [[16.2, 13.5, 1.05]],
+  badgeClass: "",
+  label: "账户",
 };
 
 export function AccountChannelBadge({
   accountType,
   size = "md",
 }: AccountChannelBadgeProps) {
-  const meta = CHANNEL_MAP[accountType] ?? {
-    Icon: Wallet,
-    badgeClass: "",
-    label: "账户",
-  };
-  const Icon = meta.Icon;
+  const meta = CHANNEL_MAP[accountType] ?? FALLBACK_CHANNEL;
   const sizeClass = size === "sm" ? "h-8 w-8" : "h-9 w-9";
   const iconClass = size === "sm" ? "h-4 w-4" : "h-[18px] w-[18px]";
 
@@ -120,7 +115,22 @@ export function AccountChannelBadge({
       aria-hidden="true"
       title={meta.label}
     >
-      <Icon className={iconClass} />
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={iconClass}
+      >
+        {meta.strokes.map((d, i) => (
+          <path key={i} d={d} />
+        ))}
+        {meta.dots.map(([cx, cy, r], i) => (
+          <circle key={`d-${i}`} cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
+        ))}
+      </svg>
     </div>
   );
 }

@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "OneLedger — 个人全资产记账与投资追踪",
-    short_name: "OneLedger",
+    name: "洞见账 · OneLedger — 个人全资产记账与投资追踪",
+    short_name: "洞见账",
     description: "统一消费记账、跨市场股票/基金/QDII/加密货币实时估值与每日净资产统计",
     start_url: "/",
     display: "standalone",
