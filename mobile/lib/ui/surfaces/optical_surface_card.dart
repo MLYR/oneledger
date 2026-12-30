@@ -59,6 +59,18 @@ class OpticalSurfaceCard extends StatelessWidget {
     return OpticalTheme.of(context).canvasInk(preferred);
   }
 
+  /// 浅色壁纸平面文字柔和光晕：托起无卡片底托的标题、副标题与筛选文案，避免深色发丝吞字。
+  static List<Shadow>? planeTextShadows(BuildContext context) {
+    final theme = OpticalTheme.of(context);
+    if (theme.isDark || OpticalTheme.plainSurfacesOf(context)) return null;
+    if (!OpticalTheme.artworkOf(context, fallback: theme.hasWallpaper)) {
+      return null;
+    }
+    return [
+      Shadow(color: theme.surface.withValues(alpha: 0.80), blurRadius: 8),
+    ];
+  }
+
   // 按真实合成层堆栈校准前景文字对比度；壁纸位图内容任意，因此结合实际 scrim 的明暗极值兜底。
   static Color inkOnCard(
     BuildContext context,
@@ -128,7 +140,11 @@ class OpticalSurfaceCard extends StatelessWidget {
               ? theme.text.withValues(alpha: theme.isDark ? 0.16 : 0.12)
               : effectiveEmphasized
               ? theme.signal.withValues(alpha: .36)
-              : theme.text.withValues(alpha: flat ? .07 : .115),
+              : theme.text.withValues(
+                  alpha: !theme.isDark && art
+                      ? (flat ? .10 : .16)
+                      : (flat ? .07 : .115),
+                ),
           width: focused ? 2 : (isOverlay ? 1.0 : .8),
         ),
       ),

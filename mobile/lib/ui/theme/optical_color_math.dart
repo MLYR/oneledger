@@ -42,15 +42,16 @@ class OpticalColorMath {
       ? 0xFF000000
       : 0xFFFFFFFF;
 
-  /// 将前景色逐步向黑/白端点混色（最多 20 步），直至满足 [minimum] WCAG 对比度。
+  /// 将前景色逐步向指定或自动选定的黑/白端点混色（最多 20 步），直至满足 [minimum] WCAG 对比度。
   static int readableArgb(
     int foreground,
     int background, {
     double minimum = 4.5,
+    int? forceTargetArgb,
   }) {
     final opaque = foreground | 0xFF000000;
     if (contrastArgb(opaque, background) >= minimum) return opaque;
-    final target = onColorArgb(background);
+    final target = forceTargetArgb ?? onColorArgb(background);
     for (var step = 1; step <= 20; step++) {
       final candidate = blendArgb(opaque, target, step / 20.0);
       if (contrastArgb(candidate, background) >= minimum) return candidate;

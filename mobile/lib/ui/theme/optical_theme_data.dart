@@ -10,61 +10,33 @@ import 'theme_catalog.dart';
 @immutable
 class OpticalThemeData {
   OpticalThemeData({
-    required this.themeId,
-    required this.preset,
-    required this.isDark,
-    required this.pureBlack,
-    required this.background,
-    required this.surface,
-    required this.surfaceLow,
-    required this.surfaceRaised,
-    required this.surfaceFloating,
-    required this.primary,
-    required this.primaryContainer,
-    required this.onPrimary,
-    required this.accent,
-    required this.telemetryGlowSeed,
-    required this.text,
-    required this.textDim,
-    required this.divider,
-    required this.rimHighlight,
-    required this.rimBorder,
-    required this.focusRing,
-    required this.statusRunning,
-    required this.statusBusy,
-    required this.statusIdle,
-    required this.statusError,
-    required this.cornerRadius,
-    required this.cardCornerRadius,
+    required this.themeId, required this.preset, required this.isDark, required this.pureBlack,
+    required this.background, required this.surface, required this.surfaceLow,
+    required this.surfaceRaised, required this.surfaceFloating,
+    required this.primary, required this.primaryContainer, required this.onPrimary,
+    required this.accent, required this.telemetryGlowSeed,
+    required this.text, required this.textDim, required this.divider,
+    required this.rimHighlight, required this.rimBorder, required this.focusRing,
+    required this.statusRunning, required this.statusBusy,
+    required this.statusIdle, required this.statusError,
+    required this.cornerRadius, required this.cardCornerRadius,
     required this.surfaceOpacityPercent,
-    this.overlayOpacityPercent =
-        ThemeStudioConstants.defaultOverlayOpacityPercent,
-    required this.backdropScrimAlpha,
-    required this.backgroundUri,
-    required this.backgroundFilePath,
-    required this.fontFamily,
-    required this.finance,
-    this.breathingRim = false,
-    this.reduceMotion = false,
+    this.overlayOpacityPercent = ThemeStudioConstants.defaultOverlayOpacityPercent,
+    required this.backdropScrimAlpha, required this.backgroundUri,
+    required this.backgroundFilePath, required this.fontFamily, required this.finance,
+    this.breathingRim = false, this.reduceMotion = false,
   });
 
   factory OpticalThemeData.fromPreset(
     ThemePresetData preset, {
-    bool pureBlack = false,
-    int? customAccentArgb,
-    int? telemetryGlowArgb,
-    int surfaceOpacityPercent =
-        ThemeStudioConstants.defaultSurfaceOpacityPercent,
-    int overlayOpacityPercent =
-        ThemeStudioConstants.defaultOverlayOpacityPercent,
-    int cornerRadiusDp = 18,
-    String fontChoice = 'system',
-    String? backgroundUri,
-    String? backgroundFilePath,
+    bool pureBlack = false, int? customAccentArgb, int? telemetryGlowArgb,
+    int surfaceOpacityPercent = ThemeStudioConstants.defaultSurfaceOpacityPercent,
+    int overlayOpacityPercent = ThemeStudioConstants.defaultOverlayOpacityPercent,
+    int cornerRadiusDp = 18, String fontChoice = 'system',
+    String? backgroundUri, String? backgroundFilePath,
     int backdropScrimAlpha = ThemeStudioConstants.defaultScrimAlpha,
     PnlColorScheme pnlScheme = PnlColorScheme.cn,
-    bool breathingRim = false,
-    bool reduceMotion = false,
+    bool breathingRim = false, bool reduceMotion = false,
   }) {
     final normalizedId =
         OneLedgerThemeCatalog.migratedId(preset.id) ?? preset.id;
@@ -110,18 +82,28 @@ class OpticalThemeData {
         isDark ? 0.22 : 0.14,
       ),
     );
-    final text = legibleOn(Color(preset.textArgb), surface, minimum: 7.0);
-    var textDim = legibleOn(
-      Color(preset.textDimArgb),
-      surface,
-      minimum: isDark ? 6.1 : 5.65,
+    final hasArt =
+        (backgroundFilePath != null && backgroundFilePath.isNotEmpty) ||
+        (backgroundUri != null && backgroundUri.isNotEmpty);
+    final inkTarget = isDark ? Colors.white : Colors.black;
+    final clampedSurfaceOpacity = surfaceOpacityPercent.clamp(
+      ThemeStudioConstants.minSurfaceOpacityPercent,
+      ThemeStudioConstants.maxSurfaceOpacityPercent,
     );
-    if (contrastRatio(textDim, surfaceRaised) < 5.9) {
-      textDim = legibleOn(textDim, surfaceRaised, minimum: 5.9);
-      if (contrastRatio(textDim, surface) < 4.5) {
-        textDim = legibleOn(textDim, surface, minimum: 4.5);
-      }
-    }
+    final text = legibleOn(
+      Color(preset.textArgb),
+      surface,
+      minimum: isDark ? 7.0 : 12.0,
+      toward: inkTarget,
+    );
+    final textDim = OpticalThemeContrast.resolveTextDim(
+      preferred: Color(preset.textDimArgb),
+      surface: surface,
+      surfaceRaised: surfaceRaised,
+      isDark: isDark,
+      hasWallpaper: hasArt,
+      surfaceOpacityPercent: clampedSurfaceOpacity,
+    );
     var focusRing = legibleOn(primary, surfaceFloating, minimum: 3.0);
     if (contrastRatio(focusRing, surface) < 3.0) {
       focusRing = legibleOn(focusRing, surface, minimum: 3.0);
@@ -129,23 +111,13 @@ class OpticalThemeData {
 
     final radius = cornerRadiusDp.clamp(8, 24).toDouble();
     return OpticalThemeData(
-      themeId: normalizedId,
-      preset: preset,
-      isDark: isDark,
-      pureBlack: effectivePureBlack,
-      background: bg,
-      surface: surface,
-      surfaceLow: surfaceLow,
-      surfaceRaised: surfaceRaised,
-      surfaceFloating: surfaceFloating,
-      primary: primary,
-      primaryContainer: primaryContainer,
+      themeId: normalizedId, preset: preset, isDark: isDark, pureBlack: effectivePureBlack,
+      background: bg, surface: surface, surfaceLow: surfaceLow,
+      surfaceRaised: surfaceRaised, surfaceFloating: surfaceFloating,
+      primary: primary, primaryContainer: primaryContainer,
       onPrimary: Color(OpticalColorMath.onColorArgb(primary.toARGB32())),
-      accent: accent,
-      telemetryGlowSeed: Color(telemetryGlowArgb ?? effectiveAccentArgb),
-      text: text,
-      textDim: textDim,
-      divider: text.withValues(alpha: isDark ? 0.12 : 0.10),
+      accent: accent, telemetryGlowSeed: Color(telemetryGlowArgb ?? effectiveAccentArgb),
+      text: text, textDim: textDim, divider: text.withValues(alpha: isDark ? 0.12 : 0.10),
       rimHighlight: isDark
           ? Colors.white.withValues(alpha: effectivePureBlack ? 0.20 : 0.16)
           : Colors.white.withValues(alpha: 0.85),
@@ -153,39 +125,21 @@ class OpticalThemeData {
           ? Colors.white.withValues(alpha: effectivePureBlack ? 0.13 : 0.10)
           : text.withValues(alpha: 0.10),
       focusRing: focusRing,
-      statusRunning: legibleOn(
-        Color(isDark ? 0xFF37F65B : 0xFF087841),
-        surface,
-      ),
-      statusBusy: legibleOn(
-        Color(isDark ? 0xFFFFC454 : 0xFF985313),
-        surface,
-      ),
+      statusRunning: legibleOn(Color(isDark ? 0xFF37F65B : 0xFF087841), surface),
+      statusBusy: legibleOn(Color(isDark ? 0xFFFFC454 : 0xFF985313), surface),
       statusIdle: textDim,
-      statusError: legibleOn(
-        Color(isDark ? 0xFFFFB4AB : 0xFFA91617),
-        surface,
-      ),
-      cornerRadius: radius,
-      cardCornerRadius: radius,
-      surfaceOpacityPercent: surfaceOpacityPercent.clamp(
-        ThemeStudioConstants.minSurfaceOpacityPercent,
-        ThemeStudioConstants.maxSurfaceOpacityPercent,
-      ),
+      statusError: legibleOn(Color(isDark ? 0xFFFFB4AB : 0xFFA91617), surface),
+      cornerRadius: radius, cardCornerRadius: radius,
+      surfaceOpacityPercent: clampedSurfaceOpacity,
       overlayOpacityPercent: overlayOpacityPercent.clamp(
         ThemeStudioConstants.minOverlayOpacityPercent,
         ThemeStudioConstants.maxOverlayOpacityPercent,
       ),
       backdropScrimAlpha: backdropScrimAlpha.clamp(0, 255),
-      backgroundUri: backgroundUri,
-      backgroundFilePath: backgroundFilePath,
+      backgroundUri: backgroundUri, backgroundFilePath: backgroundFilePath,
       fontFamily: fontChoice == 'mono' ? 'JetBrains Mono' : null,
-      finance: FinancialSemanticColors.resolve(
-        isDark: isDark,
-        scheme: pnlScheme,
-      ),
-      breathingRim: breathingRim,
-      reduceMotion: reduceMotion,
+      finance: FinancialSemanticColors.resolve(isDark: isDark, scheme: pnlScheme),
+      breathingRim: breathingRim, reduceMotion: reduceMotion,
     );
   }
 
@@ -255,7 +209,11 @@ class OpticalThemeData {
   final Map<int, Color> _canvasInkCache = <int, Color>{};
   Color canvasInk(Color preferred) => _canvasInkCache.putIfAbsent(
         preferred.toARGB32(),
-        () => legibleOn(preferred, _fieldLimit),
+        () => legibleOn(
+          preferred,
+          _fieldLimit,
+          toward: isDark ? Colors.white : Colors.black,
+        ),
       );
 
   // 按当前饱和度与明暗模式提纯主信号色，用于按钮与高亮焦点。
@@ -290,8 +248,23 @@ class OpticalThemeData {
   late final Color tonalInk = legibleOn(primary, tonalAction, minimum: 5.6);
   late final Color primaryOnContainer =
       legibleOn(primary, primaryContainer, minimum: 5.5);
-  late final Color primaryOnSurface = legibleOn(primary, surface);
-  late final Color primaryOnRaised = legibleOn(primary, surfaceRaised);
+  late final Color _inkTarget = isDark ? Colors.white : Colors.black;
+  late final double _primaryMin = OpticalThemeContrast.primaryInkMinimum(
+    isDark: isDark,
+    hasWallpaper: hasWallpaper,
+  );
+  late final Color primaryOnSurface = legibleOn(
+    primary,
+    surface,
+    minimum: _primaryMin,
+    toward: _inkTarget,
+  );
+  late final Color primaryOnRaised = legibleOn(
+    primary,
+    surfaceRaised,
+    minimum: _primaryMin,
+    toward: _inkTarget,
+  );
   late final Color controlBorder = legibleOn(textDim, surface, minimum: 3.0);
 
   bool get hasWallpaper =>
@@ -360,7 +333,7 @@ class OpticalThemeData {
         (plates ? 8 : 0) |
         (frosted ? 16 : 0);
     return _cardInkCache.putIfAbsent((preferred.toARGB32(), flags), () {
-      if (plain) return legibleOn(preferred, surface);
+      if (plain) return legibleOn(preferred, surface, toward: _inkTarget);
       final worst = _cardWorstCache.putIfAbsent(
         flags,
         () => OpticalThemeContrast.resolveWorstPlate(
@@ -377,7 +350,12 @@ class OpticalThemeData {
           hero: hero,
         ),
       );
-      return legibleOn(preferred, worst);
+      return legibleOn(
+        preferred,
+        worst,
+        minimum: (!isDark && art) ? 5.5 : 4.5,
+        toward: _inkTarget,
+      );
     });
   }
 
@@ -385,8 +363,14 @@ class OpticalThemeData {
     Color preferred,
     Color opaquePlate, {
     double minimum = 4.5,
+    Color? toward,
   }) =>
-      OpticalThemeContrast.legibleOn(preferred, opaquePlate, minimum: minimum);
+      OpticalThemeContrast.legibleOn(
+        preferred,
+        opaquePlate,
+        minimum: minimum,
+        toward: toward,
+      );
 
   static double contrastRatio(Color fg, Color bg) =>
       OpticalThemeContrast.contrastRatio(fg, bg);

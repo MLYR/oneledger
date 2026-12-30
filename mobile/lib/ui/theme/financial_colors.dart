@@ -32,9 +32,9 @@ class FinancialSemanticColors {
     return FinancialSemanticColors(
       pnlUp: scheme == PnlColorScheme.cn ? red : green,
       pnlDown: scheme == PnlColorScheme.cn ? green : red,
-      income: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
+      income: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0A5C56),
       danger: red,
-      warning: isDark ? const Color(0xFFFBBF24) : const Color(0xFFA16207),
+      warning: isDark ? const Color(0xFFFBBF24) : const Color(0xFF8A4B00),
       success: green,
     );
   }

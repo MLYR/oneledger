@@ -54,6 +54,7 @@ class DockOptics {
       theme.bubble.toARGB32(),
       theme.bubbleInk.toARGB32(),
       theme.surfaceOpacityPercent,
+      theme.backdropScrimAlpha,
       theme.isDark,
       liquid,
       plain,
@@ -109,14 +110,23 @@ class DockOptics {
   late final Color _track = Color.alphaBlend(_railFill, theme.background);
   late final Color outsideInk = plain
       ? theme.bubbleInk
-      : OpticalThemeData.legibleOn(colors.onSurfaceVariant, _track, minimum: 5);
-  // 仅修正低对比度强调色：不同于纯图标 Glyph，小号设置文案在底盘上需要更高对比度预算。
+      : theme.cardInk(
+          colors.onSurfaceVariant,
+          plain: false,
+          art: artwork,
+          hero: false,
+          plates: false,
+          frosted: false,
+        );
+  // 仅修正低对比度强调色并锁定明暗极性：小号标签文案在浅色壁纸上也保持清晰锐利。
   late final Color selectedInk = plain
       ? colors.onPrimary
       : OpticalThemeData.legibleOn(
           colors.primary,
           Color.alphaBlend(_platter, _track),
           minimum: 5,
+          toward:
+              theme.isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
         );
   late final Color liftedInk = _liftedInk();
 

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/optical_theme_contrast.dart';
 import '../theme/optical_tokens.dart';
 
 /// 可选背景样式：柔和色调渐变 / 纯色 / 自定义壁纸。
@@ -86,8 +87,11 @@ class OneLedgerBackdrop extends StatelessWidget {
             child: imageWidget,
           );
         }
-        // 在壁纸上方叠加主题底色 scrim，保证前景文字可读性。
-        final scrimAlpha = (theme.backdropScrimAlpha / 255.0).clamp(0.0, 1.0);
+        // 在壁纸上方叠加主题底色 scrim（浅色自动抬升薄雾基线），保证前景文字可读性。
+        final scrimAlpha = OpticalThemeContrast.effectiveBackdropScrimAlpha(
+          backdropScrimAlpha: theme.backdropScrimAlpha,
+          isDark: theme.isDark,
+        );
         wallpaperLayer = Stack(
           fit: StackFit.expand,
           children: [

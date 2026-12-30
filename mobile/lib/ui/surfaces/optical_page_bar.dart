@@ -29,6 +29,7 @@ class OpticalPageBar extends StatelessWidget {
     final theme = OpticalTheme.of(context);
     final titleInk = OpticalSurfaceCard.inkOnPlane(context, theme.text);
     final subtitleInk = OpticalSurfaceCard.inkOnPlane(context, theme.textDim);
+    final planeShadows = OpticalSurfaceCard.planeTextShadows(context);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -57,6 +58,7 @@ class OpticalPageBar extends StatelessWidget {
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         color: titleInk,
                         fontWeight: FontWeight.w700,
+                        shadows: planeShadows,
                       ),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -67,6 +69,9 @@ class OpticalPageBar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: subtitleInk,
+                          fontWeight:
+                              planeShadows != null ? FontWeight.w500 : null,
+                          shadows: planeShadows,
                         ),
                   ),
                 ],

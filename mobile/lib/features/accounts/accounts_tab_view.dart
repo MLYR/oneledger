@@ -199,7 +199,15 @@ class AccountsTabView extends ConsumerWidget {
                 children: [
                   Text(
                     '显示已归档',
-                    style: TextStyle(fontSize: 12, color: theme.textDim),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: OpticalSurfaceCard.inkOnPlane(
+                        context,
+                        theme.textDim,
+                      ),
+                      shadows: OpticalSurfaceCard.planeTextShadows(context),
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Switch(
