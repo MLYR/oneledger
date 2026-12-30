@@ -36,7 +36,7 @@ android {
         applicationId = "com.oneledger.oneledger_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -58,8 +58,23 @@ android {
             // 优先使用长期自签名正式证书，未配置 key.properties 时回退 debug 签名保证可构建。
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
+            // 引入 ML Kit 中文 OCR 与 ComponentRegistrar 防裁剪规则，避免 Release 包反射空指针。
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+}
+
+dependencies {
+    // 端侧离线中文 OCR 模型（内置模型，无 GMS 手机亦可离线运行）
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {

@@ -134,9 +134,12 @@ class LedgerRepository {
     List<String> tags = const <String>[],
     String source = 'manual',
     String? summaryTitle,
+    String? idempotencyKey,
     bool allowOfflineQueue = true,
   }) async {
-    final idempotencyKey = _uuid.v4();
+    final resolvedKey = (idempotencyKey != null && idempotencyKey.isNotEmpty)
+        ? idempotencyKey
+        : _uuid.v4();
     final body = <String, dynamic>{
       'tx_type': txType,
       'account_id': accountId,
@@ -158,7 +161,7 @@ class LedgerRepository {
         data: body,
         options: Options(
           headers: <String, dynamic>{
-            ApiHeaders.idempotencyKey: idempotencyKey,
+            ApiHeaders.idempotencyKey: resolvedKey,
           },
         ),
       );
@@ -180,7 +183,7 @@ class LedgerRepository {
         final title = summaryTitle ??
             '$typeZh ${MoneyUtils.formatCurrency(amount, currency: currency ?? 'CNY')}';
         await _database.enqueueOutbox(
-          idempotencyKey: idempotencyKey,
+          idempotencyKey: resolvedKey,
           endpoint: '/transactions',
           payloadJson: jsonEncode(body),
           summaryTitle: title,

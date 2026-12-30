@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">本地识别微信支付与支付宝动账结果页以生成记账草稿，自动过滤敏感信息且不上传原始屏幕文本。</string>
+    <string name="accessibility_service_description">本地识别微信、支付宝、云闪付及主流电商/银行动账页面以生成记账草稿，自动过滤纯敏感验证页面且不上传原始屏幕文本。</string>
+    <string name="qs_tile_ocr_label">截屏记账</string>
+    <string name="fgs_capture_channel_name">截屏识别服务</string>
+    <string name="auto_confirm_channel_name">自动记账提醒</string>
 </resources>

@@ -1,239 +1,276 @@
 package com.oneledger.oneledger_mobile
 
+import android.accessibilityservice.AccessibilityService
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
-import android.graphics.Color
+import android.content.Intent
 import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import com.oneledger.oneledger_mobile.autobookkeeping.AutoBookkeepingPipeline
+import com.oneledger.oneledger_mobile.autobookkeeping.AutoConfirmNotificationReceiver
+import com.oneledger.oneledger_mobile.autobookkeeping.AutoTextSanitizer
+import com.oneledger.oneledger_mobile.autobookkeeping.BottomConfirmSheetBuilder
+import com.oneledger.oneledger_mobile.autobookkeeping.MatchedAutoDraft
+import com.oneledger.oneledger_mobile.autobookkeeping.NativeAutoStore
+import java.lang.ref.WeakReference
 
 /**
- * 轻量 1 秒确认悬浮条管理器。
+ * 进程级增强型底部确认面板管理器（单例，不随 MainActivity 销毁）。
  *
- * 无悬浮窗权限或缺少 WindowManager 时静默返回 false 不抛异常；
- * 使用 `FLAG_NOT_FOCUSABLE` 避免抢占前台输入焦点，12 秒无操作自动收起并回调 `ignore`。
+ * 三级展示降级：
+ * 1. 已授 `SYSTEM_ALERT_WINDOW` → `TYPE_APPLICATION_OVERLAY`；
+ * 2. 无悬浮窗但无障碍活跃 → 借由活跃 `AccessibilityService` 上下文挂 `TYPE_ACCESSIBILITY_OVERLAY`；
+ * 3. 均不可用 → 发送带「1秒入账 / 忽略」快捷按钮的高优通知。
  */
-class QuickConfirmOverlayManager(private val appContext: Context) {
+object QuickConfirmOverlayManager {
+    private const val NOTIF_CHANNEL_ID = "oneledger_auto_confirm"
+    private const val NOTIF_BASE_ID = 5300
+    private const val DEFAULT_DISMISS_SEC = 30
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val windowManager =
-        appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    @Volatile
+    var isShowing: Boolean = false
+        private set
+
+    private var activeWindowManager: WindowManager? = null
     private var activeView: View? = null
     private var autoDismissRunnable: Runnable? = null
 
-    /** 校验权限与必填 `eventId`，在主线程挂载顶部悬浮条并启动 12 秒自动关闭计时器。 */
-    fun show(payload: Map<*, *>): Boolean {
-        if (windowManager == null) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-            !Settings.canDrawOverlays(appContext)
-        ) {
+    /** 按三级降级策略展示底部确认面板。 */
+    fun show(
+        context: Context,
+        draft: MatchedAutoDraft,
+        accessibilityServiceRef: WeakReference<AccessibilityService>? = null,
+    ): Boolean {
+        val appContext = context.applicationContext
+        val config = NativeAutoStore.getConfig(appContext)
+        val snapshot = NativeAutoStore.getSnapshot(appContext)
+        val overlayTheme = NativeAutoStore.getOverlayTheme(appContext)
+
+        val useAppOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(appContext)
+        val accService = accessibilityServiceRef?.get() ?: OneLedgerAccessibilityService.activeServiceRef?.get()
+        val useAccOverlay = !useAppOverlay && accService != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1
+
+        if (!useAppOverlay && !useAccOverlay) {
+            postActionableNotification(appContext, draft)
             return false
         }
 
-        val eventId = payload["eventId"]?.toString().orEmpty()
-        if (eventId.isEmpty()) return false
-        val title = payload["title"]?.toString()?.ifEmpty { "检测到动账" } ?: "检测到动账"
-        val merchant = payload["merchant"]?.toString().orEmpty()
-        val amountText = payload["amountText"]?.toString()?.ifEmpty { "¥0.00" } ?: "¥0.00"
-        val txType = payload["txType"]?.toString() ?: "expense"
-
         mainHandler.post {
             removeViewInternal()
-            val view = buildBannerView(eventId, title, merchant, amountText, txType)
-            val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
+            val targetCtx: Context = if (useAppOverlay) appContext else accService!!
+            val wm = targetCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            if (wm == null) {
+                postActionableNotification(appContext, draft)
+                return@post
             }
+            val layoutType = when {
+                useAppOverlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                useAppOverlay -> {
+                    @Suppress("DEPRECATION")
+                    WindowManager.LayoutParams.TYPE_PHONE
+                }
+                else -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            }
+            // 默认允许窗口获取焦点以便单击备注/金额直接输入，同时禁止弹出时自动拉起输入法。
+            @Suppress("DEPRECATION")
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 layoutType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
             ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = dp(42)
-            }
-            try {
-                windowManager.addView(view, params)
-                activeView = view
-                val runnable = Runnable {
-                    removeViewInternal()
-                    emitOverlayAction(eventId, "ignore")
+                gravity = Gravity.BOTTOM
+                softInputMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                } else {
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 }
-                autoDismissRunnable = runnable
-                mainHandler.postDelayed(runnable, AUTO_DISMISS_MS)
+            }
+
+            val bottomInset = resolveNavBarHeightPx(targetCtx)
+            val view = BottomConfirmSheetBuilder.build(
+                uiCtx = targetCtx,
+                initialDraft = draft,
+                accounts = snapshot.accounts,
+                categories = snapshot.categories,
+                overlayTheme = overlayTheme,
+                bottomInsetPx = bottomInset,
+                callbacks = object : BottomConfirmSheetBuilder.Callbacks {
+                    override fun onSave(draft: MatchedAutoDraft) {
+                        removeViewInternal()
+                        AutoBookkeepingPipeline.commitDraft(appContext, draft)
+                    }
+
+                    override fun onCancel(draft: MatchedAutoDraft) {
+                        removeViewInternal()
+                        AutoBookkeepingPipeline.ignoreDraft(appContext, draft)
+                    }
+
+                    override fun onUserInteracted() {
+                        cancelAutoDismiss()
+                    }
+                },
+            )
+            try {
+                wm.addView(view, params)
+                activeWindowManager = wm
+                activeView = view
+                isShowing = true
+                scheduleAutoDismiss(appContext, draft, maxOf(config.autoDismissSec, DEFAULT_DISMISS_SEC))
             } catch (_: Exception) {
-                activeView = null
+                removeViewInternal()
+                postActionableNotification(appContext, draft)
             }
         }
         return true
     }
 
-    /** 安全移除当前悬浮条并取消自动关闭任务（可在任意线程调用）。 */
+    /** 兼容旧版模拟调用的入口。 */
+    fun showLegacyMap(context: Context, payload: Map<*, *>): Boolean {
+        val eventId = payload["eventId"]?.toString().orEmpty()
+        if (eventId.isEmpty()) return false
+        val rawAmt = payload["amountText"]?.toString().orEmpty()
+        val draft = MatchedAutoDraft(
+            eventId = eventId,
+            idempotencyKey = java.util.UUID.randomUUID().toString(),
+            ruleId = "legacy_overlay",
+            ruleName = "快捷确认",
+            txType = payload["txType"]?.toString() ?: "expense",
+            amount = AutoTextSanitizer.normalizeAmountCandidate(rawAmt) ?: "0.00",
+            merchant = payload["merchant"]?.toString()?.ifBlank { null },
+            paymentMethod = null,
+            note = payload["note"]?.toString().orEmpty().ifBlank { payload["title"]?.toString().orEmpty() },
+            sourceApp = "wechat",
+            sourceAppLabel = payload["title"]?.toString().orEmpty().ifBlank { "动账识别" },
+            channel = "simulation",
+            action = "confirm_overlay",
+            accountId = null,
+            accountName = null,
+            categoryId = null,
+            categoryName = null,
+            occurredAtMs = System.currentTimeMillis(),
+            source = "auto_wechat",
+            isPossibleDuplicate = false,
+            duplicateHint = null,
+            rawSnippet = payload["note"]?.toString().orEmpty(),
+            title = payload["title"]?.toString().orEmpty().ifBlank { "检测到动账" },
+        )
+        return show(context, draft, OneLedgerAccessibilityService.activeServiceRef)
+    }
+
+    /** 安全移除当前确认面板（线程安全）。 */
     fun hide() {
         mainHandler.post { removeViewInternal() }
     }
 
-    private fun removeViewInternal() {
+    private fun scheduleAutoDismiss(appContext: Context, draft: MatchedAutoDraft, seconds: Int) {
+        autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            removeViewInternal()
+            AutoBookkeepingPipeline.ignoreDraft(appContext, draft)
+        }
+        autoDismissRunnable = r
+        mainHandler.postDelayed(r, seconds.coerceIn(15, 90) * 1000L)
+    }
+
+    private fun cancelAutoDismiss() {
         autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         autoDismissRunnable = null
-        val view = activeView ?: return
+    }
+
+    private fun removeViewInternal() {
+        cancelAutoDismiss()
+        val view = activeView
+        val wm = activeWindowManager
         activeView = null
-        try {
-            windowManager?.removeView(view)
-        } catch (_: Exception) {
-            // 视图可能已被系统移除。
-        }
-    }
-
-    /** 将用户操作（`confirm` / `ignore`）或超时关闭事件经 [AutoEventHub] 回传 Flutter。 */
-    private fun emitOverlayAction(eventId: String, action: String) {
-        AutoEventHub.emit(
-            mapOf(
-                "kind" to "overlay_action",
-                "eventId" to eventId,
-                "action" to action,
-                "timestampMs" to System.currentTimeMillis(),
-            ),
-        )
-    }
-
-    /** 纯原生 View 构建深黑曜石风格待确认卡片，避免额外引入 Compose/XML 膨胀体积。 */
-    private fun buildBannerView(
-        eventId: String,
-        title: String,
-        merchant: String,
-        amountText: String,
-        txType: String,
-    ): View {
-        val wrapper = LinearLayout(appContext).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(12), 0, dp(12), 0)
-        }
-
-        val card = LinearLayout(appContext).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(12), dp(12))
-            elevation = dp(10).toFloat()
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#EB0F141A"))
-                setStroke(dp(1), Color.parseColor("#664FC4CF"))
+        activeWindowManager = null
+        isShowing = false
+        if (view != null && wm != null) {
+            try {
+                wm.removeView(view)
+            } catch (_: Exception) {
             }
         }
+    }
 
-        val infoColumn = LinearLayout(appContext).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
+    private fun resolveNavBarHeightPx(ctx: Context): Int {
+        val resId = ctx.resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (resId > 0) ctx.resources.getDimensionPixelSize(resId) else 0
+    }
 
-        val subtitle = if (merchant.isNotEmpty()) "$title · $merchant" else title
-        val badgeView = TextView(appContext).apply {
-            text = "OneLedger · 待确认"
-            setTextColor(Color.parseColor("#4FC4CF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-        }
-        val titleView = TextView(appContext).apply {
-            text = subtitle
-            setTextColor(Color.parseColor("#F5F7FA"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val amountView = TextView(appContext).apply {
-            text = amountText
-            setTextColor(
-                if (txType == "income") Color.parseColor("#2DD4BF")
-                else Color.parseColor("#FFFFFF"),
+    /** 兜底降级通知：无悬浮窗且无无障碍覆盖权限时推送可操作通知。 */
+    private fun postActionableNotification(appContext: Context, draft: MatchedAutoDraft) {
+        val mgr = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && mgr.getNotificationChannel(NOTIF_CHANNEL_ID) == null) {
+            mgr.createNotificationChannel(
+                NotificationChannel(
+                    NOTIF_CHANNEL_ID,
+                    appContext.getString(R.string.auto_confirm_channel_name),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
             )
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.MONOSPACE
-            setPadding(0, dp(2), 0, 0)
-            maxLines = 1
         }
-        infoColumn.addView(badgeView)
-        infoColumn.addView(titleView)
-        infoColumn.addView(amountView)
+        val notifId = NOTIF_BASE_ID + (draft.eventId.hashCode() and 0x3FF)
+        val encoded = NativeAutoStore.encodeDraftJson(draft)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
-        val ignoreBtn = TextView(appContext).apply {
-            text = "忽略"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor("#22FFFFFF"))
-            }
-            setOnClickListener {
-                removeViewInternal()
-                emitOverlayAction(eventId, "ignore")
-            }
-        }
-
-        val confirmBtn = TextView(appContext).apply {
-            text = "1秒入账"
-            setTextColor(Color.parseColor("#090A0D"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                marginStart = dp(8)
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor("#4FC4CF"))
-            }
-            setOnClickListener {
-                removeViewInternal()
-                emitOverlayAction(eventId, "confirm")
-            }
-        }
-
-        card.addView(infoColumn)
-        card.addView(ignoreBtn)
-        card.addView(confirmBtn)
-        wrapper.addView(
-            card,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ),
+        val confirmPi = PendingIntent.getBroadcast(
+            appContext, notifId * 2,
+            Intent(appContext, AutoConfirmNotificationReceiver::class.java).apply {
+                action = AutoConfirmNotificationReceiver.ACTION_CONFIRM
+                putExtra(AutoConfirmNotificationReceiver.EXTRA_DRAFT_JSON, encoded)
+                putExtra(AutoConfirmNotificationReceiver.EXTRA_NOTIF_ID, notifId)
+            },
+            flags,
         )
-        return wrapper
-    }
+        val ignorePi = PendingIntent.getBroadcast(
+            appContext, notifId * 2 + 1,
+            Intent(appContext, AutoConfirmNotificationReceiver::class.java).apply {
+                action = AutoConfirmNotificationReceiver.ACTION_IGNORE
+                putExtra(AutoConfirmNotificationReceiver.EXTRA_DRAFT_JSON, encoded)
+                putExtra(AutoConfirmNotificationReceiver.EXTRA_NOTIF_ID, notifId)
+            },
+            flags,
+        )
+        NativeAutoStore.savePendingEditDraft(appContext, draft)
+        val openPi = PendingIntent.getActivity(
+            appContext, notifId * 2 + 2,
+            Intent(appContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(AutoBookkeepingPipeline.EXTRA_AUTO_EDIT_DRAFT, true)
+            },
+            flags,
+        )
 
-    private fun dp(value: Int): Int {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value.toFloat(),
-            appContext.resources.displayMetrics,
-        ).toInt()
-    }
-
-    companion object {
-        private const val AUTO_DISMISS_MS = 12_000L
+        val amountStr = AutoTextSanitizer.formatCurrencyDisplay(draft.amount)
+        val titlePrefix = if (draft.isPossibleDuplicate) "[疑似重复] " else ""
+        val notif = NotificationCompat.Builder(appContext, NOTIF_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_splash_logo)
+            .setContentTitle("$titlePrefix${draft.sourceAppLabel} $amountStr")
+            .setContentText("${draft.note} · ${draft.accountName ?: "默认账户"} / ${draft.categoryName ?: "待分类"}")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .addAction(0, "1秒入账", confirmPi)
+            .addAction(0, "忽略", ignorePi)
+            .build()
+        try {
+            mgr.notify(notifId, notif)
+        } catch (_: SecurityException) {
+        }
     }
 }

@@ -6,32 +6,41 @@ import 'package:uuid/uuid.dart';
 import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
+import '../../ledger/ledger_models.dart';
 import '../auto_bookkeeping_models.dart';
+import '../auto_catalog_sync.dart';
 
-/// 新增/编辑本地自动记账规则弹窗（返回编辑后的 [AutoRule]，或删除信号）。
+/// 新增/编辑本地自动记账规则弹窗（含全通道/OCR、9 类应用以及账户与分类选择器）。
 class AutoRuleEditorSheet extends StatefulWidget {
   const AutoRuleEditorSheet({
     super.key,
     this.initialRule,
+    this.accounts = const <AccountOption>[],
+    this.categories = const <CategoryNode>[],
     this.onDelete,
   });
 
   final AutoRule? initialRule;
+  final List<AccountOption> accounts;
+  final List<CategoryNode> categories;
   final VoidCallback? onDelete;
 
   static Future<AutoRule?> show(
     BuildContext context, {
     AutoRule? initialRule,
+    List<AccountOption> accounts = const <AccountOption>[],
+    List<CategoryNode> categories = const <CategoryNode>[],
     VoidCallback? onDelete,
-  }) {
-    return showOpticalBottomSheet<AutoRule>(
-      context: context,
-      builder: (_) => AutoRuleEditorSheet(
-        initialRule: initialRule,
-        onDelete: onDelete,
-      ),
-    );
-  }
+  }) =>
+      showOpticalBottomSheet<AutoRule>(
+        context: context,
+        builder: (_) => AutoRuleEditorSheet(
+          initialRule: initialRule,
+          accounts: accounts,
+          categories: categories,
+          onDelete: onDelete,
+        ),
+      );
 
   @override
   State<AutoRuleEditorSheet> createState() => _AutoRuleEditorSheetState();
@@ -40,9 +49,10 @@ class AutoRuleEditorSheet extends StatefulWidget {
 class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
   static const _uuid = Uuid();
   static const _channels = <(String, String)>[
-    ('any', '双通道'),
+    ('any', '全通道'),
     ('notification', '通知栏'),
     ('accessibility', '无障碍'),
+    ('ocr', '截屏 OCR'),
   ];
   static const _sources = <(String, String)>[
     ('any', '任意'),
@@ -50,6 +60,11 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
     ('alipay', '支付宝'),
     ('bank', '银行'),
     ('unionpay', '云闪付'),
+    ('meituan', '美团'),
+    ('jd', '京东'),
+    ('taobao', '淘宝/天猫'),
+    ('pdd', '拼多多'),
+    ('douyin', '抖音'),
   ];
 
   late final TextEditingController _nameCtrl;
@@ -63,6 +78,9 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
   late AutoTxDirection _txType;
   late AutoRuleAction _action;
   late bool _enabled;
+  String? _defaultAccountId;
+  String? _defaultCategoryId;
+  String? _defaultCategoryName;
   String? _errorText;
 
   @override
@@ -71,8 +89,7 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
     final r = widget.initialRule;
     _nameCtrl = TextEditingController(text: r?.name ?? '');
     _keywordsCtrl = TextEditingController(text: r?.keywords.join(', ') ?? '');
-    _excludeCtrl =
-        TextEditingController(text: r?.excludeKeywords.join(', ') ?? '');
+    _excludeCtrl = TextEditingController(text: r?.excludeKeywords.join(', ') ?? '');
     _maxAmountCtrl = TextEditingController(
       text: r?.maxAmount != null
           ? MoneyUtils.toApiString(r!.maxAmount!, maxFractionDigits: 2)
@@ -84,6 +101,9 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
     _txType = r?.txType ?? AutoTxDirection.expense;
     _action = r?.action ?? AutoRuleAction.confirmOverlay;
     _enabled = r?.enabled ?? true;
+    _defaultAccountId = r?.defaultAccountId;
+    _defaultCategoryId = r?.defaultCategoryId;
+    _defaultCategoryName = r?.defaultCategoryName;
   }
 
   @override
@@ -96,13 +116,11 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
     super.dispose();
   }
 
-  List<String> _splitKeywords(String raw) {
-    return raw
-        .split(RegExp(r'[,，、\s]+'))
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-  }
+  List<String> _splitKeywords(String raw) => raw
+      .split(RegExp(r'[,，、\s]+'))
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
 
   void _submit() {
     final name = _nameCtrl.text.trim();
@@ -120,8 +138,7 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
       }
       maxAmount = MoneyUtils.roundHalfUp(parsed, 2);
     }
-
-    final rule = AutoRule(
+    Navigator.of(context).pop(AutoRule(
       ruleId: widget.initialRule?.ruleId ?? 'rule_${_uuid.v4()}',
       name: name,
       channelFilter: _channelFilter,
@@ -132,13 +149,12 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
       action: _action,
       enabled: _enabled,
       maxAmount: maxAmount,
-      defaultAccountId: widget.initialRule?.defaultAccountId,
-      defaultCategoryId: widget.initialRule?.defaultCategoryId,
-      defaultCategoryName: widget.initialRule?.defaultCategoryName,
+      defaultAccountId: _defaultAccountId,
+      defaultCategoryId: _defaultCategoryId,
+      defaultCategoryName: _defaultCategoryName,
       noteTemplate: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
       updatedAt: DateTime.now(),
-    );
-    Navigator.of(context).pop(rule);
+    ));
   }
 
   Future<void> _confirmDelete() async {
@@ -158,13 +174,15 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final bottomInset = opticalSheetBottomPadding(context);
+    final activeAccounts = widget.accounts.where((a) => !a.isArchived).toList(growable: false);
+    final typedCats = AutoCatalogSync.flattenCategories(widget.categories)
+        .where((c) => c['flowType'] == _txType.wireName)
+        .toList(growable: false);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
-        ),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
         child: OpticalSurfaceCard(
           borderRadius: theme.cornerRadius + 4,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -177,11 +195,7 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                   children: [
                     Text(
                       widget.initialRule == null ? '新增规则' : '编辑规则',
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w700,
-                        color: theme.text,
-                      ),
+                      style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: theme.text),
                     ),
                     const Spacer(),
                     if (widget.initialRule != null && widget.onDelete != null) ...[
@@ -194,16 +208,11 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                       ),
                       const SizedBox(width: 2),
                     ],
-                    OpticalIconAction.close(
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
+                    OpticalIconAction.close(onPressed: () => Navigator.of(context).pop()),
                   ],
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _nameCtrl,
-                  decoration: const InputDecoration(labelText: '规则名称'),
-                ),
+                TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: '规则名称')),
                 const SizedBox(height: 12),
                 _ChipSection(
                   label: '监听通道',
@@ -224,10 +233,11 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                 TravelingGlassTabs(
                   labels: const ['支出', '收入'],
                   selectedIndex: _txType == AutoTxDirection.expense ? 0 : 1,
-                  onSelected: (i) => setState(
-                    () => _txType =
-                        i == 0 ? AutoTxDirection.expense : AutoTxDirection.income,
-                  ),
+                  onSelected: (i) => setState(() {
+                    _txType = i == 0 ? AutoTxDirection.expense : AutoTxDirection.income;
+                    _defaultCategoryId = null;
+                    _defaultCategoryName = null;
+                  }),
                 ),
                 const SizedBox(height: 10),
                 Text('命中动作', style: TextStyle(fontSize: 12, color: theme.textDim)),
@@ -235,38 +245,59 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                 TravelingGlassTabs(
                   labels: const ['悬浮窗确认', '白名单直写', '仅记录'],
                   selectedIndex: _action.index,
-                  onSelected: (i) => setState(
-                    () => _action = AutoRuleAction.values[i],
-                  ),
+                  onSelected: (i) => setState(() => _action = AutoRuleAction.values[i]),
                 ),
+                if (activeAccounts.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _ChipSection(
+                    label: '绑定默认账户（不选则按支付方式自动推断）',
+                    options: <(String, String)>[
+                      ('', '自动推断'),
+                      for (final a in activeAccounts) (a.id, a.name),
+                    ],
+                    selected: _defaultAccountId ?? '',
+                    onSelected: (v) => setState(() => _defaultAccountId = v.isEmpty ? null : v),
+                  ),
+                ],
+                if (typedCats.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _ChipSection(
+                    label: '绑定默认分类（不选则按历史商户/词库自动推断）',
+                    options: <(String, String)>[
+                      ('', '自动推断'),
+                      for (final c in typedCats.take(18)) (c['id'] as String, c['name'] as String),
+                    ],
+                    selected: _defaultCategoryId ?? '',
+                    onSelected: (v) => setState(() {
+                      if (v.isEmpty) {
+                        _defaultCategoryId = null;
+                        _defaultCategoryName = null;
+                      } else {
+                        final matched = typedCats.firstWhere((c) => c['id'] == v);
+                        _defaultCategoryId = v;
+                        _defaultCategoryName = matched['displayName'] as String;
+                      }
+                    }),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: _keywordsCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '包含关键词（逗号分隔，留空匹配全部）',
-                  ),
+                  decoration: const InputDecoration(labelText: '包含关键词（逗号分隔，留空匹配全部）'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _excludeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '排除关键词（如 验证码, 退款）',
-                  ),
+                  decoration: const InputDecoration(labelText: '排除关键词（如 验证码, 退款）'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _maxAmountCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: '单笔金额上限（可选，用于小额白名单）',
-                    prefixText: '¥ ',
-                  ),
+                  decoration: const InputDecoration(labelText: '单笔金额上限（可选，用于小额白名单）', prefixText: '¥ '),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _noteCtrl,
-                  decoration: const InputDecoration(labelText: '备注模板（可选）'),
-                ),
+                TextField(controller: _noteCtrl, decoration: const InputDecoration(labelText: '备注模板（可选）')),
                 const SizedBox(height: 8),
                 PreferenceSwitch(
                   title: Text('启用此规则', style: TextStyle(color: theme.text)),
@@ -275,10 +306,7 @@ class _AutoRuleEditorSheetState extends State<AutoRuleEditorSheet> {
                 ),
                 if (_errorText != null) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    _errorText!,
-                    style: TextStyle(fontSize: 12.5, color: theme.finance.danger),
-                  ),
+                  Text(_errorText!, style: TextStyle(fontSize: 12.5, color: theme.finance.danger)),
                 ],
                 const SizedBox(height: 12),
                 OpticalButton(

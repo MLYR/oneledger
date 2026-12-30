@@ -4,10 +4,13 @@ import 'package:decimal/decimal.dart';
 
 import '../../core/money/money_utils.dart';
 
-/// 自动记账采集通道类型。
+export 'auto_bookkeeping_extra_models.dart';
+
+/// 自动记账采集通道类型（无障碍、通知栏、截屏 OCR 与模拟测试）。
 enum AutoCaptureChannel {
   accessibility('accessibility', '无障碍服务'),
   notification('notification', '通知栏监听'),
+  ocr('ocr', '截屏 OCR'),
   simulation('simulation', '模拟捕获');
 
   const AutoCaptureChannel(this.wireName, this.displayName);
@@ -17,6 +20,7 @@ enum AutoCaptureChannel {
   static AutoCaptureChannel fromWire(String? raw) => switch (raw) {
         'accessibility' => AutoCaptureChannel.accessibility,
         'notification' => AutoCaptureChannel.notification,
+        'ocr' => AutoCaptureChannel.ocr,
         'simulation' => AutoCaptureChannel.simulation,
         _ => AutoCaptureChannel.notification,
       };
@@ -52,7 +56,7 @@ enum AutoRuleAction {
       };
 }
 
-/// 捕获记录的最终处理状态。
+/// 捕获记录的处理状态。
 enum AutoCaptureStatus {
   pendingConfirm('待确认'),
   savedOnline('已入账'),
@@ -62,29 +66,47 @@ enum AutoCaptureStatus {
 
   const AutoCaptureStatus(this.displayName);
   final String displayName;
+
+  static AutoCaptureStatus fromNative(String? raw) => switch (raw) {
+        'saved_online' => AutoCaptureStatus.savedOnline,
+        'queued_native' || 'queued_offline' => AutoCaptureStatus.queuedOffline,
+        'ignored' => AutoCaptureStatus.ignored,
+        'unmatched' => AutoCaptureStatus.unmatched,
+        _ => AutoCaptureStatus.pendingConfirm,
+      };
 }
 
-/// Android 原生权限与通道可用状态。
+/// Android 原生权限、通知与保活状态。
 class AutoPermissionsState {
   const AutoPermissionsState({
     required this.supported,
     required this.accessibilityEnabled,
     required this.notificationListenerEnabled,
     required this.overlayEnabled,
+    this.notificationsEnabled = false,
+    this.batteryOptimizedIgnored = false,
+    this.floatingBallRunning = false,
   });
 
   const AutoPermissionsState.unsupported()
       : supported = false, accessibilityEnabled = false,
-        notificationListenerEnabled = false, overlayEnabled = false;
+        notificationListenerEnabled = false, overlayEnabled = false,
+        notificationsEnabled = false, batteryOptimizedIgnored = false,
+        floatingBallRunning = false;
 
   const AutoPermissionsState.initial()
       : supported = true, accessibilityEnabled = false,
-        notificationListenerEnabled = false, overlayEnabled = false;
+        notificationListenerEnabled = false, overlayEnabled = false,
+        notificationsEnabled = false, batteryOptimizedIgnored = false,
+        floatingBallRunning = false;
 
   final bool supported;
   final bool accessibilityEnabled;
   final bool notificationListenerEnabled;
   final bool overlayEnabled;
+  final bool notificationsEnabled;
+  final bool batteryOptimizedIgnored;
+  final bool floatingBallRunning;
 
   bool get anyCaptureChannelReady =>
       accessibilityEnabled || notificationListenerEnabled;
@@ -99,6 +121,9 @@ class AutoPermissionsState {
       accessibilityEnabled: map['accessibilityEnabled'] == true,
       notificationListenerEnabled: map['notificationListenerEnabled'] == true,
       overlayEnabled: map['overlayEnabled'] == true,
+      notificationsEnabled: map['notificationsEnabled'] == true,
+      batteryOptimizedIgnored: map['batteryOptimizedIgnored'] == true,
+      floatingBallRunning: map['floatingBallRunning'] == true,
     );
   }
 }
@@ -128,65 +153,47 @@ class AutoCaptureEvent {
         'alipay' => '支付宝',
         'unionpay' => '云闪付',
         'bank' => '银行通知',
+        'meituan' => '美团',
+        'jd' => '京东',
+        'taobao' => '淘宝/天猫',
+        'pdd' => '拼多多',
+        'douyin' => '抖音',
         _ => sourceApp.isEmpty ? '其他来源' : sourceApp,
       };
 
   factory AutoCaptureEvent.fromMap(Map<Object?, Object?> map) {
-    final tsRaw = map['timestampMs'];
+    final tsRaw = map['timestampMs'] ?? map['occurredAtMs'];
     final tsMs = tsRaw is int ? tsRaw : DateTime.now().millisecondsSinceEpoch;
     return AutoCaptureEvent(
-      id: map['id']?.toString() ?? 'evt_$tsMs',
+      id: (map['id'] ?? map['eventId'])?.toString() ?? 'evt_$tsMs',
       channel: AutoCaptureChannel.fromWire(map['channel']?.toString()),
       sourceApp: map['sourceApp']?.toString() ?? 'other',
       packageName: map['packageName']?.toString() ?? '',
       title: map['title']?.toString() ?? '动账事件',
       rawText: map['rawText']?.toString() ?? '',
-      amountHint: MoneyUtils.tryParse(map['amountHint']?.toString()),
-      merchantHint: _cleanOptional(map['merchantHint']?.toString()),
-      txTypeHint: AutoTxDirection.fromWire(map['txTypeHint']?.toString()),
+      amountHint: MoneyUtils.tryParse((map['amountHint'] ?? map['amount'])?.toString()),
+      merchantHint: _cleanOptional((map['merchantHint'] ?? map['merchant'])?.toString()),
+      txTypeHint: AutoTxDirection.fromWire((map['txTypeHint'] ?? map['txType'])?.toString()),
       timestamp: DateTime.fromMillisecondsSinceEpoch(tsMs),
     );
   }
-
-  Map<String, dynamic> toMap() => <String, dynamic>{
-        'id': id,
-        'channel': channel.wireName,
-        'sourceApp': sourceApp,
-        'packageName': packageName,
-        'title': title,
-        'rawText': rawText,
-        'amountHint':
-            amountHint != null ? MoneyUtils.toApiString(amountHint!) : null,
-        'merchantHint': merchantHint,
-        'txTypeHint': txTypeHint.wireName,
-        'timestampMs': timestamp.millisecondsSinceEpoch,
-      };
 }
 
 /// 本地 JSON 规则定义（金额上限严格使用 [Decimal] 序列化）。
 class AutoRule {
   const AutoRule({
-    required this.ruleId,
-    required this.name,
-    required this.channelFilter,
-    required this.sourceAppFilter,
-    required this.keywords,
-    required this.txType,
-    required this.action,
-    required this.enabled,
-    required this.updatedAt,
-    this.excludeKeywords = const <String>[],
-    this.maxAmount,
-    this.defaultAccountId,
-    this.defaultCategoryId,
-    this.defaultCategoryName,
+    required this.ruleId, required this.name, required this.channelFilter,
+    required this.sourceAppFilter, required this.keywords, required this.txType,
+    required this.action, required this.enabled, required this.updatedAt,
+    this.excludeKeywords = const <String>[], this.maxAmount,
+    this.defaultAccountId, this.defaultCategoryId, this.defaultCategoryName,
     this.noteTemplate,
   });
 
   final String ruleId;
   final String name;
-  final String channelFilter; // 通道过滤：any | accessibility | notification
-  final String sourceAppFilter; // 来源过滤：any | wechat | alipay | bank | unionpay
+  final String channelFilter; // any | accessibility | notification | ocr
+  final String sourceAppFilter; // any | wechat | alipay | bank | unionpay | meituan | jd | taobao | pdd | douyin
   final List<String> keywords;
   final List<String> excludeKeywords;
   final AutoTxDirection txType;
@@ -202,7 +209,8 @@ class AutoRule {
   String get channelLabel => switch (channelFilter) {
         'accessibility' => '无障碍',
         'notification' => '通知栏',
-        _ => '双通道',
+        'ocr' => '截屏 OCR',
+        _ => '全通道',
       };
 
   String get sourceAppLabel => switch (sourceAppFilter) {
@@ -210,6 +218,11 @@ class AutoRule {
         'alipay' => '支付宝',
         'bank' => '银行',
         'unionpay' => '云闪付',
+        'meituan' => '美团',
+        'jd' => '京东',
+        'taobao' => '淘宝/天猫',
+        'pdd' => '拼多多',
+        'douyin' => '抖音',
         _ => '任意来源',
       };
 
@@ -219,7 +232,8 @@ class AutoRule {
     List<String>? excludeKeywords, AutoTxDirection? txType,
     AutoRuleAction? action, bool? enabled, Decimal? maxAmount,
     bool clearMaxAmount = false, String? defaultAccountId,
-    String? defaultCategoryId, String? defaultCategoryName,
+    bool clearDefaultAccount = false, String? defaultCategoryId,
+    bool clearDefaultCategory = false, String? defaultCategoryName,
     String? noteTemplate, DateTime? updatedAt,
   }) =>
       AutoRule(
@@ -231,22 +245,18 @@ class AutoRule {
         txType: txType ?? this.txType, action: action ?? this.action,
         enabled: enabled ?? this.enabled,
         maxAmount: clearMaxAmount ? null : (maxAmount ?? this.maxAmount),
-        defaultAccountId: defaultAccountId ?? this.defaultAccountId,
-        defaultCategoryId: defaultCategoryId ?? this.defaultCategoryId,
-        defaultCategoryName: defaultCategoryName ?? this.defaultCategoryName,
+        defaultAccountId: clearDefaultAccount ? null : (defaultAccountId ?? this.defaultAccountId),
+        defaultCategoryId: clearDefaultCategory ? null : (defaultCategoryId ?? this.defaultCategoryId),
+        defaultCategoryName: clearDefaultCategory ? null : (defaultCategoryName ?? this.defaultCategoryName),
         noteTemplate: noteTemplate ?? this.noteTemplate,
         updatedAt: updatedAt ?? this.updatedAt,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'rule_id': ruleId,
-        'name': name,
-        'channel_filter': channelFilter,
-        'source_app_filter': sourceAppFilter,
-        'keywords': keywords,
-        'exclude_keywords': excludeKeywords,
-        'tx_type': txType.wireName,
-        'action': action.wireName,
+        'rule_id': ruleId, 'name': name,
+        'channel_filter': channelFilter, 'source_app_filter': sourceAppFilter,
+        'keywords': keywords, 'exclude_keywords': excludeKeywords,
+        'tx_type': txType.wireName, 'action': action.wireName,
         'enabled': enabled,
         'max_amount': maxAmount != null
             ? MoneyUtils.toApiString(maxAmount!, maxFractionDigits: 2)
@@ -275,76 +285,87 @@ class AutoRule {
       maxAmount: MoneyUtils.tryParse(json['max_amount']?.toString()),
       defaultAccountId: _cleanOptional(json['default_account_id']?.toString()),
       defaultCategoryId: _cleanOptional(json['default_category_id']?.toString()),
-      defaultCategoryName:
-          _cleanOptional(json['default_category_name']?.toString()),
+      defaultCategoryName: _cleanOptional(json['default_category_name']?.toString()),
       noteTemplate: _cleanOptional(json['note_template']?.toString()),
-      updatedAt: (updatedRaw != null ? DateTime.tryParse(updatedRaw) : null) ??
-          DateTime.now(),
+      updatedAt: (updatedRaw != null ? DateTime.tryParse(updatedRaw) : null) ?? DateTime.now(),
     );
   }
 
   factory AutoRule.fromRuleJsonString(String rawJson) {
     final decoded = jsonDecode(rawJson);
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('规则 JSON 格式无效');
-    }
+    if (decoded is! Map<String, dynamic>) throw const FormatException('规则 JSON 格式无效');
     return AutoRule.fromJson(decoded);
   }
 }
 
-/// 规则匹配并解析后的待入账草稿。
+/// 规则匹配并完成账户/分类推导后的待确认或待入账草稿。
 class AutoParsedDraft {
   const AutoParsedDraft({
     required this.eventId, required this.ruleId, required this.ruleName,
     required this.txType, required this.amount, required this.merchant,
     required this.note, required this.sourceApp, required this.channel,
     required this.action, required this.occurredAt, required this.source,
-    this.accountId, this.categoryId, this.categoryName,
+    this.idempotencyKey, this.accountId, this.accountName,
+    this.categoryId, this.categoryName, this.paymentMethod,
+    this.isPossibleDuplicate = false, this.duplicateHint,
   });
 
   final String eventId;
+  final String? idempotencyKey;
   final String ruleId;
   final String ruleName;
   final AutoTxDirection txType;
   final Decimal amount;
   final String? merchant;
+  final String? paymentMethod;
   final String note;
   final String sourceApp;
   final AutoCaptureChannel channel;
   final AutoRuleAction action;
   final String? accountId;
+  final String? accountName;
   final String? categoryId;
   final String? categoryName;
   final DateTime occurredAt;
   final String source;
+  final bool isPossibleDuplicate;
+  final String? duplicateHint;
 
   String get displayAmount => MoneyUtils.formatCurrency(amount);
 
-  Map<String, dynamic> toTransactionPayload({
-    required String resolvedAccountId,
-  }) =>
-      <String, dynamic>{
-        'tx_type': txType.wireName,
-        'account_id': resolvedAccountId,
-        if (categoryId != null && categoryId!.isNotEmpty)
-          'category_id': categoryId,
-        'amount': MoneyUtils.toApiString(amount, maxFractionDigits: 2),
-        'currency': 'CNY',
-        'occurred_at': occurredAt.toUtc().toIso8601String(),
-        'note': note,
-        'tags': <String>['自动记账', sourceApp],
-        'source': source,
-      };
+  factory AutoParsedDraft.fromNativeMap(Map<Object?, Object?> map) {
+    final tsRaw = map['occurredAtMs'] ?? map['timestampMs'];
+    final tsMs = tsRaw is int ? tsRaw : DateTime.now().millisecondsSinceEpoch;
+    return AutoParsedDraft(
+      eventId: (map['eventId'] ?? map['id'])?.toString() ?? 'evt_$tsMs',
+      idempotencyKey: _cleanOptional(map['idempotencyKey']?.toString()),
+      ruleId: map['ruleId']?.toString() ?? 'native_rule',
+      ruleName: map['ruleName']?.toString() ?? '原生规则',
+      txType: AutoTxDirection.fromWire(map['txType']?.toString()),
+      amount: MoneyUtils.tryParse(map['amount']?.toString()) ?? Decimal.zero,
+      merchant: _cleanOptional(map['merchant']?.toString()),
+      paymentMethod: _cleanOptional(map['paymentMethod']?.toString()),
+      note: map['note']?.toString() ?? '',
+      sourceApp: map['sourceAppLabel']?.toString() ?? map['sourceApp']?.toString() ?? '其他来源',
+      channel: AutoCaptureChannel.fromWire(map['channel']?.toString()),
+      action: AutoRuleAction.fromWire(map['action']?.toString()),
+      accountId: _cleanOptional(map['accountId']?.toString()),
+      accountName: _cleanOptional(map['accountName']?.toString()),
+      categoryId: _cleanOptional(map['categoryId']?.toString()),
+      categoryName: _cleanOptional(map['categoryName']?.toString()),
+      occurredAt: DateTime.fromMillisecondsSinceEpoch(tsMs),
+      source: map['source']?.toString() ?? 'auto_rule',
+      isPossibleDuplicate: map['isPossibleDuplicate'] == true,
+      duplicateHint: _cleanOptional(map['duplicateHint']?.toString()),
+    );
+  }
 }
 
 /// 界面展示的最近捕获处理记录。
 class AutoCaptureRecord {
   const AutoCaptureRecord({
-    required this.event,
-    required this.status,
-    required this.handledAt,
-    this.draft,
-    this.message,
+    required this.event, required this.status, required this.handledAt,
+    this.draft, this.message,
   });
 
   final AutoCaptureEvent event;
@@ -354,16 +375,12 @@ class AutoCaptureRecord {
   final DateTime handledAt;
 
   AutoCaptureRecord copyWith({
-    AutoCaptureStatus? status,
-    String? message,
-    AutoParsedDraft? draft,
-    DateTime? handledAt,
+    AutoCaptureStatus? status, String? message,
+    AutoParsedDraft? draft, DateTime? handledAt,
   }) =>
       AutoCaptureRecord(
-        event: event,
-        draft: draft ?? this.draft,
-        status: status ?? this.status,
-        message: message ?? this.message,
+        event: event, draft: draft ?? this.draft,
+        status: status ?? this.status, message: message ?? this.message,
         handledAt: handledAt ?? this.handledAt,
       );
 }

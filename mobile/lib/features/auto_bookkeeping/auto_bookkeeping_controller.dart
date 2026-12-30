@@ -1,90 +1,62 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:dio/dio.dart';
-import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/database/app_database.dart';
-import '../../core/logging/app_logger.dart';
-import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/providers/core_providers.dart';
+import '../../ui/theme/theme_controller.dart';
+import '../ledger/ledger_providers.dart';
+import '../shell/shell_state.dart';
 import 'auto_bookkeeping_bridge.dart';
 import 'auto_bookkeeping_models.dart';
+import 'auto_catalog_sync.dart';
 import 'auto_rule_engine.dart';
+import 'auto_rule_store.dart';
+
+export 'auto_rule_store.dart' show AutoBookkeepingState;
 
 /// 自动记账原生桥接 Provider。
 final autoBookkeepingBridgeProvider = Provider<AutoBookkeepingBridge>(
   (ref) => AutoBookkeepingBridge(),
 );
 
-/// 自动记账控制器状态。
-class AutoBookkeepingState {
-  const AutoBookkeepingState({
-    required this.permissions, required this.rules, required this.records,
-    required this.isLoading, required this.isSubmitting,
-    this.pendingConfirmDraft, this.defaultAccountId,
-    this.defaultAccountName, this.feedbackMessage,
-  });
-
-  factory AutoBookkeepingState.initial() => const AutoBookkeepingState(
-        permissions: AutoPermissionsState.unsupported(),
-        rules: <AutoRule>[], records: <AutoCaptureRecord>[],
-        isLoading: true, isSubmitting: false,
-      );
-
-  final AutoPermissionsState permissions;
-  final List<AutoRule> rules;
-  final List<AutoCaptureRecord> records;
-  final AutoParsedDraft? pendingConfirmDraft;
-  final String? defaultAccountId;
-  final String? defaultAccountName;
-  final bool isLoading;
-  final bool isSubmitting;
-  final String? feedbackMessage;
-
-  AutoBookkeepingState copyWith({
-    AutoPermissionsState? permissions, List<AutoRule>? rules,
-    List<AutoCaptureRecord>? records, AutoParsedDraft? pendingConfirmDraft,
-    bool clearPendingDraft = false, String? defaultAccountId,
-    String? defaultAccountName, bool? isLoading, bool? isSubmitting,
-    String? feedbackMessage, bool clearFeedback = false,
-  }) =>
-      AutoBookkeepingState(
-        permissions: permissions ?? this.permissions,
-        rules: rules ?? this.rules,
-        records: records ?? this.records,
-        pendingConfirmDraft: clearPendingDraft
-            ? null : (pendingConfirmDraft ?? this.pendingConfirmDraft),
-        defaultAccountId: defaultAccountId ?? this.defaultAccountId,
-        defaultAccountName: defaultAccountName ?? this.defaultAccountName,
-        isLoading: isLoading ?? this.isLoading,
-        isSubmitting: isSubmitting ?? this.isSubmitting,
-        feedbackMessage:
-            clearFeedback ? null : (feedbackMessage ?? this.feedbackMessage),
-      );
-}
-
 final autoBookkeepingControllerProvider =
     NotifierProvider<AutoBookkeepingController, AutoBookkeepingState>(
   AutoBookkeepingController.new,
 );
 
-/// 自动记账状态与入账控制器（规则持久化 Drift + 断网入 Outbox）。
+/// 自动记账全局控制器：随 AppShell 启动即挂载，串联迁移、快照同步、原生队列补发与离线 OCR。
 class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
   static const _uuid = Uuid();
   static const _maxRecords = 50;
 
+  late final AutoCatalogSync _catalogSync = AutoCatalogSync(ref);
   final Map<String, AutoParsedDraft> _pendingDrafts = {};
-  // 滑动保留最近 120 条事件 ID，防止无障碍与通知栏双通道同时上报导致重复记账。
   final Set<String> _seenEventIds = {};
   StreamSubscription<Map<Object?, Object?>>? _eventSub;
   bool _initialized = false;
+  bool _drainingQueue = false;
 
   @override
   AutoBookkeepingState build() {
+    ref.listen<ThemeSettings>(themeControllerProvider, (prev, next) {
+      final changed = prev == null ||
+          prev.themeMode != next.themeMode ||
+          prev.familyId != next.familyId ||
+          prev.pureBlack != next.pureBlack ||
+          prev.customAccentArgb != next.customAccentArgb ||
+          prev.cornerRadiusDp != next.cornerRadiusDp ||
+          prev.pnlScheme != next.pnlScheme ||
+          prev.privacyMode != next.privacyMode;
+      if (!changed) return;
+      unawaited(
+        ref.read(autoBookkeepingBridgeProvider).syncOverlayTheme(
+              AutoCatalogSync.buildOverlayThemePayload(next),
+            ),
+      );
+    });
     ref.onDispose(() {
       _eventSub?.cancel();
       _eventSub = null;
@@ -101,96 +73,136 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
   Future<void> _initialize() async {
     final bridge = ref.read(autoBookkeepingBridgeProvider);
     final permissions = await bridge.getPermissions();
-    final rules = await _loadOrSeedRules();
-    state = state.copyWith(permissions: permissions, rules: rules, isLoading: false);
-    unawaited(_resolveDefaultAccount());
-
+    final config = await bridge.getAutoConfig();
+    final rules = await AutoRuleStore.loadMigrateOrSeedRules(ref.read(appDatabaseProvider));
+    final diagnostics = await bridge.getDiagnostics();
+    final history = await AutoRuleStore.loadNativeHistory(bridge);
+    state = state.copyWith(
+      permissions: permissions, config: config, rules: rules,
+      records: history, diagnostics: diagnostics, isLoading: false,
+    );
     _eventSub?.cancel();
     _eventSub = bridge.rawEvents.listen(_handleRawNativePayload);
-
-    // 冷启动拉取原生侧在 Flutter 引擎未就绪期间缓存的动账事件，取完即清避免重放。
+    await _syncCatalogToNative();
+    await drainConfirmedQueue();
+    await _checkPendingEditDraft();
     final pending = await bridge.getPendingEvents();
     if (pending.isNotEmpty) {
       await bridge.clearPendingEvents();
-      for (final raw in pending) { await _handleRawNativePayload(raw); }
+      for (final raw in pending) {
+        await _handleRawNativePayload(raw);
+      }
     }
+  }
+
+  Future<void> syncOnAppResumed() async {
+    await refreshPermissions();
+    await drainConfirmedQueue();
+    await _checkPendingEditDraft();
+    await _syncCatalogToNative();
+    await _reloadDiagnostics();
   }
 
   Future<void> refreshPermissions() async {
-    final permissions =
-        await ref.read(autoBookkeepingBridgeProvider).getPermissions();
-    state = state.copyWith(permissions: permissions);
-    unawaited(_resolveDefaultAccount());
+    final bridge = ref.read(autoBookkeepingBridgeProvider);
+    state = state.copyWith(
+      permissions: await bridge.getPermissions(),
+      config: await bridge.getAutoConfig(),
+    );
   }
 
-  Future<List<AutoRule>> _loadOrSeedRules() async {
-    final db = ref.read(appDatabaseProvider);
-    final rows = await (db.select(db.autoBookkeepingRules)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
-    // 规则表为空（首次安装）时自动种入 4 条预置规则。
-    if (rows.isEmpty) {
-      final defaults = AutoRuleEngine.defaultRules();
-      for (final rule in defaults) {
-        await _persistRule(db, rule);
-      }
-      return defaults;
-    }
-    final parsed = <AutoRule>[];
-    for (final row in rows) {
-      try {
-        parsed.add(
-          AutoRule.fromRuleJsonString(row.ruleJson)
-              .copyWith(enabled: row.enabled, name: row.name),
-        );
-      } catch (e) {
-        // 跳过损坏的单条本地规则，记录诊断警告并防止阻塞整个模块启动。
-        AppLogger.instance.warning(
-          '跳过损坏的自动记账规则 ${row.ruleId}：$e',
-          category: 'client',
-          loggerName: 'mobile.auto_bookkeeping',
-        );
-      }
-    }
-    return parsed.isEmpty ? AutoRuleEngine.defaultRules() : parsed;
+  Future<void> updateConfig(AutoConfigState next) async {
+    final bridge = ref.read(autoBookkeepingBridgeProvider);
+    final saved = await bridge.setAutoConfig(next);
+    state = state.copyWith(
+      config: saved,
+      permissions: await bridge.getPermissions(),
+      feedbackMessage: next.floatingBallEnabled && !saved.floatingBallEnabled
+          ? '开启边缘悬浮球需先授予悬浮窗权限' : null,
+    );
+    await _syncCatalogToNative();
   }
 
-  Future<void> _persistRule(AppDatabase db, AutoRule rule) =>
-      db.into(db.autoBookkeepingRules).insertOnConflictUpdate(
-            AutoBookkeepingRulesCompanion.insert(
-              ruleId: rule.ruleId, channel: rule.channelFilter, name: rule.name,
-              enabled: Value(rule.enabled), ruleJson: rule.toRuleJsonString(),
-              updatedAt: rule.updatedAt,
-            ),
-          );
+  Future<void> drainConfirmedQueue() async {
+    if (_drainingQueue) return;
+    _drainingQueue = true;
+    try {
+      final items = await ref.read(autoBookkeepingBridgeProvider).drainConfirmedQueue();
+      for (final raw in items) {
+        await commitDraft(AutoParsedDraft.fromNativeMap(raw), fromNativeQueue: true);
+      }
+    } finally {
+      _drainingQueue = false;
+    }
+  }
+
+  Future<void> pickAndRecognizeScreenshot() async {
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      state = state.copyWith(isSubmitting: true, clearFeedback: true);
+      final res = await ref.read(autoBookkeepingBridgeProvider).recognizeImageFile(file.path);
+      if (!res.ok || res.draftMap == null) {
+        await _reloadDiagnostics();
+        state = state.copyWith(isSubmitting: false, feedbackMessage: res.message ?? '未能从所选截图识别到账单信息');
+        return;
+      }
+      final draft = AutoParsedDraft.fromNativeMap(res.draftMap!);
+      _pendingDrafts[draft.eventId] = draft;
+      _prependRecord(AutoCaptureRecord(
+        event: AutoCaptureEvent.fromMap(res.draftMap!), draft: draft,
+        status: AutoCaptureStatus.pendingConfirm, message: '离线 OCR 识别完成，等待确认', handledAt: DateTime.now(),
+      ));
+      state = state.copyWith(
+        isSubmitting: false, pendingConfirmDraft: draft,
+        feedbackMessage: '已从截图识别 ${draft.displayAmount}，请核对后入账',
+      );
+      await _reloadDiagnostics();
+    } catch (_) {
+      state = state.copyWith(isSubmitting: false, feedbackMessage: '读取相册图片失败');
+    }
+  }
+
+  Future<void> triggerScreenCaptureOcr() => ref.read(autoBookkeepingBridgeProvider).triggerScreenCaptureOcr();
+
+  Future<void> clearDiagnostics() async {
+    await ref.read(autoBookkeepingBridgeProvider).clearDiagnostics();
+    state = state.copyWith(diagnostics: const <AutoDiagnosticEntry>[]);
+  }
+
+  void clearPendingEditPrefill() => state = state.copyWith(clearPendingEditPrefill: true);
 
   Future<void> upsertRule(AutoRule rule) async {
     final normalized = rule.copyWith(updatedAt: DateTime.now());
-    await _persistRule(ref.read(appDatabaseProvider), normalized);
+    await AutoRuleStore.persistRule(ref.read(appDatabaseProvider), normalized);
     final updated = List<AutoRule>.from(state.rules);
     final idx = updated.indexWhere((r) => r.ruleId == normalized.ruleId);
-    if (idx >= 0) { updated[idx] = normalized; } else { updated.insert(0, normalized); }
+    if (idx >= 0) {
+      updated[idx] = normalized;
+    } else {
+      updated.insert(0, normalized);
+    }
     state = state.copyWith(rules: updated, feedbackMessage: '已保存规则「${normalized.name}」');
+    await _syncCatalogToNative();
   }
 
   Future<void> toggleRule(String ruleId, bool enabled) async {
     final idx = state.rules.indexWhere((r) => r.ruleId == ruleId);
     if (idx < 0) return;
     final next = state.rules[idx].copyWith(enabled: enabled, updatedAt: DateTime.now());
-    await _persistRule(ref.read(appDatabaseProvider), next);
-    final updated = List<AutoRule>.from(state.rules)..[idx] = next;
-    state = state.copyWith(rules: updated);
+    await AutoRuleStore.persistRule(ref.read(appDatabaseProvider), next);
+    state = state.copyWith(rules: List<AutoRule>.from(state.rules)..[idx] = next);
+    await _syncCatalogToNative();
   }
 
   Future<void> deleteRule(String ruleId) async {
     final db = ref.read(appDatabaseProvider);
-    await (db.delete(db.autoBookkeepingRules)
-          ..where((t) => t.ruleId.equals(ruleId)))
-        .go();
+    await (db.delete(db.autoBookkeepingRules)..where((t) => t.ruleId.equals(ruleId))).go();
     state = state.copyWith(
       rules: state.rules.where((r) => r.ruleId != ruleId).toList(),
       feedbackMessage: '已删除规则',
     );
+    await _syncCatalogToNative();
   }
 
   Future<void> resetDefaultRules() async {
@@ -198,79 +210,35 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
     await db.delete(db.autoBookkeepingRules).go();
     final defaults = AutoRuleEngine.defaultRules();
     for (final rule in defaults) {
-      await _persistRule(db, rule);
+      await AutoRuleStore.persistRule(db, rule);
     }
-    state = state.copyWith(rules: defaults, feedbackMessage: '已恢复 4 条预置规则');
+    state = state.copyWith(rules: defaults, feedbackMessage: '已恢复 ${defaults.length} 条预置规则');
+    await _syncCatalogToNative();
   }
 
-  Future<void> _handleRawNativePayload(Map<Object?, Object?> raw) async {
-    final kind = raw['kind']?.toString() ?? 'capture';
-    if (kind == 'permission_changed') {
-      unawaited(refreshPermissions());
-      return;
-    }
-    if (kind == 'overlay_action') {
-      final eventId = raw['eventId']?.toString() ?? '';
-      if (raw['action']?.toString() == 'confirm') {
-        await confirmPendingDraft(eventId);
-      } else {
-        ignorePendingDraft(eventId);
-      }
-      return;
-    }
-    await handleIncomingEvent(AutoCaptureEvent.fromMap(raw));
-  }
-
-  /// 一键模拟微信支付 ¥38.50 动账捕获（用于桌面/真机链路验收）。
-  Future<void> simulateWechatCapture() =>
-      handleIncomingEvent(AutoRuleEngine.buildSimulatedWechatEvent());
+  Future<void> simulateWechatCapture() => handleIncomingEvent(AutoRuleEngine.buildSimulatedWechatEvent());
 
   Future<void> handleIncomingEvent(AutoCaptureEvent event) async {
     if (!_seenEventIds.add(event.id)) return;
-    if (_seenEventIds.length > 120) {
-      _seenEventIds.remove(_seenEventIds.first);
-    }
-
+    if (_seenEventIds.length > 120) _seenEventIds.remove(_seenEventIds.first);
     final draft = AutoRuleEngine.matchEvent(event, state.rules);
     if (draft == null) {
-      AppLogger.instance.info(
-        '自动记账未命中规则（渠道：${event.channel}）',
-        loggerName: 'mobile.auto_bookkeeping',
-        context: <String, dynamic>{'channel': event.channel, 'matched': false},
-        autoEnqueueUpload: true,
-      );
       _prependRecord(AutoCaptureRecord(
-        event: event, status: AutoCaptureStatus.unmatched,
-        message: '未命中任何已启用规则', handledAt: DateTime.now(),
+        event: event, status: AutoCaptureStatus.unmatched, message: '未命中任何已启用规则', handledAt: DateTime.now(),
       ));
       return;
     }
-    final isSilent = draft.action == AutoRuleAction.silentAutoSave;
-    final isRecordOnly = draft.action == AutoRuleAction.recordOnly;
-    final msg = isSilent
-        ? '命中白名单「${draft.ruleName}」，正在入账'
-        : isRecordOnly
-            ? '命中规则「${draft.ruleName}」（仅记录）'
-            : '命中「${draft.ruleName}」，等待确认';
-    _prependRecord(AutoCaptureRecord(
-      event: event, draft: draft, status: AutoCaptureStatus.pendingConfirm,
-      message: msg, handledAt: DateTime.now(),
-    ));
-    // 三态流转：silentAutoSave 直接入账；recordOnly 仅落记录；confirmOverlay 优先弹悬浮条。
-    if (isSilent) {
+    if (draft.action == AutoRuleAction.silentAutoSave) {
       await commitDraft(draft);
       return;
     }
-    if (isRecordOnly) return;
-
+    _prependRecord(AutoCaptureRecord(
+      event: event, draft: draft, status: AutoCaptureStatus.pendingConfirm,
+      message: '命中「${draft.ruleName}」，等待确认', handledAt: DateTime.now(),
+    ));
+    if (draft.action == AutoRuleAction.recordOnly) return;
     _pendingDrafts[draft.eventId] = draft;
     final shown = await ref.read(autoBookkeepingBridgeProvider).showQuickConfirmOverlay(draft);
-    AppLogger.instance.info(
-      '自动记账命中「${draft.ruleName}」，悬浮条${shown ? '已弹出' : '未弹出(缺权限)'}',
-      loggerName: 'mobile.auto_bookkeeping',
-      context: <String, dynamic>{'rule': draft.ruleName, 'channel': event.channel, 'overlay_shown': shown},
-      autoEnqueueUpload: true,
-    );
     state = state.copyWith(
       pendingConfirmDraft: draft,
       feedbackMessage: shown ? '已弹出 1 秒确认悬浮条' : '未开启悬浮窗权限，请在页内一键确认',
@@ -279,14 +247,10 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
 
   Future<void> confirmPendingDraft(String eventId) async {
     final draft = _pendingDrafts.remove(eventId) ??
-        (state.pendingConfirmDraft?.eventId == eventId
-            ? state.pendingConfirmDraft
-            : null);
+        (state.pendingConfirmDraft?.eventId == eventId ? state.pendingConfirmDraft : null);
     if (draft == null) return;
     await ref.read(autoBookkeepingBridgeProvider).hideQuickConfirmOverlay();
-    if (state.pendingConfirmDraft?.eventId == eventId) {
-      state = state.copyWith(clearPendingDraft: true);
-    }
+    if (state.pendingConfirmDraft?.eventId == eventId) state = state.copyWith(clearPendingDraft: true);
     await commitDraft(draft);
   }
 
@@ -297,75 +261,90 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
         feedback: '已忽略', clearPending: state.pendingConfirmDraft?.eventId == eventId);
   }
 
-  Future<void> commitDraft(AutoParsedDraft draft) async {
-    final accountId =
-        draft.accountId ?? state.defaultAccountId ?? await _resolveDefaultAccount();
+  Future<void> commitDraft(AutoParsedDraft draft, {bool fromNativeQueue = false}) async {
+    final accountId = draft.accountId ?? state.config.defaultAccountId ?? state.defaultAccountId;
     if (accountId == null || accountId.isEmpty) {
       _setStatus(draft.eventId, AutoCaptureStatus.pendingConfirm,
-          '未找到可用账户，请先在「账户」页创建账户',
-          pending: draft, feedback: '未找到默认入账账户，请先创建或同步账户');
+          '未找到可用账户，请先在「账户」页创建账户', pending: draft, feedback: '未找到默认入账账户，请先创建或同步账户');
       return;
     }
-
     state = state.copyWith(isSubmitting: true, clearFeedback: true);
-    final idempotencyKey = _uuid.v4();
-    final payload = draft.toTransactionPayload(resolvedAccountId: accountId);
     try {
-      await ref.read(apiDioProvider).post<dynamic>(
-            '/transactions',
-            data: payload,
-            options: Options(headers: {ApiHeaders.idempotencyKey: idempotencyKey}),
+      final result = await ref.read(ledgerRepositoryProvider).createTransaction(
+            txType: draft.txType.wireName, accountId: accountId, categoryId: draft.categoryId,
+            amount: draft.amount, currency: 'CNY', occurredAt: draft.occurredAt,
+            note: draft.note, tags: <String>['自动记账', draft.sourceApp],
+            source: draft.source, summaryTitle: '${draft.sourceApp} ${draft.displayAmount}',
+            idempotencyKey: draft.idempotencyKey ?? _uuid.v4(),
           );
-      _setStatus(draft.eventId, AutoCaptureStatus.savedOnline, '已实时入账',
-          feedback: '已入账 ${draft.displayAmount}');
-    // 仅在网络类异常时写入 Outbox 离线补发；服务端 4xx/5xx 业务错误保留草稿交由用户修正重试。
-    } on DioException catch (e) {
-      final apiError = ApiException.fromDio(e);
-      if (apiError.isNetworkError) {
-        await ref.read(appDatabaseProvider).enqueueOutbox(
-              idempotencyKey: idempotencyKey,
-              endpoint: '/transactions',
-              payloadJson: jsonEncode(payload),
-              summaryTitle: '${draft.sourceApp} ${draft.displayAmount}',
-            );
-        _setStatus(draft.eventId, AutoCaptureStatus.queuedOffline,
-            '断网已入 Outbox，联网后自动补发',
-            feedback: '离线已暂存 ${draft.displayAmount} 至待发队列');
-      } else {
-        _setStatus(draft.eventId, AutoCaptureStatus.pendingConfirm,
-            apiError.message, pending: draft, feedback: apiError.message);
-      }
+      await _catalogSync.recordLearnedMerchant(
+        merchant: draft.merchant, categoryId: draft.categoryId,
+        categoryName: draft.categoryName, flowType: draft.txType.wireName,
+      );
+      await _catalogSync.recordLearnedPaymentMethod(
+        paymentMethod: draft.paymentMethod,
+        accountId: accountId,
+        accountName: draft.accountName,
+      );
+      invalidateAfterLedgerMutationRef(ref);
+      final status = result.queuedOffline ? AutoCaptureStatus.queuedOffline : AutoCaptureStatus.savedOnline;
+      final prefix = fromNativeQueue ? '已补发入账' : (result.queuedOffline ? '断网已入 Outbox' : '已实时入账');
+      _setStatus(draft.eventId, status, prefix, feedback: '$prefix ${draft.displayAmount}');
+      unawaited(_syncCatalogToNative());
+    } on ApiException catch (e) {
+      _setStatus(draft.eventId, AutoCaptureStatus.pendingConfirm, e.message, pending: draft, feedback: e.message);
     } catch (_) {
-      _setStatus(draft.eventId, AutoCaptureStatus.pendingConfirm,
-          '入账失败，请稍后重试', pending: draft, feedback: '入账失败，请稍后重试');
+      _setStatus(draft.eventId, AutoCaptureStatus.pendingConfirm, '入账失败，请稍后重试', pending: draft, feedback: '入账失败，请稍后重试');
     }
   }
 
-  Future<String?> _resolveDefaultAccount() async {
-    try {
-      final res = await ref.read(apiDioProvider).get<dynamic>('/accounts');
-      final data = res.data;
-      final items = data is List
-          ? data
-          : (data is Map<String, dynamic> && data['items'] is List
-              ? data['items'] as List
-              : const <dynamic>[]);
-      for (final raw in items) {
-        if (raw is Map<String, dynamic> && raw['is_archived'] != true) {
-          final id = raw['id']?.toString();
-          if (id != null && id.isNotEmpty) {
-            state = state.copyWith(
-              defaultAccountId: id,
-              defaultAccountName: raw['name']?.toString(),
-            );
-            return id;
-          }
-        }
-      }
-    } catch (_) {
-      // 离线冷启动时保持已有状态，交由用户在联网后确认。
+  Future<void> _handleRawNativePayload(Map<Object?, Object?> raw) async {
+    final kind = raw['kind']?.toString() ?? 'capture';
+    switch (kind) {
+      case 'permission_changed':
+        unawaited(refreshPermissions());
+      case 'confirmed_draft':
+        final dMap = raw['draft'];
+        if (dMap is Map<Object?, Object?>) await commitDraft(AutoParsedDraft.fromNativeMap(dMap));
+      case 'open_quick_entry':
+        await _checkPendingEditDraft();
+      case 'history_updated':
+        final history = await AutoRuleStore.loadNativeHistory(ref.read(autoBookkeepingBridgeProvider));
+        state = state.copyWith(records: history);
+      case 'diagnostics_updated':
+        await _reloadDiagnostics();
+      case 'overlay_action':
+        final id = raw['eventId']?.toString() ?? '';
+        raw['action']?.toString() == 'confirm' ? await confirmPendingDraft(id) : ignorePendingDraft(id);
+      default:
+        await handleIncomingEvent(AutoCaptureEvent.fromMap(raw));
     }
-    return state.defaultAccountId;
+  }
+
+  Future<void> _checkPendingEditDraft() async {
+    final raw = await ref.read(autoBookkeepingBridgeProvider).consumePendingEditDraft();
+    if (raw == null) return;
+    final draft = AutoParsedDraft.fromNativeMap(raw);
+    state = state.copyWith(
+      pendingEditPrefill: QuickEntryPrefill(
+        txType: draft.txType.wireName, amount: draft.amount, accountId: draft.accountId,
+        categoryId: draft.categoryId, categoryName: draft.categoryName,
+        occurredAt: draft.occurredAt, note: draft.note,
+      ),
+    );
+  }
+
+  Future<void> _syncCatalogToNative() async {
+    final resolved = await _catalogSync.syncSnapshot(
+      rules: state.rules, config: state.config, bridge: ref.read(autoBookkeepingBridgeProvider),
+    );
+    if (resolved.defaultAccountId != null) {
+      state = state.copyWith(defaultAccountId: resolved.defaultAccountId, defaultAccountName: resolved.defaultAccountName);
+    }
+  }
+
+  Future<void> _reloadDiagnostics() async {
+    state = state.copyWith(diagnostics: await ref.read(autoBookkeepingBridgeProvider).getDiagnostics());
   }
 
   void _prependRecord(AutoCaptureRecord record) {
@@ -375,24 +354,17 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
   }
 
   void _setStatus(
-    String eventId,
-    AutoCaptureStatus status,
-    String message, {
-    AutoParsedDraft? pending,
-    bool clearPending = false,
-    String? feedback,
+    String eventId, AutoCaptureStatus status, String message, {
+    AutoParsedDraft? pending, bool clearPending = false, String? feedback,
   }) {
-    final next = state.records
-        .map((r) => r.event.id == eventId
+    final next = state.records.any((r) => r.event.id == eventId)
+        ? state.records.map((r) => r.event.id == eventId
             ? r.copyWith(status: status, message: message, handledAt: DateTime.now())
-            : r)
-        .toList();
+            : r).toList()
+        : state.records;
     state = state.copyWith(
-      records: next,
-      isSubmitting: false,
-      pendingConfirmDraft: pending,
-      clearPendingDraft: clearPending,
-      feedbackMessage: feedback,
+      records: next, isSubmitting: false, pendingConfirmDraft: pending,
+      clearPendingDraft: clearPending, feedbackMessage: feedback,
     );
   }
 }

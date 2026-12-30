@@ -3,7 +3,11 @@ package com.oneledger.oneledger_mobile
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.OpenableColumns
+import com.oneledger.oneledger_mobile.autobookkeeping.AutoBookkeepingPipeline
+import com.oneledger.oneledger_mobile.autobookkeeping.AutoEventHub
+import com.oneledger.oneledger_mobile.autobookkeeping.NativeAutoStore
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,6 +26,18 @@ class MainActivity : FlutterFragmentActivity() {
     private var appUpdateBridge: AppUpdateBridge? = null
     private var filePickerChannel: MethodChannel? = null
     private var pendingCsvResult: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NativeAutoStore.init(applicationContext)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(AutoBookkeepingPipeline.EXTRA_AUTO_EDIT_DRAFT, false)) {
+            AutoEventHub.emit(mapOf("kind" to "open_quick_entry"))
+        }
+    }
 
     /** 绑定 Flutter 引擎并注册自动记账双通道、应用更新通道与 `com.oneledger/file_picker` 通道。 */
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

@@ -7,7 +7,14 @@
 ## 1. 目录分层与体积上限
 
 - `lib/core/`：配置（`app_config.dart`）、网络（`Dio` 鉴权拦截器/异常）、本地库（`Drift` 缓存/Outbox/规则表）、安全存储（`TokenStorage` / `BiometricService`）、高精度金融工具（`MoneyUtils`）。
-- `lib/features/`：按业务拆分（`auth`、`shell`、`theme_studio`，后续 `overview`、`ledger`、`investments`、`accounts`、`auto_bookkeeping`）。
+- `lib/features/`：按业务拆分（`auth`、`shell`、`theme_studio`、`overview`、`ledger`、`investments`、`accounts`、`auto_bookkeeping`、`settings`、`update`）。
+- Android 原生自动记账扩展：端侧离线中文 OCR 依赖 `com.google.mlkit:text-recognition-chinese:16.0.1`（内置模型，无 GMS 手机离线可用），新增模块位于 `android/app/src/main/kotlin/com/oneledger/oneledger_mobile/autobookkeeping/`。
+- **升级保权与 Android 14+ 自动记账防坑**：
+  - `OneLedgerAccessibilityService` 与 `OneLedgerNotificationService` 必须保留原包名 `com.oneledger.oneledger_mobile` 与原类名，防止覆盖安装丢失系统无障碍/通知授权。
+  - `QuickConfirmOverlayManager` 为进程级单例；`AutoBookkeepingBridge.dispose()` 仅注销通道监听，**严禁**隐藏或销毁浮卡与后台服务；`TYPE_ACCESSIBILITY_OVERLAY` 须使用活跃 `AccessibilityService` 上下文的 `WindowManager`。
+  - `ScreenCaptureService` 须先以 `FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION` 调用 `startForeground` 再调 `getMediaProjection`，并在 `createVirtualDisplay` 前注册 `MediaProjection.Callback`；`ScreenCaptureTileService` 在 API 34+ 须调用 `startActivityAndCollapse(PendingIntent)`。
+  - **ML Kit Release 防裁剪与微信无障碍防坑**：`android/app/proguard-rules.pro` 必须保留 `* implements com.google.firebase.components.ComponentRegistrar { public <init>(); public *; }` 与 `com.google.mlkit.**`，防止 Release R8 裁剪 `TextRegistrar.<init>()` 引发 `Object.getClass()` 空指针；`MlKitOcrRecognizer` 须显式调用 `MlKitContext.initializeIfNeeded(appContext)` 兜底并转换 `HARDWARE` 位图。`oneledger_accessibility_config.xml` 须声明 `android:isAccessibilityTool="true"`、`android:canTakeScreenshot="true"` 与 `feedbackAllMask`（`AndroidManifest.xml` 配 `android:stopWithTask="false"`），以穿透 Android 14–16 微信 `accessibilityDataSensitive="yes"` 视图并提供 API 30+ 静音 `takeScreenshot()` OCR 兜底。
+  - 严禁在任何源码/资源/注释中残留参考项目或第三方闭源命名（如 `miaomiao`/`kittykeeping`/`youqi`/`mlethe`/`SelectToSpeakService`）。
 - `lib/ui/`：`brand/`（`OneLedgerBrandMark`）、`backdrop/`（`OneLedgerBackdrop`）、`glass/`（`prism_ui` 折射宿主/滑块/分段标签）、`core/`（`FloatingGlassDock` + `dock_items.dart`）、`overlays/`、`surfaces/`、`theme/`（8 组 16 套原创金融双生主题 + 独立金融语义色）。
 - **硬性体积门禁**：`mobile/lib/**/*.dart`（排除 `*.g.dart`）单文件不得超过 **400 行**。
 

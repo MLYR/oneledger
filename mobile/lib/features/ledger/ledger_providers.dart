@@ -79,3 +79,14 @@ void invalidateAfterLedgerMutation(WidgetRef ref) {
   ref.invalidate(pendingOutboxCountProvider);
   ref.read(ledgerExternalMutationHookProvider)?.call();
 }
+
+/// 供 Notifier / Service（持有 [Ref]）使用的统一账本变更失效入口。
+void invalidateAfterLedgerMutationRef(Ref ref) {
+  ref.invalidate(accountsListProvider);
+  ref.invalidate(categoriesTreeProvider);
+  ref.invalidate(ledgerTransactionsProvider);
+  ref.invalidate(ledgerBudgetsProvider);
+  ref.invalidate(ledgerRecurringProvider);
+  ref.invalidate(pendingOutboxCountProvider);
+  ref.read(ledgerExternalMutationHookProvider)?.call();
+}

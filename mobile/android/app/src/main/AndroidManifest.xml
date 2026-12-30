@@ -3,8 +3,11 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="OneLedger"
+        android:label="洞见账"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
@@ -34,8 +37,9 @@
         <!-- OneLedger 自动记账无障碍服务（仅监听微信与支付宝支付结果页） -->
         <service
             android:name=".OneLedgerAccessibilityService"
-            android:label="OneLedger 自动记账无障碍服务"
+            android:label="洞见账 自动记账无障碍服务"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:stopWithTask="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -48,13 +52,50 @@
         <!-- OneLedger 自动记账动账通知监听服务 -->
         <service
             android:name=".OneLedgerNotificationService"
-            android:label="OneLedger 动账通知监听"
+            android:label="洞见账 动账通知监听"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- 下拉快捷设置磁贴：一键触发单次截屏离线 OCR 记账 -->
+        <service
+            android:name=".autobookkeeping.ScreenCaptureTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_splash_logo"
+            android:label="@string/qs_tile_ocr_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- 透明授权宿主 Activity：申请单次 MediaProjection 屏幕投射授权 -->
+        <activity
+            android:name=".autobookkeeping.ScreenCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:theme="@style/OneLedger.TransparentCapture" />
+
+        <!-- 前台截屏 OCR 服务（Android 14+ 强制声明 mediaProjection 类型） -->
+        <service
+            android:name=".autobookkeeping.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- 可选边缘悬浮触发球服务（默认关闭，需悬浮窗权限） -->
+        <service
+            android:name=".autobookkeeping.FloatingCaptureBallService"
+            android:exported="false" />
+
+        <!-- 降级通知栏快捷动作接收器（处理「1秒入账 / 忽略」） -->
+        <receiver
+            android:name=".autobookkeeping.AutoConfirmNotificationReceiver"
+            android:exported="false" />
 
         <!-- 应用内更新 APK 安全共享 FileProvider（仅开放 cache/updates 目录） -->
         <provider

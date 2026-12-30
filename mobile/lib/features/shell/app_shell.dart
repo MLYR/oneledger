@@ -12,6 +12,7 @@ import '../../ui/core/floating_dock.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../accounts/account_providers.dart';
+import '../auto_bookkeeping/auto_bookkeeping_controller.dart';
 import '../ledger/ledger_providers.dart';
 import '../overview/overview_providers.dart';
 import 'quick_entry_sheet.dart';
@@ -30,7 +31,8 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
   StateController<OpenQuickEntryCallback?>? _quickEntryCtrl;
   StateController<ShellGoBranchCallback?>? _goBranchCtrl;
   StateController<VoidCallback?>? _mutationHookCtrl;
@@ -38,6 +40,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final quickEntryCtrl = ref.read(openQuickEntryCallbackProvider.notifier);
@@ -46,11 +49,23 @@ class _AppShellState extends ConsumerState<AppShell> {
       _goBranchCtrl = goBranchCtrl..state = _goBranch;
       final mutationHookCtrl = ref.read(ledgerExternalMutationHookProvider.notifier);
       _mutationHookCtrl = mutationHookCtrl..state = _onLedgerMutation;
+      // 进入主壳即挂载自动记账监听，确保停留在首页也能实时接收入账与详情编辑。
+      ref.read(autoBookkeepingControllerProvider);
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(
+        ref.read(autoBookkeepingControllerProvider.notifier).syncOnAppResumed(),
+      );
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // 仅在仍为本实例注入的回调时清空，防止路由重建竞态误清下一壳层实例。
     if (_quickEntryCtrl?.state == _openQuickEntry) {
       _quickEntryCtrl?.state = null;
@@ -96,6 +111,16 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final pendingOutbox = ref.watch(pendingOutboxCountProvider).valueOrNull ?? 0;
+    ref.listen<QuickEntryPrefill?>(
+      autoBookkeepingControllerProvider.select((s) => s.pendingEditPrefill),
+      (_, next) {
+        if (next == null || !mounted) return;
+        ref
+            .read(autoBookkeepingControllerProvider.notifier)
+            .clearPendingEditPrefill();
+        _openQuickEntry(next);
+      },
+    );
     final currentIndex = widget.navigationShell.currentIndex;
     final overviewSubTab = ref.watch(overviewSubTabProvider);
     final navHistory = ref.watch(shellNavHistoryProvider);
