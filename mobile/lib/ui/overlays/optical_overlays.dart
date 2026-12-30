@@ -63,10 +63,11 @@ Future<T?> showOpticalBottomSheet<T>({
   );
 }
 
-/// 弹出继承 [OpticalTheme] 的模态对话框（进慢退快缩放淡入、支持 Esc 关闭并恢复焦点）。
+/// 弹出继承 [OpticalTheme] 的模态对话框（进慢退快缩放淡入、可选禁点遮罩/Esc/返回键并恢复焦点）。
 Future<T?> showOpticalDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  bool barrierDismissible = true,
 }) async {
   final optical = OpticalTheme.of(context);
   final plain = OpticalTheme.plainSurfacesOf(context);
@@ -84,6 +85,7 @@ Future<T?> showOpticalDialog<T>({
   final result = await Navigator.of(context, rootNavigator: true).push<T>(
     _OpticalDialogRoute<T>(
       barrierColor: Colors.black.withValues(alpha: optical.isDark ? 0.64 : 0.46),
+      dismissible: barrierDismissible,
       enterDuration: enterDuration,
       exitDuration: exitDuration,
       allowSpatial: allowSpatial,
@@ -98,7 +100,10 @@ Future<T?> showOpticalDialog<T>({
         backdropMode: backdropMode,
         wallpaperBlurSigma: wallpaperBlur,
         isOverlay: true,
-        child: OpticalDialogShell(child: builder(dialogCtx)),
+        child: OpticalDialogShell(
+          dismissible: barrierDismissible,
+          child: builder(dialogCtx),
+        ),
       ),
     ),
   );
@@ -116,6 +121,7 @@ Future<T?> showOpticalDialog<T>({
 class _OpticalDialogRoute<T> extends PopupRoute<T> {
   _OpticalDialogRoute({
     required Color barrierColor,
+    required this.dismissible,
     required this.enterDuration,
     required this.exitDuration,
     required this.allowSpatial,
@@ -123,6 +129,7 @@ class _OpticalDialogRoute<T> extends PopupRoute<T> {
   }) : _barrierColor = barrierColor;
 
   final Color _barrierColor;
+  final bool dismissible;
   final Duration enterDuration;
   final Duration exitDuration;
   final bool allowSpatial;
@@ -132,7 +139,7 @@ class _OpticalDialogRoute<T> extends PopupRoute<T> {
   Color get barrierColor => _barrierColor;
 
   @override
-  bool get barrierDismissible => true;
+  bool get barrierDismissible => dismissible;
 
   @override
   String get barrierLabel => '关闭弹窗';
@@ -177,15 +184,27 @@ class _OpticalDialogRoute<T> extends PopupRoute<T> {
   }
 }
 
-/// 弹窗键盘快捷键外壳：将 Escape 键映射为 `DismissIntent`。
+/// 弹窗键盘快捷键外壳：可关闭态将 Escape 键映射为 `DismissIntent`，强制弹窗禁用返回与 Escape。
 class OpticalDialogShell extends StatelessWidget {
-  const OpticalDialogShell({super.key, required this.child, this.onDismiss});
+  const OpticalDialogShell({
+    super.key,
+    required this.child,
+    this.onDismiss,
+    this.dismissible = true,
+  });
 
   final Widget child;
   final VoidCallback? onDismiss;
+  final bool dismissible;
 
   @override
   Widget build(BuildContext context) {
+    if (!dismissible) {
+      return PopScope(
+        canPop: false,
+        child: FocusScope(autofocus: true, child: child),
+      );
+    }
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),

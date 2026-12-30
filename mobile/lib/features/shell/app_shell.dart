@@ -11,10 +11,14 @@ import '../../ui/brand/oneledger_brand_mark.dart';
 import '../../ui/core/floating_dock.dart';
 import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
+import '../../ui/theme/theme_controller.dart';
 import '../accounts/account_providers.dart';
 import '../auto_bookkeeping/auto_bookkeeping_controller.dart';
 import '../ledger/ledger_providers.dart';
 import '../overview/overview_providers.dart';
+import '../update/app_update_controller.dart';
+import '../update/app_update_models.dart';
+import '../update/app_update_prompt.dart';
 import 'quick_entry_sheet.dart';
 import 'shell_state.dart';
 
@@ -36,12 +40,16 @@ class _AppShellState extends ConsumerState<AppShell>
   // 切回前台与打开记一笔的静默保鲜防抖间隔，避免短时重复触发多余请求。
   static const _kForegroundSyncThrottle = Duration(seconds: 5);
   static const _kQuickEntrySyncThrottle = Duration(seconds: 3);
+  static const _kAutoUpdateCheckInterval = Duration(minutes: 30);
 
   StateController<OpenQuickEntryCallback?>? _quickEntryCtrl;
   StateController<ShellGoBranchCallback?>? _goBranchCtrl;
   StateController<VoidCallback?>? _mutationHookCtrl;
   DateTime? _lastForegroundSyncAt;
   DateTime? _lastQuickEntrySyncAt;
+  DateTime? _lastAutoUpdateCheckAt;
+  int? _promptedUpdateVersionCode;
+  bool _updatePromptVisible = false;
 
   @override
   void initState() {
@@ -57,6 +65,34 @@ class _AppShellState extends ConsumerState<AppShell>
       _mutationHookCtrl = mutationHookCtrl..state = _onLedgerMutation;
       // 进入主壳即挂载自动记账监听，确保停留在首页也能实时接收入账与详情编辑。
       ref.read(autoBookkeepingControllerProvider);
+      _maybeCheckAppUpdateSilently();
+    });
+  }
+
+  /// 受 30 分钟冷却门控的静默自动检查更新（断网/非 Android/无新包均不打扰）。
+  void _maybeCheckAppUpdateSilently() {
+    if (!mounted || !ref.read(autoUpdateCheckEnabledProvider)) return;
+    final now = DateTime.now();
+    final last = _lastAutoUpdateCheckAt;
+    if (last != null && now.difference(last) < _kAutoUpdateCheckInterval) return;
+    _lastAutoUpdateCheckAt = now;
+    unawaited(
+      ref.read(appUpdateControllerProvider.notifier).checkForUpdate(silent: true),
+    );
+  }
+
+  /// 检测到更高版本且未被当前会话/持久化忽略时弹出更新提示对话框。
+  void _maybePromptForUpdate(AppUpdateState next) {
+    if (!mounted || _updatePromptVisible) return;
+    if (GoRouter.of(context).routeInformationProvider.value.uri.path == '/settings/update') return;
+    final dismissed = ref.read(sharedPreferencesProvider)?.getInt(kDismissedUpdateVersionCodeKey);
+    if (!shouldPromptAppUpdate(state: next, promptedVersionCode: _promptedUpdateVersionCode, dismissedVersionCode: dismissed)) return;
+    _promptedUpdateVersionCode = next.remote!.versionCode;
+    _updatePromptVisible = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) { _updatePromptVisible = false; return; }
+      try { await presentAppUpdatePromptAndHandle(context: context, ref: ref, state: next); }
+      finally { _updatePromptVisible = false; }
     });
   }
 
@@ -66,6 +102,7 @@ class _AppShellState extends ConsumerState<AppShell>
       unawaited(
         ref.read(autoBookkeepingControllerProvider.notifier).syncOnAppResumed(),
       );
+      _maybeCheckAppUpdateSilently();
       final now = DateTime.now();
       final last = _lastForegroundSyncAt;
       if (last == null || now.difference(last) >= _kForegroundSyncThrottle) {
@@ -133,6 +170,10 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final pendingOutbox = ref.watch(pendingOutboxCountProvider).valueOrNull ?? 0;
+    ref.listen<AppUpdateState>(
+      appUpdateControllerProvider,
+      (_, next) => _maybePromptForUpdate(next),
+    );
     ref.listen<QuickEntryPrefill?>(
       autoBookkeepingControllerProvider.select((s) => s.pendingEditPrefill),
       (_, next) {

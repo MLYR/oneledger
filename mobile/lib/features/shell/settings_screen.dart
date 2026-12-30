@@ -121,6 +121,7 @@ class SettingsTab extends ConsumerWidget {
               _InlineSettingRow(
                 icon: LucideIcons.download,
                 title: '应用更新',
+                badge: updateState.hasUpdate ? '新版' : null,
                 subtitle: updateState.hasUpdate && updateState.remote != null
                     ? '发现新版本 v${updateState.remote!.versionName} · 点击升级'
                     : '检查服务端新版本 · 支持应用内下载安装',

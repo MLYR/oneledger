@@ -55,31 +55,44 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
   }
 
   /// 检查服务端 `/app/releases/latest` 是否有更高版本安装包并探测本地断点缓存。
-  Future<void> checkForUpdate() async {
+  ///
+  /// [silent] 为 `true` 时用于启动或切回前台自动检更：非 Android、本地版本无效、
+  /// 已有下载/就绪态或遇到网络/404 异常时一律静默跳过，零弹窗干扰且不刷告警日志。
+  Future<void> checkForUpdate({bool silent = false}) async {
     if (state.isBusy) return;
-    state = state.copyWith(
-      status: AppUpdateStatus.checking,
-      clearInfoMessage: true,
-      clearErrorMessage: true,
-    );
+    if (silent) {
+      if (!_platform.isAndroidSupported) return;
+      if (state.status == AppUpdateStatus.readyToInstall ||
+          state.status == AppUpdateStatus.paused ||
+          state.status == AppUpdateStatus.permissionRequired) {
+        return;
+      }
+    } else {
+      state = state.copyWith(
+        status: AppUpdateStatus.checking,
+        clearInfoMessage: true,
+        clearErrorMessage: true,
+      );
+    }
     try {
       final local = await loadLocalVersion();
+      if (silent && local.versionCode <= 0) return;
       final resp = await _dio.get<Map<String, dynamic>>(
         '/app/releases/latest',
         queryParameters: const <String, dynamic>{'platform': 'android'},
       );
       final data = resp.data;
       if (data == null) {
-        state = state.copyWith(
-          status: AppUpdateStatus.upToDate,
-          local: local,
-          infoMessage: '服务端暂未发布移动端更新包',
-        );
+        if (!silent) {
+          state = state.copyWith(status: AppUpdateStatus.upToDate, local: local, infoMessage: '服务端暂未发布移动端更新包');
+        }
         return;
       }
       final remote = MobileReleaseInfo.fromJson(data);
       if (remote.versionCode <= local.versionCode) {
-        _applyRemoteReset(AppUpdateStatus.upToDate, local, remote, info: '当前已是最新版本');
+        if (!silent || state.status != AppUpdateStatus.idle) {
+          _applyRemoteReset(AppUpdateStatus.upToDate, local, remote, info: '当前已是最新版本');
+        }
         return;
       }
       final tempDir = await _tempDirLoader();
@@ -97,6 +110,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         _applyRemoteReset(AppUpdateStatus.available, local, remote);
       }
     } on DioException catch (e) {
+      if (silent) return;
       final apiErr = ApiException.fromDio(e);
       if (apiErr.statusCode == 404 || apiErr.code == 'RELEASE_NOT_FOUND') {
         state = state.copyWith(status: AppUpdateStatus.upToDate,
@@ -107,6 +121,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
       state = state.copyWith(status: AppUpdateStatus.error,
           errorMessage: formatFriendlyError(apiErr, fallback: '检查更新失败，请稍后重试'));
     } catch (e, st) {
+      if (silent) return;
       _logError('检查应用更新异常：$e', e, st);
       state = state.copyWith(status: AppUpdateStatus.error,
           errorMessage: formatFriendlyError(e, fallback: '检查更新失败，请稍后重试'));
