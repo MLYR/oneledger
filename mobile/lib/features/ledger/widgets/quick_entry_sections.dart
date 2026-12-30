@@ -185,8 +185,10 @@ class QuickEntryInputBar extends StatelessWidget {
     required this.txType,
     required this.activeAccount,
     required this.summaryLabel,
+    this.errorText,
     required this.noteController,
     this.noteFocusNode,
+    this.onSubmitted,
     required this.currency,
     required this.expression,
     required this.evaluated,
@@ -197,13 +199,19 @@ class QuickEntryInputBar extends StatelessWidget {
   final String txType;
   final AccountOption? activeAccount;
   final String? summaryLabel;
+  final String? errorText;
   final TextEditingController noteController;
   final FocusNode? noteFocusNode;
+  final ValueChanged<String>? onSubmitted;
   final String currency;
   final String expression;
   final Decimal evaluated;
   final bool hasOperator;
   final VoidCallback onPickAccount;
+
+  /// 返回输入条固定占位高度（顶部单行摘要/错误行 + 46dp 账户与输入胶囊），确保底层占位槽与悬浮层严丝合缝。
+  static double slotHeightFor(double textScale) =>
+      (20.0 * textScale.clamp(1.0, 1.35)).ceilToDouble() + 46.0;
 
   @override
   Widget build(BuildContext context) {
@@ -211,36 +219,53 @@ class QuickEntryInputBar extends StatelessWidget {
     final dimInk =
         OpticalSurfaceCard.inkOnCard(context, theme.textDim, hero: true);
     final symbol = MoneyUtils.currencySymbol(currency);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
+    final statusHeight = (20.0 * textScale).ceilToDouble();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (summaryLabel != null && summaryLabel!.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 5, right: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    summaryLabel!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: dimInk),
-                  ),
-                ),
-                if (hasOperator)
-                  Text(
-                    '= $symbol${MoneyUtils.formatAmount(evaluated, fractionDigits: 2)}',
-                    style: theme.monoStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: theme.primaryOnSurface,
+        // 固定顶部摘要/错误行高度，避免校验报错显隐导致悬浮输入条跳动。
+        SizedBox(
+          height: statusHeight,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4, right: 4, bottom: 2),
+            child: errorText != null
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      errorText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: theme.finance.danger),
                     ),
-                  ),
-              ],
-            ),
+                  )
+                : (summaryLabel != null && summaryLabel!.isNotEmpty
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              summaryLabel!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: dimInk),
+                            ),
+                          ),
+                          if (hasOperator)
+                            Text(
+                              '= $symbol${MoneyUtils.formatAmount(evaluated, fractionDigits: 2)}',
+                              style: theme.monoStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: theme.primaryOnSurface,
+                              ),
+                            ),
+                        ],
+                      )
+                    : const SizedBox.shrink()),
           ),
+        ),
         Row(
           children: [
             Tooltip(
@@ -298,6 +323,7 @@ class QuickEntryInputBar extends StatelessWidget {
                         controller: noteController,
                         focusNode: noteFocusNode,
                         textInputAction: TextInputAction.done,
+                        onSubmitted: onSubmitted,
                         style: TextStyle(fontSize: 13.5, color: theme.text),
                         decoration: InputDecoration(
                           isDense: true,

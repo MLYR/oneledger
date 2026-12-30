@@ -6,6 +6,63 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'core/config/app_config.dart';
 import 'ui/brand/oneledger_brand_mark.dart';
 import 'ui/theme/optical_theme.dart';
+import 'ui/theme/theme_settings.dart';
+
+/// 缓存后的应用级主题对象包，避免根组件因玻璃档位/遮罩切换重建时反复构造主题实例。
+class ResolvedAppThemeBundle {
+  const ResolvedAppThemeBundle({
+    required this.opticalTheme,
+    required this.lightTheme,
+    required this.darkTheme,
+    required this.prismTheme,
+    required this.prismButtons,
+  });
+
+  final OpticalThemeData opticalTheme;
+  final ThemeData lightTheme;
+  final ThemeData darkTheme;
+  final prism.ThemeData prismTheme;
+  final prism.ButtonThemeData prismButtons;
+}
+
+/// 按 `(settings 引用, platformBrightness, reduceMotion)` 缓存解析结果，阻断无谓 `_InheritedTheme` 广播。
+class ResolvedAppThemesCache {
+  ThemeSettings? _settings;
+  Brightness? _brightness;
+  bool? _reduceMotion;
+  ResolvedAppThemeBundle? _bundle;
+
+  ResolvedAppThemeBundle resolve({
+    required ThemeSettings settings,
+    required Brightness platformBrightness,
+    required bool reduceMotion,
+  }) {
+    final cached = _bundle;
+    if (cached != null &&
+        identical(settings, _settings) &&
+        platformBrightness == _brightness &&
+        reduceMotion == _reduceMotion) {
+      return cached;
+    }
+    final opticalTheme = settings.resolve(platformBrightness);
+    final bundle = ResolvedAppThemeBundle(
+      opticalTheme: opticalTheme,
+      lightTheme: settings
+          .resolve(Brightness.light)
+          .toMaterialTheme(reduceMotion: reduceMotion),
+      darkTheme: settings
+          .resolve(Brightness.dark)
+          .toMaterialTheme(reduceMotion: reduceMotion),
+      prismTheme: opticalTheme.prismTheme,
+      prismButtons: opticalTheme.prismButtons,
+    );
+    _settings = settings;
+    _brightness = platformBrightness;
+    _reduceMotion = reduceMotion;
+    _bundle = bundle;
+    return bundle;
+  }
+}
 
 /// 启动鉴权状态读取期间显示的过渡页。
 class AuthSplashScreen extends StatelessWidget {
@@ -68,7 +125,7 @@ class PrivacySwitcherCurtain extends StatelessWidget {
             const OneLedgerBrandMark(size: 56),
             const SizedBox(height: 12),
             Text(
-              'OneLedger 隐私保护中',
+              '洞见账 隐私保护中',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,

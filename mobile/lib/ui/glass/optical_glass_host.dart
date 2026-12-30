@@ -65,6 +65,7 @@ class PrismGlassStage extends StatefulWidget {
 class _PrismGlassStageState extends State<PrismGlassStage>
     with WidgetsBindingObserver {
   bool _keyboard = false;
+  bool _keyboardSynced = false;
   final _inFlight = <int>{};
 
   void _begin(PointerDownEvent event) {
@@ -110,9 +111,19 @@ class _PrismGlassStageState extends State<PrismGlassStage>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 仅在首次挂载时同步一次真实视口键盘态，后续统一由 didChangeMetrics 状态翻转驱动。
+    if (!_keyboardSynced) {
+      _keyboardSynced = true;
+      _keyboard = (View.maybeOf(context)?.viewInsets.bottom ?? 0.0) > 0;
+    }
+  }
+
+  @override
   void didChangeMetrics() {
     if (!mounted) return;
-    final visible = View.of(context).viewInsets.bottom > 0;
+    final visible = (View.maybeOf(context)?.viewInsets.bottom ?? 0.0) > 0;
     if (_keyboard != visible) setState(() => _keyboard = visible);
   }
 
@@ -141,9 +152,8 @@ class _PrismGlassStageState extends State<PrismGlassStage>
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final high = widget.highContrast || MediaQuery.highContrastOf(context);
-    final keyboard = _keyboard ||
-        MediaQuery.viewInsetsOf(context).bottom > 0 ||
-        View.of(context).viewInsets.bottom > 0;
+    // 仅消费 didChangeMetrics 维护的布尔态 _keyboard，严禁直接订阅 MediaQuery.viewInsetsOf，避免键盘动画逐帧重建根应用。
+    final keyboard = _keyboard;
     final plain = widget.reduceTransparency ||
         (!high && OpticalTheme.plainSurfacesOf(context));
     final reduce = OpticalTheme.motionOff(context);

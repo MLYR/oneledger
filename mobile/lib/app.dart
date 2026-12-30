@@ -214,6 +214,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
     with WidgetsBindingObserver {
   DateTime? _pausedAt;
   bool _obscuredInSwitcher = false;
+  final _themeCache = ResolvedAppThemesCache();
   late final OpticalGlassHostController _glassController =
       OpticalGlassHostController(
         requestedTier: ref.read(themeControllerProvider).glassTier,
@@ -274,13 +275,19 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
     final settings = ref.watch(themeControllerProvider);
     final router = ref.watch(appRouterProvider);
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
-    final opticalTheme = settings.resolve(platformBrightness);
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     // 将应用内「减少动效」与「弹性动效」彻底解耦：关弹性只去弹簧过冲，不再误降级底栏与淡切。
     final appReduceMotion = settings.reduceMotion;
     final motionOff = appReduceMotion || disableAnimations;
     final elasticMotion = settings.elasticMotionEnabled && !motionOff;
+    // 复用缓存后的主题对象，避免非主题重建触发 prism.Theme 全树扩散与 OpticalThemeCrossFade 误截屏。
+    final themes = _themeCache.resolve(
+      settings: settings,
+      platformBrightness: platformBrightness,
+      reduceMotion: appReduceMotion,
+    );
+    final opticalTheme = themes.opticalTheme;
 
     if (_glassController.requestedTier != settings.glassTier) {
       _glassController.setRequestedTier(settings.glassTier);
@@ -317,12 +324,8 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
           debugShowCheckedModeBanner: false,
           scrollBehavior: const OneLedgerScrollBehavior(),
           themeMode: settings.themeMode,
-          theme: settings
-              .resolve(Brightness.light)
-              .toMaterialTheme(reduceMotion: appReduceMotion),
-          darkTheme: settings
-              .resolve(Brightness.dark)
-              .toMaterialTheme(reduceMotion: appReduceMotion),
+          theme: themes.lightTheme,
+          darkTheme: themes.darkTheme,
           themeAnimationDuration: disableAnimations
               ? Duration.zero
               : (appReduceMotion
@@ -338,7 +341,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
           builder: (context, child) {
             final factor = MediaQuery.textScalerOf(context).scale(1.0);
             final size = MediaQuery.sizeOf(context);
-            final prismTheme = opticalTheme.prismTheme;
+            final prismTheme = themes.prismTheme;
             final liquidEnabled = quality != null;
             return prism.Theme(
               data: prismTheme,
@@ -356,7 +359,7 @@ class _OneLedgerAppState extends ConsumerState<OneLedgerApp>
                         size: size,
                         isMobile: size.width < 780,
                         child: prism.ButtonTheme(
-                          data: opticalTheme.prismButtons,
+                          data: themes.prismButtons,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [

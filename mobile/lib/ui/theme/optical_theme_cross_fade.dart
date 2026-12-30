@@ -8,6 +8,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+/// 比较两份 `prism.ThemeData` 的核心视觉语义是否一致（弥补 upstream 未重写 `operator ==` 导致每帧误触发截屏）。
+bool _isSamePrismTheme(prism.ThemeData a, prism.ThemeData b) =>
+    identical(a, b) ||
+    (a.brightness == b.brightness &&
+        a.scaffoldBackgroundColor == b.scaffoldBackgroundColor &&
+        a.fontFamily == b.fontFamily &&
+        a.colorScheme == b.colorScheme &&
+        a.elevatedColorScheme == b.elevatedColorScheme);
+
 /// 切换主题时抓取上一帧快照并平滑淡出，避免整棵 Widget 树闪动重建。
 class OpticalThemeCrossFade extends StatefulWidget {
   const OpticalThemeCrossFade({
@@ -16,6 +25,10 @@ class OpticalThemeCrossFade extends StatefulWidget {
     required this.animationsDisabled,
     required this.child,
   });
+
+  /// 供回归测试校验键盘动画与非主题重建期间不会误触发全屏 `toImageSync` 截屏。
+  @visibleForTesting
+  static int debugCaptureAttempts = 0;
 
   final prism.ThemeData theme;
   final bool animationsDisabled;
@@ -38,7 +51,7 @@ class _OpticalThemeCrossFadeState extends State<OpticalThemeCrossFade>
   @override
   void didUpdateWidget(OpticalThemeCrossFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.theme != oldWidget.theme) {
+    if (!_isSamePrismTheme(widget.theme, oldWidget.theme)) {
       _capturePreviousFrame();
     } else if (widget.animationsDisabled && !oldWidget.animationsDisabled) {
       _progress.stop();
@@ -48,6 +61,7 @@ class _OpticalThemeCrossFadeState extends State<OpticalThemeCrossFade>
 
   // 仅在前台且未禁用动画时同步捕获旧帧，避免后台不可见时触发无效栅格化。
   void _capturePreviousFrame() {
+    OpticalThemeCrossFade.debugCaptureAttempts += 1;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     final boundary = _boundary.currentContext?.findRenderObject();
     final canAnimate = !widget.animationsDisabled &&

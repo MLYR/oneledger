@@ -13,6 +13,7 @@ import '../../ui/theme/theme_controller.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/widgets/quick_entry_category_grid.dart';
+import '../ledger/widgets/quick_entry_ime_tray.dart';
 import '../ledger/widgets/quick_entry_sections.dart';
 import '../shared/optical_calendar_dialog.dart';
 import 'quick_entry_keypad.dart';
@@ -38,7 +39,6 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   late final TextEditingController _noteCtrl;
   late final FocusNode _noteFocus;
   bool _noteFocused = false;
-  bool _imeWasVisible = false;
   String? _accountId;
   String? _toAccountId;
   String? _drilledParentId;
@@ -70,6 +70,11 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   void _onNoteFocusChanged() {
     if (!mounted || _noteFocus.hasFocus == _noteFocused) return;
     setState(() => _noteFocused = _noteFocus.hasFocus);
+  }
+
+  /// 收起系统输入法并失焦备注框（点击暗化遮罩、提交完成或弹起子弹窗前调用）。
+  void _dismissKeyboard() {
+    if (_noteFocus.hasFocus) _noteFocus.unfocus();
   }
 
   @override
@@ -113,6 +118,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
   }
 
   Future<void> _pickDate() async {
+    _dismissKeyboard();
     final picked = await showOpticalSingleDateDialog(
       context: context,
       initialDate: _occurredAt,
@@ -136,6 +142,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
     List<AccountOption> accounts, {
     required bool isTarget,
   }) async {
+    _dismissKeyboard();
     if (accounts.isEmpty) return;
     final activeId = _resolveAccountId(accounts);
     final options = isTarget
@@ -241,16 +248,7 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
     final theme = OpticalTheme.of(context);
     final mqSize = MediaQuery.sizeOf(context);
     final viewPadBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final viewInset = MediaQuery.viewInsetsOf(context).bottom;
-    // 记录软键盘是否曾实际抬起；系统收起键将其压回 0 时同步失焦以恢复自绘数字键盘。
-    if (viewInset > 48) {
-      _imeWasVisible = true;
-    } else if (_imeWasVisible && viewInset == 0 && _noteFocused) {
-      _imeWasVisible = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _noteFocus.hasFocus) _noteFocus.unfocus();
-      });
-    }
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
     final accounts = ref.watch(accountsListProvider).valueOrNull ?? const <AccountOption>[];
     final categories = ref.watch(categoriesTreeProvider).valueOrNull ?? const <CategoryNode>[];
     final activeId = _resolveAccountId(accounts);
@@ -269,128 +267,130 @@ class _QuickEntrySheetState extends ConsumerState<QuickEntrySheet> {
         ? catName
         : [activeAccount?.name, catName].whereType<String>().join(' · ');
 
-    // 备注聚焦或软键盘抬起超阈值时一次性收起自绘键盘，避免随动画帧逐像素重算高度导致卡顿重影。
-    final hideKeypad = _noteFocused || viewInset > 48;
-    final bottomPad = math.max(viewInset, viewPadBottom) + 8;
-    final sheetHeight = hideKeypad
-        ? math.min(mqSize.height * 0.42, 316.0)
-        : math.min(mqSize.height * 0.86, 660.0);
+    // 固定底板与键盘几何由 QuickEntrySheetGeometry 统一提供，确保静止态与悬浮输入条像素级重合。
+    final outerBottom = QuickEntrySheetGeometry.outerBottom(viewPadBottom);
+    final sheetHeight = math.min(mqSize.height * 0.86, 660.0);
+    final inputSlotHeight = QuickEntryInputBar.slotHeightFor(textScale);
+    final restingBottom = QuickEntrySheetGeometry.restingBottom(viewPadBottom);
+    final maxLift = math.max(
+      0.0,
+      sheetHeight + outerBottom - restingBottom - inputSlotHeight - 32.0,
+    );
+    final cardRadius = theme.cornerRadius + 6;
+    final inputBar = RepaintBoundary(
+      child: QuickEntryInputBar(
+        txType: _txType,
+        activeAccount: activeAccount,
+        summaryLabel: summary,
+        errorText: _error,
+        noteController: _noteCtrl,
+        noteFocusNode: _noteFocus,
+        onSubmitted: (_) => _dismissKeyboard(),
+        currency: currency,
+        expression: _expr,
+        evaluated: QuickEntryKeypad.evaluateAmountExpression(_expr),
+        hasOperator: QuickEntryKeypad.hasExpressionOperator(_expr),
+        onPickAccount: () => _pickAccount(accounts, isTarget: false),
+      ),
+    );
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(8, 0, 8, bottomPad),
-      child: SizedBox(
-        height: sheetHeight,
-        child: OpticalSurfaceCard(
-          borderRadius: theme.cornerRadius + 6,
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.textDim.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              QuickEntryTopBar(
-                txTypeIndex: _txTypeIndex,
-                onTypeChanged: (i) => setState(() {
-                  _txTypeIndex = i;
-                  _drilledParentId = null;
-                  _selectedCategoryId = null;
-                  _error = null;
-                }),
-              ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: RepaintBoundary(
-                  child: OpticalAxisSwitcher(
-                    index: _txType == 'transfer' ? 1 : 0,
-                    alignment: Alignment.topCenter,
-                    child: _txType == 'transfer'
-                        ? QuickEntryTransferBoard(
-                            fromAccount: activeAccount,
-                            toAccount: toAccount,
-                            onPickFrom: () => _pickAccount(accounts, isTarget: false),
-                            onPickTo: () => _pickAccount(accounts, isTarget: true),
-                            onSwap: () {
-                              if (activeId == null || toId == null) return;
-                              setState(() { _accountId = toId; _toAccountId = activeId; });
-                            },
-                          )
-                        : QuickEntryCategoryGrid(
-                            txType: _txType,
-                            roots: catRoots,
-                            activeParent: drilledParent,
-                            selectedCategoryId: _selectedCategoryId,
-                            onTapRoot: (root) => setState(() {
-                              _selectedCategoryId = root.id;
-                              if (root.children.isNotEmpty) _drilledParentId = root.id;
-                            }),
-                            onBackToRoots: () => setState(() => _drilledParentId = null),
-                            onSelectCategory: (id) => setState(() => _selectedCategoryId = id),
+    // 三层解耦：底层固定分类与键盘底板（不订阅 viewInsets）、聚焦暗化遮罩、独立 GPU 贴键输入条。
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: QuickEntrySheetGeometry.outerPadding(viewPadBottom),
+          child: SizedBox(
+            height: sheetHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                OpticalSurfaceCard(
+                  borderRadius: cardRadius,
+                  disableBackdropBlur: _noteFocused,
+                  padding: QuickEntrySheetGeometry.cardPadding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const QuickEntryDragHandle(),
+                      const SizedBox(height: 6),
+                      QuickEntryTopBar(
+                        txTypeIndex: _txTypeIndex,
+                        onTypeChanged: (i) {
+                          _dismissKeyboard();
+                          setState(() { _txTypeIndex = i; _drilledParentId = null; _selectedCategoryId = null; _error = null; });
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: RepaintBoundary(
+                          child: OpticalAxisSwitcher(
+                            index: _txType == 'transfer' ? 1 : 0,
+                            alignment: Alignment.topCenter,
+                            child: _txType == 'transfer'
+                                ? QuickEntryTransferBoard(
+                                    fromAccount: activeAccount, toAccount: toAccount,
+                                    onPickFrom: () => _pickAccount(accounts, isTarget: false),
+                                    onPickTo: () => _pickAccount(accounts, isTarget: true),
+                                    onSwap: () {
+                                      if (activeId == null || toId == null) return;
+                                      setState(() { _accountId = toId; _toAccountId = activeId; });
+                                    },
+                                  )
+                                : QuickEntryCategoryGrid(
+                                    txType: _txType, roots: catRoots,
+                                    activeParent: drilledParent, selectedCategoryId: _selectedCategoryId,
+                                    onTapRoot: (root) => setState(() {
+                                      _selectedCategoryId = root.id;
+                                      if (root.children.isNotEmpty) _drilledParentId = root.id;
+                                    }),
+                                    onBackToRoots: () => setState(() => _drilledParentId = null),
+                                    onSelectCategory: (id) => setState(() => _selectedCategoryId = id),
+                                  ),
                           ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                decoration: BoxDecoration(
-                  // 底部键盘托盘跟随弹出层不透明度按比例缩放，防止低透明设定下显得过实。
-                  color: theme.surface.withValues(
-                    alpha: (theme.overlayOpacityPercent / 100.0 * 0.65).clamp(0.10, 0.72),
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: theme.rimBorder, width: 0.8),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_error != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 6),
-                        child: Text(_error!, style: TextStyle(fontSize: 12, color: theme.finance.danger)),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      QuickEntryKeypadTray(
+                        inputSlotHeight: inputSlotHeight,
+                        keypad: QuickEntryKeypad(
+                          occurredAt: _occurredAt,
+                          onPickDate: _pickDate,
+                          onDigit: _onDigit,
+                          onOperator: _onOperator,
+                          onBackspace: _onBackspace,
+                          onClear: () => setState(() { _expr = ''; _error = null; }),
+                          onSave: () => _submit(accounts),
+                          isSaving: _saving,
+                        ),
                       ),
                     ],
-                    QuickEntryInputBar(
-                      txType: _txType,
-                      activeAccount: activeAccount,
-                      summaryLabel: summary,
-                      noteController: _noteCtrl,
-                      noteFocusNode: _noteFocus,
-                      currency: currency,
-                      expression: _expr,
-                      evaluated: QuickEntryKeypad.evaluateAmountExpression(_expr),
-                      hasOperator: QuickEntryKeypad.hasExpressionOperator(_expr),
-                      onPickAccount: () => _pickAccount(accounts, isTarget: false),
-                    ),
-                    if (!hideKeypad) ...[
-                      const SizedBox(height: 8),
-                      QuickEntryKeypad(
-                        occurredAt: _occurredAt,
-                        onPickDate: _pickDate,
-                        onDigit: _onDigit,
-                        onOperator: _onOperator,
-                        onBackspace: _onBackspace,
-                        onClear: () => setState(() { _expr = ''; _error = null; }),
-                        onSave: () => _submit(accounts),
-                        isSaving: _saving,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                QuickEntryImeScrim(
+                  visible: _noteFocused,
+                  borderRadius: cardRadius,
+                  onDismiss: _dismissKeyboard,
+                ),
+              ],
+            ),
           ),
         ),
-      ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: restingBottom,
+          child: QuickEntryImeInputTray(
+            restingBottom: restingBottom,
+            restingHorizontalPadding: QuickEntrySheetGeometry.restingHorizontal,
+            maxLift: maxLift,
+            noteFocused: _noteFocused,
+            onImeDismissed: _dismissKeyboard,
+            child: inputBar,
+          ),
+        ),
+      ],
     );
   }
 }

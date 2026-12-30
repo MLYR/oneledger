@@ -9,10 +9,11 @@ import '../motion/motion_tokens.dart';
 import '../surfaces/optical_surface_card.dart';
 import '../theme/optical_tokens.dart';
 
-/// 底部抽屉安全留白（同时避开系统导航栏/手势条与软键盘）。
+/// 底部抽屉安全留白（同时避开系统导航栏/手势条与软键盘，拆细订阅避免无关指标变更触发重建）。
 double opticalSheetBottomPadding(BuildContext context, {double extra = 12}) {
-  final mq = MediaQuery.of(context);
-  return math.max(mq.viewInsets.bottom, mq.viewPadding.bottom) + extra;
+  final viewInset = MediaQuery.viewInsetsOf(context).bottom;
+  final viewPad = MediaQuery.viewPaddingOf(context).bottom;
+  return math.max(viewInset, viewPad) + extra;
 }
 
 /// 在根导航器弹出光学玻璃底部抽屉（高于悬浮底栏、进慢退快并完整透传 OpticalTheme）。

@@ -24,6 +24,7 @@ class OpticalSurfaceCard extends StatelessWidget {
     this.flat = false,
     this.backgroundColor,
     this.hasBackdropArtwork = false,
+    this.disableBackdropBlur = false,
     this.onTap,
   });
 
@@ -45,6 +46,9 @@ class OpticalSurfaceCard extends StatelessWidget {
 
   final Color? backgroundColor;
   final bool hasBackdropArtwork;
+
+  /// 为 `true` 时在弹窗态强制暂停 `BackdropFilter` 采样并切换为加深实底（例如外层已聚焦备注输入时）。
+  final bool disableBackdropBlur;
   final VoidCallback? onTap;
 
   static Color inkOnPlane(BuildContext context, Color preferred) {
@@ -91,23 +95,14 @@ class OpticalSurfaceCard extends StatelessWidget {
     final theme = OpticalTheme.of(context);
     final radius = borderRadius ?? theme.cardCornerRadius;
     final isOverlay = OpticalTheme.isOverlayOf(context);
-    // 软键盘弹起/收起动画期间暂停逐帧全屏 BackdropFilter 采样，改用略加深底色避免重影与掉帧。
-    final imeOpen = isOverlay && MediaQuery.viewInsetsOf(context).bottom > 0;
     final plain = OpticalTheme.plainSurfacesOf(context);
     final art = OpticalTheme.artworkOf(context, fallback: hasBackdropArtwork);
     final effectiveEmphasized = emphasized || highlighted;
     // 弹窗与底部抽屉强制使用高不透明磨砂底面防止透字；
     // 全站非弹窗卡片（含焦点 Hero 卡）统一使用单层 effectiveCardSurface，与普通小卡透明度完全一致。
-    final baseOverlay = theme.effectiveOverlaySurface;
+    final baseOverlay = backgroundColor ?? theme.effectiveOverlaySurface;
     final fill =
-        backgroundColor ??
-        (isOverlay
-            ? (imeOpen
-                ? baseOverlay.withValues(
-                    alpha: (baseOverlay.a + 0.08).clamp(0.0, 0.98),
-                  )
-                : baseOverlay)
-            : theme.effectiveCardSurface(hasBackdropArtwork: art));
+        backgroundColor ?? theme.effectiveCardSurface(hasBackdropArtwork: art);
     final corners = BorderRadius.circular(radius);
     final inner = Padding(padding: padding, child: child);
     final content = Material(
@@ -139,18 +134,16 @@ class OpticalSurfaceCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: corners,
-        // 弹窗将背景层与内容层拆为 Stack 兄弟节点，避免软键盘开合切换 BackdropFilter 时卸载重建 TextField 导致丢焦。
+        // 弹窗将背景层拆为独立兄弟组件 _OverlayCardBackdrop，隔离 viewInsets 订阅，避免软键盘动画逐帧重建内容与 TextField。
         child: isOverlay
             ? Stack(
                 fit: StackFit.passthrough,
                 children: [
                   Positioned.fill(
-                    child: imeOpen
-                        ? ColoredBox(color: fill)
-                        : BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                            child: ColoredBox(color: fill),
-                          ),
+                    child: _OverlayCardBackdrop(
+                      baseFill: baseOverlay,
+                      forceOpaque: disableBackdropBlur,
+                    ),
                   ),
                   content,
                 ],
@@ -189,6 +182,31 @@ class OpticalSurfaceCard extends StatelessWidget {
       );
     }
     return card;
+  }
+}
+
+/// 弹窗卡片独立背景层：独占 `MediaQuery.viewInsetsOf` 订阅，软键盘开合时仅切换背景材质不重建兄弟内容与输入框。
+class _OverlayCardBackdrop extends StatelessWidget {
+  const _OverlayCardBackdrop({
+    required this.baseFill,
+    required this.forceOpaque,
+  });
+
+  final Color baseFill;
+  final bool forceOpaque;
+
+  @override
+  Widget build(BuildContext context) {
+    final imeOpen = forceOpaque || MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (imeOpen) {
+      return ColoredBox(
+        color: baseFill.withValues(alpha: (baseFill.a + 0.08).clamp(0.0, 0.98)),
+      );
+    }
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: ColoredBox(color: baseFill),
+    );
   }
 }
 
