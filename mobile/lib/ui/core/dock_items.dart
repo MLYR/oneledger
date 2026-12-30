@@ -29,27 +29,29 @@ const List<OneLedgerDockItem> kOneLedgerDockItems = <OneLedgerDockItem>[
     keyId: 'overview',
     label: '总览',
     fallbackIcon: LucideIcons.chartColumn,
-    // 圆角仪表外框 + 负空间三阶净值柱，选中态反转切出锐利净值柱影。
+    // 方向 C 圆角仪表框 + 三阶净值柱 + 实心焦点圆点。
     glyph: Glyph([
-      GlyphBox(3, 3, 21, 21, 5.0),
+      GlyphBox(3.5, 3.5, 20.5, 20.5, 4.2),
       GlyphPath(
-        'M7.5 16.8V12.6M12 16.8V9.4M16.5 16.8V6.8',
+        'M8 16.5V13.2M12 16.5V8.8M16 16.5V11',
         role: GlyphRole.detail,
       ),
+      GlyphCircle(8, 9, 1.35, role: GlyphRole.detail, solid: true),
     ]),
   ),
   OneLedgerDockItem(
     keyId: 'ledger_invest',
     label: '账本',
     fallbackIcon: LucideIcons.bookOpen,
-    // 精装账本轮廓 + 左侧装订书脊 + 三行记账条目。
+    // 方向 C 精装账本轮廓 + 装订书脊 + 三行条目 + 实心焦点圆点。
     glyph: Glyph([
-      GlyphBox(3.8, 2.8, 20.2, 21.2, 4.0),
+      GlyphBox(4.2, 3, 19.8, 21, 3.2),
       GlyphPath('M8.2 3.2V20.8', role: GlyphRole.detail),
       GlyphPath(
-        'M11.6 9H16.8M11.6 13H16.8M11.6 17H14.8',
+        'M11.4 8.5H16.8M11.4 12.2H16.8M11.4 15.8H14',
         role: GlyphRole.detail,
       ),
+      GlyphCircle(16.4, 15.8, 1.2, role: GlyphRole.detail, solid: true),
     ]),
   ),
   OneLedgerDockItem(
@@ -65,24 +67,24 @@ const List<OneLedgerDockItem> kOneLedgerDockItems = <OneLedgerDockItem>[
     label: '账户',
     fallbackIcon: LucideIcons.wallet,
     glyph: Glyph([
-      GlyphBox(2.8, 5.2, 21.2, 19.2, 4.2),
+      GlyphBox(3, 5.2, 21, 19, 3.2),
       GlyphPath('M3.2 9.8H20.8', role: GlyphRole.detail),
-      GlyphCircle(16.6, 14.6, 1.55, role: GlyphRole.detail, solid: true),
+      GlyphCircle(16.4, 14.4, 1.55, role: GlyphRole.detail, solid: true),
     ]),
   ),
   OneLedgerDockItem(
     keyId: 'settings',
     label: '设置',
     fallbackIcon: LucideIcons.slidersHorizontal,
-    // 精密三轨滑块控制几何（选中时三枚圆钮同步实心填充）。
+    // 方向 C 精密三轨滑块（中轨采用唯一实心焦点圆点）。
     glyph: Glyph([
       GlyphPath(
-        'M3.2 6.5H6M12 6.5H20.8M3.2 12H12.5M18.5 12H20.8M3.2 17.5H7.5M13.5 17.5H20.8',
+        'M3.5 6.8H6.5M11.8 6.8H20.5M3.5 12H12.2M17.5 12H20.5M3.5 17.2H8M13.2 17.2H20.5',
         role: GlyphRole.line,
       ),
-      GlyphCircle(9.0, 6.5, 2.2),
-      GlyphCircle(15.5, 12.0, 2.2),
-      GlyphCircle(10.5, 17.5, 2.2),
+      GlyphCircle(9.2, 6.8, 2.0),
+      GlyphCircle(14.9, 12.0, 2.2, solid: true),
+      GlyphCircle(10.6, 17.2, 2.0),
     ]),
   ),
 ];

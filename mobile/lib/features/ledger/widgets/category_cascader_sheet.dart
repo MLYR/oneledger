@@ -60,8 +60,8 @@ class _CategoryCascaderSheetState extends State<_CategoryCascaderSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final mq = MediaQuery.of(context);
-    final maxBodyHeight = math.min(mq.size.height * 0.56, 380.0);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final maxBodyHeight = math.min(screenHeight * 0.56, 380.0);
     final activeRoot = widget.roots
             .where((r) => r.id == _activeRootId)
             .firstOrNull ??
@@ -251,6 +251,7 @@ class _RootCategoryRow extends StatelessWidget {
               children: [
                 CategoryIconBadge(
                   iconKey: node.icon,
+                  categoryName: node.name,
                   txType: txType,
                   size: 26,
                   borderRadius: 8,
@@ -325,6 +326,7 @@ class _SubCategoryRow extends StatelessWidget {
             children: [
               CategoryIconBadge(
                 iconKey: iconKey,
+                categoryName: label,
                 txType: txType,
                 size: 24,
                 borderRadius: 7,

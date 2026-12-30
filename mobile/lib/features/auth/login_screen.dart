@@ -130,13 +130,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         title: isTotp
                             ? '二次安全验证'
                             : isSetup
-                                ? '初始化 OneLedger'
-                                : 'OneLedger',
+                                ? '初始化 洞见账'
+                                : '洞见账',
                         subtitle: isTotp
                             ? '请输入验证器 App 中的 6 位动态口令'
                             : isSetup
                                 ? '创建你的个人单用户管理员账户'
-                                : '个人全资产记账与投资追踪',
+                                : 'OneLedger · 个人全资产记账与投资追踪',
                       ),
                       const SizedBox(height: 20),
                       OpticalSurfaceCard(

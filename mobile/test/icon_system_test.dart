@@ -22,30 +22,22 @@ Widget _wrapWithTheme(Widget child, {bool isDark = false}) {
 }
 
 void main() {
-  test('categoryIconData 覆盖 18 项分类键与收支转账兜底', () {
-    const keys = <String>[
-      'fork-spoon',
-      'subway',
-      'shopping',
-      'home',
-      'game-ps',
-      'hospital',
-      'book-open',
-      'gift',
-      'wallet',
-      'briefcase',
-      'chart-line',
-      'coins',
-      'coffee',
-      'car',
-      'shirt',
-      'smartphone',
-      'paw',
-      'plane',
+  test('categoryIconData 与 kCategoryGlyphs 覆盖 50 枚方向 C 分类键与收支转账兜底', () {
+    const legacy18 = <String>[
+      'fork-spoon', 'subway', 'shopping', 'home', 'game-ps', 'hospital',
+      'book-open', 'gift', 'wallet', 'briefcase', 'chart-line', 'coins',
+      'coffee', 'car', 'shirt', 'smartphone', 'paw', 'plane',
     ];
-    for (final k in keys) {
+    for (final k in legacy18) {
       expect(categoryIconData(k), isNot(LucideIcons.receiptText));
+      expect(kCategoryGlyphs.containsKey(k), isTrue);
     }
+    expect(kCategoryGlyphs.length, 50);
+    expect(inferCategoryIconKey('fork-spoon', name: '早餐'), 'breakfast');
+    expect(inferCategoryIconKey('fork-spoon', name: '咖啡饮品'), 'coffee');
+    expect(inferCategoryIconKey('subway', name: '打车'), 'car');
+    expect(inferCategoryIconKey('shopping', name: '烟'), 'smoke');
+    expect(inferCategoryIconKey('home', name: '理发'), 'haircut');
     expect(categoryIconData('unknown'), LucideIcons.receiptText);
     expect(
       categoryIconData('unknown', txType: 'income'),

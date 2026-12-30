@@ -70,7 +70,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                         const OneLedgerBrandMark(size: 62),
                         const SizedBox(height: 16),
                         Text(
-                          'OneLedger 已锁定',
+                          '洞见账 已锁定',
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,

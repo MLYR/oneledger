@@ -12,7 +12,7 @@ class AppConfig {
   );
 
   /// 应用展示名称。
-  static const String appName = 'OneLedger';
+  static const String appName = '洞见账';
 
   /// 建连超时时间。
   static const Duration connectTimeout = Duration(seconds: 10);

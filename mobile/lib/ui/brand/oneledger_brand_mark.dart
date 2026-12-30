@@ -1,12 +1,13 @@
-// OneLedger 品牌几何标识绘制组件（与 Web BrandMark 及 App 启动图标 100% 同源 24×24 几何）。
+// 洞见账（OneLedger）品牌标识「双轨日冕 Corona Gaze」绘制组件（全端 100% 同源）。
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/optical_theme.dart';
 
-/// OneLedger 专属几何品牌标识（对齐 `docs/brand-guidelines.md` 第 3 节）。
+/// 洞见账专属几何品牌标识「双轨日冕 Corona Gaze」。
 ///
-/// 外框象征统一账本边界，内部左侧双账本脊线与右侧实心阶梯净值柱及顶部焦点圆点
-/// （Keystone Dot）代表「消费账本 + 投资增长」合一，随当前 16 套主题自动适配对比度。
+/// 反向开口双轨圆弧象征日常记账与跨市场投资双轨交融，偏上悬浮瞳核代表洞穿全部资产的清晰视野。
 class OneLedgerBrandMark extends StatelessWidget {
   const OneLedgerBrandMark({
     super.key,
@@ -20,11 +21,26 @@ class OneLedgerBrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
-    final strokeColor = showContainer ? theme.primaryOnContainer : theme.primary;
-    final glyphSize = showContainer ? size * 0.60 : size;
+    final outerColor = showContainer
+        ? (theme.isDark ? const Color(0xFF4FC4CF) : theme.primaryOnContainer)
+        : theme.primary;
+    final innerColor = showContainer
+        ? (theme.isDark
+            ? const Color(0xFFB784FF)
+            : theme.primaryOnContainer.withValues(alpha: 0.58))
+        : theme.primary.withValues(alpha: 0.62);
+    final orbColor = showContainer
+        ? (theme.isDark ? const Color(0xFFFBDD74) : theme.primaryOnContainer)
+        : theme.primary;
+
+    final glyphSize = showContainer ? size * 0.72 : size;
     final mark = CustomPaint(
       size: Size.square(glyphSize),
-      painter: _BrandMarkPainter(color: strokeColor),
+      painter: _CoronaGazePainter(
+        outerColor: outerColor,
+        innerColor: innerColor,
+        orbColor: orbColor,
+      ),
     );
     if (!showContainer) return mark;
 
@@ -34,10 +50,12 @@ class OneLedgerBrandMark extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: theme.primaryContainer,
+        color: theme.isDark
+            ? const Color(0xFF131922)
+            : theme.primaryContainer,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
-          color: theme.primary.withValues(alpha: theme.isDark ? 0.44 : 0.36),
+          color: theme.primary.withValues(alpha: theme.isDark ? 0.42 : 0.36),
           width: 1.0,
         ),
         boxShadow: [
@@ -53,71 +71,70 @@ class OneLedgerBrandMark extends StatelessWidget {
   }
 }
 
-/// 按统一 24×24 光学栅格缩放绘制外框、左侧双脊线、右侧实心阶梯柱与顶部焦点圆点。
-class _BrandMarkPainter extends CustomPainter {
-  const _BrandMarkPainter({required this.color});
+/// 按统一 256×256 母版缩放绘制反向开口双轨圆弧、偏上瞳核与外轨微点。
+class _CoronaGazePainter extends CustomPainter {
+  const _CoronaGazePainter({
+    required this.outerColor,
+    required this.innerColor,
+    required this.orbColor,
+  });
 
-  final Color color;
+  final Color outerColor;
+  final Color innerColor;
+  final Color orbColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 24.0;
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9 * s
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    final s = size.width / 256.0;
+    final center = Offset(128 * s, 128 * s);
 
-    final frame = RRect.fromRectAndRadius(
-      Rect.fromLTWH(3.0 * s, 3.0 * s, 18.0 * s, 18.0 * s),
-      Radius.circular(4.6 * s),
-    );
-    canvas.drawRRect(frame, stroke);
-
-    final mainSpine = Paint()
-      ..color = color
+    final outerPaint = Paint()
+      ..color = outerColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.85 * s
+      ..strokeWidth = 22 * s
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(7.2 * s, 7.0 * s),
-      Offset(7.2 * s, 16.6 * s),
-      mainSpine,
+    // 外轨：120° → 360°（顺时针 240°）
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: 96 * s),
+      120 * math.pi / 180,
+      240 * math.pi / 180,
+      false,
+      outerPaint,
     );
 
-    final subSpine = Paint()
-      ..color = color.withValues(alpha: 0.62)
+    final innerPaint = Paint()
+      ..color = innerColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.45 * s
+      ..strokeWidth = 15 * s
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(10.0 * s, 7.0 * s),
-      Offset(10.0 * s, 16.6 * s),
-      subSpine,
+    // 内轨：300° → 180°（顺时针 240°）
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: 62 * s),
+      300 * math.pi / 180,
+      240 * math.pi / 180,
+      false,
+      innerPaint,
     );
 
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(12.35 * s, 13.5 * s, 2.35 * s, 4.0 * s),
-        Radius.circular(0.85 * s),
-      ),
-      fill,
+    canvas.drawCircle(
+      Offset(128 * s, 112 * s),
+      26 * s,
+      Paint()
+        ..color = orbColor
+        ..style = PaintingStyle.fill,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(15.65 * s, 10.1 * s, 2.35 * s, 7.4 * s),
-        Radius.circular(0.85 * s),
-      ),
-      fill,
+    canvas.drawCircle(
+      Offset(204 * s, 186 * s),
+      11 * s,
+      Paint()
+        ..color = outerColor
+        ..style = PaintingStyle.fill,
     );
-    canvas.drawCircle(Offset(16.825 * s, 7.15 * s), 1.42 * s, fill);
   }
 
   @override
-  bool shouldRepaint(covariant _BrandMarkPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _CoronaGazePainter old) =>
+      old.outerColor != outerColor ||
+      old.innerColor != innerColor ||
+      old.orbColor != orbColor;
 }

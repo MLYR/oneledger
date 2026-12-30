@@ -561,7 +561,7 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    expect(find.text('OneLedger 已锁定'), findsOneWidget);
+    expect(find.text('洞见账 已锁定'), findsOneWidget);
     await tester.tap(find.byKey(const Key('biometric_unlock_button')));
     await _pumpFrames(tester);
 

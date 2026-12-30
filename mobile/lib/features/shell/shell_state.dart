@@ -256,7 +256,7 @@ ShellHeaderInfo resolveShellHeader(int branchIndex, WidgetRef ref) {
         _ => const ShellHeaderInfo(
             title: '首页',
             badge: '总览',
-            subtitle: 'OneLedger · 全资产与近期流水',
+            subtitle: '洞见账 · OneLedger 全资产与近期流水',
           ),
       };
     case 1:

@@ -248,6 +248,7 @@ class _CategoryGridTile extends StatelessWidget {
                     ),
                     child: CategoryIconBadge(
                       iconKey: iconKey,
+                      categoryName: label,
                       txType: txType,
                       size: 42,
                       borderRadius: 999,
