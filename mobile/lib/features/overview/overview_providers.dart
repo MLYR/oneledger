@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/core_providers.dart';
 import '../accounts/account_providers.dart';
+import '../investments/investment_providers.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
 import '../shared/date_range_state.dart';
@@ -293,11 +294,14 @@ Future<void> refreshOverviewAll(
       ref.read(investStatsProvider.notifier).refresh(),
       ref.read(expenseStatsProvider.notifier).refresh(),
     ]);
+    // 异步返回后页面可能已销毁，先守卫 mounted 避免误用失效的 ref。
+    if (!ref.context.mounted) return;
     ref.invalidate(expenseTransactionsProvider);
     ref.invalidate(categoriesTreeProvider);
     ref.invalidate(accountsListProvider);
     if (forceRefresh) {
       ref.invalidate(accountsSummaryProvider);
+      invalidateInvestmentSnapshots(ref);
     }
   } finally {
     if (ref.context.mounted) {

@@ -132,7 +132,7 @@ class InvestmentSummaryHeader extends ConsumerWidget {
               ),
               Expanded(
                 child: _SummaryStat(
-                  label: '昨日结算',
+                  label: settledMetricLabel(summary.latestSettledDate),
                   value: summary.yesterdaySettledPnl != null
                       ? MoneyUtils.formatCurrency(
                           summary.yesterdaySettledPnl!,

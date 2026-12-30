@@ -58,6 +58,12 @@ final showPnlSplitProvider = StateProvider<bool>((ref) => false);
 /// 投资页统一刷新进行态（防止顶部按钮与下拉刷新并发重入）。
 final investmentRefreshingProvider = StateProvider<bool>((ref) => false);
 
+/// 静默失效持仓与合约快照（后端读接口走 SWR 秒开缓存，Riverpod 刷新期间保留旧值零闪屏）。
+void invalidateInvestmentSnapshots(WidgetRef ref) {
+  ref.invalidate(positionsProvider);
+  ref.invalidate(futuresOverviewProvider);
+}
+
 /// 按交易所同步与行情强刷结果生成简短中文提示文案（纯函数便于单测）。
 String formatInvestmentsRefreshFeedback({
   required int syncedCount,

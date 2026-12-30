@@ -96,6 +96,7 @@ class InvestmentsTabView extends ConsumerWidget {
             .where((p) => p.isClosed && p.holdingCategory == 'crypto')
             .toList(growable: false);
         final baseCcy = resp.summary.baseCurrency;
+        final settledDate = resp.summary.latestSettledDate;
 
         return RefreshIndicator(
           onRefresh: () => _refreshAll(context, ref),
@@ -189,6 +190,7 @@ class InvestmentsTabView extends ConsumerWidget {
                         HoldingCompactList(
                           items: stockItems,
                           privacyMode: privacy,
+                          latestSettledDate: settledDate,
                           emptyText: '当前市场暂无股票持仓',
                         ),
                         if (stockItems.isNotEmpty ||
@@ -200,6 +202,7 @@ class InvestmentsTabView extends ConsumerWidget {
                             closedItems: closedStockItems,
                             baseCurrency: baseCcy,
                             privacyMode: privacy,
+                            latestSettledDate: settledDate,
                           ),
                         ],
                         if (closedStockItems.isNotEmpty) ...[
@@ -233,6 +236,7 @@ class InvestmentsTabView extends ConsumerWidget {
                         HoldingCompactList(
                           items: fundItems,
                           privacyMode: privacy,
+                          latestSettledDate: settledDate,
                           emptyText: '当前暂无公募 / QDII 基金持仓',
                         ),
                         if (fundItems.isNotEmpty ||
@@ -244,6 +248,7 @@ class InvestmentsTabView extends ConsumerWidget {
                             closedItems: closedFundItems,
                             baseCurrency: baseCcy,
                             privacyMode: privacy,
+                            latestSettledDate: settledDate,
                           ),
                         ],
                         if (closedFundItems.isNotEmpty) ...[
@@ -277,6 +282,7 @@ class InvestmentsTabView extends ConsumerWidget {
                         HoldingCompactList(
                           items: cryptoItems,
                           privacyMode: privacy,
+                          latestSettledDate: settledDate,
                           emptyText: '当前暂无虚拟货币现货持仓',
                         ),
                         if (cryptoItems.isNotEmpty ||
@@ -288,6 +294,7 @@ class InvestmentsTabView extends ConsumerWidget {
                             closedItems: closedCryptoItems,
                             baseCurrency: baseCcy,
                             privacyMode: privacy,
+                            latestSettledDate: settledDate,
                           ),
                         ],
                         if (closedCryptoItems.isNotEmpty) ...[

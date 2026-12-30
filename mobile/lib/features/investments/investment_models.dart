@@ -347,3 +347,41 @@ class PositionsResponse {
     );
   }
 }
+
+/// 判断 `YYYY-MM-DD` 结算日期是否等于用户本地当天。
+bool isSettledDateToday(String? ymd, [DateTime? now]) {
+  final raw = ymd?.trim() ?? '';
+  if (raw.isEmpty) return false;
+  final local = (now ?? DateTime.now()).toLocal();
+  final today =
+      '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+  return raw == today;
+}
+
+/// 动态生成已结算收益列/指标文案（当日已结算显示「已结 / 今日已结」，否则显示「昨日 / 昨日结算」）。
+String settledMetricLabel(
+  String? ymd, {
+  bool short = false,
+  bool footer = false,
+  DateTime? now,
+}) {
+  if (isSettledDateToday(ymd, now)) {
+    return short ? '已结' : '今日已结';
+  }
+  return (short || footer) ? '昨日' : '昨日结算';
+}
+
+/// 生成 `closed` 且暂无实时盈亏时的状态文案（工作日当日净值已结算的基金标为「待开盘」，避免误导为提前休市）。
+String closedNoLiveLabel({
+  required PositionItem item,
+  String? latestSettledDate,
+  DateTime? now,
+}) {
+  final localNow = (now ?? DateTime.now()).toLocal();
+  if (localNow.weekday >= DateTime.saturday) return '休市';
+  if (item.holdingCategory == 'fund' &&
+      isSettledDateToday(item.settledDate ?? latestSettledDate, localNow)) {
+    return '待开盘';
+  }
+  return '休市';
+}

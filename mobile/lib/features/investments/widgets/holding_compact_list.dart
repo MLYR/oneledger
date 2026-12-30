@@ -12,7 +12,6 @@ import '../investment_models.dart';
 // 表头与数据行共用列宽权重与间距：收窄左对齐「总市值」缩小空隙，加宽「持有」并固定 6dp 列间距。
 const List<int> _colFlex = <int>[17, 19, 19, 24, 21];
 const double _colGap = 6.0;
-const List<String> _colHeaders = <String>['总市值', '昨日', '今日', '持有', '累计'];
 
 /// 紧凑统一 5 列持仓列表（单张容器 + 共享表头 + 横线分隔，零独立方块卡片）。
 class HoldingCompactList extends StatelessWidget {
@@ -20,17 +19,22 @@ class HoldingCompactList extends StatelessWidget {
     super.key,
     required this.items,
     required this.privacyMode,
+    this.latestSettledDate,
     this.emptyText = '当前分组暂无持仓',
   });
 
   final List<PositionItem> items;
   final bool privacyMode;
+  final String? latestSettledDate;
   final String emptyText;
 
   @override
   Widget build(BuildContext context) {
     final theme = OpticalTheme.of(context);
     final dimInk = OpticalSurfaceCard.inkOnCard(context, theme.textDim);
+    final colHeaders = <String>[
+      '总市值', settledMetricLabel(latestSettledDate, short: true), '今日', '持有', '累计',
+    ];
     if (items.isEmpty) {
       return OpticalEmptyStateCard(
         icon: LucideIcons.chartCandlestick,
@@ -48,12 +52,12 @@ class HoldingCompactList extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
             child: Row(
               children: [
-                for (var i = 0; i < _colHeaders.length; i++) ...[
+                for (var i = 0; i < colHeaders.length; i++) ...[
                   if (i > 0) const SizedBox(width: _colGap),
                   Expanded(
                     flex: _colFlex[i],
                     child: Text(
-                      _colHeaders[i],
+                      colHeaders[i],
                       textAlign: i == 0 ? TextAlign.left : TextAlign.right,
                       style: TextStyle(
                         fontSize: 10.5,
@@ -71,6 +75,7 @@ class HoldingCompactList extends StatelessWidget {
             _CompactHoldingRow(
               item: items[i],
               privacyMode: privacyMode,
+              latestSettledDate: latestSettledDate,
               onTap: () =>
                   context.push('/investments/position/${items[i].positionId}'),
             ),
@@ -85,11 +90,13 @@ class _CompactHoldingRow extends StatelessWidget {
   const _CompactHoldingRow({
     required this.item,
     required this.privacyMode,
+    this.latestSettledDate,
     required this.onTap,
   });
 
   final PositionItem item;
   final bool privacyMode;
+  final String? latestSettledDate;
   final VoidCallback onTap;
 
   Color _pnlColor(OpticalThemeData theme, Decimal? value) {
@@ -173,7 +180,7 @@ class _CompactHoldingRow extends StatelessWidget {
     final todayMain = isPending
         ? '待公布'
         : isClosedNoLive
-            ? '休市'
+            ? closedNoLiveLabel(item: item, latestSettledDate: latestSettledDate)
             : (item.livePnlBase != null
                 ? _compactSigned(item.livePnlBase!)
                 : '--');

@@ -19,6 +19,7 @@ class HoldingCategoryFooterCard extends StatelessWidget {
     required this.closedItems,
     required this.baseCurrency,
     required this.privacyMode,
+    this.latestSettledDate,
   });
 
   final String title;
@@ -26,6 +27,7 @@ class HoldingCategoryFooterCard extends StatelessWidget {
   final List<PositionItem> closedItems;
   final String baseCurrency;
   final bool privacyMode;
+  final String? latestSettledDate;
 
   Color _pnlColor(OpticalThemeData theme, Decimal? value) {
     if (value == null || value == Decimal.zero) return theme.text;
@@ -145,7 +147,7 @@ class HoldingCategoryFooterCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _FooterMetric(
-                  label: '昨日',
+                  label: settledMetricLabel(latestSettledDate, footer: true),
                   value: hasYesterday
                       ? MoneyUtils.formatCurrency(
                           totalYesterday,

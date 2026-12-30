@@ -7,6 +7,7 @@ import '../../ui/core/optical_surface.dart';
 import '../../ui/theme/optical_theme.dart';
 import '../accounts/accounts_tab_view.dart';
 import '../auto_bookkeeping/auto_bookkeeping_controller.dart';
+import '../investments/investment_providers.dart';
 import '../investments/investments_tab_view.dart';
 import '../ledger/ledger_book_view.dart';
 import '../ledger/ledger_providers.dart';
@@ -29,13 +30,16 @@ class LedgerInvestTab extends ConsumerWidget {
           child: TravelingGlassTabs(
             labels: const ['记账', '投资'],
             selectedIndex: primaryTab,
-            onSelected: (i) => navigateInShell(
-              ref,
-              branchIndex: 1,
-              ledgerPrimaryTab: i,
-              ledgerBookSubTab: i == 0 ? 0 : null,
-              ledgerInvestSubTab: i == 1 ? 0 : null,
-            ),
+            onSelected: (i) {
+              if (i == 1) invalidateInvestmentSnapshots(ref);
+              navigateInShell(
+                ref,
+                branchIndex: 1,
+                ledgerPrimaryTab: i,
+                ledgerBookSubTab: i == 0 ? 0 : null,
+                ledgerInvestSubTab: i == 1 ? 0 : null,
+              );
+            },
           ),
         ),
         Expanded(

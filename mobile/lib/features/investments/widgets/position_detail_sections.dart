@@ -6,6 +6,7 @@ import '../../../core/money/money_utils.dart';
 import '../../../ui/core/optical_surface.dart';
 import '../../../ui/theme/optical_theme.dart';
 import '../../accounts/account_models.dart';
+import '../investment_models.dart';
 import '../position_detail_models.dart';
 
 /// 持仓详情页核心总览卡 + 9 项详细指标网格。
@@ -55,7 +56,7 @@ class PositionHeroMetricsCard extends StatelessWidget {
         theme.text,
       ),
       (
-        '昨日结算',
+        settledMetricLabel(pos.settledDate),
         pos.yesterdayPnlBase != null
             ? MoneyUtils.formatCurrency(
                 pos.yesterdayPnlBase!,

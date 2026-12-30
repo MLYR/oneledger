@@ -111,9 +111,16 @@ class HomeHeroNetWorthCard extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           _PnlSplitLine(
-            label: data.latestSettledDate != null
-                ? '昨日结算 ${DateRangeFilter.formatMd(data.latestSettledDate!)}'
-                : '昨日结算',
+            label: () {
+              final settled = data.latestSettledDate;
+              if (settled == null) return '昨日结算';
+              final now = DateTime.now().toLocal();
+              final isToday = settled.year == now.year &&
+                  settled.month == now.month &&
+                  settled.day == now.day;
+              final prefix = isToday ? '今日已结' : '昨日结算';
+              return '$prefix ${DateRangeFilter.formatMd(settled)}';
+            }(),
             amount: data.yesterdaySettledPnl,
             pct: data.yesterdaySettledPct,
             baseCurrency: data.baseCurrency,

@@ -14,6 +14,7 @@ import '../../ui/theme/optical_theme.dart';
 import '../../ui/theme/theme_controller.dart';
 import '../accounts/account_providers.dart';
 import '../auto_bookkeeping/auto_bookkeeping_controller.dart';
+import '../investments/investment_providers.dart';
 import '../ledger/ledger_providers.dart';
 import '../overview/overview_providers.dart';
 import '../update/app_update_controller.dart';
@@ -107,8 +108,9 @@ class _AppShellState extends ConsumerState<AppShell>
       final last = _lastForegroundSyncAt;
       if (last == null || now.difference(last) >= _kForegroundSyncThrottle) {
         _lastForegroundSyncAt = now;
-        // 切回前台静默刷新分类、账户、账单与总览（forceRefresh=false，不阻塞外网行情）。
+        // 切回前台静默刷新分类、账户、账单、持仓与总览（forceRefresh=false，不阻塞外网行情）。
         unawaited(refreshLedgerCatalogAndBook(ref));
+        invalidateInvestmentSnapshots(ref);
         ref.invalidate(accountsSummaryProvider);
         unawaited(refreshOverviewAll(ref));
       }
@@ -141,6 +143,9 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _selectDockTab(int index) {
     if (!mounted) return;
+    if (index == 1 && ref.read(ledgerPrimaryTabProvider) == 1) {
+      invalidateInvestmentSnapshots(ref);
+    }
     // 任意底栏点击（含重复点击当前 Tab）一律清空返回栈并复位至默认首屏。
     selectDockBranch(ref, index);
   }
