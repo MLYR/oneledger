@@ -223,5 +223,95 @@ void main() {
       expect(expiredTriggered, isFalse);
       expect(await storage.readRefreshToken(), 'ol_rt_keep_503');
     });
+
+    test('pre-refreshes expiring JWT before dispatching concurrent requests with zero 401s', () async {
+      String makeJwt(int expSec) {
+        final header = base64Url.encode(utf8.encode(jsonEncode({'alg': 'HS256'})));
+        final body = base64Url.encode(utf8.encode(jsonEncode({'exp': expSec})));
+        return '$header.$body.sig';
+      }
+
+      final expiredJwt = makeJwt((DateTime.now().millisecondsSinceEpoch ~/ 1000) - 10);
+      final freshJwt = makeJwt((DateTime.now().millisecondsSinceEpoch ~/ 1000) + 900);
+      final storage = InMemoryTokenStorage(
+        accessToken: expiredJwt,
+        refreshToken: 'ol_rt_old',
+      );
+      var refreshCalls = 0;
+      var unauthorizedSeen = 0;
+
+      final adapter = _StubHttpClientAdapter((options) async {
+        if (options.path == '/auth/refresh') {
+          refreshCalls += 1;
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          return _jsonResponse(200, {
+            'access_token': freshJwt,
+            'refresh_token': 'ol_rt_new',
+            'expires_in': 900,
+            'totp_required': false,
+          });
+        }
+        if (options.headers[ApiHeaders.authorization] != 'Bearer $freshJwt') {
+          unauthorizedSeen += 1;
+          return _jsonResponse(401, {'detail': {'code': 'TOKEN_EXPIRED', 'message': '过期'}});
+        }
+        return _jsonResponse(200, {'path': options.path, 'ok': true});
+      });
+
+      final dio = createApiDio(
+        tokenStorage: storage,
+        baseUrl: 'https://test.local/api/v1',
+        httpClientAdapter: adapter,
+      );
+
+      expect(isJwtExpiringSoon(expiredJwt), isTrue);
+      expect(isJwtExpiringSoon(freshJwt), isFalse);
+      expect(isJwtExpiringSoon('acc_1'), isFalse);
+
+      final res = await Future.wait([
+        dio.get<Map<String, dynamic>>('/dashboard/today'),
+        dio.get<Map<String, dynamic>>('/accounts'),
+      ]);
+      expect(refreshCalls, 1);
+      expect(unauthorizedSeen, 0);
+      expect(res[0].data?['ok'], isTrue);
+      expect(res[1].data?['ok'], isTrue);
+    });
+
+    test('reuses already rotated access token on late 401 without calling refresh again', () async {
+      final storage = InMemoryTokenStorage(
+        accessToken: 'stale_tok',
+        refreshToken: 'ol_rt_old',
+      );
+      var refreshCalls = 0;
+
+      final adapter = _StubHttpClientAdapter((options) async {
+        if (options.path == '/auth/refresh') {
+          refreshCalls += 1;
+          return _jsonResponse(200, {
+            'access_token': 'rotated_tok',
+            'refresh_token': 'ol_rt_new',
+            'expires_in': 900,
+            'totp_required': false,
+          });
+        }
+        if (options.headers[ApiHeaders.authorization] == 'Bearer stale_tok') {
+          // 模拟并发慢请求返回 401 前，令牌已被先到请求轮换为 rotated_tok。
+          await storage.saveSession(accessToken: 'rotated_tok', refreshToken: 'ol_rt_new');
+          return _jsonResponse(401, {'detail': {'code': 'TOKEN_EXPIRED', 'message': '过期'}});
+        }
+        return _jsonResponse(200, {'ok': true});
+      });
+
+      final dio = createApiDio(
+        tokenStorage: storage,
+        baseUrl: 'https://test.local/api/v1',
+        httpClientAdapter: adapter,
+      );
+
+      final res = await dio.get<Map<String, dynamic>>('/transactions');
+      expect(refreshCalls, 0);
+      expect(res.data?['ok'], isTrue);
+    });
   });
 }

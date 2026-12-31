@@ -203,3 +203,42 @@ def test_app_release_blocks_path_traversal_and_non_apk(monkeypatch, tmp_path: Pa
         get_settings.cache_clear()
         if secret_file.exists():
             secret_file.unlink()
+
+
+def test_safe_gzip_compresses_json_and_skips_apk_download(monkeypatch, tmp_path: Path) -> None:
+    apk_bytes = b"PK\x03\x04" + (b"0123456789abcdef" * 128)
+    apk_path = tmp_path / "oneledger-android-0.1.99+99.apk"
+    apk_path.write_bytes(apk_bytes)
+    sha256 = hashlib.sha256(apk_bytes).hexdigest()
+    _write_manifest(tmp_path, file_name=apk_path.name, sha256=sha256, file_size=len(apk_bytes))
+
+    monkeypatch.setenv("MOBILE_RELEASES_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    app.dependency_overrides[get_current_user] = lambda: _DUMMY_USER
+    try:
+        client = TestClient(app)
+        spec_resp = client.get(
+            "/api/v1/openapi.json",
+            headers={"Accept-Encoding": "gzip"},
+        )
+        assert spec_resp.status_code == 200
+        assert spec_resp.headers.get("content-encoding") == "gzip"
+
+        full_dl = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Accept-Encoding": "gzip"},
+        )
+        assert full_dl.status_code == 200
+        assert "content-encoding" not in full_dl.headers
+        assert full_dl.content == apk_bytes
+
+        range_dl = client.get(
+            "/api/v1/app/releases/download?platform=android",
+            headers={"Accept-Encoding": "gzip", "Range": "bytes=0-63"},
+        )
+        assert range_dl.status_code == 206
+        assert "content-encoding" not in range_dl.headers
+        assert range_dl.content == apk_bytes[:64]
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        get_settings.cache_clear()

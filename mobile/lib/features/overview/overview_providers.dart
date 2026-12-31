@@ -8,6 +8,7 @@ import '../investments/investment_providers.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
 import '../shared/date_range_state.dart';
+import '../shell/shell_state.dart';
 import 'overview_models.dart';
 import 'overview_repository.dart';
 
@@ -279,26 +280,36 @@ final expenseStatsProvider =
   ExpenseStatsNotifier.new,
 );
 
-/// 并发刷新全部总览与统计子页数据。
+/// 并发刷新总览与统计子页数据；[activeOnly] 为真时仅刷新首页与当前激活统计子页。
 Future<void> refreshOverviewAll(
   WidgetRef ref, {
   bool forceRefresh = false,
+  bool activeOnly = false,
+  bool includeCatalog = true,
 }) async {
   ref.read(overviewRefreshingProvider.notifier).state = true;
   try {
+    final subTab = activeOnly ? ref.read(overviewSubTabProvider) : -1;
     await Future.wait<void>([
       ref
           .read(overviewTodayProvider.notifier)
           .refresh(forceRefresh: forceRefresh),
-      ref.read(assetTrendsProvider.notifier).refresh(),
-      ref.read(investStatsProvider.notifier).refresh(),
-      ref.read(expenseStatsProvider.notifier).refresh(),
+      if (!activeOnly || subTab == 1)
+        ref.read(assetTrendsProvider.notifier).refresh(),
+      if (!activeOnly || subTab == 2)
+        ref.read(investStatsProvider.notifier).refresh(),
+      if (!activeOnly || subTab == 3)
+        ref.read(expenseStatsProvider.notifier).refresh(),
     ]);
     // 异步返回后页面可能已销毁，先守卫 mounted 避免误用失效的 ref。
     if (!ref.context.mounted) return;
-    ref.invalidate(expenseTransactionsProvider);
-    ref.invalidate(categoriesTreeProvider);
-    ref.invalidate(accountsListProvider);
+    if (!activeOnly || subTab == 3) {
+      ref.invalidate(expenseTransactionsProvider);
+    }
+    if (includeCatalog) {
+      ref.invalidate(categoriesTreeProvider);
+      ref.invalidate(accountsListProvider);
+    }
     if (forceRefresh) {
       ref.invalidate(accountsSummaryProvider);
       invalidateInvestmentSnapshots(ref);

@@ -9,6 +9,8 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.types import Receive, Scope, Send
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
@@ -63,8 +65,31 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# 先挂载请求追踪中间件，再挂载 CORS 中间件，确保外层 CORS 头对错误响应同样生效。
+_GZIP_SKIP_PATHS = frozenset(
+    {
+        "/api/v1/app/releases/download",
+        "/api/v1/admin/logs/download",
+    }
+)
+
+
+class _SafeGZipMiddleware(GZipMiddleware):
+    """安全 GZip 压缩中间件：压缩常规 JSON，绕过 APK/日志下载及带 Range 分片请求。"""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            path = str(scope.get("path") or "")
+            headers = scope.get("headers") or ()
+            has_range = any(k.lower() == b"range" for k, _ in headers)
+            if path in _GZIP_SKIP_PATHS or has_range:
+                await self.app(scope, receive, send)
+                return
+        await super().__call__(scope, receive, send)
+
+
+# 中间件顺序（后注册在外层）：日志先采明文 JSON → 外层 GZip 压缩 → 最外层 CORS 响应头。
 app.add_middleware(RequestLoggingMiddleware)
+app.add_middleware(_SafeGZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,

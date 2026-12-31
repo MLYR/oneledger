@@ -21,6 +21,7 @@ import 'package:oneledger_mobile/features/investments/investment_providers.dart'
 import 'package:oneledger_mobile/features/investments/widgets/holding_category_footer.dart';
 import 'package:oneledger_mobile/features/investments/widgets/holding_compact_list.dart';
 import 'package:oneledger_mobile/features/ledger/ledger_providers.dart';
+import 'package:oneledger_mobile/features/overview/overview_providers.dart';
 import 'package:oneledger_mobile/features/shell/app_shell.dart';
 import 'package:oneledger_mobile/features/shell/shell_tabs.dart';
 import 'package:oneledger_mobile/ui/theme/optical_theme.dart';
@@ -31,6 +32,8 @@ class _FakeSyncAdapter implements HttpClientAdapter {
   int categoryCalls = 0;
   int accountCalls = 0;
   int positionsCalls = 0;
+  int trendsCalls = 0;
+  int investStatsCalls = 0;
   bool includeLifeService = false;
 
   ResponseBody _json(Object body) => ResponseBody.fromString(
@@ -136,6 +139,31 @@ class _FakeSyncAdapter implements HttpClientAdapter {
         'today_pnl_base': '0.00',
         'positions': [],
       });
+    }
+    if (path.endsWith('/dashboard/today')) {
+      return _json({
+        'base_currency': 'CNY',
+        'net_worth': '100.00',
+        'total_assets': '100.00',
+        'total_liabilities': '0.00',
+        'cash_total': '100.00',
+        'invest_total': '0.00',
+        'today_expense': '0.00',
+        'today_income': '0.00',
+        'today_pnl': '0.00',
+        'allocation': [],
+        'top_movers': [],
+        'today_expenses': [],
+        'recent_points': [],
+      });
+    }
+    if (path.endsWith('/dashboard/trends')) {
+      trendsCalls += 1;
+      return _json({'base_currency': 'CNY', 'points': []});
+    }
+    if (path.endsWith('/dashboard/investment-stats')) {
+      investStatsCalls += 1;
+      return _json({'base_currency': 'CNY', 'points': []});
     }
     if (path.endsWith('/accounts/summary')) {
       return _json({
@@ -307,11 +335,60 @@ void main() {
       isTrue,
     );
 
-    // 5 秒内再次 resumed 应被防抖拦截，不触发重复请求。
+    // 5 秒内再次 resumed 应被防抖与自动记账目录 60s 冷却同时拦截，零重复请求。
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await _pumpFrames(tester, count: 6);
-    expect(adapter.categoryCalls, callsAfterFirstResume + 1); // 仅 syncOnAppResumed 快照 1 次，页面目录不再二次失效
+    expect(adapter.categoryCalls, callsAfterFirstResume);
     expect(adapter.positionsCalls, posCallsAfterFirstResume);
+  });
+
+  testWidgets('LedgerRepository 并发同 key 请求单飞合并且 activeOnly 前台刷新跳过隐藏统计页', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final adapter = _FakeSyncAdapter();
+    final dio = createApiDio(
+      tokenStorage: InMemoryTokenStorage(accessToken: 'tok', refreshToken: 'rt'),
+      baseUrl: 'https://test.local/api/v1',
+      httpClientAdapter: adapter,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        apiDioProvider.overrideWithValue(dio),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final repo = container.read(ledgerRepositoryProvider);
+    // testWidgets 运行于 FakeAsync，直接 await Drift 真实异步写缓存需包入 runAsync。
+    await tester.runAsync(
+      () => Future.wait([
+        repo.fetchAccounts(),
+        repo.fetchAccounts(),
+        repo.fetchAccounts(),
+      ]),
+    );
+    expect(adapter.accountCalls, 1);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              return TextButton(
+                onPressed: () => refreshOverviewAll(ref, activeOnly: true, includeCatalog: false),
+                child: const Text('run'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('run'));
+    await _pumpFrames(tester, count: 8);
+    expect(adapter.trendsCalls, 0);
+    expect(adapter.investStatsCalls, 0);
   });
 
   testWidgets('LedgerInvestTab 切入投资 Tab 时自动刷新持仓，且已结算文案动态切换', (tester) async {

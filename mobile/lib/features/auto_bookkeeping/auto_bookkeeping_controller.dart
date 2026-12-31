@@ -31,11 +31,13 @@ final autoBookkeepingControllerProvider =
 class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
   static const _uuid = Uuid();
   static const _maxRecords = 50;
+  static const _kCatalogSyncCooldown = Duration(seconds: 60);
 
   late final AutoCatalogSync _catalogSync = AutoCatalogSync(ref);
   final Map<String, AutoParsedDraft> _pendingDrafts = {};
   final Set<String> _seenEventIds = {};
   StreamSubscription<Map<Object?, Object?>>? _eventSub;
+  DateTime? _lastCatalogSyncAt;
   bool _initialized = false;
   bool _drainingQueue = false;
 
@@ -95,11 +97,18 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
     }
   }
 
-  Future<void> syncOnAppResumed() async {
+  Future<void> syncOnAppResumed({bool forceCatalog = false}) async {
     await refreshPermissions();
     await drainConfirmedQueue();
     await _checkPendingEditDraft();
-    await _syncCatalogToNative();
+    final now = DateTime.now();
+    final last = _lastCatalogSyncAt;
+    // 本地权限/队列/诊断每次即时同步，网络目录快照按 60s 冷却避免与页面保鲜争抢通道。
+    if (forceCatalog ||
+        last == null ||
+        now.difference(last) >= _kCatalogSyncCooldown) {
+      await _syncCatalogToNative();
+    }
     await _reloadDiagnostics();
   }
 
@@ -335,6 +344,7 @@ class AutoBookkeepingController extends Notifier<AutoBookkeepingState> {
   }
 
   Future<void> _syncCatalogToNative() async {
+    _lastCatalogSyncAt = DateTime.now();
     final resolved = await _catalogSync.syncSnapshot(
       rules: state.rules, config: state.config, bridge: ref.read(autoBookkeepingBridgeProvider),
     );

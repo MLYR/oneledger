@@ -1,5 +1,6 @@
 // 移动端 Dio 客户端封装：自动注入 `X-Client-Type`、`Idempotency-Key` 与单飞 401 令牌续期。
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
@@ -18,6 +19,27 @@ class ApiHeaders {
   static const String refreshToken = 'X-Refresh-Token';
   static const String idempotencyKey = 'Idempotency-Key';
   static const String authorization = 'Authorization';
+}
+
+/// 判断标准 3 段 JWT 的 `exp` 是否已过期或即将过期（非标准测试令牌安全返回 `false`）。
+bool isJwtExpiringSoon(
+  String token, {
+  Duration skew = const Duration(seconds: 30),
+  DateTime? now,
+}) {
+  final parts = token.split('.');
+  if (parts.length != 3) return false;
+  try {
+    final payload = base64Url.decode(base64Url.normalize(parts[1]));
+    final decoded = jsonDecode(utf8.decode(payload));
+    if (decoded is! Map<String, dynamic>) return false;
+    final exp = decoded['exp'];
+    if (exp is! num) return false;
+    final nowSec = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+    return nowSec >= exp.toInt() - skew.inSeconds;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// 为写请求自动注入 `Idempotency-Key`（若调用方已传入如 Outbox 持久化 Key，则原样保留）。
@@ -82,7 +104,14 @@ class AuthRefreshInterceptor extends Interceptor {
   ) async {
     options.headers[ApiHeaders.clientType] = ApiHeaders.clientTypeMobile;
     if (!_isPublicAuthEndpoint(options.path)) {
-      final token = await _tokenStorage.readAccessToken();
+      var token = await _tokenStorage.readAccessToken();
+      // 发送业务请求前预检 JWT exp，避免唤醒后并发打出十余个无效 401 往返。
+      if (token != null && token.isNotEmpty && isJwtExpiringSoon(token)) {
+        final refreshed = await _refreshAccessTokenSingleFlight();
+        if (refreshed != null && refreshed.isNotEmpty) {
+          token = refreshed;
+        }
+      }
       if (token != null && token.isNotEmpty) {
         options.headers[ApiHeaders.authorization] = 'Bearer $token';
       }
@@ -107,7 +136,14 @@ class AuthRefreshInterceptor extends Interceptor {
       return;
     }
 
-    final newAccessToken = await _refreshAccessTokenSingleFlight();
+    final failedAuth = requestOptions.headers[ApiHeaders.authorization]?.toString();
+    final latestStored = await _tokenStorage.readAccessToken();
+    // 若已有先到的并发请求轮换过令牌，直接复用新令牌重放，彻底消除重复 /auth/refresh。
+    final newAccessToken = (latestStored != null &&
+            latestStored.isNotEmpty &&
+            'Bearer $latestStored' != failedAuth)
+        ? latestStored
+        : await _refreshAccessTokenSingleFlight();
     if (newAccessToken == null || newAccessToken.isEmpty) {
       handler.next(err);
       return;

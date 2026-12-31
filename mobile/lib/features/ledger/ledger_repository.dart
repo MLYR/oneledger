@@ -27,6 +27,7 @@ class LedgerRepository {
   final Dio dio;
   final AppDatabase _database;
   final Uuid _uuid;
+  final Map<String, Future<dynamic>> _inFlight = <String, Future<dynamic>>{};
 
   Future<void> invalidateLedgerCache() =>
       _database.invalidateCacheCategory(_cacheCategory);
@@ -241,6 +242,30 @@ class LedgerRepository {
   }
 
   Future<T> getWithCache<T>({
+    required String cacheKey,
+    required Future<Response<dynamic>> Function() request,
+    required T Function(dynamic raw) parser,
+    required String fallback,
+  }) {
+    // 并发同 cacheKey 的读请求复用同一在途 Future，避免弱网通道被重复拉取挤爆。
+    final existing = _inFlight[cacheKey];
+    if (existing != null) return existing as Future<T>;
+    late final Future<T> future;
+    future = _executeGetWithCache<T>(
+      cacheKey: cacheKey,
+      request: request,
+      parser: parser,
+      fallback: fallback,
+    ).whenComplete(() {
+      if (identical(_inFlight[cacheKey], future)) {
+        _inFlight.remove(cacheKey);
+      }
+    });
+    _inFlight[cacheKey] = future;
+    return future;
+  }
+
+  Future<T> _executeGetWithCache<T>({
     required String cacheKey,
     required Future<Response<dynamic>> Function() request,
     required T Function(dynamic raw) parser,

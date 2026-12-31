@@ -171,6 +171,7 @@ OneLedger/
 ### 5.2 安全与部署
 - **认证体系**：密码采用 Argon2id 哈希；短期 JWT Access Token（15 分钟）+ HTTP-only Refresh Token（30 天，支持登出吊销）；可选启用 TOTP 二次验证。
 - **快捷记账 Webhook 安全**：面向安卓 `HTTP Shortcuts` / `Tasker` / `MacroDroid` 等自动化工具，使用用户手动生成的独立长效 Bearer Token（仅授予记账写入权限，数据库仅存 SHA-256 哈希，支持随时重置）。
+- **安全 GZip 响应压缩（`PERF-4`）**：`backend/app/main.py` 在 `RequestLoggingMiddleware` 外层、`CORSMiddleware` 内层挂载 `_SafeGZipMiddleware(minimum_size=500)`，自动压缩全部常规 JSON 响应（如 `openapi.json` 由 `173,251 B` 降至 `21,183 B`，缩减约 `87.8%`），同时显式绕过 `/api/v1/app/releases/download`、`/api/v1/admin/logs/download` 及任意带 `Range` 头的分片请求，零破坏断点续传与访问日志明文采集。
 - **网络暴露**：Docker Compose 默认仅监听本机回环地址（`127.0.0.1`），推荐配合 Caddy / Nginx 反代 HTTPS，或直接挂载 Tailscale / Cloudflare Tunnel 零端口暴露访问。
 - **每日自动加密备份**：APScheduler 每日 `03:30` 执行 `pg_dump --format=custom | gzip` 并可选通过 `age` / `openssl` 对称加密，本地卷保留最近 30 天滚动备份；配置对应环境变量后自动通过 `rclone` / boto3 同步至 S3、Cloudflare R2 或 WebDAV。
 

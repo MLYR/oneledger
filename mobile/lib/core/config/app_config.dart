@@ -14,11 +14,11 @@ class AppConfig {
   /// 应用展示名称。
   static const String appName = '洞见账';
 
-  /// 建连超时时间。
-  static const Duration connectTimeout = Duration(seconds: 10);
+  /// 建连超时时间（兼顾跨境中继弱网握手）。
+  static const Duration connectTimeout = Duration(seconds: 15);
 
-  /// 常规接口读取超时时间。
-  static const Duration receiveTimeout = Duration(seconds: 15);
+  /// 常规接口读取超时时间（兼顾跨境中继弱网抖动）。
+  static const Duration receiveTimeout = Duration(seconds: 25);
 
   /// 交易所同步等长耗时接口专用读取超时时间。
   static const Duration exchangeSyncTimeout = Duration(seconds: 45);

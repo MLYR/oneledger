@@ -112,7 +112,7 @@ class _AppShellState extends ConsumerState<AppShell>
         unawaited(refreshLedgerCatalogAndBook(ref));
         invalidateInvestmentSnapshots(ref);
         ref.invalidate(accountsSummaryProvider);
-        unawaited(refreshOverviewAll(ref));
+        unawaited(refreshOverviewAll(ref, activeOnly: true, includeCatalog: false));
       }
     }
   }
