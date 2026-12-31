@@ -224,4 +224,27 @@ class PaymentPageParserTest {
         assertEquals("18.00", cand.amount)
         assertEquals("零钱通", cand.paymentMethod)
     }
+
+    @Test
+    fun parsesMinimalWechatPaidOrderScreenWithLogoNoiseAndSpacedYen() {
+        val nodes = listOf(
+            PageTextNode("支付成功", 420, 120, 680, 178),
+            // 模拟商户头像内微字 OCR 碎片，height < 24 不应拉低行聚类阈值。
+            PageTextNode("秦椒", 495, 392, 540, 410),
+            PageTextNode("长安面馆", 542, 392, 600, 410),
+            PageTextNode("秦椒长安面馆（**娣）", 310, 460, 770, 512),
+            // 极简结果页将货币符号与大字号金额分开，无支付方式/无时间/无单号。
+            PageTextNode("¥", 340, 595, 392, 650),
+            PageTextNode("18.00", 408, 560, 735, 685),
+            PageTextNode("完成", 460, 1860, 620, 1920),
+        )
+        val outcome = PaymentPageParser.parse(nodes, "ocr", "com.tencent.mm")
+        assertTrue(outcome is ParseOutcome.Matched)
+        val cand = (outcome as ParseOutcome.Matched).candidate
+        assertEquals("wechat", cand.sourceApp)
+        assertEquals("payment_result", cand.pageKind)
+        assertEquals("expense", cand.txType)
+        assertEquals("18.00", cand.amount)
+        assertEquals("秦椒长安面馆（**娣）", cand.merchant)
+    }
 }

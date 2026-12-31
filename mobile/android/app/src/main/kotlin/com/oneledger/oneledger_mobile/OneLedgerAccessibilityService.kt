@@ -15,6 +15,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.oneledger.oneledger_mobile.autobookkeeping.AccessibilityFallbackPolicy
 import com.oneledger.oneledger_mobile.autobookkeeping.AutoBookkeepingPipeline
 import com.oneledger.oneledger_mobile.autobookkeeping.AutoEventHub
 import com.oneledger.oneledger_mobile.autobookkeeping.AutoTextSanitizer
@@ -42,6 +43,12 @@ class OneLedgerAccessibilityService : AccessibilityService() {
     private var workerHandler: Handler? = null
     @Volatile
     private var lastSkipLogMs: Long = 0L
+    @Volatile
+    private var pendingWindowChange: Boolean = false
+    @Volatile
+    private var lastWindowChangeAtMs: Long = 0L
+    @Volatile
+    private var lastCheckoutOrSensitiveAtMs: Long = 0L
     private var lastScreenshotMs: Long = 0L
     private var firstEventInBurstMs: Long = 0L
     private var pendingRetryRunnable: Runnable? = null
@@ -93,13 +100,16 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         if (!NativeAutoStore.getConfig(applicationContext).masterEnabled) return
 
         val isWindowChange = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val now = System.currentTimeMillis()
         if (isWindowChange) {
             AutoBookkeepingPipeline.dedup.notifyPackageChanged(pkg)
+            // 黏性保留窗口切换标记，避免随后的入场动画内容变化事件将其抹除。
+            pendingWindowChange = true
+            lastWindowChangeAtMs = now
         }
         captureClimbedSourceRoot(event, pkg)?.let { replacePendingSourceRoot(it) }
 
         val handler = ensureWorkerThread()
-        val now = System.currentTimeMillis()
         if (firstEventInBurstMs == 0L) firstEventInBurstMs = now
         val elapsed = now - firstEventInBurstMs
         val delayMs = if (elapsed >= MAX_BURST_WAIT_MS) 0L else DEBOUNCE_MS
@@ -112,11 +122,15 @@ class OneLedgerAccessibilityService : AccessibilityService() {
 
         val task = Runnable {
             firstEventInBurstMs = 0L
+            val execNow = System.currentTimeMillis()
+            val effectiveWindowChange =
+                pendingWindowChange || (execNow - lastWindowChangeAtMs <= RECENT_WINDOW_CHANGE_MS)
+            pendingWindowChange = false
             processCurrentWindows(
                 expectedPkg = pkg,
-                isWindowChange = isWindowChange,
-                allowRetry = isWindowChange,
-                fromWindowChange = isWindowChange,
+                isWindowChange = effectiveWindowChange,
+                allowRetry = effectiveWindowChange,
+                fromWindowChange = effectiveWindowChange,
             )
         }
         activeTaskRunnable = task
@@ -134,12 +148,16 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         val config = NativeAutoStore.getConfig(applicationContext)
         if (!config.masterEnabled) return
 
+        val hasRecentCheckout =
+            lastCheckoutOrSensitiveAtMs > 0L &&
+                (System.currentTimeMillis() - lastCheckoutOrSensitiveAtMs <= RECENT_CHECKOUT_WINDOW_MS)
+
         val roots = resolveTargetRoots(expectedPkg)
         if (roots.isEmpty()) {
             logSkippedIfNeeded(expectedPkg, "empty_roots", "未获取到目标应用窗口根节点", isWindowChange, emptyList())
-            if (allowRetry) {
-                scheduleFollowUpIfNeeded(expectedPkg, fromWindowChange)
-            } else if (fromWindowChange) {
+            if (allowRetry && AccessibilityFallbackPolicy.shouldRetryAfterSkip(expectedPkg, "empty_roots", fromWindowChange, hasRecentCheckout)) {
+                scheduleFollowUpIfNeeded(expectedPkg, fromWindowChange || hasRecentCheckout)
+            } else if (!allowRetry && AccessibilityFallbackPolicy.shouldTriggerSilentOcrFallback(expectedPkg, "empty_roots", emptyList(), fromWindowChange, hasRecentCheckout)) {
                 triggerScreenshotFallbackIfEligible(expectedPkg)
             }
             return
@@ -159,9 +177,9 @@ class OneLedgerAccessibilityService : AccessibilityService() {
 
         if (nodes.isEmpty()) {
             logSkippedIfNeeded(expectedPkg, "empty_nodes", "窗口已打开但未提取到可读节点", isWindowChange, nodes)
-            if (allowRetry) {
-                scheduleFollowUpIfNeeded(expectedPkg, fromWindowChange)
-            } else if (fromWindowChange) {
+            if (allowRetry && AccessibilityFallbackPolicy.shouldRetryAfterSkip(expectedPkg, "empty_nodes", fromWindowChange, hasRecentCheckout)) {
+                scheduleFollowUpIfNeeded(expectedPkg, fromWindowChange || hasRecentCheckout)
+            } else if (!allowRetry && AccessibilityFallbackPolicy.shouldTriggerSilentOcrFallback(expectedPkg, "empty_nodes", nodes, fromWindowChange, hasRecentCheckout)) {
                 triggerScreenshotFallbackIfEligible(expectedPkg)
             }
             return
@@ -176,6 +194,7 @@ class OneLedgerAccessibilityService : AccessibilityService() {
             )
         ) {
             is ParseOutcome.Matched -> {
+                lastCheckoutOrSensitiveAtMs = 0L
                 pendingRetryRunnable?.let { ensureWorkerThread().removeCallbacks(it) }
                 pendingRetryRunnable = null
                 AutoBookkeepingPipeline.handleParsedCandidate(
@@ -186,8 +205,28 @@ class OneLedgerAccessibilityService : AccessibilityService() {
             }
             is ParseOutcome.Skipped -> {
                 logSkippedIfNeeded(expectedPkg, outcome.reason, outcome.detail, isWindowChange, nodes)
-                if (allowRetry && (outcome.reason == "empty_nodes" || outcome.reason == "not_bill_page" || outcome.reason == "no_amount")) {
-                    scheduleFollowUpIfNeeded(expectedPkg, fromWindowChange)
+                if (AccessibilityFallbackPolicy.isCorePaymentApp(expectedPkg) &&
+                    (outcome.reason == "pending_checkout" || outcome.reason == "sensitive_page")
+                ) {
+                    // 记录刚经过结账/密码弹层，兼容同窗口无状态切换直跳支付结果页。
+                    lastCheckoutOrSensitiveAtMs = System.currentTimeMillis()
+                } else if (allowRetry && AccessibilityFallbackPolicy.shouldRetryAfterSkip(
+                        expectedPkg = expectedPkg,
+                        reason = outcome.reason,
+                        allowRetry = fromWindowChange || hasRecentCheckout,
+                        hasRecentCheckout = hasRecentCheckout,
+                    )
+                ) {
+                    scheduleFollowUpIfNeeded(expectedPkg, fromWindowChange || hasRecentCheckout || outcome.reason == "no_amount")
+                } else if (!allowRetry && AccessibilityFallbackPolicy.shouldTriggerSilentOcrFallback(
+                        expectedPkg = expectedPkg,
+                        reason = outcome.reason,
+                        nodes = nodes,
+                        fromWindowChange = fromWindowChange,
+                        hasRecentCheckout = hasRecentCheckout,
+                    )
+                ) {
+                    triggerScreenshotFallbackIfEligible(expectedPkg)
                 }
             }
         }
@@ -231,6 +270,7 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         }
         screenshotInFlight = true
         lastScreenshotMs = now
+        lastCheckoutOrSensitiveAtMs = 0L
         try {
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,
@@ -584,6 +624,9 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         activeTaskRunnable = null
         pendingRetryRunnable = null
         firstEventInBurstMs = 0L
+        pendingWindowChange = false
+        lastWindowChangeAtMs = 0L
+        lastCheckoutOrSensitiveAtMs = 0L
         clearPendingSourceRoot()
     }
 
@@ -655,6 +698,8 @@ class OneLedgerAccessibilityService : AccessibilityService() {
         private const val DEBOUNCE_MS = 150L
         private const val MAX_BURST_WAIT_MS = 380L
         private const val WEB_RETRY_DELAY_MS = 450L
+        private const val RECENT_WINDOW_CHANGE_MS = 2_500L
+        private const val RECENT_CHECKOUT_WINDOW_MS = 8_000L
         private const val SCREENSHOT_COOLDOWN_MS = 4_000L
         private const val SKIP_LOG_THROTTLE_MS = 2_500L
         private const val MAX_VISIT_NODES = 4500

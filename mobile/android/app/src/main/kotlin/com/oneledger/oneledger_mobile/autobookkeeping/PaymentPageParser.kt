@@ -94,6 +94,10 @@ object PaymentPageParser {
         val score: Int,
     )
 
+    /** 判定页面文本是否包含待付款/购物车等结账前阻断词（供无障碍兜底策略复用）。 */
+    fun containsPendingCheckoutMarker(text: String): Boolean =
+        pendingRejectMarkers.any { text.contains(it) }
+
     /**
      * 解析一帧几何节点列表，返回候选动账单或跳过原因。
      */
@@ -162,7 +166,10 @@ object PaymentPageParser {
 
     /** 按动态 `centerY` 阈值聚类成视觉行，并合并相邻货币符/正负号与数字节点。 */
     private fun clusterIntoRows(nodes: List<PageTextNode>): List<VisualRow> {
-        val heights = nodes.map { it.height }.sorted()
+        val rawHeights = nodes.map { it.height }.sorted()
+        // 优先过滤头像内微字 OCR 碎片（height < 24），避免拉低行聚类阈值拆裂 `¥` 与主金额。
+        val bodyHeights = rawHeights.filter { it >= 24 }
+        val heights = bodyHeights.ifEmpty { rawHeights }
         val medianHeight = heights[heights.size / 2].coerceAtLeast(16)
         // 合并大字号金额旁较矮的独立负号/货币符，确保 `-` + `20.00` 同行合并。
         val yTolerance = (medianHeight * 0.85).toInt().coerceAtLeast(18)
